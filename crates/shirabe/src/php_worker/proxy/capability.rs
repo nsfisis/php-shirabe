@@ -21,7 +21,7 @@ pub(crate) fn new_capability_object(
     runtime: &PhpRuntime,
     capability_class: &BStr,
     ctor_args: IndexMap<BString, CapabilityArgument>,
-    plugin: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
+    plugin: &std::rc::Rc<dyn PluginInterface>,
 ) -> anyhow::Result<PhpEntityHandle> {
     let mut args: IndexMap<BString, RpcValue> = IndexMap::new();
     for (key, value) in ctor_args {

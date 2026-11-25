@@ -19,19 +19,19 @@ pub trait PluginInterface: std::any::Any + std::fmt::Debug {
     // The PHP methods return void but may throw; the owned `ComposerHandle` follows the shared
     // handle policy — plugins typically store `$composer` beyond the call.
     fn activate(
-        &mut self,
+        &self,
         composer: ComposerHandle,
         io: std::rc::Rc<dyn IOInterface>,
     ) -> anyhow::Result<()>;
 
     fn deactivate(
-        &mut self,
+        &self,
         composer: ComposerHandle,
         io: std::rc::Rc<dyn IOInterface>,
     ) -> anyhow::Result<()>;
 
     fn uninstall(
-        &mut self,
+        &self,
         composer: ComposerHandle,
         io: std::rc::Rc<dyn IOInterface>,
     ) -> anyhow::Result<()>;

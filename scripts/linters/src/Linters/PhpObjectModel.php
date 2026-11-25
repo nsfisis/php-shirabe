@@ -54,6 +54,7 @@ final class PhpObjectModel implements Linter
         'LockerInterface',
         'PartialComposer',
         'PartialOrFullComposer',
+        'PluginInterface',
         'ProcessExecutor',
         'RepositoryManager',
         'RepositoryManagerInterface',

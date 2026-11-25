@@ -9,9 +9,9 @@ use shirabe_php_binding_macros::php_entity;
 // of these two classes, so `instanceof EventSubscriberInterface` is false in the child; Composer's
 // own subscriber dispatch runs on the Rust side and never asks.
 php_entity! {
-    handle: std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
+    handle: std::rc::Rc<dyn PluginInterface>,
     type_error: "a plugin",
-    class_of: |plugin| Ok(match plugin.borrow().as_capable() {
+    class_of: |plugin| Ok(match plugin.as_capable() {
         Some(_) => br"Shirabe\RustCapablePluginStub",
         None => br"Shirabe\RustPluginStub",
     }),
@@ -38,21 +38,21 @@ mod lifecycle {
     use shirabe_php_rpc::{PhpThrow, RpcValue};
 
     pub(super) fn activate(
-        _: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
+        _: &std::rc::Rc<dyn PluginInterface>,
         call: &mut Call<'_>,
     ) -> Result<RpcValue, PhpThrow> {
         Err(call.unsupported())
     }
 
     pub(super) fn deactivate(
-        _: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
+        _: &std::rc::Rc<dyn PluginInterface>,
         call: &mut Call<'_>,
     ) -> Result<RpcValue, PhpThrow> {
         Err(call.unsupported())
     }
 
     pub(super) fn uninstall(
-        _: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
+        _: &std::rc::Rc<dyn PluginInterface>,
         call: &mut Call<'_>,
     ) -> Result<RpcValue, PhpThrow> {
         Err(call.unsupported())
@@ -65,10 +65,9 @@ mod capable {
     use shirabe_php_rpc::{PhpThrow, RpcValue, ToRpcValue};
 
     pub(super) fn get_capabilities(
-        plugin: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
+        plugin: &std::rc::Rc<dyn PluginInterface>,
         call: &mut Call<'_>,
     ) -> Result<RpcValue, PhpThrow> {
-        let plugin = plugin.borrow();
         let capabilities = plugin
             .as_capable()
             .expect("only a Capable plugin crosses as Shirabe\\RustCapablePluginStub")

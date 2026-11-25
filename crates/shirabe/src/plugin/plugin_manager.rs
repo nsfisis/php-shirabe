@@ -52,7 +52,7 @@ pub struct PluginManager {
     global_composer: Option<PartialComposerHandle>,
     version_parser: VersionParser,
     disable_plugins: DisablePlugins,
-    plugins: Vec<std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>>,
+    plugins: Vec<std::rc::Rc<dyn PluginInterface>>,
     registered_plugins: IndexMap<BString, Vec<PluginOrInstaller>>,
     allow_plugin_rules: Option<IndexMap<BString, bool>>,
     allow_global_plugin_rules: Option<IndexMap<BString, bool>>,
@@ -62,7 +62,7 @@ pub struct PluginManager {
 
 #[derive(Debug)]
 pub enum PluginOrInstaller {
-    Plugin(std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>),
+    Plugin(std::rc::Rc<dyn PluginInterface>),
     Installer(std::rc::Rc<dyn InstallerInterface>),
 }
 
@@ -175,7 +175,7 @@ impl PluginManager {
     }
 
     /// Gets all currently active plugin instances
-    pub fn get_plugins(&self) -> &[std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>] {
+    pub fn get_plugins(&self) -> &[std::rc::Rc<dyn PluginInterface>] {
         &self.plugins
     }
 
@@ -490,8 +490,8 @@ impl PluginManager {
                     .into());
                 }
                 let handle = php.new_object(class.as_bstr(), vec![])?;
-                let plugin: std::rc::Rc<std::cell::RefCell<dyn PluginInterface>> =
-                    std::rc::Rc::new(std::cell::RefCell::new(PhpPluginProxy::new(handle)));
+                let plugin: std::rc::Rc<dyn PluginInterface> =
+                    std::rc::Rc::new(PhpPluginProxy::new(handle));
                 self.add_plugin(plugin.clone(), is_global_plugin, Some(package.clone()))?;
                 self.registered_plugins
                     .entry(package.get_name())
@@ -593,7 +593,7 @@ impl PluginManager {
     /// Adds a plugin, activates it and registers it with the event dispatcher
     pub fn add_plugin(
         &mut self,
-        plugin: std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
+        plugin: std::rc::Rc<dyn PluginInterface>,
         is_global_plugin: bool,
         source_package: Option<PackageInterfaceHandle>,
     ) -> anyhow::Result<()> {
@@ -625,7 +625,7 @@ impl PluginManager {
                     true,
                 )? {
                     self.io.write_error_with_verbosity(
-                        bformat!("Skipped loading \"{} from {}\" {} as it is not in config.allow-plugins", plugin.borrow().get_class_name(), sp.get_name(), if is_global_plugin || self.running_in_global_dir {
+                        bformat!("Skipped loading \"{} from {}\" {} as it is not in config.allow-plugins", plugin.get_class_name(), sp.get_name(), if is_global_plugin || self.running_in_global_dir {
                                 "(installed globally) "
                             } else {
                                 ""
@@ -647,7 +647,7 @@ impl PluginManager {
         self.io.write_error_with_verbosity(
             bformat!(
                 "Loading plugin {}{}",
-                plugin.borrow().get_class_name(),
+                plugin.get_class_name(),
                 if !details.is_empty() {
                     bformat!(" ({})", implode(", ", &details))
                 } else {
@@ -657,12 +657,9 @@ impl PluginManager {
             DEBUG,
         );
         self.plugins.push(plugin.clone());
-        plugin
-            .borrow_mut()
-            .activate(self.composer_full(), self.io.clone())?;
+        plugin.activate(self.composer_full(), self.io.clone())?;
 
-        let plugin_ref = plugin.borrow();
-        if let Some(subscriber) = plugin_ref.as_event_subscriber() {
+        if let Some(subscriber) = plugin.as_event_subscriber() {
             let event_dispatcher = self.composer_full().get_event_dispatcher();
             let result = event_dispatcher.add_subscriber(subscriber);
             result?;
@@ -673,7 +670,7 @@ impl PluginManager {
     /// Removes a plugin, deactivates it and removes any listener the plugin has set on the plugin instance
     pub fn remove_plugin(
         &mut self,
-        plugin: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
+        plugin: &std::rc::Rc<dyn PluginInterface>,
     ) -> anyhow::Result<()> {
         // PHP uses identity (`===`) comparison via array_search($plugin, $this->plugins, true).
         let index = self
@@ -686,20 +683,17 @@ impl PluginManager {
         };
 
         self.io.write_error_with_verbosity(
-            bformat!("Unloading plugin {}", plugin.borrow().get_class_name()),
+            bformat!("Unloading plugin {}", plugin.get_class_name()),
             DEBUG,
         );
         let removed = self.plugins.remove(index);
-        removed
-            .borrow_mut()
-            .deactivate(self.composer_full(), self.io.clone())?;
+        removed.deactivate(self.composer_full(), self.io.clone())?;
 
         // PHP passes the plugin object itself, which the subscriber accessor stands for:
         // `addSubscriber` is the only source of listeners capturing a plugin object today.
         // TODO(plugin): a plugin registering `[$this, 'method']` listeners directly through an
         // EventDispatcher proxy would have no removal path here; no such RPC surface exists yet.
         let subscriber = removed
-            .borrow()
             .as_event_subscriber()
             .map(|s| s.as_callable_object());
         if let Some(subscriber) = subscriber {
@@ -712,15 +706,13 @@ impl PluginManager {
     /// Notifies a plugin it is being uninstalled and should clean up
     pub fn uninstall_plugin(
         &self,
-        plugin: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
+        plugin: &std::rc::Rc<dyn PluginInterface>,
     ) -> anyhow::Result<()> {
         self.io.write_error_with_verbosity(
-            bformat!("Uninstalling plugin {}", plugin.borrow().get_class_name()),
+            bformat!("Uninstalling plugin {}", plugin.get_class_name()),
             DEBUG,
         );
-        plugin
-            .borrow_mut()
-            .uninstall(self.composer_full(), self.io.clone())?;
+        plugin.uninstall(self.composer_full(), self.io.clone())?;
         Ok(())
     }
 
@@ -910,12 +902,12 @@ impl PluginManager {
 
     pub fn get_plugin_capability(
         &self,
-        plugin: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
+        plugin: &std::rc::Rc<dyn PluginInterface>,
         capability_class_name: &BStr,
         ctor_args: IndexMap<BString, CapabilityArgument>,
     ) -> anyhow::Result<Option<Box<dyn Capability>>> {
         let capability_class = match self
-            .get_capability_implementation_class_name(&*plugin.borrow(), capability_class_name)?
+            .get_capability_implementation_class_name(&**plugin, capability_class_name)?
         {
             Some(c) => c,
             None => return Ok(None),
@@ -924,7 +916,7 @@ impl PluginManager {
         // PHP: if (!class_exists($capabilityClass))
         let php = PhpRuntime::new(self.composer_full().get_config());
         if !php.class_exists(capability_class.as_bstr(), true)? {
-            return Err(RuntimeException::new(bformat!("Cannot instantiate Capability, as class {capability_class} from plugin {} does not exist.", plugin.borrow().get_class_name()))
+            return Err(RuntimeException::new(bformat!("Cannot instantiate Capability, as class {capability_class} from plugin {} does not exist.", plugin.get_class_name()))
             .into());
         }
 

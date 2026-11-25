@@ -119,11 +119,7 @@ fn test_remove_plugin_removes_its_subscribed_listeners() {
         .borrow()
         .get_plugins()
         .iter()
-        .find(|p| {
-            p.borrow()
-                .get_class_name()
-                .starts_with(b"Subscriber\\Plugin")
-        })
+        .find(|p| p.get_class_name().starts_with(b"Subscriber\\Plugin"))
         .expect("the subscriber plugin is registered")
         .clone();
     set_up.pm.borrow_mut().remove_plugin(&plugin).unwrap();

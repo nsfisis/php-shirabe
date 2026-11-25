@@ -80,10 +80,8 @@ pub fn __as_php_plugin_proxy(plugin: &dyn PluginInterface) -> Option<&PhpPluginP
 
 /// A plugin as the value PHP receives: the plugin object itself for a PHP-implemented plugin, a
 /// Rust entity handle otherwise.
-pub(crate) fn plugin_value(
-    plugin: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
-) -> anyhow::Result<RpcValue> {
-    match __as_php_plugin_proxy(&*plugin.borrow()) {
+pub(crate) fn plugin_value(plugin: &std::rc::Rc<dyn PluginInterface>) -> anyhow::Result<RpcValue> {
+    match __as_php_plugin_proxy(&**plugin) {
         Some(proxy) => Ok(RpcValue::PhpEntityHandle(proxy.handle.clone())),
         None => entity_value(plugin).map_err(throw_into_error),
     }

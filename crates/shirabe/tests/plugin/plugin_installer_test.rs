@@ -387,12 +387,9 @@ pub(crate) fn set_up() -> SetUp {
 
 /// PHPUnit asserts `$plugins[$i]->version` etc.; the plugin entity lives in the PHP child, so
 /// the property is read over RPC through the proxy's test helper.
-fn plugin_property(
-    plugin: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
-    name: &BStr,
-) -> bstr::BString {
-    let plugin = plugin.borrow();
-    let proxy = __as_php_plugin_proxy(&*plugin).expect("registered plugins are PHP-backed proxies");
+fn plugin_property(plugin: &std::rc::Rc<dyn PluginInterface>, name: &BStr) -> bstr::BString {
+    let proxy =
+        __as_php_plugin_proxy(&**plugin).expect("registered plugins are PHP-backed proxies");
     match proxy.__get_property(BStr::new(name)).unwrap() {
         PhpMixed::String(s) => s,
         other => panic!(
@@ -801,7 +798,7 @@ struct NoopPlugin;
 
 impl PluginInterface for NoopPlugin {
     fn activate(
-        &mut self,
+        &self,
         _composer: ComposerHandle,
         _io: std::rc::Rc<dyn IOInterface>,
     ) -> anyhow::Result<()> {
@@ -809,7 +806,7 @@ impl PluginInterface for NoopPlugin {
     }
 
     fn deactivate(
-        &mut self,
+        &self,
         _composer: ComposerHandle,
         _io: std::rc::Rc<dyn IOInterface>,
     ) -> anyhow::Result<()> {
@@ -817,7 +814,7 @@ impl PluginInterface for NoopPlugin {
     }
 
     fn uninstall(
-        &mut self,
+        &self,
         _composer: ComposerHandle,
         _io: std::rc::Rc<dyn IOInterface>,
     ) -> anyhow::Result<()> {
@@ -833,8 +830,7 @@ impl PluginInterface for NoopPlugin {
 fn test_incapable_plugin_is_correctly_detected() {
     let set_up = set_up();
 
-    let plugin: std::rc::Rc<std::cell::RefCell<dyn PluginInterface>> =
-        std::rc::Rc::new(std::cell::RefCell::new(NoopPlugin));
+    let plugin: std::rc::Rc<dyn PluginInterface> = std::rc::Rc::new(NoopPlugin);
     let result = set_up
         .pm
         .borrow()
@@ -867,14 +863,13 @@ fn test_capability_implements_composer_plugin_api_class_and_is_constructed_with_
     let capability_implementation = "Composer\\Test\\Plugin\\Mock\\Capability";
 
     let get_capabilities_calls = std::rc::Rc::new(std::cell::RefCell::new(0));
-    let plugin: std::rc::Rc<std::cell::RefCell<dyn PluginInterface>> =
-        std::rc::Rc::new(std::cell::RefCell::new(CapablePlugin {
-            capabilities: IndexMap::from([(
-                capability_api.into(),
-                PhpMixed::string(capability_implementation.to_php_string()),
-            )]),
-            get_capabilities_calls: get_capabilities_calls.clone(),
-        }));
+    let plugin: std::rc::Rc<dyn PluginInterface> = std::rc::Rc::new(CapablePlugin {
+        capabilities: IndexMap::from([(
+            capability_api.into(),
+            PhpMixed::string(capability_implementation.to_php_string()),
+        )]),
+        get_capabilities_calls: get_capabilities_calls.clone(),
+    });
 
     let capability = set_up
         .pm
@@ -946,14 +941,13 @@ fn assert_querying_with_invalid_capability_class_name_throws(
     let capability_api = "Composer\\Plugin\\Capability\\Capability";
     let set_up = set_up();
     let get_capabilities_calls = std::rc::Rc::new(std::cell::RefCell::new(0));
-    let plugin: std::rc::Rc<std::cell::RefCell<dyn PluginInterface>> =
-        std::rc::Rc::new(std::cell::RefCell::new(CapablePlugin {
-            capabilities: IndexMap::from([(
-                capability_api.into(),
-                invalid_implementation_class_names.clone(),
-            )]),
-            get_capabilities_calls: get_capabilities_calls.clone(),
-        }));
+    let plugin: std::rc::Rc<dyn PluginInterface> = std::rc::Rc::new(CapablePlugin {
+        capabilities: IndexMap::from([(
+            capability_api.into(),
+            invalid_implementation_class_names.clone(),
+        )]),
+        get_capabilities_calls: get_capabilities_calls.clone(),
+    });
 
     let err = match set_up.pm.borrow().get_plugin_capability(
         &plugin,
@@ -999,7 +993,7 @@ struct CapablePlugin {
 
 impl PluginInterface for CapablePlugin {
     fn activate(
-        &mut self,
+        &self,
         _composer: ComposerHandle,
         _io: std::rc::Rc<dyn IOInterface>,
     ) -> anyhow::Result<()> {
@@ -1007,7 +1001,7 @@ impl PluginInterface for CapablePlugin {
     }
 
     fn deactivate(
-        &mut self,
+        &self,
         _composer: ComposerHandle,
         _io: std::rc::Rc<dyn IOInterface>,
     ) -> anyhow::Result<()> {
@@ -1015,7 +1009,7 @@ impl PluginInterface for CapablePlugin {
     }
 
     fn uninstall(
-        &mut self,
+        &self,
         _composer: ComposerHandle,
         _io: std::rc::Rc<dyn IOInterface>,
     ) -> anyhow::Result<()> {
@@ -1043,11 +1037,10 @@ fn test_querying_non_provided_capability_returns_null_safely() {
     let set_up = set_up();
 
     let get_capabilities_calls = std::rc::Rc::new(std::cell::RefCell::new(0));
-    let plugin: std::rc::Rc<std::cell::RefCell<dyn PluginInterface>> =
-        std::rc::Rc::new(std::cell::RefCell::new(CapablePlugin {
-            capabilities: IndexMap::new(),
-            get_capabilities_calls: get_capabilities_calls.clone(),
-        }));
+    let plugin: std::rc::Rc<dyn PluginInterface> = std::rc::Rc::new(CapablePlugin {
+        capabilities: IndexMap::new(),
+        get_capabilities_calls: get_capabilities_calls.clone(),
+    });
 
     let result = set_up
         .pm
