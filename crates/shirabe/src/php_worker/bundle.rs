@@ -2,6 +2,7 @@
 //!
 //! See `docs/dev/composer-runtime-bundle.md`.
 
+use crate::php_worker::context;
 use bstr::{BStr, BString};
 use shirabe_php_rpc::{RpcValue, query};
 use shirabe_php_shim::{
@@ -27,20 +28,26 @@ const OVERRIDE_ENV: &BStr = php_str(b"SHIRABE_COMPOSER_PHP_DIR");
 /// The path the Composer PHP runtime's files sit under in the worker: the checkout `OVERRIDE_ENV`
 /// names, or else the bundle, either inside this executable or in the directory it was extracted
 /// to. A bundle the worker cannot read in place is unpacked under the directory `cache_dir`
-/// returns, Composer's cache directory, which is only looked up then; the process answers with
-/// the path it resolved first, so a later call's `cache_dir` no longer moves the runtime.
+/// returns, Composer's cache directory, which is only looked up then. The worker session answers
+/// with the path it resolved first, so a later call's `cache_dir` no longer moves the runtime.
 pub fn base_path(
     cache_dir: impl FnOnce() -> anyhow::Result<std::path::PathBuf>,
 ) -> anyhow::Result<BString> {
-    static BASE: std::sync::OnceLock<Result<BString, BString>> = std::sync::OnceLock::new();
-    BASE.get_or_init(|| {
-        resolve(cache_dir).map_err(|e| match AnyThrowable::of(&e) {
-            Some(exception) => exception.get_message().to_owned(),
-            None => display_to_bytes(format_args!("{e:#}")),
-        })
-    })
-    .clone()
-    .map_err(|message| RuntimeException::new(message).into())
+    let resolved = context::with(|context| context.runtime_base_path.borrow().clone());
+    let resolved = match resolved {
+        Some(resolved) => resolved,
+        None => {
+            let resolved = resolve(cache_dir).map_err(|e| match AnyThrowable::of(&e) {
+                Some(exception) => exception.get_message().to_owned(),
+                None => display_to_bytes(format_args!("{e:#}")),
+            });
+            context::with(|context| {
+                *context.runtime_base_path.borrow_mut() = Some(resolved.clone());
+            });
+            resolved
+        }
+    };
+    resolved.map_err(|message| RuntimeException::new(message).into())
 }
 
 fn resolve(

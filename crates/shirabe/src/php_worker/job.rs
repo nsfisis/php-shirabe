@@ -8,6 +8,7 @@
 pub(crate) mod rpc;
 
 use crate::php_worker::call::PhpCall;
+use crate::php_worker::context;
 use crate::php_worker::rpc::dispatch::error_throw;
 use crate::php_worker::throwable::throw_into_error;
 use crate::util::sync_executor::block_on;
@@ -71,7 +72,7 @@ enum PhpPromise {
 }
 
 #[derive(Default)]
-struct Registry {
+pub(crate) struct Registry {
     rust_jobs: IndexMap<u64, RustJob>,
     php_promises: IndexMap<u64, PhpPromise>,
     /// The PHP-owned promises a Rust future is parked on, in the order they parked.
@@ -86,9 +87,27 @@ struct Registry {
     passes: u64,
 }
 
-thread_local! {
-    /// One per thread, like the Rust entity table whose entities the jobs are counted against.
-    static REGISTRY: std::cell::RefCell<Registry> = std::cell::RefCell::new(Registry::default());
+impl std::fmt::Debug for Registry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Registry")
+            .field("rust_jobs", &self.rust_jobs.keys().collect::<Vec<_>>())
+            .field(
+                "php_promises",
+                &self.php_promises.keys().collect::<Vec<_>>(),
+            )
+            .field("php_waiting", &self.php_waiting)
+            .field(
+                "internal_jobs",
+                &self.internal_jobs.keys().collect::<Vec<_>>(),
+            )
+            .field("passes", &self.passes)
+            .finish()
+    }
+}
+
+/// Runs `f` on the registry of this thread's worker session.
+fn registry<R>(f: impl FnOnce(&std::cell::RefCell<Registry>) -> R) -> R {
+    context::with(|context| f(&context.jobs))
 }
 
 /// The Rust side allocates odd promise ids, the worker even ones.
@@ -104,7 +123,7 @@ pub(crate) fn register(
     future: std::pin::Pin<Box<dyn std::future::Future<Output = Result<RpcValue, PhpThrow>>>>,
 ) -> RpcValue {
     let id = NEXT_PROMISE_ID.fetch_add(2, std::sync::atomic::Ordering::Relaxed);
-    REGISTRY.with(|registry| {
+    registry(|registry| {
         registry.borrow_mut().rust_jobs.insert(
             id,
             RustJob {
@@ -121,7 +140,7 @@ pub(crate) fn register(
 
 /// How many jobs wait in the table for `owner`.
 pub(crate) fn count(owner: JobOwner) -> i64 {
-    REGISTRY.with(|registry| {
+    registry(|registry| {
         registry
             .borrow()
             .rust_jobs
@@ -134,7 +153,7 @@ pub(crate) fn count(owner: JobOwner) -> i64 {
 /// How many jobs are active on `owner`, counting the ones the Rust side started for itself along
 /// with the ones plugin code started: what Composer's `countActiveJobs()` reports to `Loop::wait()`.
 pub(crate) fn count_active_jobs(owner: JobOwner) -> i64 {
-    let internal = REGISTRY.with(|registry| {
+    let internal = registry(|registry| {
         registry
             .borrow()
             .internal_jobs
@@ -146,7 +165,7 @@ pub(crate) fn count_active_jobs(owner: JobOwner) -> i64 {
 }
 
 fn has_jobs(owners: &[JobOwner]) -> bool {
-    REGISTRY.with(|registry| {
+    registry(|registry| {
         registry
             .borrow()
             .rust_jobs
@@ -156,7 +175,7 @@ fn has_jobs(owners: &[JobOwner]) -> bool {
 }
 
 fn begin_pass() -> u64 {
-    REGISTRY.with(|registry| {
+    registry(|registry| {
         let mut registry = registry.borrow_mut();
         registry.passes += 1;
         registry.passes
@@ -164,13 +183,13 @@ fn begin_pass() -> u64 {
 }
 
 fn another_pass_ran_since(pass: u64) -> bool {
-    REGISTRY.with(|registry| registry.borrow().passes != pass)
+    registry(|registry| registry.borrow().passes != pass)
 }
 
 /// Polls every job counted against `owners` once and pushes the outcome of each one that
 /// finished to the worker before polling the next. Returns whether any promise settled.
 fn poll_jobs(owners: &[JobOwner], cx: &mut std::task::Context<'_>) -> Result<bool, PhpThrow> {
-    let ids: Vec<u64> = REGISTRY.with(|registry| {
+    let ids: Vec<u64> = registry(|registry| {
         registry
             .borrow()
             .rust_jobs
@@ -181,7 +200,7 @@ fn poll_jobs(owners: &[JobOwner], cx: &mut std::task::Context<'_>) -> Result<boo
     });
     let mut settled = false;
     for id in ids {
-        let future = REGISTRY.with(|registry| {
+        let future = registry(|registry| {
             registry
                 .borrow_mut()
                 .rust_jobs
@@ -194,15 +213,14 @@ fn poll_jobs(owners: &[JobOwner], cx: &mut std::task::Context<'_>) -> Result<boo
         match future.as_mut().poll(cx) {
             std::task::Poll::Pending => {
                 // The slot is gone when the job's own future ran plugin code that cancelled it.
-                REGISTRY.with(|registry| {
+                registry(|registry| {
                     if let Some(job) = registry.borrow_mut().rust_jobs.get_mut(&id) {
                         job.future = Some(future);
                     }
                 });
             }
             std::task::Poll::Ready(outcome) => {
-                let known =
-                    REGISTRY.with(|registry| registry.borrow_mut().rust_jobs.shift_remove(&id));
+                let known = registry(|registry| registry.borrow_mut().rust_jobs.shift_remove(&id));
                 if known.is_some() {
                     push_settle(id, outcome)?;
                     settled = true;
@@ -274,7 +292,7 @@ pub(crate) fn tick(
         }
     }
     Ok(match index {
-        Some(id) => REGISTRY.with(|registry| registry.borrow().rust_jobs.contains_key(&id)) as i64,
+        Some(id) => registry(|registry| registry.borrow().rust_jobs.contains_key(&id)) as i64,
         None => count(owner),
     })
 }
@@ -283,7 +301,7 @@ pub(crate) fn tick(
 /// throws. Composer's cancellers throw only for a job that had started and abort a queued one
 /// silently.
 pub(crate) fn cancel(id: u64) -> Option<PhpThrow> {
-    let job = REGISTRY.with(|registry| registry.borrow_mut().rust_jobs.shift_remove(&id))?;
+    let job = registry(|registry| registry.borrow_mut().rust_jobs.shift_remove(&id))?;
     job.started.get().then_some(job.canceled)
 }
 
@@ -294,7 +312,7 @@ pub(crate) fn record_internal_job(
     owner: JobOwner,
     abort_handle: Option<futures::future::AbortHandle>,
 ) -> InternalJobGuard {
-    REGISTRY.with(|registry| {
+    registry(|registry| {
         let mut registry = registry.borrow_mut();
         let id = registry.next_internal_id;
         registry.next_internal_id += 1;
@@ -308,7 +326,7 @@ pub(crate) struct InternalJobGuard(u64);
 
 impl Drop for InternalJobGuard {
     fn drop(&mut self) {
-        REGISTRY.with(|registry| {
+        registry(|registry| {
             registry.borrow_mut().internal_jobs.shift_remove(&self.0);
         });
     }
@@ -317,7 +335,7 @@ impl Drop for InternalJobGuard {
 /// Cancels the requests the Rust side is awaiting on `owners`, or on every service when `owners`
 /// is `None`.
 pub(crate) fn abort_internal_jobs(owners: Option<&[JobOwner]>) {
-    let handles: Vec<futures::future::AbortHandle> = REGISTRY.with(|registry| {
+    let handles: Vec<futures::future::AbortHandle> = registry(|registry| {
         registry
             .borrow()
             .internal_jobs
@@ -335,7 +353,7 @@ pub(crate) fn abort_internal_jobs(owners: Option<&[JobOwner]>) {
 /// The report of a promise that had already settled when it crossed arrives before the Rust side
 /// has decoded the promise's handle, so an unknown id is recorded too.
 pub(crate) fn settle_php_promise(id: u64, outcome: Result<RpcValue, PhpThrow>) {
-    let waker = REGISTRY.with(|registry| {
+    let waker = registry(|registry| {
         match registry
             .borrow_mut()
             .php_promises
@@ -359,7 +377,7 @@ pub(crate) async fn await_php_promise(id: u64) -> anyhow::Result<RpcValue> {
         if let Some(outcome) = take_php_promise_outcome(id) {
             return std::task::Poll::Ready(outcome);
         }
-        let owners: Vec<JobOwner> = REGISTRY.with(|registry| {
+        let owners: Vec<JobOwner> = registry(|registry| {
             registry
                 .borrow()
                 .rust_jobs
@@ -378,7 +396,7 @@ pub(crate) async fn await_php_promise(id: u64) -> anyhow::Result<RpcValue> {
                 return std::task::Poll::Ready(outcome);
             }
         }
-        REGISTRY.with(|registry| {
+        registry(|registry| {
             let mut registry = registry.borrow_mut();
             registry
                 .php_promises
@@ -395,7 +413,7 @@ pub(crate) async fn await_php_promise(id: u64) -> anyhow::Result<RpcValue> {
 }
 
 fn take_php_promise_outcome(id: u64) -> Option<Result<RpcValue, PhpThrow>> {
-    REGISTRY.with(|registry| {
+    registry(|registry| {
         let mut registry = registry.borrow_mut();
         match registry.php_promises.get(&id) {
             Some(PhpPromise::Settled(_)) => match registry.php_promises.shift_remove(&id) {
@@ -412,7 +430,7 @@ struct ParkedOnPhpPromise(u64);
 
 impl Drop for ParkedOnPhpPromise {
     fn drop(&mut self) {
-        REGISTRY.with(|registry| {
+        registry(|registry| {
             let mut registry = registry.borrow_mut();
             registry.php_waiting.retain(|id| *id != self.0);
             if matches!(
@@ -427,7 +445,7 @@ impl Drop for ParkedOnPhpPromise {
 
 /// The PHP-owned promises a Rust future is parked on and the worker has not reported on yet.
 pub(crate) fn parked_php_promises() -> Vec<u64> {
-    REGISTRY.with(|registry| {
+    registry(|registry| {
         let registry = registry.borrow();
         registry
             .php_waiting

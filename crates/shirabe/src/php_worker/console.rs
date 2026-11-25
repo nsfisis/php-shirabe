@@ -2,10 +2,13 @@
 //! defined under the RPC crate's `php/runtime/`), which runs plugin-provided commands, and the
 //! built-in commands those run back on this side. This module has no Composer counterpart.
 
+use crate::command::BaseCommand;
 use crate::composer::ComposerHandle;
 use crate::console::Application;
 use crate::io::IOInterface;
 use crate::php_worker::call::PhpCall;
+use crate::php_worker::context;
+use crate::php_worker::proxy::PhpCommandProxy;
 use crate::php_worker::rpc::entity::entity_value;
 use crate::php_worker::throwable::throw_into_error;
 use crate::util::sync_executor::block_on;
@@ -59,24 +62,23 @@ pub(crate) struct PhpConsoleApplicationContext {
     app: std::cell::RefCell<Option<PhpEntityHandle>>,
 }
 
-thread_local! {
-    /// Handles of the `PhpCommandProxy` instances built since the last drain; drained into the
-    /// console application context by `Application::register_worker_console_commands`.
-    pub(crate) static PENDING_COMMAND_HANDLES: std::cell::RefCell<Vec<PhpEntityHandle>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-
-    /// The published context, read by `PhpCommandProxy::run` at execution time.
-    pub(crate) static CONSOLE_APP_CONTEXT: std::cell::RefCell<Option<std::rc::Rc<PhpConsoleApplicationContext>>> =
-        const { std::cell::RefCell::new(None) };
+/// The worker entities behind the commands that are worker-hosted.
+pub(crate) fn worker_command_handles(
+    commands: &[std::rc::Rc<std::cell::RefCell<dyn BaseCommand>>],
+) -> Vec<PhpEntityHandle> {
+    commands
+        .iter()
+        .filter_map(|command| {
+            (&*command.borrow() as &dyn std::any::Any)
+                .downcast_ref::<PhpCommandProxy>()
+                .map(|proxy| proxy.handle().clone())
+        })
+        .collect()
 }
 
-/// Clears handles a failed earlier collection may have left behind.
-pub(crate) fn reset_pending_plugin_command_handles() {
-    PENDING_COMMAND_HANDLES.with(|handles| handles.borrow_mut().clear());
-}
-
-pub(crate) fn take_pending_plugin_command_handles() -> Vec<PhpEntityHandle> {
-    PENDING_COMMAND_HANDLES.with(|handles| std::mem::take(&mut *handles.borrow_mut()))
+/// The published handoff, read by a worker-hosted command at execution time.
+pub(crate) fn console_application_context() -> Option<std::rc::Rc<PhpConsoleApplicationContext>> {
+    context::with(|context| context.console_application.borrow().clone())
 }
 
 pub(crate) fn publish_console_application_context(
@@ -98,7 +100,7 @@ pub(crate) fn publish_console_application_context(
         plugin_commands: std::cell::RefCell::new(plugin_commands),
         app: std::cell::RefCell::new(None),
     });
-    CONSOLE_APP_CONTEXT.with(|slot| *slot.borrow_mut() = Some(context));
+    context::with(|slot| *slot.console_application.borrow_mut() = Some(context));
 }
 
 /// Adds command entities to the published handoff, for commands registered after it was
@@ -107,8 +109,7 @@ pub(crate) fn publish_console_application_context(
 pub(crate) fn extend_console_application_commands(
     handles: Vec<PhpEntityHandle>,
 ) -> anyhow::Result<()> {
-    let context = CONSOLE_APP_CONTEXT
-        .with(|slot| slot.borrow().clone())
+    let context = console_application_context()
         .expect("only an application that published the handoff extends it");
     for handle in handles {
         if let Some(app) = context.app.borrow().as_ref() {
@@ -126,8 +127,7 @@ pub(crate) fn extend_console_application_commands(
 pub(crate) fn extend_console_application_rust_command(
     metadata: RustCommandMetadata,
 ) -> anyhow::Result<()> {
-    let context = CONSOLE_APP_CONTEXT
-        .with(|slot| slot.borrow().clone())
+    let context = console_application_context()
         .expect("only an application that published the handoff extends it");
     let app = context.app.borrow().clone();
     if let Some(app) = app {
@@ -168,14 +168,6 @@ impl PhpConsoleApplicationContext {
     }
 }
 
-thread_local! {
-    /// The application answering `__shirabe_run_rust_command` callbacks from the plugin
-    /// worker's reverse command stubs; registered when plugin commands are collected.
-    static WORKER_REVERSE_APPLICATION: std::cell::RefCell<
-        Option<std::rc::Weak<std::cell::RefCell<Application>>>,
-    > = const { std::cell::RefCell::new(None) };
-}
-
 /// The metadata a worker-side `\Shirabe\RustCommandStub` mirrors of a registered command.
 pub(crate) fn rust_command_metadata(command: &dyn SymfonyCommand) -> RustCommandMetadata {
     RustCommandMetadata {
@@ -192,7 +184,7 @@ pub(crate) fn rust_command_metadata(command: &dyn SymfonyCommand) -> RustCommand
 pub(crate) fn register_worker_reverse_application(
     application: std::rc::Weak<std::cell::RefCell<Application>>,
 ) {
-    WORKER_REVERSE_APPLICATION.with(|slot| *slot.borrow_mut() = Some(application));
+    context::with(|context| *context.reverse_application.borrow_mut() = Some(application));
 }
 
 /// Runs a built-in command on behalf of a plugin-provided command executing in the worker
@@ -200,14 +192,19 @@ pub(crate) fn register_worker_reverse_application(
 /// is re-parsed here and the command runs against this side's application state — helper set
 /// included — writing to the same stdio the worker inherited.
 pub(crate) fn run_worker_reverse_command(name: &BStr, input_line: &BStr) -> anyhow::Result<i64> {
-    let application = WORKER_REVERSE_APPLICATION
-        .with(|slot| slot.borrow().as_ref().and_then(std::rc::Weak::upgrade))
-        .ok_or_else(|| -> anyhow::Error {
-            RuntimeException::new(bformat!(
-                "cannot run command {name}: no application is registered for worker callbacks"
-            ))
-            .into()
-        })?;
+    let application = context::with(|context| {
+        context
+            .reverse_application
+            .borrow()
+            .as_ref()
+            .and_then(std::rc::Weak::upgrade)
+    })
+    .ok_or_else(|| -> anyhow::Error {
+        RuntimeException::new(bformat!(
+            "cannot run command {name}: no application is registered for worker callbacks"
+        ))
+        .into()
+    })?;
     let command = application.borrow_mut().find(name)?;
     // PHP's `(string) $input` omits the command name when the input was built without an
     // explicit `command` entry, but the merged definition binds the first positional token to

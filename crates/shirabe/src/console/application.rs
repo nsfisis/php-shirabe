@@ -25,8 +25,7 @@ use crate::json::JsonValidationException;
 use crate::php_worker::console::{
     RustCommandMetadata, extend_console_application_commands,
     extend_console_application_rust_command, publish_console_application_context,
-    register_worker_reverse_application, reset_pending_plugin_command_handles,
-    rust_command_metadata, take_pending_plugin_command_handles,
+    register_worker_reverse_application, rust_command_metadata, worker_command_handles,
 };
 use crate::php_worker::proxy::PhpCommandProxy;
 use crate::php_worker::rpc::dispatch::find_file_in_registered_loaders;
@@ -511,8 +510,7 @@ impl Application {
         &mut self,
     ) -> anyhow::Result<Vec<std::rc::Rc<std::cell::RefCell<dyn SymfonyCommand>>>> {
         let mut commands: Vec<std::rc::Rc<std::cell::RefCell<dyn SymfonyCommand>>> = vec![];
-
-        reset_pending_plugin_command_handles();
+        let mut worker_commands = Vec::new();
 
         let mut composer = self.get_composer(false, Some(false), None)?;
         if composer.is_none() {
@@ -551,6 +549,7 @@ impl Application {
                 // The is_array / instanceof BaseCommand checks PHP performs on the raw
                 // getCommands value live in the adapter.
                 let new_commands = provider.get_commands()?;
+                worker_commands.extend(worker_command_handles(&new_commands));
                 commands.extend(
                     new_commands.into_iter().map(|command| {
                         command as std::rc::Rc<std::cell::RefCell<dyn SymfonyCommand>>
@@ -559,10 +558,7 @@ impl Application {
             }
 
             if !commands.is_empty() {
-                self.register_worker_console_commands(
-                    Some(&composer),
-                    take_pending_plugin_command_handles(),
-                )?;
+                self.register_worker_console_commands(Some(&composer), worker_commands)?;
             }
         }
 
@@ -2358,13 +2354,14 @@ impl ApplicationHandle {
                                             )?;
                                         }
 
-                                        let cmd = PhpCommandProxy::new_script_command(handle)?;
+                                        let cmd =
+                                            PhpCommandProxy::new_script_command(handle.clone())?;
                                         application.borrow_mut().register_worker_console_commands(
                                             composer_opt
                                                 .as_ref()
                                                 .and_then(|c| c.as_full())
                                                 .as_ref(),
-                                            take_pending_plugin_command_handles(),
+                                            vec![handle],
                                         )?;
                                         std::rc::Rc::new(std::cell::RefCell::new(cmd))
                                     } else {

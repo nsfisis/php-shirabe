@@ -2,6 +2,7 @@
 //! name them in frames.
 
 use crate::package::PackageInterfaceHandle;
+use crate::php_worker::context;
 use crate::php_worker::rpc::entity::{Bindings, Call, Entity, EntityArg, PropertyAccess};
 use crate::repository::RepositoryInterfaceHandle;
 use bstr::{BStr, BString, ByteSlice as _};
@@ -81,7 +82,7 @@ impl<H: Entity> Slot for Registered<H> {
 }
 
 #[derive(Debug, Default)]
-struct RustEntityTable {
+pub(crate) struct RustEntityTable {
     slots: IndexMap<u64, std::rc::Rc<dyn Slot>>,
     /// `Slot::address` => Rust entity id.
     by_address: IndexMap<usize, u64>,
@@ -120,23 +121,24 @@ impl RustEntityTable {
     }
 }
 
-thread_local! {
-    /// The Rust entity table. Entries are strong references held while the child-side stub lives;
-    /// a ReleaseHandle notification (sent by the stub's `__destruct`) removes the entry. Ids are
-    /// monotonically increasing and never reused, so a released id can never be confused with a
-    /// later entity (no generation counter is needed). A slot holds its entity strongly, so the
-    /// address of a registered entity is not reused either.
-    /// TODO(plugin): thread-local while the worker and its stub intern table are
-    /// process-global; the session lock serializes calls, and every dispatch currently runs on
-    /// the thread that registered the entity, but an id minted on one thread is invisible
-    /// to another.
-    static RUST_ENTITY_TABLE: std::cell::RefCell<RustEntityTable> = {
-        shirabe_php_rpc::set_release_rust_entity_hook(|entity_id| {
-            let released = RUST_ENTITY_TABLE.with(|table| table.borrow_mut().release(entity_id));
-            drop(released);
-        });
-        std::cell::RefCell::new(RustEntityTable::default())
-    };
+/// The Rust entity table of this thread's worker session. Entries are strong references held
+/// while the child-side stub lives; a ReleaseHandle notification (sent by the stub's
+/// `__destruct`) removes the entry. Ids are monotonically increasing and never reused, so a
+/// released id can never be confused with a later entity (no generation counter is needed). A
+/// slot holds its entity strongly, so the address of a registered entity is not reused either.
+///
+/// An entity that holds a PHP entity handle, directly or not, keeps a PHP object alive whose stub
+/// keeps the entity alive in turn. The cycle spans both processes, so neither side collects it,
+/// and it lasts as long as the session.
+fn table<R>(f: impl FnOnce(&std::cell::RefCell<RustEntityTable>) -> R) -> R {
+    context::with(|context| f(&context.entity_table))
+}
+
+/// Drops the entry of a Rust entity the worker released. The entity itself is dropped after the
+/// table is no longer borrowed, as dropping it may release further entities.
+pub(crate) fn release(entity_id: u64) {
+    let released = table(|table| table.borrow_mut().release(entity_id));
+    drop(released);
 }
 
 /// Registers an entity in the Rust entity table, interned by the allocation it points to, and
@@ -144,7 +146,7 @@ thread_local! {
 pub(crate) fn register<H: Entity>(entity: H) -> Result<(u64, &'static Bindings<H>), PhpThrow> {
     let class = entity.class()?;
     let slot: std::rc::Rc<dyn Slot> = std::rc::Rc::new(Registered { entity, class });
-    let (entity_id, slot) = RUST_ENTITY_TABLE.with(|table| {
+    let (entity_id, slot) = table(|table| {
         table
             .borrow_mut()
             .intern(slot, |existing| existing.as_any().is::<Registered<H>>())
@@ -158,7 +160,7 @@ pub(crate) fn register<H: Entity>(entity: H) -> Result<(u64, &'static Bindings<H
 
 /// The entity of kind `H` a Rust entity id names.
 pub(crate) fn lookup<H: Entity>(entity_id: u64) -> Option<H> {
-    let slot = RUST_ENTITY_TABLE.with(|table| table.borrow().slots.get(&entity_id).cloned())?;
+    let slot = table(|table| table.borrow().slots.get(&entity_id).cloned())?;
     slot.as_any()
         .downcast_ref::<Registered<H>>()
         .map(|registered| registered.entity.clone())
@@ -166,7 +168,7 @@ pub(crate) fn lookup<H: Entity>(entity_id: u64) -> Option<H> {
 
 /// Every registered entity of kind `H`.
 pub(crate) fn entities<H: Entity>() -> Vec<H> {
-    RUST_ENTITY_TABLE.with(|table| {
+    table(|table| {
         table
             .borrow()
             .slots
@@ -188,7 +190,7 @@ pub(crate) fn call(
     args: &[RpcValue],
     out_params: &mut IndexMap<u32, RpcValue>,
 ) -> Result<RpcValue, PhpThrow> {
-    let slot = RUST_ENTITY_TABLE.with(|table| table.borrow().slots.get(&entity_id).cloned());
+    let slot = table(|table| table.borrow().slots.get(&entity_id).cloned());
     match slot {
         Some(slot) => slot.call(method, args, out_params),
         None => Err(PhpThrow::runtime(bformat!(

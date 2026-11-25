@@ -8,6 +8,7 @@ pub mod call;
 pub mod callable;
 pub mod codec;
 pub(crate) mod console;
+pub(crate) mod context;
 pub mod diagnostics;
 pub mod error_handler;
 pub(crate) mod installed_versions;
@@ -21,7 +22,7 @@ pub(crate) mod throwable;
 pub mod xdebug;
 
 use bstr::{BStr, BString};
-use shirabe_php_rpc::WorkerConfig;
+use shirabe_php_rpc::{WorkerConfig, WorkerHooks};
 use shirabe_php_shim::php_str;
 
 /// The worker-side classes of this crate, under `php/runtime/`.
@@ -40,7 +41,10 @@ const RUNTIME_FILES: &[(&BStr, &[u8])] = &[
 /// throws is rebuilt (see [`throwable::throw_into_error`]). Called once at startup, before
 /// anything can spawn the worker.
 pub fn install() {
-    shirabe_php_rpc::set_worker_config_provider(worker_config);
+    shirabe_php_rpc::install(WorkerHooks {
+        config: worker_config,
+        release_rust_entity: Some(rpc::table::release),
+    });
     shirabe_php_rpc::set_throw_reviver(throwable::throw_into_error);
 }
 

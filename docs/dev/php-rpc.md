@@ -15,8 +15,8 @@ The child is started with the following arguments:
 
 * `-d serialize_precision=-1` for stable float formatting of `serialize()`/`unserialize()`
 * `-d phar.require_hash=0` (see [docs/dev/composer-runtime-bundle.md](./composer-runtime-bundle.md))
-* the `-d` settings and environment variables of the `WorkerConfig` the embedder registers
-  with `set_worker_config_provider`, asked for at spawn time. The `shirabe` crate registers
+* the `-d` settings and environment variables of the `WorkerConfig` the embedder's
+  `WorkerHooks` build, asked for at spawn time (see "Sessions" below). The `shirabe` crate registers
   `-d xdebug.mode=off`, together with `XDEBUG_MODE=off` in its environment, unless
   `COMPOSER_ALLOW_XDEBUG` is set (see [docs/dev/xdebug.md](./xdebug.md))
 
@@ -122,7 +122,7 @@ Each side keeps a table of its own objects that a handle held by the other side 
 - The Rust entity table is on the Rust side and maps a Rust entity id to a Rust object.
 - The PHP entity table is on the PHP side and maps a PHP entity id to a PHP object.
 
-The Rust entity table (`RUST_ENTITY_TABLE`) holds each entry strongly while the PHP-side object
+The Rust entity table holds each entry strongly while the PHP-side object
 standing for it lives: that object's destructor sends `ReleaseHandle`, and the entry is removed.
 The same Rust object is always sent with the same Rust entity id.
 
@@ -182,10 +182,25 @@ frames until the `Return` (or `Throw`) for that call comes. When a frame is a ca
 side instead, it handles the call, sends the answer back, and goes on waiting. Handling such a call
 may send further calls, so calls can nest to any depth.
 
-The worker is a single child shared by every thread of the process. A reentrant session lock keyed
-by thread ID (`SessionGuard`) keeps the calls of one thread together: the thread that made the
-outermost call re-enters the session for the nested ones, and other threads block until the whole
-outermost call completes.
+## Sessions
+
+A worker belongs to one thread. The thread spawns it on its first call and ends it when the thread
+ends: the socket is shut down, which ends the worker's request loop, and the worker runs its
+shutdown functions and exits. Everything that names state inside the worker lives beside it in the
+thread's session (`shirabe_php_rpc::session`): the PHP entity handles and the releases still to
+send, how far the environment journal has been replayed, and the depth of the call in flight. The
+embedder keeps its half of the tables (the Rust entity table, the promise registry) per thread as
+well, so the ids the two sides exchange always name state of the same session, and a thread never
+sees a handle minted by another.
+
+Nested calls re-enter the session the outermost call opened (`SessionGuard`); the environment is
+replayed only when the outermost call starts.
+
+The embedder installs its `WorkerHooks` once per process, before any thread spawns a worker: the
+`WorkerConfig` a worker is spawned with, and the function that drops the Rust entity a
+`ReleaseHandle` names. An embedder that never hands a Rust entity to PHP installs no release
+function, and a `ReleaseHandle` is then a protocol violation. Using the worker before the hooks are
+installed is a bug and panics.
 
 ## Error handling
 

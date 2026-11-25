@@ -10,6 +10,7 @@
 //! Strings and array keys are byte strings (`BString`), matching PHP's string semantics: the
 //! codec must round-trip non-UTF-8 byte sequences losslessly.
 
+use crate::session;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{ToPhpString, canonical_int_key, utf8_text};
@@ -27,9 +28,10 @@ pub struct RustEntityHandle {
 /// The worker's PHP entity table keeps the entity alive while any clone of the handle lives. One
 /// PHP entity id has one shared entry on this side however many times its handle is decoded, and
 /// dropping the last clone queues a `ReleaseHandle`, which goes out ahead of the next frame sent to
-/// the worker. Handles compare equal exactly when they name the same entity.
+/// the worker. Handles compare equal exactly when they name the same entity. A handle belongs to
+/// the session of the thread that decoded it (see [`crate::session`]).
 #[derive(Debug, Clone)]
-pub struct PhpEntityHandle(std::sync::Arc<PhpEntityHandleEntry>);
+pub struct PhpEntityHandle(std::rc::Rc<PhpEntityHandleEntry>);
 
 #[derive(Debug)]
 struct PhpEntityHandleEntry {
@@ -39,19 +41,11 @@ struct PhpEntityHandleEntry {
     implements: Vec<BString>,
 }
 
+/// The PHP entity handles of a session.
 #[derive(Debug, Default)]
-struct PhpEntityHandleTable {
-    live: IndexMap<u64, std::sync::Weak<PhpEntityHandleEntry>>,
+pub(crate) struct PhpEntityHandleTable {
+    live: IndexMap<u64, std::rc::Weak<PhpEntityHandleEntry>>,
     released: Vec<u64>,
-}
-
-static PHP_ENTITY_HANDLES: std::sync::LazyLock<std::sync::Mutex<PhpEntityHandleTable>> =
-    std::sync::LazyLock::new(std::sync::Mutex::default);
-
-fn php_entity_handles() -> std::sync::MutexGuard<'static, PhpEntityHandleTable> {
-    PHP_ENTITY_HANDLES
-        .lock()
-        .unwrap_or_else(|e| panic!("PHP RPC: PHP entity handle table mutex poisoned: {e}"))
 }
 
 impl PhpEntityHandle {
@@ -60,26 +54,22 @@ impl PhpEntityHandle {
         class: BString,
         implements: Vec<BString>,
     ) -> PhpEntityHandle {
-        let mut table = php_entity_handles();
-        if let Some(entry) = table
-            .live
-            .get(&entity_id)
-            .and_then(std::sync::Weak::upgrade)
-        {
-            return PhpEntityHandle(entry);
-        }
-        // A release still queued for this PHP entity id has not reached the worker, so its PHP
-        // entity table entry is intact and this handle takes it over.
-        table.released.retain(|&released| released != entity_id);
-        let entry = std::sync::Arc::new(PhpEntityHandleEntry {
-            entity_id,
-            class,
-            implements,
-        });
-        table
-            .live
-            .insert(entity_id, std::sync::Arc::downgrade(&entry));
-        PhpEntityHandle(entry)
+        session::with(|session| {
+            let mut table = session.php_entity_handles.borrow_mut();
+            if let Some(entry) = table.live.get(&entity_id).and_then(std::rc::Weak::upgrade) {
+                return PhpEntityHandle(entry);
+            }
+            // A release still queued for this PHP entity id has not reached the worker, so its PHP
+            // entity table entry is intact and this handle takes it over.
+            table.released.retain(|&released| released != entity_id);
+            let entry = std::rc::Rc::new(PhpEntityHandleEntry {
+                entity_id,
+                class,
+                implements,
+            });
+            table.live.insert(entity_id, std::rc::Rc::downgrade(&entry));
+            PhpEntityHandle(entry)
+        })
     }
 
     pub(crate) fn entity_id(&self) -> u64 {
@@ -97,7 +87,7 @@ impl PhpEntityHandle {
 
 impl PartialEq for PhpEntityHandle {
     fn eq(&self, other: &PhpEntityHandle) -> bool {
-        std::sync::Arc::ptr_eq(&self.0, &other.0)
+        std::rc::Rc::ptr_eq(&self.0, &other.0)
     }
 }
 
@@ -111,24 +101,27 @@ impl std::hash::Hash for PhpEntityHandle {
 
 impl Drop for PhpEntityHandleEntry {
     fn drop(&mut self) {
-        let mut table = php_entity_handles();
-        // The PHP entity id may already name a newer entry, decoded after this one became
-        // unreachable.
-        let current = table
-            .live
-            .get(&self.entity_id)
-            .is_some_and(|live| std::ptr::eq(live.as_ptr(), self));
-        if current {
-            table.live.swap_remove(&self.entity_id);
-            table.released.push(self.entity_id);
-        }
+        // A handle dropped while its thread ends outlives the session and the worker with it.
+        session::try_with(|session| {
+            let mut table = session.php_entity_handles.borrow_mut();
+            // The PHP entity id may already name a newer entry, decoded after this one became
+            // unreachable.
+            let current = table
+                .live
+                .get(&self.entity_id)
+                .is_some_and(|live| std::ptr::eq(live.as_ptr(), self));
+            if current {
+                table.live.swap_remove(&self.entity_id);
+                table.released.push(self.entity_id);
+            }
+        });
     }
 }
 
 /// Takes the PHP entity ids whose last handle has dropped since the previous call, for the
 /// `ReleaseHandle` frames that go out ahead of the next frame.
 pub(crate) fn take_released_php_entity_ids() -> Vec<u64> {
-    std::mem::take(&mut php_entity_handles().released)
+    session::with(|session| std::mem::take(&mut session.php_entity_handles.borrow_mut().released))
 }
 
 /// The `O:` record of a serialized PHP object: a class name and a property table, with the

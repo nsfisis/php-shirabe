@@ -52,21 +52,6 @@ static NEXT_CORR_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64
 /// Allocates a Rust entity id. Ids start at 1, like the worker's PHP entity ids.
 static NEXT_ENTITY_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
-thread_local! {
-    /// Listener for the ReleaseHandle notifications the worker sends, thread-local like the Rust
-    /// entity table it prunes.
-    static RELEASE_RUST_ENTITY_HOOK: std::cell::RefCell<Option<Box<dyn Fn(u64)>>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// Registers the listener invoked with the released Rust entity id whenever a ReleaseHandle
-/// notification arrives on this thread. Replaces any previously registered listener.
-pub fn set_release_rust_entity_hook(hook: impl Fn(u64) + 'static) {
-    RELEASE_RUST_ENTITY_HOOK.with(|slot| {
-        *slot.borrow_mut() = Some(Box::new(hook));
-    });
-}
-
 pub fn alloc_entity_id() -> u64 {
     NEXT_ENTITY_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
@@ -202,8 +187,7 @@ fn rpc_call(
     request: impl FnOnce(u64) -> Frame,
     dispatcher: &mut dyn RustMethodDispatcher,
 ) -> anyhow::Result<Result<RpcValue, PhpThrow>> {
-    // Held for the whole logical call session; nested calls from the same thread (issued by a
-    // dispatcher handler) re-enter immediately, other threads are serialized.
+    // Held for the whole logical call; nested calls (issued by a dispatcher handler) re-enter it.
     let session = session::SessionGuard::enter();
     if session.is_outermost() {
         env::flush()?;
@@ -295,16 +279,14 @@ fn rpc_call(
                 send_frame(&reply)?;
             }
             Frame::ReleaseHandle { entity_id } => {
-                // A one-way notification sent by a child-side stub's __destruct; the shirabe crate
-                // registers a hook that drops the matching Rust entity table entry.
-                // TODO(plugin): the hook and the Rust entity table are thread-local while the
-                // worker is process-global, so a release of an entity registered on another
-                // thread is dropped here, whether or not this thread has a hook.
-                RELEASE_RUST_ENTITY_HOOK.with(|hook| {
-                    if let Some(hook) = hook.borrow().as_ref() {
-                        hook(entity_id);
-                    }
+                // A one-way notification sent by a child-side stub's __destruct.
+                let release = session::hooks().release_rust_entity.unwrap_or_else(|| {
+                    panic!(
+                        "PHP RPC: protocol violation — the worker released Rust entity id \
+                         {entity_id}, but the embedder hands no Rust entity to PHP"
+                    )
                 });
+                release(entity_id);
                 continue;
             }
             other => panic!(

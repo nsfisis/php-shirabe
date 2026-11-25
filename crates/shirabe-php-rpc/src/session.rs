@@ -1,71 +1,96 @@
-//! Thread-ID based reentrant session lock.
+//! The worker session: the PHP worker and everything that refers to the state inside it.
 //!
-//! Guarantees at most one logical RPC "call session" is in flight against the shared worker at
-//! any time, while allowing the owning thread to recurse into it freely (a handler may itself
-//! call back into the other side). A different thread attempting to start a session blocks until
-//! the entire outer session (including all of its nested calls) completes — it is never rejected
-//! or panicked on, only serialized. This keeps the "exactly one child process" invariant intact
-//! even when multiple OS threads use this crate concurrently, which happens today only under
-//! `cargo test`'s parallel test harness but is not assumed to be forbidden in the future.
+//! A session belongs to one thread. The thread spawns its worker on first use and ends it when the
+//! thread ends, and the PHP entity handles, the environment the worker has been told about and the
+//! depth of the call in flight live beside it. The embedder keeps the Rust half of the session
+//! (the entities it hands to PHP, the jobs behind its promises) per thread as well, so a handle
+//! minted on one thread is never looked up on another: each thread talks to a worker of its own.
+//!
+//! Calls nest: a dispatcher serving a request from the worker may call back into it, and such a
+//! call re-enters the session the outer call opened.
 
-struct SessionLock {
-    owner: std::sync::Mutex<Option<(std::thread::ThreadId, u32)>>,
-    cvar: std::sync::Condvar,
+use crate::value::PhpEntityHandleTable;
+use crate::worker::{Worker, WorkerConfig};
+
+/// What the embedder plugs into every session. It is installed once per process, before any
+/// session spawns its worker.
+#[derive(Debug, Clone, Copy)]
+pub struct WorkerHooks {
+    /// Builds the [`WorkerConfig`] a worker is spawned with. It is asked at spawn time, so a
+    /// setting that depends on the environment sees the environment of that moment.
+    pub config: fn() -> WorkerConfig,
+    /// Drops the Rust entity a `ReleaseHandle` names, on the thread of the session it arrives in.
+    /// `None` declares that the embedder never hands a Rust entity to PHP, so a `ReleaseHandle` is
+    /// a protocol violation.
+    pub release_rust_entity: Option<fn(u64)>,
 }
 
-impl SessionLock {
-    /// Returns whether this acquisition opened the session rather than re-entering one.
-    fn acquire(&self) -> bool {
-        let mut owner = self.owner.lock().unwrap();
-        let me = std::thread::current().id();
-        loop {
-            match *owner {
-                None => {
-                    *owner = Some((me, 1));
-                    return true;
-                }
-                Some((tid, depth)) if tid == me => {
-                    *owner = Some((me, depth + 1));
-                    return false;
-                }
-                Some(_) => {
-                    owner = self.cvar.wait(owner).unwrap();
-                }
-            }
-        }
-    }
-
-    fn release(&self) {
-        let mut owner = self.owner.lock().unwrap();
-        let me = std::thread::current().id();
-        match *owner {
-            Some((tid, depth)) if tid == me => {
-                if depth == 1 {
-                    *owner = None;
-                    self.cvar.notify_all();
-                } else {
-                    *owner = Some((me, depth - 1));
-                }
-            }
-            _ => unreachable!("SessionLock::release without a matching acquire on this thread"),
-        }
-    }
+impl WorkerHooks {
+    /// The hooks of an embedder that adds nothing to the worker and hands no Rust entity to PHP.
+    pub const STANDALONE: WorkerHooks = WorkerHooks {
+        config: WorkerConfig::default,
+        release_rust_entity: None,
+    };
 }
 
-static SESSION: std::sync::LazyLock<SessionLock> = std::sync::LazyLock::new(|| SessionLock {
-    owner: std::sync::Mutex::new(None),
-    cvar: std::sync::Condvar::new(),
-});
+static HOOKS: std::sync::OnceLock<WorkerHooks> = std::sync::OnceLock::new();
 
-/// RAII guard; acquired once at the outermost `rpc_call`, re-entered (depth += 1, no blocking)
-/// by nested calls from the same thread.
+/// Installs the embedder's hooks. A second installation is ignored.
+pub fn install(hooks: WorkerHooks) {
+    let _ = HOOKS.set(hooks);
+}
+
+pub(crate) fn hooks() -> &'static WorkerHooks {
+    HOOKS.get().unwrap_or_else(|| {
+        panic!(
+            "PHP RPC: the worker is used before shirabe_php_rpc::install is called; it would lack \
+             the embedder's settings and entry points for the rest of the process"
+        )
+    })
+}
+
+#[derive(Default)]
+pub(crate) struct Session {
+    pub(crate) worker: std::cell::RefCell<Option<Worker>>,
+    pub(crate) php_entity_handles: std::cell::RefCell<PhpEntityHandleTable>,
+    /// How many recorded environment mutations the worker has been told about.
+    pub(crate) env_synced: std::cell::Cell<usize>,
+    depth: std::cell::Cell<u32>,
+}
+
+thread_local! {
+    static SESSION: Session = Session::default();
+}
+
+/// Runs `f` on this thread's session.
+pub(crate) fn with<R>(f: impl FnOnce(&Session) -> R) -> R {
+    SESSION.with(f)
+}
+
+/// Runs `f` on this thread's session, unless the thread is ending and the session is gone.
+pub(crate) fn try_with<R>(f: impl FnOnce(&Session) -> R) -> Option<R> {
+    SESSION.try_with(f).ok()
+}
+
+/// Whether this thread's session has spawned its worker. Callers that only need to mirror state
+/// into an already-running worker use this to avoid spawning a worker that would have nothing to
+/// observe.
+pub fn worker_is_running() -> bool {
+    with(|session| session.worker.borrow().is_some())
+}
+
+/// RAII guard of one call into the worker; nested calls re-enter the session.
 pub struct SessionGuard {
     outermost: bool,
 }
 
 impl SessionGuard {
     pub fn enter() -> Self {
-        let outermost = SESSION.acquire();
+        let outermost = with(|session| {
+            let depth = session.depth.get();
+            session.depth.set(depth + 1);
+            depth == 0
+        });
         SessionGuard { outermost }
     }
 
@@ -78,7 +103,7 @@ impl SessionGuard {
 
 impl Drop for SessionGuard {
     fn drop(&mut self) {
-        SESSION.release();
+        with(|session| session.depth.set(session.depth.get() - 1));
     }
 }
 
@@ -87,30 +112,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn same_thread_reenters_without_blocking() {
+    fn same_thread_reenters() {
         let outer = SessionGuard::enter();
         let inner = SessionGuard::enter();
         assert!(outer.is_outermost());
         assert!(!inner.is_outermost());
-    }
-
-    #[test]
-    fn other_threads_are_serialized() {
-        let concurrent = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
-        let mut handles = Vec::new();
-        for _ in 0..4 {
-            let concurrent = std::sync::Arc::clone(&concurrent);
-            handles.push(std::thread::spawn(move || {
-                for _ in 0..50 {
-                    let _guard = SessionGuard::enter();
-                    let now = concurrent.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                    assert_eq!(now, 0, "two sessions were in flight at once");
-                    concurrent.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-                }
-            }));
-        }
-        for handle in handles {
-            handle.join().unwrap();
-        }
+        drop(inner);
+        drop(outer);
+        assert!(SessionGuard::enter().is_outermost());
     }
 }

@@ -52,6 +52,8 @@ impl Drop for TearDown {
 /// The RepositoryManager / AutoloadGenerator / InstallationManager are what the autoloader-rebuild
 /// path reaches for, which happens for PHP-script and array callables.
 fn create_composer_instance() -> ComposerHandle {
+    // What `main` registers before anything can spawn the PHP worker.
+    shirabe::php_worker::install();
     let composer =
         ComposerHandle::from_rc_unchecked(std::rc::Rc::new(PartialOrFullComposer::new_full()));
     let config = std::rc::Rc::new(Config::new(true, None));
@@ -96,19 +98,24 @@ fn composer_test_dir() -> std::path::PathBuf {
 /// Composer PHP runtime bundle does not carry, so the stand-in under `fixtures/` declares that
 /// class first. In PHP the listeners resolve because the class is the running test class itself.
 fn load_php_listener_class() {
-    static LOADED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
-    LOADED.get_or_init(|| {
-        load_composer_php_runtime();
-        let stub = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/event_dispatcher/fixtures/phpunit_test_case.php");
-        for file in [
-            stub,
-            composer_test_dir().join("TestCase.php"),
-            composer_test_dir().join("EventDispatcher/EventDispatcherTest.php"),
-        ] {
-            let path = path_to_bytes(&file);
-            php_eval(bformat!("require {};", var_export_str(path, true)));
-        }
+    // Once per worker, and a test thread has a worker of its own.
+    thread_local! {
+        static LOADED: std::cell::OnceCell<()> = const { std::cell::OnceCell::new() };
+    }
+    LOADED.with(|loaded| {
+        let _ = loaded.get_or_init(|| {
+            load_composer_php_runtime();
+            let stub = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/event_dispatcher/fixtures/phpunit_test_case.php");
+            for file in [
+                stub,
+                composer_test_dir().join("TestCase.php"),
+                composer_test_dir().join("EventDispatcher/EventDispatcherTest.php"),
+            ] {
+                let path = path_to_bytes(&file);
+                php_eval(bformat!("require {};", var_export_str(path, true)));
+            }
+        });
     });
 }
 

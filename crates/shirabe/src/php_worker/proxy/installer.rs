@@ -3,12 +3,12 @@
 use crate::installer::InstallerInterface;
 use crate::package::PackageInterfaceHandle;
 use crate::php_worker::call::PhpCall;
+use crate::php_worker::context;
 use crate::php_worker::proxy::PhpProxy;
 use crate::php_worker::rpc::entity::entity_value;
 use crate::php_worker::throwable::throw_into_error;
 use crate::repository::InstalledRepositoryInterfaceHandle;
 use bstr::BStr;
-use indexmap::IndexMap;
 use shirabe_php_rpc::{PhpEntityHandle, RpcValue, ToRpcValue};
 
 /// `InstallerInterface` adapter for an installer entity living in the PHP child process: the
@@ -50,18 +50,10 @@ pub(crate) fn installer_is_installed(
     PhpCall::Method(&proxy.handle, BStr::new("isInstalled")).run(vec![repo, package.to_rpc_value()])
 }
 
-thread_local! {
-    /// The installer adapters handed to `InstallationManager::addInstaller` over RPC, keyed by
-    /// the entity. `removeInstaller` arrives carrying the same entity, and the manager compares
-    /// installers by identity, so the adapter it was given has to be found again rather than
-    /// rebuilt.
-    static PHP_INSTALLER_PROXIES: std::cell::RefCell<IndexMap<PhpEntityHandle, std::rc::Rc<dyn InstallerInterface>>> =
-        std::cell::RefCell::new(IndexMap::new());
-}
-
 /// The adapter for an installer entity, building it on first sight.
 pub(crate) fn php_installer_proxy(handle: PhpEntityHandle) -> std::rc::Rc<dyn InstallerInterface> {
-    PHP_INSTALLER_PROXIES.with(|proxies| {
+    context::with(|context| {
+        let proxies = &context.installer_proxies;
         let mut proxies = proxies.borrow_mut();
         if let Some(existing) = proxies.get(&handle) {
             return existing.clone();
@@ -75,7 +67,8 @@ pub(crate) fn php_installer_proxy(handle: PhpEntityHandle) -> std::rc::Rc<dyn In
 
 /// Drops the adapter bookkeeping for an installer entity that left the manager.
 pub(crate) fn forget_php_installer_proxy(handle: &PhpEntityHandle) {
-    PHP_INSTALLER_PROXIES.with(|proxies| {
+    context::with(|context| {
+        let proxies = &context.installer_proxies;
         proxies.borrow_mut().shift_remove(handle);
     });
 }

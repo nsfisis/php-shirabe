@@ -10,13 +10,10 @@
 //! environment is not reflected back into the Rust-side storages.
 
 use crate::transport::call_internal_function;
-use crate::{PhpThrow, RpcValue};
+use crate::{PhpThrow, RpcValue, session};
 use bstr::BStr;
 use shirabe_php_shim::{EnvStorageKind, env_mutations_since};
 use std::os::unix::ffi::OsStrExt as _;
-
-/// How many recorded mutations the worker has already been told about.
-static SYNCED: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
 
 /// The name `__shirabe_sync_env` reads each mutation's target storage under.
 fn storage_name(storage: EnvStorageKind) -> &'static BStr {
@@ -32,8 +29,8 @@ fn storage_name(storage: EnvStorageKind) -> &'static BStr {
 /// Called from the outermost `rpc_call` only, so the `__shirabe_sync_env` call it issues re-enters
 /// the session instead of recursing into another flush.
 pub(crate) fn flush() -> anyhow::Result<()> {
-    let mut synced = SYNCED.lock().unwrap();
-    let (cursor, mutations) = env_mutations_since(*synced);
+    let synced = session::with(|session| session.env_synced.get());
+    let (cursor, mutations) = env_mutations_since(synced);
     if mutations.is_empty() {
         return Ok(());
     }
@@ -53,6 +50,6 @@ pub(crate) fn flush() -> anyhow::Result<()> {
         .collect();
     call_internal_function("__shirabe_sync_env", vec![RpcValue::List(mutations)])?
         .map_err(PhpThrow::into_error)?;
-    *synced = cursor;
+    session::with(|session| session.env_synced.set(cursor));
     Ok(())
 }

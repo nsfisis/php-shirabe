@@ -8,13 +8,19 @@
 
 use crate::io::IOInterface;
 use crate::php_worker::call::PhpCall;
+use crate::php_worker::context;
 use crate::php_worker::rpc::entity::entity_value;
 use crate::php_worker::throwable::throw_into_error;
 use bstr::BStr;
 use shirabe_php_rpc::RpcValue;
 
+/// Runs `f` on the error handler state of this thread's worker session.
+fn state<R>(f: impl FnOnce(&std::cell::RefCell<State>) -> R) -> R {
+    context::with(|context| f(&context.error_handler))
+}
+
 #[derive(Debug)]
-enum State {
+pub(crate) enum State {
     /// The Composer PHP runtime is not loaded into the worker yet. Holds the `$io` of each
     /// handler registered so far, innermost last.
     Pending(Vec<Option<std::rc::Rc<dyn IOInterface>>>),
@@ -22,13 +28,15 @@ enum State {
     Forwarding,
 }
 
-thread_local! {
-    static STATE: std::cell::RefCell<State> = const { std::cell::RefCell::new(State::Pending(Vec::new())) };
+impl Default for State {
+    fn default() -> Self {
+        State::Pending(Vec::new())
+    }
 }
 
 /// `ErrorHandler::register($io)`.
 pub(crate) fn register(io: Option<std::rc::Rc<dyn IOInterface>>) -> anyhow::Result<()> {
-    let io = STATE.with(|state| match &mut *state.borrow_mut() {
+    let io = state(|state| match &mut *state.borrow_mut() {
         State::Pending(stack) => {
             stack.push(io);
             None
@@ -43,7 +51,7 @@ pub(crate) fn register(io: Option<std::rc::Rc<dyn IOInterface>>) -> anyhow::Resu
 
 /// `restore_error_handler()`.
 pub fn restore_error_handler() -> anyhow::Result<()> {
-    let forwarding = STATE.with(|state| match &mut *state.borrow_mut() {
+    let forwarding = state(|state| match &mut *state.borrow_mut() {
         State::Pending(stack) => {
             stack.pop();
             false
@@ -60,7 +68,7 @@ pub fn restore_error_handler() -> anyhow::Result<()> {
 /// Called right after it is loaded there, before any plugin or script code runs.
 pub(crate) fn register_pending() -> anyhow::Result<()> {
     let pending =
-        STATE.with(
+        state(
             |state| match std::mem::replace(&mut *state.borrow_mut(), State::Forwarding) {
                 State::Pending(stack) => stack,
                 State::Forwarding => Vec::new(),

@@ -3,7 +3,7 @@
 use crate::command::{BaseCommand, BaseCommandData};
 use crate::delegate_base_command_trait_impls_to_inner;
 use crate::php_worker::call::PhpCall;
-use crate::php_worker::console::{CONSOLE_APP_CONTEXT, PENDING_COMMAND_HANDLES};
+use crate::php_worker::console::console_application_context;
 use crate::php_worker::runtime;
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_rpc::{FromRpcValue, PhpEntityHandle, RpcValue};
@@ -64,6 +64,10 @@ pub struct PhpCommandProxy {
 }
 
 impl PhpCommandProxy {
+    pub(crate) fn handle(&self) -> &PhpEntityHandle {
+        &self.handle
+    }
+
     pub(crate) fn new(handle: PhpEntityHandle) -> anyhow::Result<Self> {
         let proxy_command = Self::call_metadata_getter(&handle, BStr::new("isProxyCommand"))?;
         Self::build(handle, proxy_command)
@@ -131,7 +135,6 @@ impl PhpCommandProxy {
         let hidden = Self::call_metadata_getter(&handle, BStr::new("isHidden"))?;
         Command::set_hidden(&data, hidden);
         Self::read_back_definition(&handle, &data)?;
-        PENDING_COMMAND_HANDLES.with(|handles| handles.borrow_mut().push(handle.clone()));
         Ok(Self {
             base_command_data: data,
             handle,
@@ -234,8 +237,7 @@ impl Command for PhpCommandProxy {
         input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>>,
         _output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
     ) -> anyhow::Result<i64> {
-        let context = CONSOLE_APP_CONTEXT
-            .with(|slot| slot.borrow().clone())
+        let context = console_application_context()
             .ok_or_else(|| -> anyhow::Error {
                 RuntimeException::new(bformat!("cannot run plugin-provided command {}: no worker-side console application context was published", self.handle.class()))
                 .into()

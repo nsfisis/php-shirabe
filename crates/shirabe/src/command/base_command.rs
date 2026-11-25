@@ -70,7 +70,7 @@ impl BaseCommandData {
 /// \Composer\Composer\Command\BaseCommand — the Composer additions on top of the Symfony
 /// `Command` trait. The Symfony state methods are inherited from the [`Command`] supertrait;
 /// only the Composer-specific behavior and the Composer-typed definition builders live here.
-pub trait BaseCommand: Command {
+pub trait BaseCommand: Command + std::any::Any {
     /// Access to the embedded base-command state. Each command returns
     /// `&self.base_command_data`; the definition builders and the completion dispatch below
     /// go through it.

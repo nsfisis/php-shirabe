@@ -1,5 +1,5 @@
 use crate::frame::{self, Frame};
-use crate::value;
+use crate::{session, value};
 use bstr::{BStr, BString};
 use shirabe_php_shim::{ToPhpString, bformat, exit, os_str_from_bytes, path_from_bytes, php_str};
 use shirabe_symfony_process::PhpExecutableFinder;
@@ -24,14 +24,22 @@ const RUNTIME_FILES: &[(&BStr, &[u8])] = include!(concat!(env!("OUT_DIR"), "/run
 /// from the directory itself.
 const GUARD_FILES: &[(&BStr, &[u8])] = include!(concat!(env!("OUT_DIR"), "/guard-files.rs"));
 
-struct Worker {
+pub(crate) struct Worker {
     stream: std::os::unix::net::UnixStream,
     // Also queried for its exit status when a socket read/write fails, to tell a dead worker
     // apart from a framing bug.
     child: std::process::Child,
     // Holds the glue script and class files the worker loads; removed once the worker has ended.
-    // The worker lives in a never-dropped static, so it is not removed otherwise.
     tempdir: Option<tempfile::TempDir>,
+}
+
+impl Drop for Worker {
+    /// Ends the worker the way a PHP process ends once its script is done: the end of the socket
+    /// ends its request loop, and its shutdown functions run before it exits.
+    fn drop(&mut self) {
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
+        let _ = self.child.wait();
+    }
 }
 
 impl Worker {
@@ -105,60 +113,23 @@ pub struct WorkerConfig {
     pub entry_point_classes: Vec<BString>,
 }
 
-/// Builds the [`WorkerConfig`] a worker is spawned with.
-static WORKER_CONFIG_PROVIDER: std::sync::OnceLock<fn() -> WorkerConfig> =
-    std::sync::OnceLock::new();
-
-/// Registers the function that builds the [`WorkerConfig`] the worker is spawned with. It is asked
-/// at spawn time, so a setting that depends on the environment sees the environment of that
-/// moment. It must be registered before anything spawns the worker; an embedder that adds nothing
-/// registers `WorkerConfig::default`. A second registration is ignored.
-pub fn set_worker_config_provider(provider: fn() -> WorkerConfig) {
-    let _ = WORKER_CONFIG_PROVIDER.set(provider);
-}
-
-fn worker_config() -> WorkerConfig {
-    let provider = WORKER_CONFIG_PROVIDER.get().unwrap_or_else(|| {
-        panic!(
-            "PHP RPC: the worker is spawned before set_worker_config_provider is called; it would \
-             lack the embedder's settings and entry points for the rest of the process"
-        )
-    });
-    provider()
-}
-
-/// The PHP worker, spawned on first use.
-static WORKER: std::sync::Mutex<Option<Worker>> = std::sync::Mutex::new(None);
-
-/// Whether the PHP worker process has been spawned by this process. Callers that only need to
-/// mirror state into an already-running worker (e.g. `InstalledVersions::reload` pushes) use
-/// this to avoid spawning a worker that would have nothing to observe.
-pub fn worker_is_running() -> bool {
-    WORKER
-        .lock()
-        .unwrap_or_else(|e| panic!("PHP RPC: worker mutex poisoned: {e}"))
-        .is_some()
-}
-
-/// Runs `f` on the worker while holding its mutex, spawning the worker first if it is not running.
+/// Runs `f` on this thread's worker, spawning it first if it is not running.
 fn with_worker<T>(f: impl FnOnce(&mut Worker) -> T) -> anyhow::Result<T> {
-    let mut guard = WORKER
-        .lock()
-        .unwrap_or_else(|e| panic!("PHP RPC: worker mutex poisoned: {e}"));
-    let worker = match &mut *guard {
-        Some(worker) => worker,
-        None => guard.insert(
-            spawn_worker(&worker_config())
-                .map_err(|e| anyhow::anyhow!("failed to spawn the PHP worker: {e:#}"))?,
-        ),
-    };
-    Ok(f(worker))
+    session::with(|session| {
+        let mut slot = session.worker.borrow_mut();
+        let worker = match &mut *slot {
+            Some(worker) => worker,
+            None => slot.insert(
+                spawn_worker(&(session::hooks().config)())
+                    .map_err(|e| anyhow::anyhow!("failed to spawn the PHP worker: {e:#}"))?,
+            ),
+        };
+        Ok(f(worker))
+    })
 }
 
-/// Writes one frame while holding the worker mutex only for the duration of the write, so the
-/// session owner (see `session`) can interleave sends and blocking reads without keeping the worker
-/// locked across a whole call. A `ReleaseHandle` for every PHP entity handle dropped since the
-/// previous write goes out first.
+/// Writes one frame. A `ReleaseHandle` for every PHP entity handle dropped since the previous
+/// write goes out first.
 pub(crate) fn send_frame(frame: &Frame) -> anyhow::Result<()> {
     with_worker_stream(|stream| {
         for entity_id in value::take_released_php_entity_ids() {

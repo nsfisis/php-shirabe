@@ -196,9 +196,17 @@ that answers, so the two stubs never share one entity.
 
 ## The Rust entity table
 
-`RUST_ENTITY_TABLE` holds the Rust-side entities. There is
+The Rust entity table holds the Rust-side entities. There is
 no per-plugin bookkeeping: an entry lives as long as a stub for it is reachable in the worker,
-which is also how long Composer keeps an object a plugin holds on to.
+which is also how long Composer keeps an object a plugin holds on to. An entity that holds a PHP
+entity handle, directly or not, keeps a PHP object alive whose stub keeps the entity alive in turn;
+the cycle spans both processes, so neither side collects it, and it lasts as long as the worker.
+
+The table is part of `php_worker::context::PhpWorkerContext`, the Rust half of the worker session
+(see "Sessions" in [docs/dev/php-rpc.md](./php-rpc.md)), together with the promise registry, the
+adapters of the installers a plugin added, the console application handoff, the
+`ErrorHandler::register()` calls and the `installed.php` waiting for the Composer PHP runtime.
+Like the worker, the context is one per thread.
 
 A kind of entity is a handle type (`Rc<dyn LockerInterface>`, `PackageInterfaceHandle`,
 ...) implementing `Entity`: the allocation that
