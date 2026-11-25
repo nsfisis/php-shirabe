@@ -3,11 +3,12 @@
 namespace Shirabe;
 
 /**
- * The worker's half of the promise registry (docs/dev/plugin-async.md). This side holds every
+ * The worker's half of the promise registry (docs/dev/plugin-async.md), mapping the protocol's
+ * promise handles to react/promise promises. This side holds every
  * promise object, while one side runs what settles it; only the promise id is sent to the other
  * side. The Rust side allocates odd ids, this side even ones.
  */
-final class PromiseRegistry
+final class PromiseRegistry implements PromiseBinding
 {
     /**
      * Rust-owned promises that have not settled yet. The entry holds the Deferred strongly: it has
@@ -45,8 +46,18 @@ final class PromiseRegistry
         }
     }
 
+    public function handleFor(object $value): ?Rpc\PromiseHandle
+    {
+        return $value instanceof \React\Promise\PromiseInterface ? self::handle($value) : null;
+    }
+
+    public function promiseFor(int $id): object
+    {
+        return self::promise($id);
+    }
+
     /** The promise standing for a promise id that arrived in a frame. */
-    public static function promiseFor(int $id): \React\Promise\PromiseInterface
+    public static function promise(int $id): \React\Promise\PromiseInterface
     {
         if (($id % 2) === 0) {
             if (isset(self::$parked[$id])) {

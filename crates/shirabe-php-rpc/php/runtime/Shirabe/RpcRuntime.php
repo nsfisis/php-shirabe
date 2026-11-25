@@ -23,28 +23,8 @@ final class RpcRuntime
     /** Even correlation ids; the Rust side allocates odd ones. */
     private static int $nextCorrId = 2;
     private static bool $shuttingDown = false;
-    /**
-     * The worker-side Loop of each Composer entity, with the stub it was built for. Holding the
-     * stub keeps the entity's handle, and with it this entry, alive for the rest of the run.
-     *
-     * @var array<int, array{0: object, 1: \Composer\Util\Loop}>
-     */
-    private static array $loops = [];
-
-    /**
-     * Serves `Composer::getLoop()`: the Loop is a two-world class, so the one a plugin gets is
-     * built here over the proxies of the two services the Rust-side Loop drives.
-     */
-    public static function loopFor(object $composer, int $entityId): \Composer\Util\Loop
-    {
-        if (!isset(self::$loops[$entityId])) {
-            [$httpDownloader, $processExecutor] = self::callRust($entityId, '__shirabe_loop_services', []);
-            $loop = new \Composer\Util\Loop($httpDownloader, $processExecutor);
-            $loop->__shirabeBindToExecution();
-            self::$loops[$entityId] = [$composer, $loop];
-        }
-        return self::$loops[$entityId][1];
-    }
+    /** What promises cross as, installed by the embedder. */
+    public static ?PromiseBinding $promises = null;
 
     public static function fail(string $message): void
     {
@@ -129,8 +109,11 @@ final class RpcRuntime
             // A natively-constructed dual-mode instance falls through to the PHP entity table
             // below.
         }
-        if ($value instanceof \React\Promise\PromiseInterface) {
-            return PromiseRegistry::handle($value);
+        if (is_object($value) && self::$promises !== null) {
+            $promise = self::$promises->handleFor($value);
+            if ($promise !== null) {
+                return $promise;
+            }
         }
         if (is_object($value)) {
             // A by-value object needs no handle: it crosses as the object record
@@ -163,7 +146,10 @@ final class RpcRuntime
             return PhpEntityTable::get($value->entityId);
         }
         if ($value instanceof Rpc\PromiseHandle) {
-            return PromiseRegistry::promiseFor($value->id);
+            if (self::$promises === null) {
+                self::fail("promise {$value->id} arrived, but no promise binding is installed");
+            }
+            return self::$promises->promiseFor($value->id);
         }
         if (is_array($value)) {
             return array_map([self::class, 'fromRpcValue'], $value);
@@ -179,7 +165,7 @@ final class RpcRuntime
     {
         return unserialize($payload, ['allowed_classes' => array_merge(
             [Rpc\RustEntityHandle::class, Rpc\PhpEntityHandle::class, Rpc\PromiseHandle::class],
-            ByValueObject::CLASSES
+            ByValueObject::$classes
         )]);
     }
 

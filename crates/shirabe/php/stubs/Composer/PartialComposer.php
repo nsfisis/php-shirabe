@@ -98,7 +98,7 @@ class PartialComposer implements \Shirabe\RustStub
 
     public function getLoop(): Loop
     {
-        return \Shirabe\RpcRuntime::loopFor($this, $this->__entityId);
+        return \Shirabe\LoopRegistry::loopFor($this, $this->__entityId, fn() => \Shirabe\RpcRuntime::callRust($this->__entityId, '__shirabe_loop_services', []));
     }
 
     public function setRepositoryManager(RepositoryManager $manager): void

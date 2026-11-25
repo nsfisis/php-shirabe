@@ -581,7 +581,7 @@ final class Generator
      * worker-side sibling built over the proxied services (docs/dev/plugin-async.md).
      */
     public const LOCAL_BODIES = [
-        'Composer\\PartialComposer::getLoop' => '        return \\Shirabe\\RpcRuntime::loopFor($this, $this->__entityId);',
+        'Composer\\PartialComposer::getLoop' => '        return \\Shirabe\\LoopRegistry::loopFor($this, $this->__entityId, fn() => \\Shirabe\\RpcRuntime::callRust($this->__entityId, \'__shirabe_loop_services\', []));',
     ];
 
     /** @var array<string, true> */

@@ -10,20 +10,13 @@ namespace Shirabe;
 
 final class ThrowableRecord
 {
-    // ref: composer/src/Composer/Downloader/TransportException.php sha1:b7bd47db7402a92d600ea4ce8abd9c66d23f1b27
-    // ref: composer/src/Composer/Package/Loader/InvalidPackageException.php sha1:be37904970764b3091d04e97838ad5969a8a12c3
-    // ref: composer/src/Composer/Json/JsonValidationException.php sha1:12472643e8abf0e6f472b8f333040bf2d4501f24
-    // ref: composer/vendor/symfony/console/Exception/CommandNotFoundException.php sha1:4cbfe3d0bd964e1153c09786e456a73af9234eb9
     /**
      * The state each class whose state the Rust side ports declares beyond message and code, by
-     * the names it declares it under.
+     * the names it declares it under. The embedder installs it.
+     *
+     * @var array<class-string, list<string>>
      */
-    private const PROPERTIES = [
-        'Composer\Downloader\TransportException' => ['headers', 'response', 'statusCode', 'responseInfo'],
-        'Composer\Package\Loader\InvalidPackageException' => ['errors', 'warnings', 'data'],
-        'Composer\Json\JsonValidationException' => ['errors'],
-        'Symfony\Component\Console\Exception\CommandNotFoundException' => ['alternatives'],
-    ];
+    public static array $properties = [];
 
     /**
      * The throwable record of an exception raised in this process: its fields are the class,
@@ -34,7 +27,7 @@ final class ThrowableRecord
     public static function fromThrowable(\Throwable $e): array
     {
         $properties = [];
-        foreach (self::PROPERTIES as $class => $names) {
+        foreach (self::$properties as $class => $names) {
             if (!$e instanceof $class) {
                 continue;
             }

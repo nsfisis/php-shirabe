@@ -40,8 +40,8 @@ function rustfmt(string $code): string
 $repoRoot = dirname(__DIR__, 2);
 $composerRoot = $repoRoot . '/composer';
 $reportPath = $repoRoot . '/scripts/plugin-class-classifier/report.json';
-$stubsDir = $repoRoot . '/crates/shirabe-php-rpc/php/stubs';
-$guardsDir = $repoRoot . '/crates/shirabe-php-rpc/php/guards';
+$stubsDir = $repoRoot . '/crates/shirabe/php/stubs';
+$guardsDir = $repoRoot . '/crates/shirabe/php/guards';
 $forwardingPath = $repoRoot . '/crates/shirabe/src/php_worker/rpc/forwarding.rs';
 $byValuePath = $repoRoot . '/crates/shirabe/src/php_worker/by_value.rs';
 $pushedStaticsPath = $repoRoot . '/crates/shirabe/src/php_worker/pushed_statics.rs';
@@ -76,7 +76,7 @@ $project = new Project($composerRoot);
 // The hand-written classes under php/runtime/Composer/ are exactly the classes whose treatment is
 // runtime. They resolve through the same worker autoloader as the generated stubs, and a stub may
 // extend one of them.
-$runtimeDir = $repoRoot . '/crates/shirabe-php-rpc/php/runtime';
+$runtimeDir = $repoRoot . '/crates/shirabe/php/runtime';
 $runtimeFiles = [];
 if (is_dir("$runtimeDir/Composer")) {
     $iterator = new RecursiveIteratorIterator(

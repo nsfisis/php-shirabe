@@ -177,6 +177,14 @@ fn main() {
     };
 
     let out_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    let manifest_dir = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
+    for (dir, list) in [
+        ("php/runtime", "php-runtime-files.rs"),
+        ("php/stubs", "php-stub-files.rs"),
+        ("php/guards", "php-guard-files.rs"),
+    ] {
+        write_embedded_php_files(&manifest_dir.join(dir), &out_dir.join(list));
+    }
     std::fs::write(out_dir.join("shirabe_version.rs"), format!("{version:?}")).unwrap();
     std::fs::write(
         out_dir.join("shirabe_branch_alias_version.rs"),
@@ -512,4 +520,41 @@ fn file_name(path: &std::path::Path) -> String {
 
 fn relative_path(root: &std::path::Path, file: &std::path::Path) -> String {
     file.strip_prefix(root).unwrap().display().to_string()
+}
+
+/// Writes the initializer of one of the lists of PHP files the worker loads (the runtime classes,
+/// the proxy stubs, the guards): one `include_bytes!` per file under `dir`, keyed by its path
+/// relative to `dir`, so the list is whatever the directory holds.
+fn write_embedded_php_files(dir: &std::path::Path, list: &std::path::Path) {
+    println!("cargo::rerun-if-changed={}", dir.display());
+
+    let mut files = Vec::new();
+    find_php_files(dir, &mut files);
+    files.sort();
+    let mut code = String::from("&[\n");
+    for file in files {
+        code += &format!(
+            "    (php_str(b{:?}), include_bytes!({:?})),\n",
+            file.strip_prefix(dir).unwrap().display().to_string(),
+            file.display().to_string()
+        );
+    }
+    code += "]\n";
+    std::fs::write(list, code).unwrap();
+}
+
+/// The files under `dir`, with dot files left out.
+fn find_php_files(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let path = entry.path();
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        if entry.file_type().unwrap().is_dir() {
+            find_php_files(&path, files);
+        } else {
+            files.push(path);
+        }
+    }
 }

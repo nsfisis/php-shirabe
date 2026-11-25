@@ -64,7 +64,7 @@ The treatment says what the worker puts at the FQCN.
 | Treatment | What the worker defines |
 |---|---|
 | `stub` | a generated proxy stub |
-| `runtime` | a hand-written class under `crates/shirabe-php-rpc/php/runtime/` |
+| `runtime` | a hand-written class under `crates/shirabe/php/runtime/` |
 | `by-value` | the real class, listed in `Shirabe\ByValueClasses` and carried as an object record |
 | `real` | the real class |
 | `guard` | a generated guard |

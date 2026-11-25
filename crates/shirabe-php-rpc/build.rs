@@ -12,18 +12,15 @@ fn main() {
 
     let manifest_dir = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let out_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    for (dir, list) in [
-        ("php/stubs", "stub-files.rs"),
-        ("php/runtime", "runtime-files.rs"),
-        ("php/guards", "guard-files.rs"),
-    ] {
-        write_embedded_files(&manifest_dir.join(dir), &out_dir.join(list));
-    }
+    write_embedded_files(
+        &manifest_dir.join("php/runtime"),
+        &out_dir.join("runtime-files.rs"),
+    );
 }
 
-/// Writes the initializer of one of the lists of PHP files the worker loads (`STUB_FILES`,
-/// `RUNTIME_FILES`, `GUARD_FILES`): one `include_str!` per file under `dir`, keyed by its path
-/// relative to `dir`, so the list is whatever the directory holds.
+/// Writes the initializer of the list of PHP files the worker loads (`RUNTIME_FILES`): one
+/// `include_str!` per file under `dir`, keyed by its path relative to `dir`, so the list is
+/// whatever the directory holds.
 fn write_embedded_files(dir: &std::path::Path, list: &std::path::Path) {
     println!("cargo::rerun-if-changed={}", dir.display());
 

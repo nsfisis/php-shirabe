@@ -10,10 +10,68 @@ final class ComposerEntryPoints
 {
     private static bool $scriptAutoloaderRegistered = false;
 
+    // ref: composer/src/Composer/Downloader/TransportException.php sha1:b7bd47db7402a92d600ea4ce8abd9c66d23f1b27
+    // ref: composer/src/Composer/Package/Loader/InvalidPackageException.php sha1:be37904970764b3091d04e97838ad5969a8a12c3
+    // ref: composer/src/Composer/Json/JsonValidationException.php sha1:12472643e8abf0e6f472b8f333040bf2d4501f24
+    // ref: composer/vendor/symfony/console/Exception/CommandNotFoundException.php sha1:4cbfe3d0bd964e1153c09786e456a73af9234eb9
+    /**
+     * The state each exception class whose state the Rust side ports declares beyond message and
+     * code, by the names it declares it under (see `ThrowableRecord::$properties`).
+     */
+    public const THROWABLE_PROPERTIES = [
+        'Composer\Downloader\TransportException' => ['headers', 'response', 'statusCode', 'responseInfo'],
+        'Composer\Package\Loader\InvalidPackageException' => ['errors', 'warnings', 'data'],
+        'Composer\Json\JsonValidationException' => ['errors'],
+        'Symfony\Component\Console\Exception\CommandNotFoundException' => ['alternatives'],
+    ];
+
+    /**
+     * Installs what the protocol's codec needs to know about Composer's classes: the by-value
+     * classes, the state of the exception classes, and the promises.
+     */
+    public static function register(): void
+    {
+        ByValueObject::$classes = ByValueClasses::CLASSES;
+        ThrowableRecord::$properties = self::THROWABLE_PROPERTIES;
+        RpcRuntime::$promises = new PromiseRegistry();
+    }
+
     /** @return array<string, callable(array): mixed> */
     public static function table(): array
     {
         return [
+            // An already-fulfilled promise for a Rust-side call whose PHP signature declares
+            // PromiseInterface and that has the value before a promise handle exists.
+            '__shirabe_resolved_promise' => static function ($args) {
+                if (!function_exists('React\\Promise\\resolve')) {
+                    throw new \RuntimeException(
+                        'react/promise is not loaded in the plugin process, so a PromiseInterface cannot be built'
+                    );
+                }
+                return PromiseRegistry::park(\React\Promise\resolve($args[0]));
+            },
+            // The failure half: a promise that failed before it could be registered surfaces to the
+            // caller as a rejection it handles, the way it does under Composer, rather than as a
+            // throw out of the call that started it.
+            '__shirabe_rejected_promise' => static function ($args) {
+                if (!function_exists('React\\Promise\\reject')) {
+                    throw new \RuntimeException(
+                        'react/promise is not loaded in the plugin process, so a PromiseInterface cannot be built'
+                    );
+                }
+                return PromiseRegistry::park(\React\Promise\reject(ThrowableRecord::revive($args[0])));
+            },
+            // The settle pushes of a Rust-owned promise, sent from inside the tick that saw it
+            // finish. The callbacks plugin code chained on the promise run before these return.
+            '__shirabe_resolve_promise' => static function ($args) {
+                PromiseRegistry::resolve((int) $args[0], $args[1]);
+                return null;
+            },
+            '__shirabe_reject_promise' => static function ($args) {
+                [$id, $record] = $args;
+                PromiseRegistry::reject((int) $id, ThrowableRecord::revive($record));
+                return null;
+            },
             '__shirabe_xdebug_active' => static fn($args) => self::xdebugActive(),
             // ref: composer/vendor/composer/xdebug-handler/src/XdebugHandler.php sha1:b9341902dbfe674026faa2c362fc6513277ef605
             '__shirabe_get_all_ini_files' => static function ($args) {

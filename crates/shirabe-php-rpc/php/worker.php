@@ -46,9 +46,13 @@ if (PHP_INT_SIZE !== 8) {
     \Shirabe\RpcRuntime::$socket = $client;
     \Shirabe\RpcRuntime::$stubAutoloader = $stubAutoloader;
     // The arguments after the two autoload directories name the embedder's entry-point classes
-    // (`WorkerConfig::entry_point_classes`), whose tables join the protocol's own.
+    // (`WorkerConfig::entry_point_classes`), whose tables join the protocol's own, and whose
+    // `register()` installs what the codec needs to know about the embedder's classes.
     $dispatch = \Shirabe\EntryPoints::table();
     foreach (array_slice($argv, 4) as $class) {
+        if (method_exists($class, 'register')) {
+            $class::register();
+        }
         foreach ($class::table() as $name => $entryPoint) {
             if (isset($dispatch[$name])) {
                 throw new \LogicException("The entry point {$name} is defined twice");

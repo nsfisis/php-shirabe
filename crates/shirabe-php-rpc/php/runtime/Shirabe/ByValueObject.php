@@ -6,17 +6,18 @@
 // a frame carries the object record `serialize()` writes for it, which `unserialize()` revives
 // without running a constructor.
 //
-// CLASSES is the whole vocabulary that may cross this way: it is both the set of classes handed
+// $classes is the whole vocabulary that may cross this way: it is both the set of classes handed
 // to `serialize()` in place of a handle, and, together with the handle classes,
 // the `allowed_classes` list every frame payload is unserialized under
-// (`Shirabe\RpcRuntime::unserializePayload`), so a payload can never name another class. It is
-// generated from the classifier report (Shirabe\ByValueClasses).
+// (`Shirabe\RpcRuntime::unserializePayload`), so a payload can never name another class. The
+// embedder installs it.
 
 namespace Shirabe;
 
 final class ByValueObject
 {
-    public const CLASSES = ByValueClasses::CLASSES;
+    /** @var list<class-string> */
+    public static array $classes = [];
 
     /**
      * The object to serialize into a frame payload in place of $value, or null when the Rust side
@@ -34,6 +35,6 @@ final class ByValueObject
 
         // Not instanceof: a subclass has state and behaviour of its own that no Rust value
         // carries, so it crosses as an entity instead.
-        return \in_array(\get_class($value), self::CLASSES, true) ? $value : null;
+        return \in_array(\get_class($value), self::$classes, true) ? $value : null;
     }
 }

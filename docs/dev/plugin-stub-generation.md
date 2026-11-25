@@ -7,10 +7,10 @@
 [plugin-class-classification.md](./plugin-class-classification.md)) into everything the boundary
 needs that can be derived mechanically:
 
-* the **proxy stubs** under `crates/shirabe-php-rpc/php/stubs/`: one per class whose treatment is
+* the **proxy stubs** under `crates/shirabe/php/stubs/`: one per class whose treatment is
   `stub`, a same-FQCN class whose public methods forward to the Rust-side entity over RPC (see
   "Proxy stubs, runtime classes and guards" in [php-worker.md](./php-worker.md));
-* the **guards** under `crates/shirabe-php-rpc/php/guards/`: one per class whose treatment is
+* the **guards** under `crates/shirabe/php/guards/`: one per class whose treatment is
   `guard`, a same-FQCN class whose constructor and methods raise an explicit error. Without them
   the worker's autoloader would fall through to the real Composer implementation, and code running
   there would work on a second instance the Rust side never sees;
@@ -45,7 +45,7 @@ Inputs:
 * the Composer checkout (`composer/`, override with `--composer-root=`). The generator locates
   sources through the checkout's own PSR-4 autoload map, so interfaces from vendor packages
   (e.g. `Psr\Log\LoggerInterface`) resolve too.
-* the worker runtime's own classes under `crates/shirabe-php-rpc/php/runtime/Shirabe/`, read only
+* the worker runtime's own classes under `crates/shirabe/php/runtime/Shirabe/`, read only
   for what they forward (see "Forwarding modules").
 
 The generator reads nothing else. In particular, it does not decide a treatment from what exists
@@ -137,7 +137,7 @@ nothing but the `COMPOSER` environment variable.
 ## Runtime classes
 
 The classes whose treatment is `runtime` are hand-written under
-`crates/shirabe-php-rpc/php/runtime/Composer/`: two-world classes such as `Composer\Util\Loop` and
+`crates/shirabe/php/runtime/Composer/`: two-world classes such as `Composer\Util\Loop` and
 `Composer\Console\Application`, and dual-mode classes such as `Composer\EventDispatcher\Event`
 that forward when revived from a handle and run natively when constructed in the worker. The
 generator never emits them, but accepts them as base classes of stubs (computing the inherited

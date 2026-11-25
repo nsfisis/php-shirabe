@@ -246,8 +246,9 @@ record is used wherever else an exception is sent, such as a promise rejection.
 - PHP to Rust: `parents` lists the superclasses of the class, nearest first, and
   `throw_into_error` rebuilds the ported exception of the class, or of the nearest superclass the
   port has a type for, answering to the class it was thrown as (`UnportedThrowable`). The state
-  the PHP side records is that of the classes whose state the Rust side ports, listed in
-  `ThrowableRecord::PROPERTIES`.
+  the PHP side records is that of the classes whose state the Rust side ports, installed by
+  the embedder in `ThrowableRecord::$properties` (Shirabe's list is
+  `Shirabe\ComposerEntryPoints::THROWABLE_PROPERTIES`).
 
 ### Timeout
 

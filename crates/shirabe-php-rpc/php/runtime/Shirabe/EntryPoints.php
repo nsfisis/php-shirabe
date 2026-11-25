@@ -23,38 +23,6 @@ final class EntryPoints
                 RpcRuntime::ensureStubAutoloaderPriority();
                 return true;
             },
-            // An already-fulfilled promise for a Rust-side call whose PHP signature declares
-            // PromiseInterface and that has the value before a promise handle exists.
-            '__shirabe_resolved_promise' => static function ($args) {
-                if (!function_exists('React\\Promise\\resolve')) {
-                    throw new \RuntimeException(
-                        'react/promise is not loaded in the plugin process, so a PromiseInterface cannot be built'
-                    );
-                }
-                return PromiseRegistry::park(\React\Promise\resolve($args[0]));
-            },
-            // The failure half: a promise that failed before it could be registered surfaces to the
-            // caller as a rejection it handles, the way it does under Composer, rather than as a
-            // throw out of the call that started it.
-            '__shirabe_rejected_promise' => static function ($args) {
-                if (!function_exists('React\\Promise\\reject')) {
-                    throw new \RuntimeException(
-                        'react/promise is not loaded in the plugin process, so a PromiseInterface cannot be built'
-                    );
-                }
-                return PromiseRegistry::park(\React\Promise\reject(ThrowableRecord::revive($args[0])));
-            },
-            // The settle pushes of a Rust-owned promise, sent from inside the tick that saw it
-            // finish. The callbacks plugin code chained on the promise run before these return.
-            '__shirabe_resolve_promise' => static function ($args) {
-                PromiseRegistry::resolve((int) $args[0], $args[1]);
-                return null;
-            },
-            '__shirabe_reject_promise' => static function ($args) {
-                [$id, $record] = $args;
-                PromiseRegistry::reject((int) $id, ThrowableRecord::revive($record));
-                return null;
-            },
             // Replays environment writes the Rust side made after this process was spawned, which only
             // inherited the environment as it stood then. The three storages PHP exposes are distinct
             // (docs/dev/env-vars-porting.md), so each write names the one it targets; a null value is an
