@@ -9,7 +9,7 @@
 //! TODO(php-runtime): the reverse direction is missing — a write PHP code makes to its own
 //! environment is not reflected back into the Rust-side storages.
 
-use crate::transport::call_internal_function;
+use crate::transport::call_function;
 use crate::{PhpThrow, RpcValue, session};
 use bstr::BStr;
 use shirabe_php_shim::{EnvStorageKind, env_mutations_since};
@@ -48,7 +48,7 @@ pub(crate) fn flush() -> anyhow::Result<()> {
             ])
         })
         .collect();
-    call_internal_function("__shirabe_sync_env", vec![RpcValue::List(mutations)])?
+    call_function("__shirabe_sync_env", vec![RpcValue::List(mutations)])?
         .map_err(PhpThrow::into_error)?;
     session::with(|session| session.env_synced.set(cursor));
     Ok(())

@@ -28,7 +28,8 @@ pub(crate) fn find_file_in_registered_loaders(
     Ok(None)
 }
 
-/// Serves the requests the worker makes while a call into it is in flight: a `CallFunction` names a
+/// Serves the requests the worker makes while a call into it is in flight, installed once for the
+/// process: a `CallFunction` names a
 /// runtime service, every other request resolves through the Rust entity table or the forwarding classes.
 /// Unsupported methods are explicit errors, never silent fallbacks.
 #[derive(Debug)]
@@ -36,7 +37,7 @@ pub(crate) struct RpcDispatcher;
 
 impl RustMethodDispatcher for RpcDispatcher {
     fn dispatch(
-        &mut self,
+        &self,
         entity_id: u64,
         method_name: &BStr,
         args: Vec<RpcValue>,
@@ -46,24 +47,28 @@ impl RustMethodDispatcher for RpcDispatcher {
     }
 
     fn call_function(
-        &mut self,
+        &self,
         function_name: &BStr,
         args: Vec<RpcValue>,
     ) -> Result<RpcValue, PhpThrow> {
         call_runtime_service(function_name, &args)
     }
 
-    fn construct(&mut self, class: &BStr, ctor_args: Vec<RpcValue>) -> Result<u64, PhpThrow> {
+    fn construct(&self, class: &BStr, ctor_args: Vec<RpcValue>) -> Result<u64, PhpThrow> {
         construct(class, &ctor_args)
     }
 
     fn call_static(
-        &mut self,
+        &self,
         class: &BStr,
         method_name: &BStr,
         args: Vec<RpcValue>,
     ) -> Result<RpcValue, PhpThrow> {
         call_static(class, method_name, &args)
+    }
+
+    fn release(&self, entity_id: u64) {
+        table::release(entity_id);
     }
 }
 

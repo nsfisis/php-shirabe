@@ -2,10 +2,9 @@
 //!
 //! This module has no Composer counterpart: it is the Rust-to-PHP half of the plugin runtime
 //! split (see `docs/dev/php-worker.md`). Every call serves the `CallMethod` requests the
-//! worker makes while it is in flight with the `RpcDispatcher`, and decodes the answer as the
+//! worker makes while it is in flight with the installed `RpcDispatcher`, and decodes the answer as the
 //! type the caller asks for.
 
-use crate::php_worker::rpc::dispatch::RpcDispatcher;
 use crate::php_worker::throwable::throw_into_error;
 use bstr::BStr;
 use shirabe_php_rpc::codec::DecodeError;
@@ -37,16 +36,15 @@ impl PhpCall<'_> {
         self,
         args: Vec<RpcValue>,
     ) -> anyhow::Result<Result<R, PhpThrow>> {
-        let dispatcher = &mut RpcDispatcher;
         let outcome = match self {
-            PhpCall::Function(name) => shirabe_php_rpc::call_function(name, args, dispatcher),
+            PhpCall::Function(name) => shirabe_php_rpc::call_function(name, args),
             PhpCall::Method(handle, method) => {
-                shirabe_php_rpc::call_php_method(handle, method, args, dispatcher)
+                shirabe_php_rpc::call_php_method(handle, method, args)
             }
             PhpCall::StaticMethod(class, method) => {
-                shirabe_php_rpc::call_static_method(class, method, args, dispatcher)
+                shirabe_php_rpc::call_static_method(class, method, args)
             }
-            PhpCall::New(class) => shirabe_php_rpc::new_object(class, args, dispatcher),
+            PhpCall::New(class) => shirabe_php_rpc::new_object(class, args),
         }?;
         Ok(match outcome {
             Ok(value) => {

@@ -9,27 +9,28 @@
 //! Calls nest: a dispatcher serving a request from the worker may call back into it, and such a
 //! call re-enters the session the outer call opened.
 
+use crate::transport::{RefuseCallbacks, RustMethodDispatcher};
 use crate::value::PhpEntityHandleTable;
 use crate::worker::{Worker, WorkerConfig};
 
 /// What the embedder plugs into every session. It is installed once per process, before any
 /// session spawns its worker.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct WorkerHooks {
     /// Builds the [`WorkerConfig`] a worker is spawned with. It is asked at spawn time, so a
     /// setting that depends on the environment sees the environment of that moment.
     pub config: fn() -> WorkerConfig,
-    /// Drops the Rust entity a `ReleaseHandle` names, on the thread of the session it arrives in.
-    /// `None` declares that the embedder never hands a Rust entity to PHP, so a `ReleaseHandle` is
-    /// a protocol violation.
-    pub release_rust_entity: Option<fn(u64)>,
+    /// Serves the requests the worker makes while a call into it is in flight, on the thread of
+    /// the session they arrive in.
+    pub dispatcher: &'static (dyn RustMethodDispatcher + Sync),
 }
 
 impl WorkerHooks {
-    /// The hooks of an embedder that adds nothing to the worker and hands no Rust entity to PHP.
+    /// The hooks of an embedder that adds nothing to the worker and whose calls never run code
+    /// that calls back.
     pub const STANDALONE: WorkerHooks = WorkerHooks {
         config: WorkerConfig::default,
-        release_rust_entity: None,
+        dispatcher: &RefuseCallbacks,
     };
 }
 

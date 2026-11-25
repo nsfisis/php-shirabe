@@ -197,10 +197,14 @@ Nested calls re-enter the session the outermost call opened (`SessionGuard`); th
 replayed only when the outermost call starts.
 
 The embedder installs its `WorkerHooks` once per process, before any thread spawns a worker: the
-`WorkerConfig` a worker is spawned with, and the function that drops the Rust entity a
-`ReleaseHandle` names. An embedder that never hands a Rust entity to PHP installs no release
-function, and a `ReleaseHandle` is then a protocol violation. Using the worker before the hooks are
-installed is a bug and panics.
+`WorkerConfig` a worker is spawned with, and the `RustMethodDispatcher` that serves every request
+the worker makes while a call is in flight (`CallMethod`, `CallFunction`, `CallStaticMethod`,
+`NewObject` and `ReleaseHandle`). Requests arrive regardless of which call is in flight, since a
+promise settles, a stub is destroyed or a class autoloads whenever PHP code happens to run, so
+there is one dispatcher for the process rather than one per call. An embedder whose calls never run
+code that calls back installs `RefuseCallbacks`, which answers every request with an error and
+treats a `ReleaseHandle` as a protocol violation. Using the worker before the hooks are installed
+is a bug and panics.
 
 ## Error handling
 

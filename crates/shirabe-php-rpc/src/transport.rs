@@ -7,8 +7,10 @@ use bstr::{BStr, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::bformat;
 
-/// Handles the requests the worker sends while a Rust-initiated call is waiting for its `Return`.
-/// A handler may itself issue nested RPC calls.
+/// Serves the requests the worker sends while a Rust-initiated call is waiting for its `Return`:
+/// the embedder installs one for the process (see [`crate::WorkerHooks`]), and every call serves
+/// whatever arrives with it, whichever call happens to be in flight (a promise settles, a stub is
+/// destroyed, a class autoloads). A handler may itself issue nested RPC calls.
 ///
 /// A handler whose method takes by-ref parameters writes the value each one holds afterwards into
 /// `out_params` under its position, and the stub copies it back into the caller's variable;
@@ -16,7 +18,7 @@ use shirabe_php_shim::bformat;
 /// untouched by-ref parameter.
 pub trait RustMethodDispatcher {
     fn dispatch(
-        &mut self,
+        &self,
         entity_id: u64,
         method_name: &BStr,
         args: Vec<RpcValue>,
@@ -26,22 +28,25 @@ pub trait RustMethodDispatcher {
     /// Runs the runtime service `function_name`: the calls the worker makes that have no receiver
     /// entity.
     fn call_function(
-        &mut self,
+        &self,
         function_name: &BStr,
         args: Vec<RpcValue>,
     ) -> Result<RpcValue, PhpThrow>;
 
     /// Builds a fresh entity of `class` for a proxy stub under construction in the worker, and
     /// answers its Rust entity id.
-    fn construct(&mut self, class: &BStr, ctor_args: Vec<RpcValue>) -> Result<u64, PhpThrow>;
+    fn construct(&self, class: &BStr, ctor_args: Vec<RpcValue>) -> Result<u64, PhpThrow>;
 
     /// Runs a static method of `class` that a proxy stub or a guard in the worker forwards.
     fn call_static(
-        &mut self,
+        &self,
         class: &BStr,
         method_name: &BStr,
         args: Vec<RpcValue>,
     ) -> Result<RpcValue, PhpThrow>;
+
+    /// Drops the Rust entity a `ReleaseHandle` names: the worker no longer holds a stub of it.
+    fn release(&self, entity_id: u64);
 }
 
 /// The Rust side allocates odd correlation ids; the PHP side allocates even ones. Calls nest
@@ -56,14 +61,14 @@ pub fn alloc_entity_id() -> u64 {
     NEXT_ENTITY_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Answers every request from the worker with an explicit error: the dispatcher of calls none of
-/// which runs code that calls back.
+/// Answers every request from the worker with an explicit error: the dispatcher of an embedder
+/// whose calls never run code that calls back.
 #[derive(Debug)]
 pub struct RefuseCallbacks;
 
 impl RustMethodDispatcher for RefuseCallbacks {
     fn dispatch(
-        &mut self,
+        &self,
         entity_id: u64,
         method_name: &BStr,
         _args: Vec<RpcValue>,
@@ -75,7 +80,7 @@ impl RustMethodDispatcher for RefuseCallbacks {
     }
 
     fn call_function(
-        &mut self,
+        &self,
         function_name: &BStr,
         _args: Vec<RpcValue>,
     ) -> Result<RpcValue, PhpThrow> {
@@ -84,14 +89,14 @@ impl RustMethodDispatcher for RefuseCallbacks {
         )))
     }
 
-    fn construct(&mut self, class: &BStr, _ctor_args: Vec<RpcValue>) -> Result<u64, PhpThrow> {
+    fn construct(&self, class: &BStr, _ctor_args: Vec<RpcValue>) -> Result<u64, PhpThrow> {
         Err(PhpThrow::runtime(bformat!(
             "no Rust method dispatcher is active for this call (new `{class}`)"
         )))
     }
 
     fn call_static(
-        &mut self,
+        &self,
         class: &BStr,
         method_name: &BStr,
         _args: Vec<RpcValue>,
@@ -100,25 +105,28 @@ impl RustMethodDispatcher for RefuseCallbacks {
             "no Rust method dispatcher is active for this call (`{class}::{method_name}`)"
         )))
     }
+
+    fn release(&self, entity_id: u64) {
+        panic!(
+            "PHP RPC: protocol violation — the worker released Rust entity id {entity_id}, but \
+             the embedder hands no Rust entity to PHP"
+        )
+    }
 }
 
 /// Calls a PHP function in the worker, or the worker's entry point of that name. The outer
 /// `Result` is the fatal lane (dead worker, broken framing); the inner one carries a PHP
-/// exception if the call threw. `dispatcher` serves the `CallMethod` requests the worker
-/// makes while the call is in flight.
+/// exception if the call threw. The installed dispatcher serves the requests the worker makes
+/// while the call is in flight.
 pub fn call_function(
     name: impl AsRef<[u8]>,
     args: Vec<RpcValue>,
-    dispatcher: &mut dyn RustMethodDispatcher,
 ) -> anyhow::Result<Result<RpcValue, PhpThrow>> {
-    rpc_call(
-        |corr_id| Frame::CallFunction {
-            corr_id,
-            function_name: name.as_ref().into(),
-            args,
-        },
-        dispatcher,
-    )
+    rpc_call(|corr_id| Frame::CallFunction {
+        corr_id,
+        function_name: name.as_ref().into(),
+        args,
+    })
 }
 
 /// Calls `$class::$method(...$args)` in the worker (autoloading the class if needed).
@@ -126,17 +134,13 @@ pub fn call_static_method(
     class: impl AsRef<[u8]>,
     method: impl AsRef<[u8]>,
     args: Vec<RpcValue>,
-    dispatcher: &mut dyn RustMethodDispatcher,
 ) -> anyhow::Result<Result<RpcValue, PhpThrow>> {
-    rpc_call(
-        |corr_id| Frame::CallStaticMethod {
-            corr_id,
-            pclass: class.as_ref().into(),
-            method_name: method.as_ref().into(),
-            args,
-        },
-        dispatcher,
-    )
+    rpc_call(|corr_id| Frame::CallStaticMethod {
+        corr_id,
+        pclass: class.as_ref().into(),
+        method_name: method.as_ref().into(),
+        args,
+    })
 }
 
 /// Instantiates `new $class(...$ctor_args)` in the worker (autoloading the class if needed).
@@ -145,16 +149,12 @@ pub fn call_static_method(
 pub fn new_object(
     class: impl AsRef<[u8]>,
     ctor_args: Vec<RpcValue>,
-    dispatcher: &mut dyn RustMethodDispatcher,
 ) -> anyhow::Result<Result<RpcValue, PhpThrow>> {
-    rpc_call(
-        |corr_id| Frame::NewObject {
-            corr_id,
-            pclass: class.as_ref().into(),
-            ctor_args,
-        },
-        dispatcher,
-    )
+    rpc_call(|corr_id| Frame::NewObject {
+        corr_id,
+        pclass: class.as_ref().into(),
+        ctor_args,
+    })
 }
 
 /// Calls `$obj->$method(...$args)` on a PHP entity in the worker.
@@ -162,33 +162,19 @@ pub fn call_php_method(
     handle: &PhpEntityHandle,
     method: impl AsRef<[u8]>,
     args: Vec<RpcValue>,
-    dispatcher: &mut dyn RustMethodDispatcher,
 ) -> anyhow::Result<Result<RpcValue, PhpThrow>> {
-    rpc_call(
-        |corr_id| Frame::CallMethod {
-            corr_id,
-            entity_id: handle.entity_id(),
-            method_name: method.as_ref().into(),
-            args,
-        },
-        dispatcher,
-    )
+    rpc_call(|corr_id| Frame::CallMethod {
+        corr_id,
+        entity_id: handle.entity_id(),
+        method_name: method.as_ref().into(),
+        args,
+    })
 }
 
-/// [`call_function`] for a call that runs no code that calls back.
-pub fn call_internal_function(
-    name: impl AsRef<[u8]>,
-    args: Vec<RpcValue>,
-) -> anyhow::Result<Result<RpcValue, PhpThrow>> {
-    call_function(name, args, &mut RefuseCallbacks)
-}
-
-fn rpc_call(
-    request: impl FnOnce(u64) -> Frame,
-    dispatcher: &mut dyn RustMethodDispatcher,
-) -> anyhow::Result<Result<RpcValue, PhpThrow>> {
+fn rpc_call(request: impl FnOnce(u64) -> Frame) -> anyhow::Result<Result<RpcValue, PhpThrow>> {
     // Held for the whole logical call; nested calls (issued by a dispatcher handler) re-enter it.
     let session = session::SessionGuard::enter();
+    let dispatcher = session::hooks().dispatcher;
     if session.is_outermost() {
         env::flush()?;
     }
@@ -280,13 +266,7 @@ fn rpc_call(
             }
             Frame::ReleaseHandle { entity_id } => {
                 // A one-way notification sent by a child-side stub's __destruct.
-                let release = session::hooks().release_rust_entity.unwrap_or_else(|| {
-                    panic!(
-                        "PHP RPC: protocol violation — the worker released Rust entity id \
-                         {entity_id}, but the embedder hands no Rust entity to PHP"
-                    )
-                });
-                release(entity_id);
+                dispatcher.release(entity_id);
                 continue;
             }
             other => panic!(

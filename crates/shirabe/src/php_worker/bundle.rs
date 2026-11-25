@@ -162,7 +162,7 @@ fn extract_into(root: &std::path::Path) -> anyhow::Result<std::path::PathBuf> {
 mod tests {
     use super::*;
     use crate::php_worker::install;
-    use shirabe_php_rpc::call_internal_function;
+    use shirabe_php_rpc::call_function;
 
     fn sentinel_of(directory: &std::path::Path) -> BString {
         std::fs::read(directory.join(path_from_bytes(SENTINEL_PATH)))
@@ -215,7 +215,7 @@ mod tests {
         let autoload = extract_into(root.path())
             .unwrap()
             .join("vendor/autoload.php");
-        call_internal_function(
+        call_function(
             "__shirabe_require",
             vec![RpcValue::string(path_to_bytes(&autoload))],
         )
@@ -224,7 +224,7 @@ mod tests {
 
         // A class with no proxy stub, so that the answer is about the runtime and not about the
         // stub autoloader.
-        let exists = call_internal_function(
+        let exists = call_function(
             "class_exists",
             vec![RpcValue::string(r"Composer\Util\Filesystem")],
         )

@@ -43,7 +43,7 @@ const RUNTIME_FILES: &[(&BStr, &[u8])] = &[
 pub fn install() {
     shirabe_php_rpc::install(WorkerHooks {
         config: worker_config,
-        release_rust_entity: Some(rpc::table::release),
+        dispatcher: &rpc::dispatch::RpcDispatcher,
     });
     shirabe_php_rpc::set_throw_reviver(throwable::throw_into_error);
 }

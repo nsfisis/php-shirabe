@@ -9,50 +9,7 @@
 use bstr::BString;
 use indexmap::IndexMap;
 use shirabe_php_rpc::value::{serialize, unserialize};
-use shirabe_php_rpc::{
-    PhpObject, PhpThrow, RpcValue, RustEntityHandle, RustMethodDispatcher, WorkerHooks,
-    call_function, install,
-};
-
-/// The snippets these tests run never call back into Rust.
-struct NoCallbacks;
-
-impl RustMethodDispatcher for NoCallbacks {
-    fn dispatch(
-        &mut self,
-        _entity_id: u64,
-        method_name: &bstr::BStr,
-        _args: Vec<RpcValue>,
-        _out_params: &mut IndexMap<u32, RpcValue>,
-    ) -> Result<RpcValue, PhpThrow> {
-        panic!("unexpected callback `{method_name:?}`")
-    }
-
-    fn call_function(
-        &mut self,
-        function_name: &bstr::BStr,
-        _args: Vec<RpcValue>,
-    ) -> Result<RpcValue, PhpThrow> {
-        panic!("unexpected callback `{function_name:?}`")
-    }
-
-    fn construct(
-        &mut self,
-        class: &bstr::BStr,
-        _ctor_args: Vec<RpcValue>,
-    ) -> Result<u64, PhpThrow> {
-        panic!("unexpected construction of `{class:?}`")
-    }
-
-    fn call_static(
-        &mut self,
-        class: &bstr::BStr,
-        method_name: &bstr::BStr,
-        _args: Vec<RpcValue>,
-    ) -> Result<RpcValue, PhpThrow> {
-        panic!("unexpected callback `{class:?}::{method_name:?}`")
-    }
-}
+use shirabe_php_rpc::{PhpObject, RpcValue, RustEntityHandle, WorkerHooks, call_function, install};
 
 /// Feeds raw serialize() bytes through the PHP core codec and returns what PHP re-serializes.
 fn php_reserialize(bytes: &[u8]) -> Vec<u8> {
@@ -60,7 +17,6 @@ fn php_reserialize(bytes: &[u8]) -> Vec<u8> {
     let outcome = call_function(
         "__shirabe_oracle_roundtrip",
         vec![RpcValue::String(bytes.into())],
-        &mut NoCallbacks,
     )
     .expect("oracle roundtrip request failed");
     match outcome.expect("oracle roundtrip threw") {
@@ -72,13 +28,9 @@ fn php_reserialize(bytes: &[u8]) -> Vec<u8> {
 /// Runs a PHP snippet and returns its `return` value.
 fn php_eval(code: impl AsRef<[u8]>) -> RpcValue {
     install(WorkerHooks::STANDALONE);
-    call_function(
-        "__shirabe_eval",
-        vec![RpcValue::string(code.as_ref())],
-        &mut NoCallbacks,
-    )
-    .expect("eval request failed")
-    .expect("eval threw")
+    call_function("__shirabe_eval", vec![RpcValue::string(code.as_ref())])
+        .expect("eval request failed")
+        .expect("eval threw")
 }
 
 fn assert_php_agrees(value: &RpcValue) {
