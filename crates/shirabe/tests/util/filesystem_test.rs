@@ -691,7 +691,7 @@ fn test_remove_directory_php() {
     mkdir(working_dir.join("level1/level2"), 0o777, true);
     file_put_contents(working_dir.join("level1/level2/hello.txt"), b"hello world");
 
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     assert!(fs.remove_directory_php(&working_dir).unwrap());
     assert!(!file_exists(working_dir.join("level1/level2/hello.txt")));
 }
@@ -816,7 +816,7 @@ fn test_remove_symlinked_directory_with_trailing_slash() {
         panic!("Precondition assertion failed (is_dir false w trailing slash).");
     }
 
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
 
     let result = fs.remove_directory(&symlinked_trailing_slash).unwrap();
     assert!(result);
@@ -830,7 +830,7 @@ fn test_junctions() {
     let working_dir = working_dir.path().to_path_buf();
 
     mkdir(working_dir.join("real/nesting/testing"), 0o777, true);
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
 
     // Non-Windows systems do not support this and will return false on all tests, and an exception
     // on creation.
@@ -901,7 +901,7 @@ fn test_override_junctions() {
     let working_dir = working_dir.path().to_path_buf();
 
     mkdir(working_dir.join("real/nesting/testing"), 0o777, true);
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
 
     let old_target = working_dir.join("real/nesting/testing");
     let target = working_dir.join("real/../real/nesting");
@@ -960,7 +960,7 @@ fn test_copy() {
     file_put_contents(working_dir.join("foo/baz/foobaz.file"), b"foobaz");
     file_put_contents(&test_file, b"testfile");
 
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
 
     let result1 = fs
         .copy(working_dir.join("foo"), working_dir.join("foop"))
@@ -1018,7 +1018,7 @@ fn test_copy_then_remove() {
     file_put_contents(working_dir.join("foo/baz/foobaz.file"), b"foobaz");
     file_put_contents(&test_file, b"testfile");
 
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
 
     fs.copy_then_remove(&test_file, working_dir.join("testfile.file"))
         .unwrap();

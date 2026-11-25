@@ -7,13 +7,13 @@ use shirabe_php_binding_macros::php_entity;
 // subprocesses through, so a plugin-built one is a complete instance rather than a second view on
 // a Rust-side service.
 php_entity! {
-    handle: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+    handle: std::rc::Rc<Filesystem>,
     type_error: "a Filesystem",
     classes: {
         r"Composer\Util\Filesystem": {
             constructor: {
                 adapters: __php_binding_filesystem,
-                into: |fs| std::rc::Rc::new(std::cell::RefCell::new(fs)),
+                into: |fs| std::rc::Rc::new(fs),
             },
         },
     },
@@ -23,8 +23,7 @@ php_entity! {
             instance: {
                 adapters: __php_binding_filesystem,
                 target: Filesystem,
-                borrow: |fs| fs.borrow(),
-                borrow_mut: |fs| fs.borrow_mut(),
+                deref: |fs| &**fs,
             },
         },
     },
@@ -43,11 +42,11 @@ mod promise {
     use shirabe_php_shim::path_from_bytes;
 
     pub(super) fn remove_directory_async(
-        fs: &std::rc::Rc<std::cell::RefCell<Filesystem>>,
+        fs: &std::rc::Rc<Filesystem>,
         call: &mut Call<'_>,
     ) -> Result<RpcValue, PhpThrow> {
         let directory = std::path::PathBuf::from(path_from_bytes(&call.arg::<BString>(0)?));
-        let executor = fs.borrow_mut().get_process_handle();
+        let executor = fs.get_process_handle();
         let fs = fs.clone();
         let mut future: std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<bool>>>> =
             Box::pin(async move { Filesystem::remove_directory_async_via(&fs, &directory).await });

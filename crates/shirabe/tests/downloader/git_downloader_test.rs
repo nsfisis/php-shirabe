@@ -29,7 +29,7 @@ fn set_up() -> tempfile::TempDir {
 
 fn tear_down(working_dir: &std::path::Path) {
     if working_dir.is_dir() {
-        let mut fs = Filesystem::new(None);
+        let fs = Filesystem::new(None);
         fs.remove_directory(working_dir).unwrap();
     }
     // initGitVersion(false): drop the static version cache so it is re-detected next time.
@@ -95,7 +95,7 @@ fn get_downloader_mock(
     io: Option<std::rc::Rc<dyn IOInterface>>,
     config: Option<Config>,
     process: std::rc::Rc<ProcessExecutor>,
-    filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+    filesystem: Option<std::rc::Rc<Filesystem>>,
 ) -> GitDownloader {
     let io = io.unwrap_or_else(|| std::rc::Rc::new(IOStub::new()) as std::rc::Rc<dyn IOInterface>);
     let config = std::rc::Rc::new(setup_config(
@@ -278,7 +278,7 @@ fn test_download_with_cache() {
         .collect();
     let cache_path = bformat!("{cache_vcs_dir}/{sanitized}/");
 
-    let mut filesystem = Filesystem::new(None);
+    let filesystem = Filesystem::new(None);
     filesystem
         .remove_directory(path_from_bytes(&cache_path))
         .unwrap();
@@ -397,7 +397,7 @@ fn test_download_with_cache() {
             .unwrap();
     });
 
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.remove_directory(path_from_bytes(&cache_path)).ok();
 }
 
@@ -839,7 +839,7 @@ fn test_update() {
         Default::default(),
     );
 
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.ensure_directory_exists(working_dir.path().join(".git"))
         .unwrap();
     let working_dir_str = working_dir.path().to_path_buf();
@@ -951,7 +951,7 @@ fn test_update_with_new_repo_url() {
         Default::default(),
     );
 
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.ensure_directory_exists(working_dir.path().join(".git"))
         .unwrap();
     let working_dir_str = working_dir.path().to_path_buf();
@@ -1048,7 +1048,7 @@ fn test_update_throws_runtime_exception_if_git_command_fails() {
         Default::default(),
     );
 
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.ensure_directory_exists(working_dir.path().join(".git"))
         .unwrap();
     let working_dir_str = working_dir.path().to_path_buf();
@@ -1171,7 +1171,7 @@ fn test_update_doesnt_throws_runtime_exception_if_git_command_fails_at_first_but
         Default::default(),
     );
 
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.ensure_directory_exists(working_dir.path().join(".git"))
         .unwrap();
     let working_dir_str = working_dir.path().to_path_buf();
@@ -1249,7 +1249,7 @@ fn test_downgrade_shows_appropriate_message() {
         .unwrap();
     let io = io_mock as std::rc::Rc<dyn IOInterface>;
 
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.ensure_directory_exists(working_dir.path().join(".git"))
         .unwrap();
     let working_dir_str = working_dir.path().to_path_buf();
@@ -1335,7 +1335,7 @@ fn test_not_using_downgrading_with_references() {
         .unwrap();
     let io = io_mock as std::rc::Rc<dyn IOInterface>;
 
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.ensure_directory_exists(working_dir.path().join(".git"))
         .unwrap();
     let working_dir_str = working_dir.path().to_path_buf();
@@ -1401,12 +1401,12 @@ fn test_remove() {
         .ensure_directory_exists(working_dir.path().join(".git"))
         .unwrap();
 
-    let mut filesystem = Filesystem::new(None);
+    let filesystem = Filesystem::new(None);
     filesystem.__set_mock(FilesystemMock {
         remove_directory_async_result: Some(true),
         ..Default::default()
     });
-    let filesystem = std::rc::Rc::new(std::cell::RefCell::new(filesystem));
+    let filesystem = std::rc::Rc::new(filesystem);
 
     let downloader = get_downloader_mock(None, None, process, Some(filesystem.clone()));
     run(async {
@@ -1435,7 +1435,7 @@ fn test_remove() {
     });
 
     assert_eq!(
-        filesystem.borrow().__remove_directory_async_paths(),
+        filesystem.__remove_directory_async_paths(),
         vec![working_dir_str]
     );
 }

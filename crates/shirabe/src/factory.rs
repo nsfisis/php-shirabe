@@ -867,8 +867,7 @@ impl Factory {
             return;
         }
 
-        let fs = process
-            .map(|p| std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(Some(p.clone())))));
+        let fs = process.map(|p| std::rc::Rc::new(Filesystem::new(Some(p.clone()))));
 
         rm.set_local_repository(RepositoryInterfaceHandle::new(
             InstalledFilesystemRepository::new(
@@ -951,9 +950,7 @@ impl Factory {
             None
         };
 
-        let fs = std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(Some(
-            process.clone(),
-        ))));
+        let fs = std::rc::Rc::new(Filesystem::new(Some(process.clone())));
 
         let dm = DownloadManager::new(io.clone(), false, Some(fs.clone()));
         let preferred = config.get_preferred_install()?;
@@ -1176,9 +1173,7 @@ impl Factory {
             return Ok(());
         }
 
-        let fs = std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(
-            process.map(std::rc::Rc::clone),
-        )));
+        let fs = std::rc::Rc::new(Filesystem::new(process.map(std::rc::Rc::clone)));
         let (bin_dir, bin_compat, vendor_dir) = {
             let composer_rc = composer
                 .upgrade()

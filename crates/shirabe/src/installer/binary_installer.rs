@@ -45,7 +45,7 @@ pub struct BinaryInstaller {
     bin_dir: std::path::PathBuf,
     bin_compat: BString,
     io: std::rc::Rc<dyn IOInterface>,
-    filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+    filesystem: std::rc::Rc<Filesystem>,
     vendor_dir: Option<std::path::PathBuf>,
 }
 
@@ -54,11 +54,10 @@ impl BinaryInstaller {
         io: std::rc::Rc<dyn IOInterface>,
         bin_dir: std::path::PathBuf,
         bin_compat: BString,
-        filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+        filesystem: Option<std::rc::Rc<Filesystem>>,
         vendor_dir: Option<std::path::PathBuf>,
     ) -> Self {
-        let filesystem = filesystem
-            .unwrap_or_else(|| std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None))));
+        let filesystem = filesystem.unwrap_or_else(|| std::rc::Rc::new(Filesystem::new(None)));
         Self {
             bin_dir,
             bin_compat,
@@ -92,7 +91,7 @@ impl BinaryInstaller {
                 self.io.write_error(bformat!("    <warning>Skipped installation of bin {bin} for package {}: found a directory at that path</warning>", package.get_name()));
                 continue;
             }
-            if !self.filesystem.borrow_mut().is_absolute_path(&bin_path) {
+            if !self.filesystem.is_absolute_path(&bin_path) {
                 // in case a custom installer returned a relative path for the
                 // $package, we can now safely turn it into a absolute path (as we
                 // already checked the binary's existence). The following helpers
@@ -114,7 +113,7 @@ impl BinaryInstaller {
                 }
                 if realpath(&link) == realpath(&bin_path) {
                     // It is a linked binary from a previous installation, which can be replaced with a proxy file
-                    self.filesystem.borrow_mut().unlink(&link);
+                    self.filesystem.unlink(&link);
                 }
             }
 
@@ -151,16 +150,16 @@ impl BinaryInstaller {
             )));
             if is_link(&link) || file_exists(&link) {
                 // still checking for symlinks here for legacy support
-                self.filesystem.borrow_mut().unlink(&link);
+                self.filesystem.unlink(&link);
             }
             let bat = std::path::PathBuf::from(path_from_bytes(&bformat!("{link}.bat")));
             if is_file(&bat) {
-                self.filesystem.borrow_mut().unlink(&bat);
+                self.filesystem.unlink(&bat);
             }
         }
 
         // attempt removing the bin dir in case it is left empty
-        if is_dir(&self.bin_dir) && self.filesystem.borrow_mut().is_dir_empty(&self.bin_dir) {
+        if is_dir(&self.bin_dir) && self.filesystem.is_dir_empty(&self.bin_dir) {
             let _ = rmdir(&self.bin_dir);
         }
     }
@@ -231,9 +230,7 @@ impl BinaryInstaller {
     }
 
     fn initialize_bin_dir(&mut self) {
-        self.filesystem
-            .borrow_mut()
-            .ensure_directory_exists(&self.bin_dir);
+        self.filesystem.ensure_directory_exists(&self.bin_dir);
         self.bin_dir = realpath(&self.bin_dir).unwrap_or_default();
     }
 
@@ -244,7 +241,6 @@ impl BinaryInstaller {
     ) -> anyhow::Result<BString> {
         let bin_path = self
             .filesystem
-            .borrow_mut()
             .find_shortest_path(link, bin, false, false)?;
         let caller = Self::determine_binary_caller(bin);
 
@@ -274,7 +270,6 @@ impl BinaryInstaller {
     ) -> anyhow::Result<BString> {
         let bin_path = self
             .filesystem
-            .borrow_mut()
             .find_shortest_path(link, bin, false, false)?;
 
         let bin_dir = ProcessExecutor::escape(dirname(path_to_bytes(&bin_path)));
@@ -294,7 +289,6 @@ impl BinaryInstaller {
             };
             let bin_path_exported = self
                 .filesystem
-                .borrow()
                 .find_shortest_path_code(link, bin, false, true, false)?;
             let mut stream_proxy_code = BString::default();
             let mut stream_hint = BString::default();
@@ -308,7 +302,7 @@ impl BinaryInstaller {
                 bwrite!(
                     globals_code,
                     "$GLOBALS['_composer_autoload_path'] = {};\n",
-                    self.filesystem.borrow_mut().find_shortest_path_code(
+                    self.filesystem.find_shortest_path_code(
                         link,
                         path_from_bytes(&bformat!("{vendor_dir_real}/autoload.php")),
                         false,
@@ -319,10 +313,9 @@ impl BinaryInstaller {
             }
             // Add workaround for PHPUnit process isolation
             if let Some(vendor_dir) = &self.vendor_dir
-                && self.filesystem.borrow().normalize_path(bin).as_os_str()
+                && self.filesystem.normalize_path(bin).as_os_str()
                     == self
                         .filesystem
-                        .borrow()
                         .normalize_path(path_from_bytes(&bformat!(
                             "{vendor_dir}/phpunit/phpunit/phpunit"
                         )))

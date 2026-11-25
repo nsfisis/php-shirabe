@@ -32,7 +32,7 @@ fn set_up() -> SetUp {
 }
 
 fn tear_down(home: &std::path::Path) {
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.remove_directory(home).unwrap();
 }
 

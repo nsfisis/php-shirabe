@@ -183,7 +183,7 @@ impl AutoloadGenerator {
         ]);
         class_map_generator.avoid_duplicate_scans(None);
 
-        let mut filesystem = Filesystem::new(None);
+        let filesystem = Filesystem::new(None);
         let vendor_dir = config.get_path("vendor-dir")?;
         filesystem.ensure_directory_exists(path_from_bytes(&vendor_dir))?;
         // Do not remove double realpath() calls.

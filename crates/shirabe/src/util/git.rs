@@ -22,7 +22,7 @@ pub struct Git {
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
     process: std::rc::Rc<ProcessExecutor>,
-    filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+    filesystem: std::rc::Rc<Filesystem>,
     http_downloader: Option<std::rc::Rc<HttpDownloader>>,
 }
 
@@ -33,7 +33,7 @@ impl Git {
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
         process: std::rc::Rc<ProcessExecutor>,
-        fs: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+        fs: std::rc::Rc<Filesystem>,
     ) -> Self {
         Self {
             io,
@@ -241,7 +241,7 @@ impl Git {
                 ));
 
                 if initial_clone && let Some(ref orig) = orig_cwd {
-                    self.filesystem.borrow_mut().remove_directory(orig);
+                    self.filesystem.remove_directory(orig);
                 }
             }
 
@@ -661,7 +661,7 @@ impl Git {
             }
 
             if initial_clone && let Some(ref orig) = orig_cwd {
-                self.filesystem.borrow_mut().remove_directory(orig);
+                self.filesystem.remove_directory(orig);
             }
 
             let mut last_command_str = match &last_command {
@@ -771,7 +771,7 @@ impl Git {
         Self::check_for_repo_ownership_error(self.process.get_error_output().as_bstr(), dir, None)?;
 
         // clean up directory and do a fresh clone into it
-        self.filesystem.borrow_mut().remove_directory(dir);
+        self.filesystem.remove_directory(dir);
 
         self.run_commands(
             vec![vec![

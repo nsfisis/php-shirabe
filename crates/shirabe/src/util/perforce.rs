@@ -30,7 +30,7 @@ pub struct Perforce {
     windows_flag: bool,
     command_result: BString,
     io: std::rc::Rc<dyn IOInterface>,
-    filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+    filesystem: Option<std::rc::Rc<Filesystem>>,
 }
 
 impl Perforce {
@@ -142,7 +142,7 @@ impl Perforce {
         self.execute_command(CommandLine::Args(command));
         let client_spec = self.get_p4_client_spec();
         let file_system = self.get_filesystem();
-        file_system.borrow_mut().remove(&client_spec);
+        file_system.remove(&client_spec);
     }
 
     fn execute_command(&mut self, command: CommandLine) -> i64 {
@@ -173,7 +173,7 @@ impl Perforce {
     pub fn initialize_path(&mut self, path: &std::path::Path) {
         self.path = path.to_path_buf();
         let fs = self.get_filesystem();
-        fs.borrow_mut().ensure_directory_exists(path);
+        fs.ensure_directory_exists(path);
     }
 
     fn get_port(&self) -> &BStr {
@@ -721,17 +721,17 @@ impl Perforce {
         Some(self.command_result.clone())
     }
 
-    pub fn get_filesystem(&mut self) -> &std::rc::Rc<std::cell::RefCell<Filesystem>> {
+    pub fn get_filesystem(&mut self) -> &std::rc::Rc<Filesystem> {
         if self.filesystem.is_none() {
-            self.filesystem = Some(std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(
-                Some(self.process.clone()),
+            self.filesystem = Some(std::rc::Rc::new(Filesystem::new(Some(
+                self.process.clone(),
             ))));
         }
 
         self.filesystem.as_ref().unwrap()
     }
 
-    pub fn set_filesystem(&mut self, fs: std::rc::Rc<std::cell::RefCell<Filesystem>>) {
+    pub fn set_filesystem(&mut self, fs: std::rc::Rc<Filesystem>) {
         self.filesystem = Some(fs);
     }
 

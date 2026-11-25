@@ -4,8 +4,8 @@ use crate::util::{Platform, ProcessExecutor};
 use bstr::{BString, ByteVec as _};
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
-    CHILD_FIRST, InvalidArgumentException, LogicException, PhpMixed, PregMatches, RuntimeException,
-    SELF_FIRST, SKIP_DOTS, array_pop, basename, bformat, chdir, clearstatcache,
+    CHILD_FIRST, InvalidArgumentException, LogicException, PhpMixed, PhpProp, PregMatches,
+    RuntimeException, SELF_FIRST, SKIP_DOTS, array_pop, basename, bformat, chdir, clearstatcache,
     clearstatcache_with_realpath_cache_and_filename, copy, dirname, display_to_bytes, explode,
     fclose, feof, file_exists, file_get_contents, file_put_contents, fileatime, filemtime,
     filesize, fopen, fread, fwrite, implode, is_dir, is_file, is_link, is_readable, lstat, mkdir,
@@ -19,9 +19,9 @@ use shirabe_symfony_finder::Finder;
 
 #[derive(Debug)]
 pub struct Filesystem {
-    process_executor: Option<std::rc::Rc<ProcessExecutor>>,
+    process_executor: PhpProp<Option<std::rc::Rc<ProcessExecutor>>>,
     /// Test-only seam. Always `None` in production; configured via [`Filesystem::__set_mock`].
-    mock: Option<FilesystemMock>,
+    mock: PhpProp<Option<FilesystemMock>>,
 }
 
 /// Test-only seam mirroring the PHP FileDownloaderTest mock of `Filesystem`.
@@ -39,14 +39,14 @@ impl Filesystem {
     #[php(name = "__construct")]
     pub fn new(executor: Option<std::rc::Rc<ProcessExecutor>>) -> Self {
         Self {
-            process_executor: executor,
-            mock: None,
+            process_executor: PhpProp::new(executor),
+            mock: PhpProp::new(None),
         }
     }
 
     /// For testing only: install the [`FilesystemMock`] seam used by FileDownloaderTest.
-    pub fn __set_mock(&mut self, mock: FilesystemMock) {
-        self.mock = Some(mock);
+    pub fn __set_mock(&self, mock: FilesystemMock) {
+        self.mock.set(Some(mock));
     }
 
     /// For testing only: number of `remove_directory_async` calls intercepted by the seam.
@@ -57,14 +57,15 @@ impl Filesystem {
     /// For testing only: the directories passed to `remove_directory_async` calls intercepted by
     /// the seam, in call order (ref PHPUnit's `->with($this->equalTo($this->workingDir))`).
     pub fn __remove_directory_async_paths(&self) -> Vec<std::path::PathBuf> {
-        self.mock
-            .as_ref()
-            .map(|m| m.remove_directory_async_paths.clone())
-            .unwrap_or_default()
+        self.mock.update(|mock| {
+            mock.as_ref()
+                .map(|m| m.remove_directory_async_paths.clone())
+                .unwrap_or_default()
+        })
     }
 
     pub fn remove(
-        &mut self,
+        &self,
         #[php(decode = std::path::PathBuf)] file: impl AsRef<std::path::Path>,
     ) -> anyhow::Result<bool> {
         let file = file.as_ref();
@@ -95,7 +96,7 @@ impl Filesystem {
     }
 
     pub fn empty_directory(
-        &mut self,
+        &self,
         #[php(decode = std::path::PathBuf)] dir: impl AsRef<std::path::Path>,
         ensure_directory_exists: bool,
     ) -> anyhow::Result<()> {
@@ -125,7 +126,7 @@ impl Filesystem {
 
     /// Recursively remove a directory
     pub fn remove_directory(
-        &mut self,
+        &self,
         #[php(decode = std::path::PathBuf)] directory: impl AsRef<std::path::Path>,
     ) -> anyhow::Result<bool> {
         let directory = directory.as_ref();
@@ -165,25 +166,24 @@ impl Filesystem {
 
     /// Recursively remove a directory asynchronously
     pub async fn remove_directory_async_via(
-        this: &std::rc::Rc<std::cell::RefCell<Filesystem>>,
+        this: &std::rc::Rc<Filesystem>,
         directory: impl AsRef<std::path::Path>,
     ) -> anyhow::Result<bool> {
         let directory = directory.as_ref();
-        {
-            let mut fs = this.borrow_mut();
+        let mocked = this.mock.update(|mock| {
+            let mock = mock.as_mut()?;
+            let result = mock.remove_directory_async_result?;
+            mock.remove_directory_async_paths
+                .push(directory.to_path_buf());
+            Some(result)
+        });
+        if let Some(result) = mocked {
+            return Ok(result);
+        }
 
-            if let Some(mock) = fs.mock.as_mut()
-                && let Some(result) = mock.remove_directory_async_result
-            {
-                mock.remove_directory_async_paths
-                    .push(directory.to_path_buf());
-                return Ok(result);
-            }
-
-            let edge_case_result = fs.remove_edge_cases(directory)?;
-            if let Some(r) = edge_case_result {
-                return Ok(r);
-            }
+        let edge_case_result = this.remove_edge_cases(directory)?;
+        if let Some(r) = edge_case_result {
+            return Ok(r);
         }
 
         let result = if Platform::is_windows() {
@@ -196,7 +196,7 @@ impl Filesystem {
                 path_to_bytes(&Platform::realpath(directory)).into(),
             ];
 
-            let process_executor = this.borrow_mut().get_process_handle();
+            let process_executor = this.get_process_handle();
             let process_future = process_executor.execute_async(&cmd, None);
             let mut process = process_future.await?;
 
@@ -212,11 +212,11 @@ impl Filesystem {
             return Ok(true);
         }
 
-        this.borrow_mut().remove_directory_php(directory)
+        this.remove_directory_php(directory)
     }
 
     /// Returns null when no edge case was hit. Otherwise a bool whether removal was successful
-    fn remove_edge_cases(&mut self, directory: &std::path::Path) -> anyhow::Result<Option<bool>> {
+    fn remove_edge_cases(&self, directory: &std::path::Path) -> anyhow::Result<Option<bool>> {
         if self.is_symlinked_directory(directory) {
             return Ok(Some(self.unlink_symlinked_directory(directory)?));
         }
@@ -250,7 +250,7 @@ impl Filesystem {
     /// before directories, creating a single non-recursive loop
     /// to delete files/directories in the correct order.
     pub fn remove_directory_php(
-        &mut self,
+        &self,
         #[php(decode = std::path::PathBuf)] directory: impl AsRef<std::path::Path>,
     ) -> anyhow::Result<bool> {
         let directory = directory.as_ref();
@@ -289,7 +289,7 @@ impl Filesystem {
     }
 
     pub fn ensure_directory_exists(
-        &mut self,
+        &self,
         #[php(decode = std::path::PathBuf)] directory: impl AsRef<std::path::Path>,
     ) -> anyhow::Result<()> {
         let directory = directory.as_ref();
@@ -396,7 +396,7 @@ impl Filesystem {
     /// Some systems can't rename and also don't have proc_open,
     /// which requires this solution.
     pub fn copy_then_remove(
-        &mut self,
+        &self,
         #[php(decode = std::path::PathBuf)] source: impl AsRef<std::path::Path>,
         #[php(decode = std::path::PathBuf)] target: impl AsRef<std::path::Path>,
     ) -> anyhow::Result<()> {
@@ -414,7 +414,7 @@ impl Filesystem {
 
     /// Copies a file or directory from $source to $target.
     pub fn copy(
-        &mut self,
+        &self,
         #[php(decode = std::path::PathBuf)] source: impl AsRef<std::path::Path>,
         #[php(decode = std::path::PathBuf)] target: impl AsRef<std::path::Path>,
     ) -> anyhow::Result<bool> {
@@ -475,7 +475,7 @@ impl Filesystem {
     }
 
     pub fn rename(
-        &mut self,
+        &self,
         #[php(decode = std::path::PathBuf)] source: impl AsRef<std::path::Path>,
         #[php(decode = std::path::PathBuf)] target: impl AsRef<std::path::Path>,
     ) -> anyhow::Result<()> {
@@ -710,8 +710,9 @@ impl Filesystem {
         #[php(decode = std::path::PathBuf)] path: impl AsRef<std::path::Path>,
     ) -> std::path::PathBuf {
         let path = path.as_ref();
-        if let Some(mock) = &self.mock
-            && mock.normalize_path_identity
+        if self
+            .mock
+            .update(|mock| mock.as_ref().is_some_and(|m| m.normalize_path_identity))
         {
             return path.to_path_buf();
         }
@@ -846,16 +847,19 @@ impl Filesystem {
         Ok(size)
     }
 
-    fn get_process(&mut self) -> std::rc::Rc<ProcessExecutor> {
+    fn get_process(&self) -> std::rc::Rc<ProcessExecutor> {
         self.get_process_handle()
     }
 
-    pub(crate) fn get_process_handle(&mut self) -> std::rc::Rc<ProcessExecutor> {
-        if self.process_executor.is_none() {
-            self.process_executor = Some(std::rc::Rc::new(ProcessExecutor::new(None)));
+    pub(crate) fn get_process_handle(&self) -> std::rc::Rc<ProcessExecutor> {
+        if self.process_executor.cloned().is_none() {
+            self.process_executor
+                .set(Some(std::rc::Rc::new(ProcessExecutor::new(None))));
         }
 
-        self.process_executor.as_ref().unwrap().clone()
+        self.process_executor
+            .cloned()
+            .expect("the process executor was set above")
     }
 
     /// delete symbolic link implementation (commonly known as "unlink()")
@@ -928,7 +932,7 @@ impl Filesystem {
 
     /// Creates an NTFS junction.
     pub fn junction(
-        &mut self,
+        &self,
         #[php(decode = std::path::PathBuf)] target: impl AsRef<std::path::Path>,
         #[php(decode = std::path::PathBuf)] junction: impl AsRef<std::path::Path>,
     ) -> anyhow::Result<()> {
@@ -1016,7 +1020,7 @@ impl Filesystem {
 
     /// Removes a Windows NTFS junction.
     pub fn remove_junction(
-        &mut self,
+        &self,
         #[php(decode = std::path::PathBuf)] junction: impl AsRef<std::path::Path>,
     ) -> anyhow::Result<bool> {
         if !Platform::is_windows() {

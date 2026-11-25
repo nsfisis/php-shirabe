@@ -24,7 +24,7 @@ pub struct LibraryInstaller {
     download_manager: Option<std::rc::Rc<dyn DownloadManagerInterface>>,
     pub(crate) io: std::rc::Rc<dyn IOInterface>,
     r#type: Option<BString>,
-    filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+    filesystem: std::rc::Rc<Filesystem>,
     binary_installer: std::rc::Rc<std::cell::RefCell<dyn BinaryInstallerInterface>>,
 }
 
@@ -34,7 +34,7 @@ impl LibraryInstaller {
         io: std::rc::Rc<dyn IOInterface>,
         composer: PartialComposerWeakHandle,
         r#type: Option<BString>,
-        filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+        filesystem: Option<std::rc::Rc<Filesystem>>,
         binary_installer: Option<std::rc::Rc<std::cell::RefCell<dyn BinaryInstallerInterface>>>,
     ) -> anyhow::Result<Self> {
         let composer_rc = composer
@@ -47,8 +47,7 @@ impl LibraryInstaller {
 
         let composer_ref = &composer_rc;
 
-        let filesystem = filesystem
-            .unwrap_or_else(|| std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None))));
+        let filesystem = filesystem.unwrap_or_else(|| std::rc::Rc::new(Filesystem::new(None)));
         let vendor_dir = std::path::PathBuf::from(path_from_bytes(&rtrim_chars(
             composer_ref.get_config().get_path("vendor-dir")?,
             "/",
@@ -159,7 +158,6 @@ impl LibraryInstaller {
             }
 
             self.filesystem
-                .borrow_mut()
                 .rename(&initial_download_path, &target_download_path);
         }
 
@@ -181,7 +179,6 @@ impl LibraryInstaller {
 
     fn initialize_vendor_dir(&self) {
         self.filesystem
-            .borrow_mut()
             .ensure_directory_exists(&*self.vendor_dir.borrow());
         let realpath = realpath(&*self.vendor_dir.borrow()).unwrap_or_default();
         *self.vendor_dir.borrow_mut() = realpath;
@@ -224,7 +221,7 @@ impl InstallerInterface for LibraryInstaller {
             return Ok(true);
         }
 
-        if Platform::is_windows() && self.filesystem.borrow_mut().is_junction(&install_path) {
+        if Platform::is_windows() && self.filesystem.is_junction(&install_path) {
             return Ok(true);
         }
 
@@ -373,7 +370,6 @@ impl InstallerInterface for LibraryInstaller {
             if is_dir(path_from_bytes(&package_vendor_dir))
                 && self
                     .filesystem
-                    .borrow()
                     .is_dir_empty(path_from_bytes(&package_vendor_dir))
             {
                 let _ = rmdir(path_from_bytes(&package_vendor_dir));

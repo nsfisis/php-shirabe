@@ -22,7 +22,7 @@ pub struct DownloadManager {
     prefer_dist: PhpProp<bool>,
     prefer_source: PhpProp<bool>,
     package_preferences: PhpProp<std::rc::Rc<IndexMap<BString, BString>>>,
-    filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+    filesystem: std::rc::Rc<Filesystem>,
     downloaders: PhpProp<
         std::rc::Rc<IndexMap<BString, std::rc::Rc<std::cell::RefCell<dyn DownloaderInterface>>>>,
     >,
@@ -33,10 +33,9 @@ impl DownloadManager {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         prefer_source: bool,
-        filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+        filesystem: Option<std::rc::Rc<Filesystem>>,
     ) -> Self {
-        let filesystem = filesystem
-            .unwrap_or_else(|| std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None))));
+        let filesystem = filesystem.unwrap_or_else(|| std::rc::Rc::new(Filesystem::new(None)));
         Self {
             io,
             prefer_source: PhpProp::new(prefer_source),
@@ -149,7 +148,6 @@ impl DownloadManager {
     ) -> anyhow::Result<Option<PhpMixed>> {
         let target_dir = self.normalize_target_dir(target_dir);
         self.filesystem
-            .borrow_mut()
             .ensure_directory_exists(path_from_bytes(&dirname(path_to_bytes(&target_dir))));
 
         let mut sources = self.get_available_sources(package.clone(), prev_package.clone())?;

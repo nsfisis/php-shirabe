@@ -57,7 +57,7 @@ impl GlobalCommand {
         let home = path_from_bytes(&home);
 
         if !home.is_dir() {
-            let mut fs = Filesystem::new(None);
+            let fs = Filesystem::new(None);
             fs.ensure_directory_exists(home)?;
             if !home.is_dir() {
                 return Err(RuntimeException::new(BString::from(

@@ -684,7 +684,7 @@ impl Command for InitCommand {
 
         // --autoload - Create src folder
         if let Some(ref ap) = autoload_path {
-            let mut filesystem = Filesystem::new(None);
+            let filesystem = Filesystem::new(None);
             filesystem.ensure_directory_exists(path_from_bytes(ap));
 
             // dump-autoload only for projects without added dependencies.

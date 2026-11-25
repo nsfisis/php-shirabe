@@ -111,7 +111,7 @@ fn make_driver(
 
 fn tear_down(test_path: &std::path::Path) {
     // cleanup directory under test path
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.remove_directory(test_path).unwrap();
 }
 

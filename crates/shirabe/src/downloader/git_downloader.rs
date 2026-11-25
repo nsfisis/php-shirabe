@@ -35,7 +35,7 @@ impl GitDownloader {
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
         process: Option<std::rc::Rc<ProcessExecutor>>,
-        fs: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+        fs: Option<std::rc::Rc<Filesystem>>,
     ) -> Self {
         let inner = VcsDownloaderBase::new(io, config, process, fs);
         let git_util = GitUtil::new(
@@ -728,7 +728,7 @@ impl VcsDownloader for GitDownloader {
         &self.inner.process
     }
 
-    fn filesystem(&self) -> &std::rc::Rc<std::cell::RefCell<Filesystem>> {
+    fn filesystem(&self) -> &std::rc::Rc<Filesystem> {
         &self.inner.filesystem
     }
 

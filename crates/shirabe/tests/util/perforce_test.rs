@@ -832,7 +832,7 @@ fn test_cleanup_client_spec_should_delete_client() {
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
     let mut perforce = create_perforce(true, process.clone(), io);
 
-    let fs = std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(Some(process))));
+    let fs = std::rc::Rc::new(Filesystem::new(Some(process)));
     perforce.set_filesystem(fs);
 
     perforce.cleanup_client_spec();

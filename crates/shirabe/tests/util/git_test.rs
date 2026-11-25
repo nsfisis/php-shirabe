@@ -78,7 +78,7 @@ impl ConfigSourceInterface for NullConfigSource {
 fn build_git(io: IOStub, config: Config, process: std::rc::Rc<ProcessExecutor>) -> Git {
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(io);
     let config = std::rc::Rc::new(config);
-    let fs = std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None)));
+    let fs = std::rc::Rc::new(Filesystem::new(None));
     Git::new(io, config, process, fs)
 }
 

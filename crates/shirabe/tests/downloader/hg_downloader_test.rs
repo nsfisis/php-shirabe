@@ -19,7 +19,7 @@ fn set_up() -> tempfile::TempDir {
 
 fn tear_down(working_dir: &std::path::Path) {
     if working_dir.is_dir() {
-        let mut fs = Filesystem::new(None);
+        let fs = Filesystem::new(None);
         fs.remove_directory(working_dir).unwrap();
     }
 }
@@ -70,12 +70,11 @@ fn get_downloader_mock(
     io: Option<std::rc::Rc<dyn IOInterface>>,
     config: Option<Config>,
     process: std::rc::Rc<ProcessExecutor>,
-    filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+    filesystem: Option<std::rc::Rc<Filesystem>>,
 ) -> HgDownloader {
     let io = io.unwrap_or_else(|| std::rc::Rc::new(IOStub::new()) as std::rc::Rc<dyn IOInterface>);
     let config = std::rc::Rc::new(config.unwrap_or_else(|| Config::new(false, None)));
-    let fs = filesystem
-        .unwrap_or_else(|| std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None))));
+    let fs = filesystem.unwrap_or_else(|| std::rc::Rc::new(Filesystem::new(None)));
     HgDownloader::new(io, config, process, fs)
 }
 
@@ -174,7 +173,7 @@ fn test_update() {
 
     let working_dir_str = working_dir.path().to_php_string();
 
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.ensure_directory_exists(working_dir.path().join(".hg"))
         .unwrap();
 
@@ -230,7 +229,7 @@ fn test_remove() {
     let _tear_down = TearDown::new(working_dir.path().to_path_buf());
     let working_dir_str = working_dir.path().to_php_string();
 
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.ensure_directory_exists(working_dir.path().join(".hg"))
         .unwrap();
 
@@ -239,12 +238,12 @@ fn test_remove() {
     let (process, _guard) =
         get_process_executor_mock(vec![cmd(vec!["hg", "st"])], true, Default::default());
 
-    let mut filesystem = Filesystem::new(None);
+    let filesystem = Filesystem::new(None);
     filesystem.__set_mock(FilesystemMock {
         remove_directory_async_result: Some(true),
         ..Default::default()
     });
-    let filesystem = std::rc::Rc::new(std::cell::RefCell::new(filesystem));
+    let filesystem = std::rc::Rc::new(filesystem);
 
     let downloader = get_downloader_mock(None, None, process, Some(filesystem.clone()));
     run(async {
@@ -272,7 +271,7 @@ fn test_remove() {
             .unwrap();
     });
 
-    assert_eq!(filesystem.borrow().__remove_directory_async_calls(), 1);
+    assert_eq!(filesystem.__remove_directory_async_calls(), 1);
 }
 
 #[test]

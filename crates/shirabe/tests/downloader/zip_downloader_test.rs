@@ -65,7 +65,7 @@ fn set_up() -> SetUp {
 }
 
 fn tear_down(test_dir: &std::path::Path) {
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.remove_directory(test_dir).unwrap();
 }
 
@@ -94,7 +94,7 @@ fn make_downloader_with_process(
     set_up: &SetUp,
     process: std::rc::Rc<ProcessExecutor>,
 ) -> ZipDownloader {
-    let filesystem = std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None)));
+    let filesystem = std::rc::Rc::new(Filesystem::new(None));
     ZipDownloader::new(
         set_up.io.clone(),
         set_up.config.clone(),
@@ -152,7 +152,7 @@ fn test_error_messages() {
     .into();
     package.set_dist_url(Some(dist_url));
 
-    let filesystem = std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None)));
+    let filesystem = std::rc::Rc::new(Filesystem::new(None));
     let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
     let downloader = ZipDownloader::new(
         io,

@@ -29,7 +29,7 @@ pub struct FilesystemRepository {
     pub(crate) file: JsonFile,
     dump_versions: bool,
     root_package: Option<RootPackageInterfaceHandle>,
-    filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+    filesystem: std::rc::Rc<Filesystem>,
     dev_mode: std::cell::Cell<Option<bool>>,
 }
 
@@ -39,10 +39,9 @@ impl FilesystemRepository {
         repository_file: JsonFile,
         dump_versions: bool,
         root_package: Option<RootPackageInterfaceHandle>,
-        filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+        filesystem: Option<std::rc::Rc<Filesystem>>,
     ) -> anyhow::Result<Self> {
-        let filesystem = filesystem
-            .unwrap_or_else(|| std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None))));
+        let filesystem = filesystem.unwrap_or_else(|| std::rc::Rc::new(Filesystem::new(None)));
         if dump_versions && root_package.is_none() {
             return Err(InvalidArgumentException::new(BString::from(
                 "Expected a root package instance if $dumpVersions is true",
@@ -218,10 +217,9 @@ impl FilesystemRepository {
         // and we need to find shortest path correctly
         let repo_dir = dirname(path_to_bytes(self.file.get_path()));
         self.filesystem
-            .borrow_mut()
             .ensure_directory_exists(path_from_bytes(&repo_dir));
 
-        let repo_dir = self.filesystem.borrow().normalize_path(path_from_bytes(
+        let repo_dir = self.filesystem.normalize_path(path_from_bytes(
             &realpath(path_from_bytes(&repo_dir))
                 .map(|p| BString::from(path_to_bytes(&p)))
                 .unwrap_or_default(),
@@ -235,7 +233,7 @@ impl FilesystemRepository {
             if let Some(path_str) = &path
                 && !path_str.as_os_str().is_empty()
             {
-                let path_to_normalize = if self.filesystem.borrow().is_absolute_path(path_str) {
+                let path_to_normalize = if self.filesystem.is_absolute_path(path_str) {
                     path_str.clone()
                 } else {
                     std::path::PathBuf::from(path_from_bytes(&bformat!(
@@ -243,12 +241,9 @@ impl FilesystemRepository {
                         Platform::get_cwd(false).unwrap_or_default()
                     )))
                 };
-                let normalized_path = self
-                    .filesystem
-                    .borrow_mut()
-                    .normalize_path(&path_to_normalize);
+                let normalized_path = self.filesystem.normalize_path(&path_to_normalize);
                 install_path = Some(BString::from(path_to_bytes(
-                    &self.filesystem.borrow_mut().find_shortest_path(
+                    &self.filesystem.find_shortest_path(
                         &repo_dir,
                         &normalized_path,
                         true,
@@ -327,12 +322,12 @@ impl FilesystemRepository {
             )?;
 
             let installed_php = bformat!("<?php return {};\n", self.dump_to_php_code(&versions, 0));
-            self.filesystem.borrow_mut().file_put_contents_if_modified(
+            self.filesystem.file_put_contents_if_modified(
                 path_from_bytes(&bformat!("{repo_dir}/installed.php")),
                 &installed_php,
             );
             // ref: composer/src/Composer/InstalledVersions.php sha1:83f18357495e7b5aa064f20620f6de75f40f82d4
-            self.filesystem.borrow_mut().file_put_contents_if_modified(
+            self.filesystem.file_put_contents_if_modified(
                 path_from_bytes(&bformat!("{repo_dir}/InstalledVersions.php")),
                 include_str!("../../../../composer/src/Composer/InstalledVersions.php"),
             );
@@ -392,11 +387,7 @@ impl FilesystemRepository {
                 }
             } else if key == "install_path" && is_string(value) {
                 let s = BString::from(value.as_string().unwrap_or_default());
-                if self
-                    .filesystem
-                    .borrow_mut()
-                    .is_absolute_path(path_from_bytes(&s))
-                {
+                if self.filesystem.is_absolute_path(path_from_bytes(&s)) {
                     bwrite!(lines, "{},\n", var_export(&PhpMixed::string(s), true));
                 } else {
                     bwrite!(
@@ -619,14 +610,13 @@ impl FilesystemRepository {
         }
 
         let install_path = if package.as_root().is_some() {
-            let to = self.filesystem.borrow_mut().normalize_path(path_from_bytes(
+            let to = self.filesystem.normalize_path(path_from_bytes(
                 &realpath(Platform::get_cwd(false).unwrap_or_default())
                     .map(|p| BString::from(path_to_bytes(&p)))
                     .unwrap_or_default(),
             ));
             Some(
                 self.filesystem
-                    .borrow_mut()
                     .find_shortest_path(repo_dir, &to, true, false)?,
             )
         } else {

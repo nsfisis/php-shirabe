@@ -335,13 +335,13 @@ fn test_downgrade_shows_appropriate_message() {
     // PHP mocks Filesystem so removeDirectoryAsync is a no-op (resolve(true)) and normalizePath is an
     // identity; the FilesystemMock seam reproduces both so update()'s remove/install do not disturb
     // the pre-staged download file.
-    let mut filesystem = Filesystem::new(None);
+    let filesystem = Filesystem::new(None);
     filesystem.__set_mock(FilesystemMock {
         remove_directory_async_result: Some(true),
         normalize_path_identity: true,
         ..Default::default()
     });
-    let filesystem = std::rc::Rc::new(std::cell::RefCell::new(filesystem));
+    let filesystem = std::rc::Rc::new(filesystem);
 
     let (http_downloader, _guard) = get_http_downloader_mock(
         Vec::new(),
@@ -395,7 +395,7 @@ fn test_downgrade_shows_appropriate_message() {
     .expect("update should succeed");
 
     assert_eq!(
-        filesystem.borrow().__remove_directory_async_calls(),
+        filesystem.__remove_directory_async_calls(),
         1,
         "removeDirectoryAsync should be called exactly once"
     );

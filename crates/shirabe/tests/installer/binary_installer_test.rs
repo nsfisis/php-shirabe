@@ -87,9 +87,7 @@ fn run_install_and_exec_binary_with_full_compat(contents: &[u8]) {
         setup.io.clone(),
         setup.bin_dir.to_path_buf(),
         BString::from("full"),
-        Some(std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(
-            None,
-        )))),
+        Some(std::rc::Rc::new(Filesystem::new(None))),
         None,
     );
     installer.install_binaries(package, std::path::Path::new(&pkg_dir), true);

@@ -41,7 +41,7 @@ fn set_up() -> SetUp {
 
 fn tear_down(root: &std::path::Path) {
     if root.is_dir() {
-        let mut fs = Filesystem::new(None);
+        let fs = Filesystem::new(None);
         fs.remove_directory(root).unwrap();
     }
 }

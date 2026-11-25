@@ -36,7 +36,7 @@ fn set_up() -> SetUp {
 }
 
 fn tear_down(home: &std::path::Path, network_env: &Option<bstr::BString>) {
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.remove_directory(home).unwrap();
     match network_env {
         None => Platform::clear_env("COMPOSER_DISABLE_NETWORK").unwrap(),

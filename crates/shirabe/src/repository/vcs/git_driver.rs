@@ -74,7 +74,7 @@ impl GitDriver {
 
             GitUtil::clean_env(&self.inner.process);
 
-            let mut fs = Filesystem::new(None);
+            let fs = Filesystem::new(None);
             fs.ensure_directory_exists(path_from_bytes(&dirname(&self.repo_dir)))?;
 
             if !is_writable(path_from_bytes(&dirname(&self.repo_dir))) {
@@ -91,7 +91,7 @@ impl GitDriver {
                 self.inner.io.clone(),
                 self.inner.config.clone(),
                 self.inner.process.clone(),
-                std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None))),
+                std::rc::Rc::new(Filesystem::new(None)),
             );
             if !git_util.sync_mirror(self.inner.url.as_bstr(), path_from_bytes(&self.repo_dir))? {
                 if !is_dir(path_from_bytes(&self.repo_dir)) {
@@ -136,7 +136,7 @@ impl GitDriver {
                 self.inner.io.clone(),
                 self.inner.config.clone(),
                 self.inner.process.clone(),
-                std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None))),
+                std::rc::Rc::new(Filesystem::new(None)),
             );
             if !Filesystem::is_local_path(&self.inner.url) {
                 let default_branch = git_util.get_mirror_default_branch(
@@ -373,7 +373,7 @@ impl GitDriver {
             io.clone(),
             config,
             process.clone(),
-            std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None))),
+            std::rc::Rc::new(Filesystem::new(None)),
         );
         GitUtil::clean_env(&process);
 

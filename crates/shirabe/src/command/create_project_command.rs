@@ -227,7 +227,7 @@ impl CreateProjectCommand {
             .borrow()
             .get_process_executor()
             .map(std::rc::Rc::clone);
-        let mut fs = Filesystem::new(process);
+        let fs = Filesystem::new(process);
 
         // dispatch event
         composer.get_event_dispatcher().dispatch_script(
@@ -433,8 +433,8 @@ impl CreateProjectCommand {
         directory = path_from_bytes(&rtrim_chars(path_to_bytes(&directory), "/\\")).to_path_buf();
 
         let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
-        let fs = std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(Some(process))));
-        if !fs.borrow().is_absolute_path(&directory) {
+        let fs = std::rc::Rc::new(Filesystem::new(Some(process)));
+        if !fs.is_absolute_path(&directory) {
             directory = Platform::get_cwd(false)?.join(&directory);
         }
         if directory.as_os_str().is_empty() {
@@ -456,8 +456,7 @@ impl CreateProjectCommand {
 
         io.write_error(bformat!(
             "<info>Creating a \"{package_name}\" project at \"{}\"</info>",
-            fs.borrow()
-                .find_shortest_path(&Platform::get_cwd(false)?, &directory, true, false)?
+            fs.find_shortest_path(&Platform::get_cwd(false)?, &directory, true, false)?
         ));
 
         if file_exists(&directory) {
@@ -467,7 +466,7 @@ impl CreateProjectCommand {
                 ))
                 .into());
             }
-            if !fs.borrow().is_dir_empty(&directory) {
+            if !fs.is_dir_empty(&directory) {
                 return Err(InvalidArgumentException::new(bformat!(
                     "Project directory \"{directory}\" is not empty."
                 ))
@@ -650,7 +649,7 @@ impl CreateProjectCommand {
                 bformat!("Received {}, aborting", signals.last_signal().as_str()),
                 DEBUG,
             );
-            let mut fs = Filesystem::new(None);
+            let fs = Filesystem::new(None);
             fs.remove_directory(
                 real_dir
                     .as_ref()

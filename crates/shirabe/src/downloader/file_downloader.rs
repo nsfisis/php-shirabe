@@ -43,7 +43,7 @@ pub struct FileDownloader {
     pub(crate) io: std::cell::RefCell<std::rc::Rc<dyn IOInterface>>,
     pub(crate) config: std::rc::Rc<Config>,
     http_downloader: std::rc::Rc<HttpDownloader>,
-    pub(crate) filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+    pub(crate) filesystem: std::rc::Rc<Filesystem>,
     cache: Option<std::rc::Rc<std::cell::RefCell<Cache>>>,
     event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
     pub(crate) process: std::rc::Rc<ProcessExecutor>,
@@ -69,16 +69,13 @@ impl FileDownloader {
         http_downloader: std::rc::Rc<HttpDownloader>,
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
         cache: Option<std::rc::Rc<std::cell::RefCell<Cache>>>,
-        filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+        filesystem: Option<std::rc::Rc<Filesystem>>,
         process: Option<std::rc::Rc<ProcessExecutor>>,
     ) -> anyhow::Result<Self> {
         let process =
             process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
-        let filesystem = filesystem.unwrap_or_else(|| {
-            std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(Some(
-                process.clone(),
-            ))))
-        });
+        let filesystem =
+            filesystem.unwrap_or_else(|| std::rc::Rc::new(Filesystem::new(Some(process.clone()))));
 
         let this = Self {
             io: std::cell::RefCell::new(io),
@@ -130,9 +127,7 @@ impl FileDownloader {
             std::path::PathBuf::from(path_from_bytes(&bformat!("{target_dir}_compare")));
         let result: anyhow::Result<BString> = async {
             if is_dir(&compare_dir) {
-                self.filesystem
-                    .borrow_mut()
-                    .remove_directory(&compare_dir)?;
+                self.filesystem.remove_directory(&compare_dir)?;
             }
 
             this.download_with_output(package.clone(), &compare_dir, None, false)
@@ -145,9 +140,7 @@ impl FileDownloader {
             comparer.set_update(target_dir.clone());
             comparer.do_compare();
             let output = comparer.get_changed_as_string(true, false);
-            self.filesystem
-                .borrow_mut()
-                .remove_directory(&compare_dir)?;
+            self.filesystem.remove_directory(&compare_dir)?;
             Ok(output)
         }
         .await;
@@ -384,10 +377,9 @@ impl DownloaderInterface for FileDownloader {
         debug_assert!(!urls.is_empty());
 
         let file_name = self.get_file_name(package.clone(), path)?;
-        self.filesystem.borrow_mut().ensure_directory_exists(path)?;
+        self.filesystem.ensure_directory_exists(path)?;
         let dir_of_file = dirname(path_to_bytes(&file_name));
         self.filesystem
-            .borrow_mut()
             .ensure_directory_exists(path_from_bytes(&dir_of_file))?;
 
         // The PHP $download/$accept/$reject closures form a retry loop driven by recursion; here it
@@ -523,7 +515,7 @@ impl DownloaderInterface for FileDownloader {
                         // === $reject($e) ===
                         // clean up
                         if file_exists(&file_name) {
-                            self.filesystem.borrow().unlink(&file_name)?;
+                            self.filesystem.unlink(&file_name)?;
                         }
                         self.clear_last_cache_write(package.clone());
 
@@ -652,7 +644,7 @@ impl DownloaderInterface for FileDownloader {
     ) -> anyhow::Result<Option<PhpMixed>> {
         let file_name = self.get_file_name(package.clone(), path)?;
         if file_exists(&file_name) {
-            self.filesystem.borrow_mut().unlink(&file_name)?;
+            self.filesystem.unlink(&file_name)?;
         }
 
         let vendor_dir = self.config.get_path("vendor-dir")?;
@@ -674,17 +666,17 @@ impl DownloaderInterface for FileDownloader {
             .cloned()
         {
             for path_to_clean in &paths {
-                self.filesystem.borrow_mut().remove(path_to_clean)?;
+                self.filesystem.remove(path_to_clean)?;
             }
         }
 
         for dir in &dirs_to_clean_up {
             if is_dir(dir)
-                && self.filesystem.borrow_mut().is_dir_empty(dir)
+                && self.filesystem.is_dir_empty(dir)
                 && realpath(dir).as_deref().map(std::path::Path::as_os_str)
                     != Some(Platform::get_cwd(false).unwrap_or_default().as_os_str())
             {
-                self.filesystem.borrow_mut().remove_directory_php(dir)?;
+                self.filesystem.remove_directory_php(dir)?;
             }
         }
 
@@ -710,27 +702,21 @@ impl DownloaderInterface for FileDownloader {
         // the file to be installed. This is the case when installing with create-project in the current directory
         // but in that case we ensure the directory is empty already in ProjectInstaller so no need to empty it here.
         if !{
-            let normalized_vendor = self
-                .filesystem
-                .borrow_mut()
-                .normalize_path(path_from_bytes(&vendor_dir));
-            let normalized_path =
-                self.filesystem
-                    .borrow()
-                    .normalize_path(path_from_bytes(&bformat!(
-                        "{path}{}",
-                        std::path::MAIN_SEPARATOR_STR
-                    )));
+            let normalized_vendor = self.filesystem.normalize_path(path_from_bytes(&vendor_dir));
+            let normalized_path = self.filesystem.normalize_path(path_from_bytes(&bformat!(
+                "{path}{}",
+                std::path::MAIN_SEPARATOR_STR
+            )));
             strpos(
                 path_to_bytes(&normalized_vendor),
                 path_to_bytes(&normalized_path),
             )
             .is_some()
         } {
-            self.filesystem.borrow_mut().empty_directory(path, true)?;
+            self.filesystem.empty_directory(path, true)?;
         }
-        self.filesystem.borrow_mut().ensure_directory_exists(path)?;
-        self.filesystem.borrow_mut().rename(
+        self.filesystem.ensure_directory_exists(path)?;
+        self.filesystem.rename(
             self.get_file_name(package.clone(), path)?,
             path_from_bytes(&bformat!(
                 "{path}/{}",

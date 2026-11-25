@@ -29,7 +29,7 @@ fn tear_down(test_dir: &std::path::Path) {
     if Platform::is_windows() {
         return;
     }
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.remove_directory(test_dir).unwrap();
 }
 
@@ -86,7 +86,7 @@ fn test_error_messages() {
         )
         .unwrap(),
     );
-    let filesystem = std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None)));
+    let filesystem = std::rc::Rc::new(Filesystem::new(None));
     let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
     let downloader = XzDownloader::new(
         io,

@@ -18,7 +18,7 @@ pub struct Cache {
     root: std::path::PathBuf,
     enabled: Option<bool>,
     allowlist: BString,
-    filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+    filesystem: std::rc::Rc<Filesystem>,
     read_only: bool,
     /// Test-only seam. Always `None` in production; configured via [`Cache::__set_mock`].
     mock: Option<CacheMock>,
@@ -52,7 +52,7 @@ impl Cache {
         io: std::rc::Rc<dyn IOInterface>,
         cache_dir: impl AsRef<std::path::Path>,
         allowlist: Option<&BStr>,
-        filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+        filesystem: Option<std::rc::Rc<Filesystem>>,
         read_only: bool,
     ) -> Self {
         let cache_dir = cache_dir.as_ref();
@@ -62,8 +62,7 @@ impl Cache {
             rtrim_chars(path_to_bytes(cache_dir), "/\\")
         ))
         .to_path_buf();
-        let filesystem = filesystem
-            .unwrap_or_else(|| std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None))));
+        let filesystem = filesystem.unwrap_or_else(|| std::rc::Rc::new(Filesystem::new(None)));
         let mut this = Self {
             io,
             root,
@@ -229,7 +228,6 @@ impl Cache {
             let full_path = self.full_path(file);
             let _ = self
                 .filesystem
-                .borrow_mut()
                 .ensure_directory_exists(path_from_bytes(&dirname(path_to_bytes(&full_path))));
 
             if !file_exists(source) {
@@ -241,11 +239,7 @@ impl Cache {
                     .write_error(bformat!("Writing {full_path} into cache from {source}"));
             }
 
-            return self
-                .filesystem
-                .borrow_mut()
-                .copy(source, &full_path)
-                .unwrap_or(false);
+            return self.filesystem.copy(source, &full_path).unwrap_or(false);
         }
 
         false
@@ -273,10 +267,7 @@ impl Cache {
                 self.io
                     .write_error_with_verbosity(bformat!("Reading {full_path} from cache"), DEBUG);
 
-                return self
-                    .filesystem
-                    .borrow_mut()
-                    .copy(&full_path, target.as_ref());
+                return self.filesystem.copy(&full_path, target.as_ref());
             }
         }
 
@@ -311,11 +302,7 @@ impl Cache {
         if self.is_enabled() && !self.read_only {
             let full_path = self.full_path(file);
             if file_exists(&full_path) {
-                return self
-                    .filesystem
-                    .borrow_mut()
-                    .unlink(&full_path)
-                    .unwrap_or(false);
+                return self.filesystem.unlink(&full_path).unwrap_or(false);
             }
         }
 
@@ -324,10 +311,7 @@ impl Cache {
 
     pub fn clear(&mut self) -> bool {
         if self.is_enabled() && !self.read_only {
-            let _ = self
-                .filesystem
-                .borrow_mut()
-                .empty_directory(&self.root, true);
+            let _ = self.filesystem.empty_directory(&self.root, true);
 
             return true;
         }
@@ -360,17 +344,17 @@ impl Cache {
             let expire = chrono::Utc::now() - chrono::Duration::seconds(ttl);
 
             for file in self.gc_outdated_files(&expire) {
-                let _ = self.filesystem.borrow_mut().unlink(&file);
+                let _ = self.filesystem.unlink(&file);
             }
 
-            let mut total_size = self.filesystem.borrow_mut().size(&self.root).unwrap_or(0);
+            let mut total_size = self.filesystem.size(&self.root).unwrap_or(0);
             if total_size > max_size {
                 for filepath in self.gc_files_by_accessed_time() {
                     if total_size <= max_size {
                         break;
                     }
-                    total_size -= self.filesystem.borrow_mut().size(&filepath).unwrap_or(0);
-                    let _ = self.filesystem.borrow_mut().unlink(&filepath);
+                    total_size -= self.filesystem.size(&filepath).unwrap_or(0);
+                    let _ = self.filesystem.unlink(&filepath);
                 }
             }
 
@@ -433,7 +417,7 @@ impl Cache {
                 .depth(0)
                 .date_until(&expire);
             for file in &mut finder {
-                let _ = self.filesystem.borrow_mut().remove_directory(&file);
+                let _ = self.filesystem.remove_directory(&file);
             }
 
             *CACHE_COLLECTED.lock().unwrap() = Some(true);

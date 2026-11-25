@@ -38,7 +38,7 @@ impl PathDownloader {
         http_downloader: std::rc::Rc<HttpDownloader>,
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
         cache: Option<std::rc::Rc<std::cell::RefCell<Cache>>>,
-        filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+        filesystem: std::rc::Rc<Filesystem>,
         process: std::rc::Rc<ProcessExecutor>,
     ) -> anyhow::Result<Self> {
         Ok(Self {
@@ -313,7 +313,7 @@ impl DownloaderInterface for PathDownloader {
             self.compute_allowed_strategies(&transport_options)?;
 
         let symfony_filesystem = SymfonyFilesystem::new();
-        self.inner.filesystem.borrow_mut().remove_directory(&path);
+        self.inner.filesystem.remove_directory(&path);
 
         if output {
             self.inner.io.borrow().write_error_no_newline(bformat!(
@@ -333,11 +333,7 @@ impl DownloaderInterface for PathDownloader {
                             .borrow()
                             .write_error_no_newline(bformat!("Junctioning from {url}"));
                     }
-                    Ok(self
-                        .inner
-                        .filesystem
-                        .borrow_mut()
-                        .junction(&real_url, &path))
+                    Ok(self.inner.filesystem.junction(&real_url, &path))
                 } else {
                     let path = Filesystem::trim_trailing_slash(&path);
                     if output {
@@ -351,13 +347,12 @@ impl DownloaderInterface for PathDownloader {
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false)
                     {
-                        let absolute_path =
-                            if !self.inner.filesystem.borrow_mut().is_absolute_path(&path) {
-                                Platform::get_cwd(false)?.join(&path)
-                            } else {
-                                path.clone()
-                            };
-                        let shortest_path = self.inner.filesystem.borrow_mut().find_shortest_path(
+                        let absolute_path = if !self.inner.filesystem.is_absolute_path(&path) {
+                            Platform::get_cwd(false)?.join(&path)
+                        } else {
+                            path.clone()
+                        };
+                        let shortest_path = self.inner.filesystem.find_shortest_path(
                             &absolute_path,
                             &real_url,
                             false,
@@ -400,7 +395,7 @@ impl DownloaderInterface for PathDownloader {
 
         // Fallback if symlink failed or if symlink is not allowed for the package
         if Self::STRATEGY_MIRROR == current_strategy {
-            let real_url = self.inner.filesystem.borrow_mut().normalize_path(&real_url);
+            let real_url = self.inner.filesystem.normalize_path(&real_url);
 
             if output {
                 self.inner.io.borrow().write_error_no_newline(bformat!(
@@ -446,14 +441,14 @@ impl DownloaderInterface for PathDownloader {
         // process inadvertently locks the file the removal will fail, but it would fall back to recursive
         // delete which is disastrous within a junction. So in that case we have no other real choice but
         // to fail hard.
-        if Platform::is_windows() && self.inner.filesystem.borrow_mut().is_junction(&path) {
+        if Platform::is_windows() && self.inner.filesystem.is_junction(&path) {
             if output {
                 self.inner.io.borrow().write_error(bformat!(
                     "  - {}, source is still present in {path}",
                     UninstallOperation::format(package.clone(), false)
                 ));
             }
-            if !self.inner.filesystem.borrow_mut().remove_junction(&path)? {
+            if !self.inner.filesystem.remove_junction(&path)? {
                 self.inner.io.borrow().write_error(bformat!("    <warning>Could not remove junction at {path} - is another process locking it?</warning>"));
                 return Err(RuntimeException::new(bformat!(
                     "Could not reliably remove junction for package {}",

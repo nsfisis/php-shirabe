@@ -25,7 +25,7 @@ pub struct VcsDownloaderBase {
     pub io: std::rc::Rc<dyn IOInterface>,
     pub config: std::rc::Rc<Config>,
     pub process: std::rc::Rc<ProcessExecutor>,
-    pub filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+    pub filesystem: std::rc::Rc<Filesystem>,
     pub has_cleaned_changes: std::cell::RefCell<IndexMap<BString, bool>>,
 }
 
@@ -34,11 +34,10 @@ impl VcsDownloaderBase {
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
         process: Option<std::rc::Rc<ProcessExecutor>>,
-        fs: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+        fs: Option<std::rc::Rc<Filesystem>>,
     ) -> Self {
         let process = process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(None)));
-        let filesystem =
-            fs.unwrap_or_else(|| std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None))));
+        let filesystem = fs.unwrap_or_else(|| std::rc::Rc::new(Filesystem::new(None)));
         Self {
             io,
             config,
@@ -77,7 +76,7 @@ pub trait VcsDownloader:
     fn io(&self) -> std::rc::Rc<dyn IOInterface>;
     fn config(&self) -> &std::rc::Rc<Config>;
     fn process(&self) -> &std::rc::Rc<ProcessExecutor>;
-    fn filesystem(&self) -> &std::rc::Rc<std::cell::RefCell<Filesystem>>;
+    fn filesystem(&self) -> &std::rc::Rc<Filesystem>;
     fn has_cleaned_changes(&self) -> &std::cell::RefCell<IndexMap<BString, bool>>;
 
     /// Downloads data needed to run an install/update later
@@ -187,7 +186,7 @@ pub trait VcsDownloader:
                 .borrow_mut()
                 .insert(prev_package.unwrap().get_unique_name(), true);
         } else if r#type == "install" {
-            self.filesystem().borrow_mut().empty_directory(path, true)?;
+            self.filesystem().empty_directory(path, true)?;
         } else if r#type == "uninstall" {
             self.clean_changes(package, path, false).await?;
         }

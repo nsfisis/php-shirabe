@@ -172,7 +172,7 @@ fn which_git() -> Option<()> {
 }
 
 fn tear_down(composer_home: &std::path::Path, git_repo: &std::path::Path) {
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.remove_directory(composer_home).unwrap();
     fs.remove_directory(git_repo).unwrap();
 }

@@ -18,7 +18,7 @@ struct SetUp {
 }
 
 fn set_up() -> SetUp {
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
 
     let sources_dir = get_unique_tmp_directory();
     let sources = fs.normalize_path(sources_dir.path());

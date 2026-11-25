@@ -34,7 +34,7 @@ fn set_up() -> SetUp {
 }
 
 fn tear_down(home: &std::path::Path) {
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     fs.remove_directory(home).unwrap();
 }
 
@@ -803,7 +803,7 @@ fn test_private_repository_no_interaction() {
 
     // clean local clone if present
     let cache_dir = std::env::temp_dir().join("composer-test");
-    let mut fs = Filesystem::new(None);
+    let fs = Filesystem::new(None);
     let _ = fs.remove_directory(&cache_dir);
     let cache_vcs_dir = std::env::temp_dir()
         .join("composer-test/cache")

@@ -23,7 +23,7 @@ impl PluginInstaller {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         composer: PartialComposerWeakHandle,
-        fs: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+        fs: Option<std::rc::Rc<Filesystem>>,
         binary_installer: Option<std::rc::Rc<std::cell::RefCell<dyn BinaryInstallerInterface>>>,
     ) -> anyhow::Result<Self> {
         Ok(Self {

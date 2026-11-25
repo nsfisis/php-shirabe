@@ -90,7 +90,7 @@ impl ArchiverTestCase {
 #[test]
 #[serial_test::serial]
 fn test_tar_archive() {
-    let mut test_case = ArchiverTestCase::set_up();
+    let test_case = ArchiverTestCase::set_up();
 
     test_case.setup_dummy_repo();
     let package = test_case.setup_package();
@@ -118,7 +118,7 @@ fn test_tar_archive() {
 #[test]
 #[serial_test::serial]
 fn test_zip_archive() {
-    let mut test_case = ArchiverTestCase::set_up();
+    let test_case = ArchiverTestCase::set_up();
 
     test_case.setup_dummy_repo();
     let package = test_case.setup_package();

@@ -33,6 +33,7 @@ final class PhpObjectModel implements Linter
         'crates/shirabe/src/io/null_io.rs' => ['NullIO'],
         'crates/shirabe/src/package/locker.rs' => ['Locker'],
         'crates/shirabe/src/repository/repository_manager.rs' => ['RepositoryManager'],
+        'crates/shirabe/src/util/filesystem.rs' => ['Filesystem'],
         'crates/shirabe/src/util/http_downloader.rs' => ['HttpDownloader'],
         'crates/shirabe/src/util/process_executor.rs' => ['ProcessExecutor'],
     ];
@@ -44,6 +45,7 @@ final class PhpObjectModel implements Linter
         'DownloadManager',
         'DownloadManagerInterface',
         'EventDispatcherInterface',
+        'Filesystem',
         'HttpDownloader',
         'InstallationManager',
         'InstallationManagerInterface',

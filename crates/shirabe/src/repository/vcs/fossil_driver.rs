@@ -104,7 +104,7 @@ impl FossilDriver {
     fn update_local_repo(&mut self) -> anyhow::Result<()> {
         assert!(self.repo_file.is_some());
 
-        let mut fs = Filesystem::new(None);
+        let fs = Filesystem::new(None);
         fs.ensure_directory_exists(path_from_bytes(&self.checkout_dir))?;
 
         if !is_writable(path_from_bytes(&dirname(&self.checkout_dir))) {

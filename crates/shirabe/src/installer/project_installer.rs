@@ -14,14 +14,14 @@ use shirabe_php_shim::{
 pub struct ProjectInstaller {
     install_path: std::path::PathBuf,
     download_manager: std::rc::Rc<dyn DownloadManagerInterface>,
-    filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+    filesystem: std::rc::Rc<Filesystem>,
 }
 
 impl ProjectInstaller {
     pub fn new(
         install_path: &std::path::Path,
         dm: std::rc::Rc<dyn DownloadManagerInterface>,
-        fs: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+        fs: std::rc::Rc<Filesystem>,
     ) -> Self {
         let install_path = std::path::PathBuf::from(path_from_bytes(&bformat!(
             "{}/",
@@ -55,7 +55,7 @@ impl InstallerInterface for ProjectInstaller {
         prev_package: Option<PackageInterfaceHandle>,
     ) -> anyhow::Result<Option<PhpMixed>> {
         let install_path = &self.install_path;
-        if install_path.exists() && !self.filesystem.borrow().is_dir_empty(install_path) {
+        if install_path.exists() && !self.filesystem.is_dir_empty(install_path) {
             return Err(InvalidArgumentException::new(bformat!(
                 "Project directory {install_path} is not empty."
             ))

@@ -58,7 +58,7 @@ impl HgDriver {
             );
             self.repo_dir = bformat!("{cache_vcs_dir}/{sanitized}/");
 
-            let mut fs = Filesystem::new(None);
+            let fs = Filesystem::new(None);
             fs.ensure_directory_exists(path_from_bytes(&cache_vcs_dir))?;
 
             if !is_writable(path_from_bytes(&dirname(&self.repo_dir))) {
@@ -94,7 +94,7 @@ impl HgDriver {
                     self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated ({})</error>", self.inner.url, self.inner.process.get_error_output()));
                 }
             } else {
-                let mut fs2 = Filesystem::new(None);
+                let fs2 = Filesystem::new(None);
                 fs2.remove_directory(path_from_bytes(&self.repo_dir))?;
 
                 let repo_dir = self.repo_dir.clone();

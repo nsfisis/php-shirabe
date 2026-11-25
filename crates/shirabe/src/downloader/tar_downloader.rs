@@ -28,7 +28,7 @@ impl TarDownloader {
         http_downloader: std::rc::Rc<HttpDownloader>,
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
         cache: Option<std::rc::Rc<std::cell::RefCell<Cache>>>,
-        filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
+        filesystem: std::rc::Rc<Filesystem>,
         process: std::rc::Rc<ProcessExecutor>,
     ) -> anyhow::Result<Self> {
         Ok(Self {

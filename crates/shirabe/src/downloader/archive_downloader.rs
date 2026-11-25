@@ -77,23 +77,12 @@ pub trait ArchiveDownloader {
             &self
                 .inner()
                 .filesystem
-                .borrow()
                 .normalize_path(path_from_bytes(&vendor_dir)),
         )
-        .contains_str(path_to_bytes(
-            &self
-                .inner()
-                .filesystem
-                .borrow()
-                .normalize_path(path_from_bytes(&bformat!(
-                    "{path}{}",
-                    std::path::MAIN_SEPARATOR_STR
-                ))),
-        )) {
-            self.inner()
-                .filesystem
-                .borrow_mut()
-                .empty_directory(path, true);
+        .contains_str(path_to_bytes(&self.inner().filesystem.normalize_path(
+            path_from_bytes(&bformat!("{path}{}", std::path::MAIN_SEPARATOR_STR)),
+        ))) {
+            self.inner().filesystem.empty_directory(path, true);
         }
 
         let temporary_dir = loop {
@@ -119,7 +108,6 @@ pub trait ArchiveDownloader {
 
         self.inner()
             .filesystem
-            .borrow_mut()
             .ensure_directory_exists(&temporary_dir);
         let file_name = self.inner().get_file_name(package.clone(), path)?;
 
@@ -133,18 +121,14 @@ pub trait ArchiveDownloader {
             }
             Ok(_) => {
                 if file_exists(&file_name) {
-                    self.inner().filesystem.borrow().unlink(&file_name)?;
+                    self.inner().filesystem.unlink(&file_name)?;
                 }
 
                 let mut rename_as_one = false;
                 if !file_exists(path) {
                     rename_as_one = true;
-                } else if self.inner().filesystem.borrow().is_dir_empty(path) {
-                    let removed = self
-                        .inner()
-                        .filesystem
-                        .borrow_mut()
-                        .remove_directory_php(path);
+                } else if self.inner().filesystem.is_dir_empty(path) {
+                    let removed = self.inner().filesystem.remove_directory_php(path);
                     match removed {
                         Ok(true) => {
                             rename_as_one = true;
@@ -170,10 +154,7 @@ pub trait ArchiveDownloader {
                     } else {
                         temporary_dir.clone()
                     };
-                    self.inner()
-                        .filesystem
-                        .borrow_mut()
-                        .rename(&extracted_dir, path)?;
+                    self.inner().filesystem.rename(&extracted_dir, path)?;
                 } else {
                     // only one dir in the archive, extract its contents out of it
                     let mut from = temporary_dir.clone();
@@ -214,15 +195,12 @@ fn install_cleanup(
     inner.clear_last_cache_write(package.clone());
 
     // clean up
-    inner
-        .filesystem
-        .borrow_mut()
-        .remove_directory(temporary_dir)?;
+    inner.filesystem.remove_directory(temporary_dir)?;
     if is_dir(path)
         && realpath(path).as_deref().map(std::path::Path::as_os_str)
             != Some(Platform::get_cwd(false).unwrap_or_default().as_os_str())
     {
-        inner.filesystem.borrow_mut().remove_directory(path)?;
+        inner.filesystem.remove_directory(path)?;
     }
     inner.remove_cleanup_path(package.clone(), temporary_dir);
     let realpath = realpath(path);
@@ -252,7 +230,7 @@ fn get_folder_content(dir: impl AsRef<std::path::Path>) -> Vec<std::path::PathBu
 /// that the source directory gets merged into the target one if the target exists. Otherwise rename() by default would
 /// put the source into the target e.g. src/ => target/src/ (assuming target exists) instead of src/ => target/
 fn rename_recursively(
-    filesystem: &std::rc::Rc<std::cell::RefCell<Filesystem>>,
+    filesystem: &std::rc::Rc<Filesystem>,
     package: PackageInterfaceHandle,
     from: &std::path::Path,
     to: &std::path::Path,
@@ -272,7 +250,7 @@ fn rename_recursively(
             }
             rename_recursively(filesystem, package.clone(), file, &target)?;
         } else {
-            filesystem.borrow_mut().rename(file, &target)?;
+            filesystem.rename(file, &target)?;
         }
     }
 

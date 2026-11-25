@@ -28,7 +28,7 @@ impl InstalledFilesystemRepository {
         repository_file: JsonFile,
         dump_versions: bool,
         root_package: Option<RootPackageInterfaceHandle>,
-        filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+        filesystem: Option<std::rc::Rc<Filesystem>>,
     ) -> anyhow::Result<Self> {
         Ok(Self {
             inner: FilesystemRepository::new(
@@ -47,7 +47,7 @@ impl InstalledFilesystemRepository {
         repository_file: JsonFile,
         dump_versions: bool,
         root_package: Option<RootPackageInterfaceHandle>,
-        filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
+        filesystem: Option<std::rc::Rc<Filesystem>>,
     ) -> anyhow::Result<Self> {
         Ok(Self {
             mock: true,
