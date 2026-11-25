@@ -14,7 +14,6 @@ use crate::package::{
 };
 use crate::php_worker::call::PhpCall;
 use crate::php_worker::job;
-use crate::php_worker::job::JobOwner;
 use crate::php_worker::rpc::dispatch::error_throw;
 use crate::php_worker::rpc::entity::{Call, Entity, EntityArg, entity_value};
 use crate::php_worker::throwable::throw_into_error;
@@ -24,6 +23,7 @@ use crate::repository::{
 };
 use crate::util::StreamContextOptions;
 use crate::util::http::Response;
+use crate::util::jobs::JobOwner;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_rpc::codec::DecodeError;

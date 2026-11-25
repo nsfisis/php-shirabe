@@ -1,8 +1,8 @@
 //! ref: composer/src/Composer/Util/ProcessExecutor.php sha1:1852637f6e0380d92e650c6305e11f6c8cbc43ae
 
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
-use crate::php_worker::job::{JobOwner, record_internal_job};
 use crate::signal::SignalSubscription;
+use crate::util::jobs::{JobOwner, record_internal_job};
 use crate::util::{GitHub, Platform};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;

@@ -1,7 +1,6 @@
 //! ref: composer/src/Composer/Util/Loop.php sha1:54f0907047c3f5d67ef41b69d9696ed6a88804e2
 
-use crate::php_worker::job;
-use crate::php_worker::job::JobOwner;
+use crate::util::jobs::{self, JobOwner};
 use crate::util::{HttpDownloader, ProcessExecutor};
 use futures::StreamExt as _;
 use shirabe_php_shim::microtime;
@@ -58,7 +57,8 @@ impl Loop {
         let mut uncaught: Option<anyhow::Error> = None;
         let owners = self.job_owners.clone();
         // The awaits a wait further up the stack is parked on are not this group's.
-        let parked_before = job::parked_php_promises();
+        let foreign = jobs::foreign_jobs();
+        let parked_before = foreign.map_or_else(Vec::new, |foreign| foreign.parked_awaits());
         let mut progress_started = false;
         let mut last_update = 0.0;
         let mut progress_error: Option<anyhow::Error> = None;
@@ -77,15 +77,16 @@ impl Loop {
             // PHP's wait ends when the two services report no active job, which covers the jobs
             // plugin code started on them and never waited on. Those back Rust-owned promises in
             // the promise registry, which is empty in a run that never started the plugin worker.
-            let jobs_left = match job::poll_jobs_in_wait(&owners, cx) {
-                Ok(jobs_left) => jobs_left,
-                Err(e) => {
-                    if uncaught.is_none() {
-                        uncaught = Some(e);
+            let jobs_left =
+                match foreign.map_or(Ok(false), |foreign| foreign.poll_in_wait(&owners, cx)) {
+                    Ok(jobs_left) => jobs_left,
+                    Err(e) => {
+                        if uncaught.is_none() {
+                            uncaught = Some(e);
+                        }
+                        false
                     }
-                    false
-                }
-            };
+                };
 
             let active_jobs = self.count_active_jobs();
             if let Some(progress) = progress.as_deref_mut() {
@@ -113,13 +114,17 @@ impl Loop {
             // A promise plugin code built settles only while PHP code runs. With no job left to
             // push a settle and every remaining future parked on such a promise, nothing can run
             // that code any more; PHP spins in its wait loop forever at this point.
-            if !jobs_left && !pending.is_empty() {
-                let parked: Vec<u64> = job::parked_php_promises()
+            if !jobs_left
+                && !pending.is_empty()
+                && let Some(foreign) = foreign
+            {
+                let parked: Vec<u64> = foreign
+                    .parked_awaits()
                     .into_iter()
                     .filter(|id| !parked_before.contains(id))
                     .collect();
                 if parked.len() >= pending.len() {
-                    job::fail_php_promises(&parked);
+                    foreign.fail_awaits(&parked);
                 }
             }
 
@@ -143,7 +148,7 @@ impl Loop {
         self.job_owners
             .iter()
             .copied()
-            .map(job::count_active_jobs)
+            .map(jobs::count_active_jobs)
             .sum()
     }
 
@@ -151,7 +156,7 @@ impl Loop {
         // TODO(async): only the requests the Rust side awaits on the downloader are cancelled.
         // PHP cancels every promise of the groups being waited on, which also reaches the
         // processes they started.
-        job::abort_internal_jobs(Some(&self.job_owners));
+        jobs::abort_internal_jobs(Some(&self.job_owners));
     }
 }
 

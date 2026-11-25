@@ -1,13 +1,13 @@
 //! The methods a `Composer\Util\ProcessExecutor` entity answers over RPC.
 
 use crate::php_worker::job;
-use crate::php_worker::job::JobOwner;
 use crate::php_worker::job::rpc::{
     PROCESS_EXECUTOR_TICK_CAP, dispatch_tick_method, poll_once, rejected_promise,
 };
 use crate::php_worker::rpc::dispatch::error_throw;
 use crate::php_worker::rpc::entities::event_dispatcher::{call_php_callable, is_php_callable};
 use crate::php_worker::rpc::entity::{Call, entity_value};
+use crate::util::jobs::JobOwner;
 use crate::util::{__php_binding_process_executor, CommandLine, ProcessExecutor};
 use bstr::{BStr, BString};
 use shirabe_php_binding_macros::php_entity;

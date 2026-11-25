@@ -3,12 +3,12 @@
 use crate::composer::ComposerHandle;
 use crate::downloader::{__php_binding_download_manager_interface, DownloadManagerInterface};
 use crate::exception::IrrecoverableDownloadException;
-use crate::php_worker::job::JobOwner;
 use crate::php_worker::rpc::binding::JobContext;
 use crate::php_worker::rpc::dispatch::error_throw;
 use crate::php_worker::rpc::entity::Call;
 use crate::php_worker::rpc::table;
 use crate::util::HttpDownloader;
+use crate::util::jobs::JobOwner;
 use bstr::BStr;
 use shirabe_php_binding_macros::php_entity;
 use shirabe_php_rpc::PhpThrow;

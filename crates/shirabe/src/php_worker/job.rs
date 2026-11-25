@@ -11,37 +11,12 @@ use crate::php_worker::call::PhpCall;
 use crate::php_worker::context;
 use crate::php_worker::rpc::dispatch::error_throw;
 use crate::php_worker::throwable::throw_into_error;
+use crate::util::jobs::{ForeignJobs, JobOwner};
 use crate::util::sync_executor::block_on;
-use crate::util::{HttpDownloader, ProcessExecutor};
 use bstr::BStr;
 use indexmap::IndexMap;
 use shirabe_php_rpc::{PhpThrow, RpcValue};
 use shirabe_php_shim::bformat;
-
-/// The service a job is counted against: the one whose `countActiveJobs()` reports it and whose
-/// tick drives it. Each `HttpDownloader` and `ProcessExecutor` gets a key of its own when it is
-/// built, never given to another service.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct JobOwner(u64);
-
-impl JobOwner {
-    pub(crate) fn new() -> Self {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
-    }
-
-    pub(crate) fn http_downloader(
-        downloader: &std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-    ) -> Self {
-        downloader.borrow().job_owner()
-    }
-
-    pub(crate) fn process_executor(
-        process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
-    ) -> Self {
-        process.borrow().job_owner()
-    }
-}
 
 /// The job behind a Rust-owned promise: the Rust side runs it, and the worker holds the promise.
 struct RustJob {
@@ -68,11 +43,6 @@ pub(crate) struct Registry {
     php_promises: IndexMap<u64, PhpPromise>,
     /// The PHP-owned promises a Rust future is parked on, in the order they parked.
     php_waiting: Vec<u64>,
-    /// Requests and processes the Rust side started for itself. Their futures belong to whoever
-    /// awaits them; the entry lets `Loop::wait()` count them and `abortJobs()` reach the ones that
-    /// carry an abort handle.
-    internal_jobs: IndexMap<u64, (JobOwner, Option<futures::future::AbortHandle>)>,
-    next_internal_id: u64,
     /// Bumped by every pass over the job table, so a pass can tell that another one ran inside
     /// it and re-registered the wakers it had left behind.
     passes: u64,
@@ -87,10 +57,6 @@ impl std::fmt::Debug for Registry {
                 &self.php_promises.keys().collect::<Vec<_>>(),
             )
             .field("php_waiting", &self.php_waiting)
-            .field(
-                "internal_jobs",
-                &self.internal_jobs.keys().collect::<Vec<_>>(),
-            )
             .field("passes", &self.passes)
             .finish()
     }
@@ -137,20 +103,6 @@ pub(crate) fn count(owner: JobOwner) -> i64 {
             .filter(|job| job.owner == owner && job.future.is_some())
             .count() as i64
     })
-}
-
-/// How many jobs are active on `owner`, counting the ones the Rust side started for itself along
-/// with the ones plugin code started: what Composer's `countActiveJobs()` reports to `Loop::wait()`.
-pub(crate) fn count_active_jobs(owner: JobOwner) -> i64 {
-    let internal = registry(|registry| {
-        registry
-            .borrow()
-            .internal_jobs
-            .values()
-            .filter(|(job_owner, _)| *job_owner == owner)
-            .count() as i64
-    });
-    count(owner) + internal
 }
 
 fn has_jobs(owners: &[JobOwner]) -> bool {
@@ -294,50 +246,6 @@ pub(crate) fn cancel(id: u64) -> Option<PhpThrow> {
     job.started.get().then_some(job.canceled)
 }
 
-/// Records a request or a process the Rust side started for itself. The entry lives as long as
-/// the returned guard, which the job's future holds until it settles. Only an entry with an abort
-/// handle is cancelled by `abortJobs()`.
-pub(crate) fn record_internal_job(
-    owner: JobOwner,
-    abort_handle: Option<futures::future::AbortHandle>,
-) -> InternalJobGuard {
-    registry(|registry| {
-        let mut registry = registry.borrow_mut();
-        let id = registry.next_internal_id;
-        registry.next_internal_id += 1;
-        registry.internal_jobs.insert(id, (owner, abort_handle));
-        InternalJobGuard(id)
-    })
-}
-
-#[derive(Debug)]
-pub(crate) struct InternalJobGuard(u64);
-
-impl Drop for InternalJobGuard {
-    fn drop(&mut self) {
-        registry(|registry| {
-            registry.borrow_mut().internal_jobs.shift_remove(&self.0);
-        });
-    }
-}
-
-/// Cancels the requests the Rust side is awaiting on `owners`, or on every service when `owners`
-/// is `None`.
-pub(crate) fn abort_internal_jobs(owners: Option<&[JobOwner]>) {
-    let handles: Vec<futures::future::AbortHandle> = registry(|registry| {
-        registry
-            .borrow()
-            .internal_jobs
-            .values()
-            .filter(|(owner, _)| owners.is_none_or(|owners| owners.contains(owner)))
-            .filter_map(|(_, handle)| handle.clone())
-            .collect()
-    });
-    for handle in handles {
-        handle.abort();
-    }
-}
-
 /// Records the outcome the worker reports for a PHP-owned promise and wakes the future parked on it.
 /// The report of a promise that had already settled when it crossed arrives before the Rust side
 /// has decoded the promise's handle, so an unknown id is recorded too.
@@ -433,7 +341,7 @@ impl Drop for ParkedOnPhpPromise {
 }
 
 /// The PHP-owned promises a Rust future is parked on and the worker has not reported on yet.
-pub(crate) fn parked_php_promises() -> Vec<u64> {
+fn parked_php_promises() -> Vec<u64> {
     registry(|registry| {
         let registry = registry.borrow();
         registry
@@ -447,7 +355,7 @@ pub(crate) fn parked_php_promises() -> Vec<u64> {
 
 /// Fails the awaits parked on `ids`: nothing is left that could run the PHP code their promises
 /// settle in.
-pub(crate) fn fail_php_promises(ids: &[u64]) {
+fn fail_php_promises(ids: &[u64]) {
     for id in ids {
         settle_php_promise(
             *id,
@@ -461,10 +369,7 @@ pub(crate) fn fail_php_promises(ids: &[u64]) {
 /// The part of `Loop::wait()` that concerns jobs plugin code started on the loop's services and
 /// never waited on: polls them from inside the wait, as Composer's wait settles them. Returns
 /// whether any are left; `Err` carries a failed settle push.
-pub(crate) fn poll_jobs_in_wait(
-    owners: &[JobOwner],
-    cx: &mut std::task::Context<'_>,
-) -> anyhow::Result<bool> {
+fn poll_jobs_in_wait(owners: &[JobOwner], cx: &mut std::task::Context<'_>) -> anyhow::Result<bool> {
     if !has_jobs(owners) {
         return Ok(false);
     }
@@ -474,4 +379,31 @@ pub(crate) fn poll_jobs_in_wait(
         cx.waker().wake_by_ref();
     }
     Ok(has_jobs(owners))
+}
+
+/// The jobs plugin code started on the Rust side's services, and the awaits parked on promises plugin
+/// code built, as `Loop::wait()` sees them.
+#[derive(Debug)]
+pub(crate) struct PluginJobs;
+
+impl ForeignJobs for PluginJobs {
+    fn count(&self, owner: JobOwner) -> i64 {
+        count(owner)
+    }
+
+    fn poll_in_wait(
+        &self,
+        owners: &[JobOwner],
+        cx: &mut std::task::Context<'_>,
+    ) -> anyhow::Result<bool> {
+        poll_jobs_in_wait(owners, cx)
+    }
+
+    fn parked_awaits(&self) -> Vec<u64> {
+        parked_php_promises()
+    }
+
+    fn fail_awaits(&self, ids: &[u64]) {
+        fail_php_promises(ids);
+    }
 }

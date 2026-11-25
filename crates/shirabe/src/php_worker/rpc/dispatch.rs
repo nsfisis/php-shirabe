@@ -9,6 +9,7 @@ use crate::php_worker::rpc::args::arg;
 use crate::php_worker::rpc::entity::Call;
 use crate::php_worker::rpc::{forwarding, table};
 use crate::php_worker::throwable::exception_into_throw;
+use crate::util::jobs::abort_internal_jobs;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_rpc::{PhpThrow, RpcValue, RustMethodDispatcher, ToRpcValue};
@@ -123,7 +124,7 @@ fn dispatch_job_service_method(
             None => RpcValue::Null,
         }),
         b"__shirabe_abort_jobs" => {
-            job::abort_internal_jobs(None);
+            abort_internal_jobs(None);
             Ok(RpcValue::Null)
         }
         _ => return None,

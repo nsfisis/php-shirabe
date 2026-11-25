@@ -21,6 +21,7 @@ pub mod runtime;
 pub(crate) mod throwable;
 pub mod xdebug;
 
+use crate::util::jobs::install_foreign_jobs;
 use bstr::{BStr, BString};
 use shirabe_php_rpc::{WorkerConfig, WorkerHooks};
 use shirabe_php_shim::php_str;
@@ -48,6 +49,7 @@ pub fn install() {
         dispatcher: &rpc::dispatch::RpcDispatcher,
     });
     shirabe_php_rpc::set_throw_reviver(throwable::throw_into_error);
+    install_foreign_jobs(&job::PluginJobs);
 }
 
 /// The [`WorkerConfig`] the worker is spawned with: the entry points of

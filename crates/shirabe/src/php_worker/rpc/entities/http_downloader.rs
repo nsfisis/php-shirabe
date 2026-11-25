@@ -5,12 +5,12 @@
 //! single-sourced across the boundary.
 
 use crate::php_worker::job;
-use crate::php_worker::job::JobOwner;
 use crate::php_worker::job::rpc::{
     HTTP_DOWNLOADER_TICK_CAP, dispatch_tick_method, rejected_promise, resolved_promise,
 };
 use crate::php_worker::rpc::dispatch::error_throw;
 use crate::php_worker::rpc::entity::Call;
+use crate::util::jobs::JobOwner;
 use crate::util::{
     __php_binding_http_downloader, HttpDownloader, HttpDownloaderJob, StreamContextOptions,
 };

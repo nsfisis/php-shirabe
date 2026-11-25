@@ -22,6 +22,7 @@ pub mod hg;
 pub mod http;
 pub mod http_downloader;
 pub mod ini_helper;
+pub mod jobs;
 pub mod local_filesystem;
 pub mod r#loop;
 pub mod no_proxy_pattern;

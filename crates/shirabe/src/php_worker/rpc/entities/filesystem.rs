@@ -33,11 +33,11 @@ php_entity! {
 /// The members answering with a promise.
 mod promise {
     use crate::php_worker::job;
-    use crate::php_worker::job::JobOwner;
     use crate::php_worker::job::rpc::{poll_once, resolved_promise};
     use crate::php_worker::rpc::dispatch::error_throw;
     use crate::php_worker::rpc::entity::Call;
     use crate::util::Filesystem;
+    use crate::util::jobs::JobOwner;
     use bstr::BString;
     use shirabe_php_rpc::{PhpThrow, RpcValue, ToRpcValue};
     use shirabe_php_shim::path_from_bytes;
