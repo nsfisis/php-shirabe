@@ -9,7 +9,7 @@ use shirabe_php_shim::{PhpClass, PhpMixed};
 
 #[async_trait::async_trait(?Send)]
 pub trait DownloaderInterface: std::fmt::Debug + PhpClass {
-    fn get_installation_source(&self) -> BString;
+    fn get_installation_source(&self) -> anyhow::Result<BString>;
 
     async fn download_with_output(
         &self,

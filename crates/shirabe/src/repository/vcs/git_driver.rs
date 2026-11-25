@@ -470,16 +470,16 @@ impl VcsDriverInterface for GitDriver {
         GitDriver::get_tags(self)
     }
 
-    fn get_dist(&self, identifier: &BStr) -> Option<IndexMap<BString, BString>> {
-        GitDriver::get_dist(self, identifier)
+    fn get_dist(&self, identifier: &BStr) -> anyhow::Result<Option<IndexMap<BString, BString>>> {
+        Ok(GitDriver::get_dist(self, identifier))
     }
 
-    fn get_source(&self, identifier: &BStr) -> IndexMap<BString, BString> {
-        GitDriver::get_source(self, identifier)
+    fn get_source(&self, identifier: &BStr) -> anyhow::Result<IndexMap<BString, BString>> {
+        Ok(GitDriver::get_source(self, identifier))
     }
 
-    fn get_url(&self) -> BString {
-        GitDriver::get_url(self)
+    fn get_url(&self) -> anyhow::Result<BString> {
+        Ok(GitDriver::get_url(self))
     }
 
     fn has_composer_file(&mut self, identifier: &BStr) -> anyhow::Result<bool> {

@@ -485,7 +485,7 @@ mod mock_config_source {
             fn remove_property(&self, name: &bstr::BStr) -> anyhow::Result<()>;
             fn add_link(&self, r#type: &bstr::BStr, name: &bstr::BStr, value: &bstr::BStr) -> anyhow::Result<()>;
             fn remove_link(&self, r#type: &bstr::BStr, name: &bstr::BStr) -> anyhow::Result<()>;
-            fn get_name(&self) -> bstr::BString;
+            fn get_name(&self) -> anyhow::Result<bstr::BString>;
         }
     }
 }
@@ -518,7 +518,7 @@ fn test_store_auth_automatically() {
     let mut source = MockConfigSource::new();
     source
         .expect_get_name()
-        .returning(|| "https://api.gitlab.com/source".into());
+        .returning(|| Ok("https://api.gitlab.com/source".into()));
     let expected = expected_auth_setting(BStr::new("my_username"), BStr::new("my_password"));
     source
         .expect_add_config_setting()
@@ -559,7 +559,7 @@ fn test_store_auth_with_prompt_yes_answer() {
     source
         .expect_get_name()
         .times(1)
-        .returning(move || config_source_name.into());
+        .returning(move || Ok(config_source_name.into()));
     let expected = expected_auth_setting(BStr::new("my_username"), BStr::new("my_password"));
     source
         .expect_add_config_setting()
@@ -594,7 +594,7 @@ fn test_store_auth_with_prompt_no_answer() {
     source
         .expect_get_name()
         .times(1)
-        .returning(move || config_source_name.into());
+        .returning(move || Ok(config_source_name.into()));
     source.expect_add_config_setting().times(0);
     f.config.set_auth_config_source(std::rc::Rc::new(source));
 
@@ -624,7 +624,7 @@ fn test_store_auth_with_prompt_invalid_answer() {
     source
         .expect_get_name()
         .times(1)
-        .returning(|| "https://api.gitlab.com/source".into());
+        .returning(|| Ok("https://api.gitlab.com/source".into()));
     config.set_auth_config_source(std::rc::Rc::new(source));
 
     let auth_helper = AuthHelper::new(io.clone() as std::rc::Rc<dyn IOInterface>, config);

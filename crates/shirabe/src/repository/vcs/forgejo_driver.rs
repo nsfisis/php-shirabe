@@ -651,16 +651,16 @@ impl VcsDriverInterface for ForgejoDriver {
         ForgejoDriver::get_tags(self)
     }
 
-    fn get_dist(&self, identifier: &BStr) -> Option<IndexMap<BString, BString>> {
-        ForgejoDriver::get_dist(self, identifier)
+    fn get_dist(&self, identifier: &BStr) -> anyhow::Result<Option<IndexMap<BString, BString>>> {
+        Ok(ForgejoDriver::get_dist(self, identifier))
     }
 
-    fn get_source(&self, identifier: &BStr) -> IndexMap<BString, BString> {
-        ForgejoDriver::get_source(self, identifier)
+    fn get_source(&self, identifier: &BStr) -> anyhow::Result<IndexMap<BString, BString>> {
+        Ok(ForgejoDriver::get_source(self, identifier))
     }
 
-    fn get_url(&self) -> BString {
-        ForgejoDriver::get_url(self)
+    fn get_url(&self) -> anyhow::Result<BString> {
+        Ok(ForgejoDriver::get_url(self))
     }
 
     fn has_composer_file(&mut self, identifier: &BStr) -> anyhow::Result<bool> {

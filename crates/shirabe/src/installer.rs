@@ -206,7 +206,7 @@ impl Installer {
             .into());
         }
 
-        let is_fresh_install = self.repository_manager.get_local_repository().is_fresh();
+        let is_fresh_install = self.repository_manager.get_local_repository().is_fresh()?;
 
         // Force update if there is no lock file present
         if !self.update && !self.locker.is_locked() {
@@ -1124,7 +1124,7 @@ impl Installer {
         }
 
         if self.execute_operations {
-            local_repo.set_dev_package_names(self.locker.get_dev_package_names()?);
+            local_repo.set_dev_package_names(self.locker.get_dev_package_names()?)?;
             self.installation_manager
                 .execute(
                     &InstalledRepositoryInterfaceHandle::from_repository_handle(&local_repo),
@@ -1235,7 +1235,7 @@ impl Installer {
         let mut root_requires: IndexMap<BString, AnyConstraint> = IndexMap::new();
         for (req, mut constraint) in requires {
             // skip platform requirements from the root package to avoid filtering out existing platform packages
-            if self.platform_requirement_filter.is_ignored(req.as_bstr()) {
+            if self.platform_requirement_filter.is_ignored(req.as_bstr())? {
                 continue;
             } else if let Some(filter) = self
                 .platform_requirement_filter

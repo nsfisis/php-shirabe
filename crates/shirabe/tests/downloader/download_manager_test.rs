@@ -24,7 +24,7 @@ mod mock_downloader {
         pub Downloader {}
         #[async_trait::async_trait(?Send)]
         impl DownloaderInterface for Downloader {
-            fn get_installation_source(&self) -> bstr::BString;
+            fn get_installation_source(&self) -> anyhow::Result<bstr::BString>;
             async fn download_with_output(
                 &self,
                 package: PackageInterfaceHandle,
@@ -112,7 +112,7 @@ fn downloader_mock(installation_source: &BStr) -> MockDownloader {
     let source = bstr::BString::from(installation_source);
     downloader
         .expect_get_installation_source()
-        .returning(move || source.clone());
+        .returning(move || Ok(source.clone()));
     downloader
 }
 

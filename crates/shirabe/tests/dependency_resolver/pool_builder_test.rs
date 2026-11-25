@@ -592,7 +592,7 @@ fn run_test_pool_builder(
 
     let mut optimizer =
         PoolOptimizer::new(std::rc::Rc::new(DefaultPolicy::new(false, false, None)));
-    let optimized = optimizer.optimize(&request, &pool);
+    let optimized = optimizer.optimize(&request, &pool).unwrap();
     let mut result = get_package_result_set(&optimized, &package_ids);
     let mut expect_optimized = expect_optimized.as_list().unwrap().clone();
     php_sort_mixed(&mut expect_optimized);

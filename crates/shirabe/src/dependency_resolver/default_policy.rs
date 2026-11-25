@@ -93,7 +93,7 @@ impl DefaultPolicy {
         packages
     }
 
-    fn prune_to_best_version(&self, pool: &Pool, literals: Vec<i64>) -> Vec<i64> {
+    fn prune_to_best_version(&self, pool: &Pool, literals: Vec<i64>) -> anyhow::Result<Vec<i64>> {
         if let Some(ref preferred_versions) = self.preferred_versions {
             let name = BString::from(&pool.literal_to_package(literals[0]).get_name()[..]);
             if let Some(preferred_version) = preferred_versions.get(&name) {
@@ -105,7 +105,7 @@ impl DefaultPolicy {
                     })
                     .collect();
                 if !best_literals.is_empty() {
-                    return best_literals;
+                    return Ok(best_literals);
                 }
             }
         }
@@ -118,14 +118,18 @@ impl DefaultPolicy {
                 continue;
             }
             let package = pool.literal_to_package(literal);
-            if self.version_compare(package.clone(), best_package.clone(), operator) {
+            if self.version_compare(package.clone(), best_package.clone(), operator)? {
                 best_package = package;
                 best_literals = vec![literal];
-            } else if self.version_compare(package.clone(), best_package.clone(), BStr::new("==")) {
+            } else if self.version_compare(
+                package.clone(),
+                best_package.clone(),
+                BStr::new("=="),
+            )? {
                 best_literals.push(literal);
             }
         }
-        best_literals
+        Ok(best_literals)
     }
 
     fn prune_remote_aliases(&self, pool: &Pool, literals: Vec<i64>) -> Vec<i64> {
@@ -168,7 +172,12 @@ impl DefaultPolicy {
 }
 
 impl PolicyInterface for DefaultPolicy {
-    fn version_compare(&self, a: BasePackageHandle, b: BasePackageHandle, operator: &BStr) -> bool {
+    fn version_compare(
+        &self,
+        a: BasePackageHandle,
+        b: BasePackageHandle,
+        operator: &BStr,
+    ) -> anyhow::Result<bool> {
         if self.prefer_stable {
             let stab_a = a.get_stability();
             let stab_b = b.get_stability();
@@ -186,8 +195,8 @@ impl PolicyInterface for DefaultPolicy {
                         stab_b = BString::from("stable");
                     }
                 }
-                return stability_priority(&stab_a).unwrap_or(0)
-                    < stability_priority(&stab_b).unwrap_or(0);
+                return Ok(stability_priority(&stab_a).unwrap_or(0)
+                    < stability_priority(&stab_b).unwrap_or(0));
             }
         }
 
@@ -196,14 +205,14 @@ impl PolicyInterface for DefaultPolicy {
         {
             let constraint = SimpleConstraint::new(operator, b.get_version(), None);
             let version = SimpleConstraint::new("==", a.get_version(), None);
-            return constraint.match_specific(&version, true);
+            return Ok(constraint.match_specific(&version, true));
         }
 
-        CompilingMatcher::r#match(
+        Ok(CompilingMatcher::r#match(
             &SimpleConstraint::new(operator, b.get_version(), None).into(),
             CmpOp::Eq,
             a.get_version(),
-        )
+        ))
     }
 
     fn select_preferred_packages(
@@ -211,7 +220,7 @@ impl PolicyInterface for DefaultPolicy {
         pool: &Pool,
         mut literals: Vec<i64>,
         required_package: Option<BString>,
-    ) -> Vec<i64> {
+    ) -> anyhow::Result<Vec<i64>> {
         literals.sort();
         let result_cache_key = bformat!(
             "{}{}",
@@ -231,7 +240,7 @@ impl PolicyInterface for DefaultPolicy {
             if let Some(pool_cache) = cache.get(&pool_id)
                 && let Some(cached) = pool_cache.get(&result_cache_key)
             {
-                return cached.clone();
+                return Ok(cached.clone());
             }
         }
 
@@ -266,7 +275,7 @@ impl PolicyInterface for DefaultPolicy {
         }
 
         for sorted_literals in packages.values_mut() {
-            *sorted_literals = self.prune_to_best_version(pool, sorted_literals.clone());
+            *sorted_literals = self.prune_to_best_version(pool, sorted_literals.clone())?;
             *sorted_literals = self.prune_remote_aliases(pool, sorted_literals.clone());
         }
 
@@ -302,6 +311,6 @@ impl PolicyInterface for DefaultPolicy {
             .entry(pool_id)
             .or_default()
             .insert(result_cache_key, selected.clone());
-        selected
+        Ok(selected)
     }
 }

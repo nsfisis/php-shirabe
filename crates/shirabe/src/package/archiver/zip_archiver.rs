@@ -102,8 +102,8 @@ impl ArchiverInterface for ZipArchiver {
         Err(RuntimeException::new(message).into())
     }
 
-    fn supports(&self, format: &BStr, _source_type: Option<&BStr>) -> bool {
-        Self::formats().contains_key(format.as_bytes()) && self.compression_available()
+    fn supports(&self, format: &BStr, _source_type: Option<&BStr>) -> anyhow::Result<bool> {
+        Ok(Self::formats().contains_key(format.as_bytes()) && self.compression_available())
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

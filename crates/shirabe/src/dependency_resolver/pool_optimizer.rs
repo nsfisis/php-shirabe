@@ -41,10 +41,10 @@ impl PoolOptimizer {
     }
 
     #[tracing::instrument(skip_all)]
-    pub fn optimize(&mut self, request: &Request, pool: &Pool) -> Pool {
+    pub fn optimize(&mut self, request: &Request, pool: &Pool) -> anyhow::Result<Pool> {
         self.prepare(request, pool);
 
-        self.optimize_by_identical_dependencies(request, pool);
+        self.optimize_by_identical_dependencies(request, pool)?;
 
         self.optimize_impossible_packages_away(request, pool);
 
@@ -62,7 +62,7 @@ impl PoolOptimizer {
         self.aliases_per_package = IndexMap::new();
         self.removed_versions_by_package = IndexMap::new();
 
-        optimized_pool
+        Ok(optimized_pool)
     }
 
     #[tracing::instrument(skip_all)]
@@ -189,7 +189,11 @@ impl PoolOptimizer {
     }
 
     #[tracing::instrument(skip_all)]
-    fn optimize_by_identical_dependencies(&mut self, _request: &Request, pool: &Pool) {
+    fn optimize_by_identical_dependencies(
+        &mut self,
+        _request: &Request,
+        pool: &Pool,
+    ) -> anyhow::Result<()> {
         let mut identical_definitions_per_package: IndexMap<
             BString,
             IndexMap<BString, IndexMap<BString, Vec<BasePackageHandle>>>,
@@ -320,7 +324,7 @@ impl PoolOptimizer {
 
                     for preferred_literal in
                         self.policy
-                            .select_preferred_packages(pool, literals.clone(), None)
+                            .select_preferred_packages(pool, literals.clone(), None)?
                     {
                         self.keep_package(
                             pool.literal_to_package(preferred_literal),
@@ -331,6 +335,8 @@ impl PoolOptimizer {
                 }
             }
         }
+
+        Ok(())
     }
 
     fn calculate_dependency_hash(&self, package: BasePackageHandle) -> BString {

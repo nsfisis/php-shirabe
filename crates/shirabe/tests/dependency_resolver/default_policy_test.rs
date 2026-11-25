@@ -77,7 +77,8 @@ fn test_select_single() {
 
     let selected = fixtures
         .policy
-        .select_preferred_packages(&pool, literals, None);
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }
@@ -107,7 +108,8 @@ fn test_select_newest() {
 
     let selected = fixtures
         .policy
-        .select_preferred_packages(&pool, literals, None);
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }
@@ -137,7 +139,8 @@ fn test_select_newest_picks_latest() {
 
     let selected = fixtures
         .policy
-        .select_preferred_packages(&pool, literals, None);
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }
@@ -166,7 +169,9 @@ fn test_select_newest_picks_latest_stable_with_prefer_stable() {
     let expected = vec![package_a1.get_id()];
 
     let policy = DefaultPolicy::new(true, false, None);
-    let selected = policy.select_preferred_packages(&pool, literals, None);
+    let selected = policy
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }
@@ -201,7 +206,9 @@ fn test_select_lowest_with_prefer_dev_over_prerelease() {
         let expected = vec![dev_package.get_id()];
 
         let policy = DefaultPolicy::new(true, true, None);
-        let selected = policy.select_preferred_packages(&pool, literals, None);
+        let selected = policy
+            .select_preferred_packages(&pool, literals, None)
+            .unwrap();
 
         assert_eq!(expected, selected);
     }
@@ -236,7 +243,9 @@ fn test_select_lowest_prefers_prerelease_over_dev() {
         let expected = vec![prerelease_package.get_id()];
 
         let policy = DefaultPolicy::new(true, true, None);
-        let selected = policy.select_preferred_packages(&pool, literals, None);
+        let selected = policy
+            .select_preferred_packages(&pool, literals, None)
+            .unwrap();
 
         assert_eq!(expected, selected);
     }
@@ -267,7 +276,9 @@ fn test_select_lowest_with_prefer_stable_still_prefers_stable() {
     let expected = vec![stable_package.get_id()];
 
     let policy = DefaultPolicy::new(true, true, None);
-    let selected = policy.select_preferred_packages(&pool, literals, None);
+    let selected = policy
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }
@@ -297,7 +308,8 @@ fn test_select_newest_with_dev_picks_non_dev() {
 
     let selected = fixtures
         .policy
-        .select_preferred_packages(&pool, literals, None);
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }
@@ -341,7 +353,9 @@ fn test_select_newest_with_preferred_version_picks_preferred_version_if_availabl
         false,
         Some(preferred.into_iter().collect::<indexmap::IndexMap<_, _>>()),
     );
-    let selected = policy.select_preferred_packages(&pool, literals, None);
+    let selected = policy
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }
@@ -376,7 +390,9 @@ fn test_select_newest_with_preferred_version_picks_newest_otherwise() {
         false,
         Some(preferred.into_iter().collect::<indexmap::IndexMap<_, _>>()),
     );
-    let selected = policy.select_preferred_packages(&pool, literals, None);
+    let selected = policy
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }
@@ -411,7 +427,9 @@ fn test_select_newest_with_preferred_version_picks_lowest_if_prefer_lowest() {
         true,
         Some(preferred.into_iter().collect::<indexmap::IndexMap<_, _>>()),
     );
-    let selected = policy.select_preferred_packages(&pool, literals, None);
+    let selected = policy
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }
@@ -460,7 +478,8 @@ fn test_repository_ordering_affects_priority() {
     let expected = vec![package2.get_id()];
     let selected = fixtures
         .policy
-        .select_preferred_packages(&pool, literals.clone(), None);
+        .select_preferred_packages(&pool, literals.clone(), None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 
@@ -482,7 +501,8 @@ fn test_repository_ordering_affects_priority() {
     let expected = vec![package4.get_id()];
     let selected = fixtures
         .policy
-        .select_preferred_packages(&pool, literals, None);
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }
@@ -563,7 +583,8 @@ fn test_select_local_repos_first() {
 
     let selected = fixtures
         .policy
-        .select_preferred_packages(&pool, literals, None);
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }
@@ -645,7 +666,8 @@ fn test_select_all_providers() {
 
     let selected = fixtures
         .policy
-        .select_preferred_packages(&pool, literals, None);
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }
@@ -692,7 +714,8 @@ fn test_prefer_non_replacing_from_same_repo() {
 
     let selected = fixtures
         .policy
-        .select_preferred_packages(&pool, literals, None);
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }
@@ -753,11 +776,10 @@ fn test_prefer_replacing_package_from_same_vendor() {
     let literals = vec![package_a.get_id(), package_b.get_id()];
     let expected = literals.clone();
 
-    let selected = fixtures.policy.select_preferred_packages(
-        &pool,
-        literals,
-        Some(BString::from("vendor-a/package")),
-    );
+    let selected = fixtures
+        .policy
+        .select_preferred_packages(&pool, literals, Some(BString::from("vendor-a/package")))
+        .unwrap();
     assert_eq!(expected, selected);
 
     // test with reversed order in repo
@@ -793,11 +815,10 @@ fn test_prefer_replacing_package_from_same_vendor() {
     let literals = vec![package_a.get_id(), package_b.get_id()];
     let expected = literals.clone();
 
-    let selected = fixtures.policy.select_preferred_packages(
-        &pool,
-        literals,
-        Some(BString::from("vendor-a/package")),
-    );
+    let selected = fixtures
+        .policy
+        .select_preferred_packages(&pool, literals, Some(BString::from("vendor-a/package")))
+        .unwrap();
     assert_eq!(expected, selected);
 }
 
@@ -826,7 +847,9 @@ fn test_select_lowest() {
     let literals = vec![package_a1.get_id(), package_a2.get_id()];
     let expected = vec![package_a1.get_id()];
 
-    let selected = policy.select_preferred_packages(&pool, literals, None);
+    let selected = policy
+        .select_preferred_packages(&pool, literals, None)
+        .unwrap();
 
     assert_eq!(expected, selected);
 }

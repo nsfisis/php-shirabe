@@ -275,8 +275,8 @@ impl JsonConfigSource {
 }
 
 impl ConfigSourceInterface for JsonConfigSource {
-    fn get_name(&self) -> BString {
-        path_to_bytes(self.file.borrow().get_path()).into()
+    fn get_name(&self) -> anyhow::Result<BString> {
+        Ok(path_to_bytes(self.file.borrow().get_path()).into())
     }
 
     fn add_repository(&self, name: &BStr, config: PhpMixed, append: bool) -> anyhow::Result<()> {

@@ -239,9 +239,12 @@ fn test_driver() {
 
     // testGetParams (PHP @depends testDriver): assertions over the same driver.
     let url = "https://bitbucket.org/user/repo.git";
-    assert_eq!(url, driver.get_url());
+    assert_eq!(url, driver.get_url().unwrap());
 
-    let dist = driver.get_dist(bstr::BStr::new("reference")).unwrap();
+    let dist = driver
+        .get_dist(bstr::BStr::new("reference"))
+        .unwrap()
+        .unwrap();
     assert_eq!(
         Some(bstr::BStr::new("zip")),
         dist.get(bstr::B("type")).map(|v| v.as_bstr())
@@ -261,7 +264,7 @@ fn test_driver() {
         dist.get(bstr::B("shasum")).map(|v| v.as_bstr())
     );
 
-    let source = driver.get_source(bstr::BStr::new("reference"));
+    let source = driver.get_source(bstr::BStr::new("reference")).unwrap();
     assert_eq!(
         Some(bstr::BStr::new("git")),
         source.get(bstr::B("type")).map(|v| v.as_bstr())

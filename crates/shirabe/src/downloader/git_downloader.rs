@@ -1300,8 +1300,8 @@ impl VcsDownloader for GitDownloader {
 
 #[async_trait::async_trait(?Send)]
 impl DownloaderInterface for GitDownloader {
-    fn get_installation_source(&self) -> BString {
-        <Self as VcsDownloader>::get_installation_source(self)
+    fn get_installation_source(&self) -> anyhow::Result<BString> {
+        Ok(<Self as VcsDownloader>::get_installation_source(self))
     }
 
     fn as_dvcs_downloader_interface(&self) -> Option<&dyn DvcsDownloaderInterface> {

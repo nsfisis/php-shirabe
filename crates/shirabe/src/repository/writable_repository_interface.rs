@@ -20,7 +20,7 @@ pub trait WritableRepositoryInterface: RepositoryInterface {
 
     fn reload(&mut self) -> anyhow::Result<()>;
 
-    fn set_dev_package_names(&mut self, dev_package_names: Vec<BString>);
+    fn set_dev_package_names(&mut self, dev_package_names: Vec<BString>) -> anyhow::Result<()>;
 
-    fn get_dev_package_names(&self) -> Vec<BString>;
+    fn get_dev_package_names(&self) -> anyhow::Result<Vec<BString>>;
 }

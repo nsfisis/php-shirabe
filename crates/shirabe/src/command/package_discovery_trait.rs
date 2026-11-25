@@ -437,7 +437,7 @@ pub trait PackageDiscoveryTrait: BaseCommand {
         if package.is_none() {
             // platform packages can not be found in the pool in versions other than the local platform's has
             // so if platform reqs are ignored we just take the user's word for it
-            if platform_requirement_filter.is_ignored(name) {
+            if platform_requirement_filter.is_ignored(name)? {
                 return Ok((BString::from(name), BString::from("*")));
             }
 

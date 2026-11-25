@@ -175,7 +175,7 @@ impl Solver {
         for (package_name, constraint) in request.get_requires().iter() {
             let mut filtered: Option<AnyConstraint> = None;
             let constraint_ref: &AnyConstraint = constraint;
-            if platform_requirement_filter.is_ignored(package_name.as_bstr()) {
+            if platform_requirement_filter.is_ignored(package_name.as_bstr())? {
                 continue;
             } else if let Some(ignore_filter) = platform_requirement_filter
                 .as_any()
@@ -412,7 +412,7 @@ impl Solver {
             &self.pool.borrow(),
             decision_queue,
             rule.borrow().get_required_package(),
-        );
+        )?;
 
         let selected_literal = array_shift::<i64>(&mut literals)
             .expect("select_preferred_packages returned an empty literal list");

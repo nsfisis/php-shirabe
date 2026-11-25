@@ -54,7 +54,7 @@ impl AuthHelper {
             let answer = self.io.ask_and_validate(
                 bformat!(
                     "Do you want to store credentials for {origin} in {} ? [Yn] ",
-                    config_source.get_name()
+                    config_source.get_name()?
                 ),
                 Box::new(|value: InputValue| -> anyhow::Result<InputValue> {
                     let input = strtolower(substr(

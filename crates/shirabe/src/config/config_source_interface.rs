@@ -30,5 +30,5 @@ pub trait ConfigSourceInterface: std::fmt::Debug {
 
     fn remove_link(&self, r#type: &BStr, name: &BStr) -> anyhow::Result<()>;
 
-    fn get_name(&self) -> BString;
+    fn get_name(&self) -> anyhow::Result<BString>;
 }

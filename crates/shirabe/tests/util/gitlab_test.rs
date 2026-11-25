@@ -41,7 +41,7 @@ mod mock_auth_json {
             fn remove_property(&self, name: &bstr::BStr) -> anyhow::Result<()>;
             fn add_link(&self, r#type: &bstr::BStr, name: &bstr::BStr, value: &bstr::BStr) -> anyhow::Result<()>;
             fn remove_link(&self, r#type: &bstr::BStr, name: &bstr::BStr) -> anyhow::Result<()>;
-            fn get_name(&self) -> bstr::BString;
+            fn get_name(&self) -> anyhow::Result<bstr::BString>;
         }
     }
 }
@@ -51,7 +51,7 @@ fn get_auth_json_mock() -> std::rc::Rc<MockAuthJson> {
     let mut mock = MockAuthJson::new();
     mock.expect_get_name()
         .times(1..)
-        .returning(|| "auth.json".into());
+        .returning(|| Ok("auth.json".into()));
     mock.expect_add_config_setting().returning(|_, _| Ok(()));
     mock.expect_remove_config_setting().returning(|_| Ok(()));
     std::rc::Rc::new(mock)

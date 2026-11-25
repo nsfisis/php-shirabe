@@ -34,12 +34,12 @@ impl InstalledArrayRepository {
 }
 
 impl InstalledRepositoryInterface for InstalledArrayRepository {
-    fn get_dev_mode(&self) -> Option<bool> {
-        self.inner.get_dev_mode()
+    fn get_dev_mode(&self) -> anyhow::Result<Option<bool>> {
+        Ok(self.inner.get_dev_mode())
     }
 
-    fn is_fresh(&self) -> bool {
-        self.inner.base_count() == 0
+    fn is_fresh(&self) -> anyhow::Result<bool> {
+        Ok(self.inner.base_count() == 0)
     }
 }
 
@@ -69,12 +69,13 @@ impl WritableRepositoryInterface for InstalledArrayRepository {
         Ok(())
     }
 
-    fn set_dev_package_names(&mut self, dev_package_names: Vec<BString>) {
+    fn set_dev_package_names(&mut self, dev_package_names: Vec<BString>) -> anyhow::Result<()> {
         self.inner.set_dev_package_names(dev_package_names);
+        Ok(())
     }
 
-    fn get_dev_package_names(&self) -> Vec<BString> {
-        self.inner.get_dev_package_names()
+    fn get_dev_package_names(&self) -> anyhow::Result<Vec<BString>> {
+        Ok(self.inner.get_dev_package_names())
     }
 }
 

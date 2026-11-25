@@ -8,11 +8,11 @@ use bstr::BStr;
 pub struct IgnoreAllPlatformRequirementFilter;
 
 impl PlatformRequirementFilterInterface for IgnoreAllPlatformRequirementFilter {
-    fn is_ignored(&self, req: &BStr) -> bool {
-        PlatformRepository::is_platform_package(req)
+    fn is_ignored(&self, req: &BStr) -> anyhow::Result<bool> {
+        Ok(PlatformRepository::is_platform_package(req))
     }
 
-    fn is_upper_bound_ignored(&self, req: &BStr) -> bool {
+    fn is_upper_bound_ignored(&self, req: &BStr) -> anyhow::Result<bool> {
         self.is_ignored(req)
     }
 

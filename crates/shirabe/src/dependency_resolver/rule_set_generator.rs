@@ -134,7 +134,7 @@ impl RuleSetGenerator {
         &mut self,
         package: PackageInterfaceHandle,
         platform_requirement_filter: &dyn PlatformRequirementFilterInterface,
-    ) {
+    ) -> anyhow::Result<()> {
         let mut work_queue: std::collections::VecDeque<PackageInterfaceHandle> =
             std::collections::VecDeque::new();
         work_queue.push_back(package);
@@ -186,7 +186,7 @@ impl RuleSetGenerator {
 
             for link in package.get_requires().values() {
                 let mut constraint = link.get_constraint().clone();
-                if platform_requirement_filter.is_ignored(link.get_target().as_bstr()) {
+                if platform_requirement_filter.is_ignored(link.get_target().as_bstr())? {
                     continue;
                 } else if let Some(ignore_list_filter) = platform_requirement_filter
                     .as_any()
@@ -218,12 +218,14 @@ impl RuleSetGenerator {
                 }
             }
         }
+
+        Ok(())
     }
 
     fn add_conflict_rules(
         &mut self,
         platform_requirement_filter: &dyn PlatformRequirementFilterInterface,
-    ) {
+    ) -> anyhow::Result<()> {
         let packages: Vec<PackageInterfaceHandle> = self.added_map.values().cloned().collect();
 
         for package in &packages {
@@ -234,7 +236,7 @@ impl RuleSetGenerator {
                 }
 
                 let mut constraint = link.get_constraint().clone();
-                if platform_requirement_filter.is_ignored(link.get_target().as_bstr()) {
+                if platform_requirement_filter.is_ignored(link.get_target().as_bstr())? {
                     continue;
                 } else if let Some(ignore_list_filter) = platform_requirement_filter
                     .as_any()
@@ -289,6 +291,8 @@ impl RuleSetGenerator {
                 self.add_rule(RuleSet::TYPE_PACKAGE, Some(rule));
             }
         }
+
+        Ok(())
     }
 
     fn add_rules_for_request(
@@ -315,7 +319,7 @@ impl RuleSetGenerator {
                 .into());
             }
 
-            self.add_rules_for_package(package.clone(), platform_requirement_filter);
+            self.add_rules_for_package(package.clone(), platform_requirement_filter)?;
 
             let rule = self.create_install_one_of_rule(
                 std::slice::from_ref(package),
@@ -329,7 +333,7 @@ impl RuleSetGenerator {
 
         for (package_name, constraint) in request.get_requires().iter() {
             let mut constraint = constraint.clone();
-            if platform_requirement_filter.is_ignored(package_name.as_bstr()) {
+            if platform_requirement_filter.is_ignored(package_name.as_bstr())? {
                 continue;
             } else if let Some(ignore_list_filter) = platform_requirement_filter
                 .as_any()
@@ -349,7 +353,7 @@ impl RuleSetGenerator {
                 .collect();
             if !packages.is_empty() {
                 for package in &packages {
-                    self.add_rules_for_package(package.clone(), platform_requirement_filter);
+                    self.add_rules_for_package(package.clone(), platform_requirement_filter)?;
                 }
 
                 let literals: Vec<i64> = packages.iter().map(|p| p.get_id()).collect();
@@ -371,7 +375,7 @@ impl RuleSetGenerator {
     fn add_rules_for_root_aliases(
         &mut self,
         platform_requirement_filter: &dyn PlatformRequirementFilterInterface,
-    ) {
+    ) -> anyhow::Result<()> {
         let packages: Vec<PackageInterfaceHandle> = self.pool.borrow().get_packages().to_vec();
         for package in &packages {
             // ensure that rules for root alias packages and aliases of packages which were loaded are also loaded
@@ -386,9 +390,11 @@ impl RuleSetGenerator {
                         .added_map
                         .contains_key(&alias_pkg.get_alias_of().get_id()))
             {
-                self.add_rules_for_package(package.clone(), platform_requirement_filter);
+                self.add_rules_for_package(package.clone(), platform_requirement_filter)?;
             }
         }
+
+        Ok(())
     }
 
     pub fn get_rules_for(
@@ -401,9 +407,9 @@ impl RuleSetGenerator {
 
         self.add_rules_for_request(request, &*platform_requirement_filter)?;
 
-        self.add_rules_for_root_aliases(&*platform_requirement_filter);
+        self.add_rules_for_root_aliases(&*platform_requirement_filter)?;
 
-        self.add_conflict_rules(&*platform_requirement_filter);
+        self.add_conflict_rules(&*platform_requirement_filter)?;
 
         // Remove references to packages
         self.added_map = IndexMap::new();

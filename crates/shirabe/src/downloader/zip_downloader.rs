@@ -410,7 +410,7 @@ impl ChangeReportInterface for ZipDownloader {
 
 #[async_trait::async_trait(?Send)]
 impl DownloaderInterface for ZipDownloader {
-    fn get_installation_source(&self) -> BString {
+    fn get_installation_source(&self) -> anyhow::Result<BString> {
         self.inner.get_installation_source()
     }
 

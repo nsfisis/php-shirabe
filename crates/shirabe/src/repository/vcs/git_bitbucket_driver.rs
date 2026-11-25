@@ -99,12 +99,12 @@ impl GitBitbucketDriver {
         Ok(())
     }
 
-    pub fn get_url(&self) -> BString {
+    pub fn get_url(&self) -> anyhow::Result<BString> {
         if let Some(fallback) = self.fallback_driver.as_ref() {
             return fallback.get_url();
         }
 
-        self.clone_https_url.clone()
+        Ok(self.clone_https_url.clone())
     }
 
     /// Attempts to fetch the repository data via the BitBucket API and
@@ -430,7 +430,7 @@ impl GitBitbucketDriver {
         Ok(Some(date))
     }
 
-    pub fn get_source(&self, identifier: &BStr) -> IndexMap<BString, BString> {
+    pub fn get_source(&self, identifier: &BStr) -> anyhow::Result<IndexMap<BString, BString>> {
         if let Some(fallback) = self.fallback_driver.as_ref() {
             return fallback.get_source(identifier);
         }
@@ -440,12 +440,15 @@ impl GitBitbucketDriver {
             BString::from("type"),
             self.vcs_type.clone().unwrap_or_default(),
         );
-        m.insert(BString::from("url"), self.get_url());
+        m.insert(BString::from("url"), self.get_url()?);
         m.insert(BString::from("reference"), bstr::BString::from(identifier));
-        m
+        Ok(m)
     }
 
-    pub fn get_dist(&self, identifier: &BStr) -> Option<IndexMap<BString, BString>> {
+    pub fn get_dist(
+        &self,
+        identifier: &BStr,
+    ) -> anyhow::Result<Option<IndexMap<BString, BString>>> {
         if let Some(fallback) = self.fallback_driver.as_ref() {
             return fallback.get_dist(identifier);
         }
@@ -461,7 +464,7 @@ impl GitBitbucketDriver {
         m.insert(BString::from("url"), url);
         m.insert(BString::from("reference"), bstr::BString::from(identifier));
         m.insert(BString::from("shasum"), BString::default());
-        Some(m)
+        Ok(Some(m))
     }
 
     pub fn get_tags(&mut self) -> anyhow::Result<IndexMap<BString, BString>> {
@@ -811,15 +814,15 @@ impl VcsDriverInterface for GitBitbucketDriver {
         GitBitbucketDriver::get_tags(self)
     }
 
-    fn get_dist(&self, identifier: &BStr) -> Option<IndexMap<BString, BString>> {
+    fn get_dist(&self, identifier: &BStr) -> anyhow::Result<Option<IndexMap<BString, BString>>> {
         GitBitbucketDriver::get_dist(self, identifier)
     }
 
-    fn get_source(&self, identifier: &BStr) -> IndexMap<BString, BString> {
+    fn get_source(&self, identifier: &BStr) -> anyhow::Result<IndexMap<BString, BString>> {
         GitBitbucketDriver::get_source(self, identifier)
     }
 
-    fn get_url(&self) -> BString {
+    fn get_url(&self) -> anyhow::Result<BString> {
         GitBitbucketDriver::get_url(self)
     }
 

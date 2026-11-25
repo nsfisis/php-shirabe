@@ -32,8 +32,8 @@ pub struct PathRepository {
 }
 
 impl ConfigurableRepositoryInterface for PathRepository {
-    fn get_repo_config(&self) -> IndexMap<BString, PhpMixed> {
-        self.repo_config.clone()
+    fn get_repo_config(&self) -> anyhow::Result<IndexMap<BString, PhpMixed>> {
+        Ok(self.repo_config.clone())
     }
 }
 

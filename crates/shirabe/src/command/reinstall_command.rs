@@ -222,7 +222,7 @@ impl Command for ReinstallCommand {
         download_manager.set_prefer_source(prefer_source);
         download_manager.set_prefer_dist(prefer_dist);
 
-        let dev_mode = local_repo.get_dev_mode().unwrap_or(true);
+        let dev_mode = local_repo.get_dev_mode()?.unwrap_or(true);
 
         Platform::put_env("COMPOSER_DEV_MODE", if dev_mode { "1" } else { "0" })?;
         event_dispatcher.dispatch_script(

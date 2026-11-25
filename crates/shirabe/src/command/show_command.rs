@@ -327,7 +327,7 @@ impl ShowCommand {
 
         // select preferred package according to policy rules
         if matched_package.is_none() && !literals.is_empty() {
-            let preferred = policy.select_preferred_packages(&pool, literals.clone(), None);
+            let preferred = policy.select_preferred_packages(&pool, literals.clone(), None)?;
             matched_package = Some(pool.literal_to_package(preferred[0]));
         }
 

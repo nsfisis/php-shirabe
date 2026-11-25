@@ -115,7 +115,7 @@ impl DownloadManager {
             .into());
         };
 
-        let downloader_installation_source = downloader.borrow().get_installation_source();
+        let downloader_installation_source = downloader.borrow().get_installation_source()?;
         if installation_source
             .as_ref()
             .is_none_or(|s| *s != downloader_installation_source)

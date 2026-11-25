@@ -81,18 +81,18 @@ impl IgnoreListPlatformRequirementFilter {
 }
 
 impl PlatformRequirementFilterInterface for IgnoreListPlatformRequirementFilter {
-    fn is_ignored(&self, req: &BStr) -> bool {
+    fn is_ignored(&self, req: &BStr) -> anyhow::Result<bool> {
         if !PlatformRepository::is_platform_package(req) {
-            return false;
+            return Ok(false);
         }
-        preg_is_match(&self.ignore_regex, req)
+        Ok(preg_is_match(&self.ignore_regex, req))
     }
 
-    fn is_upper_bound_ignored(&self, req: &BStr) -> bool {
+    fn is_upper_bound_ignored(&self, req: &BStr) -> anyhow::Result<bool> {
         if !PlatformRepository::is_platform_package(req) {
-            return false;
+            return Ok(false);
         }
-        self.is_ignored(req) || preg_is_match(&self.ignore_upper_bound_regex, req)
+        Ok(self.is_ignored(req)? || preg_is_match(&self.ignore_upper_bound_regex, req))
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

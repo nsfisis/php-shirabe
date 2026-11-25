@@ -358,7 +358,7 @@ impl PoolBuilder {
         // filter vulnerable packages before optimizing the pool otherwise we may end up with inconsistent state where the optimizer took away versions
         // that were not vulnerable and now suddenly the vulnerable ones are removed and we are missing some versions to make it solvable
         pool = self.run_security_advisory_filter(pool, &repositories, request)?;
-        pool = self.run_optimizer(request, pool);
+        pool = self.run_optimizer(request, pool)?;
 
         Intervals::clear();
 
@@ -1074,9 +1074,9 @@ impl PoolBuilder {
         }
     }
 
-    fn run_optimizer(&mut self, request: &Request, pool: Pool) -> Pool {
+    fn run_optimizer(&mut self, request: &Request, pool: Pool) -> anyhow::Result<Pool> {
         if self.pool_optimizer.is_none() {
-            return pool;
+            return Ok(pool);
         }
 
         self.io.debug("Running pool optimizer.", &[]);
@@ -1088,12 +1088,12 @@ impl PoolBuilder {
             .pool_optimizer
             .as_mut()
             .unwrap()
-            .optimize(request, &pool);
+            .optimize(request, &pool)?;
 
         let filtered = total - (pool.get_packages().len() as f64);
 
         if 0.0 == filtered {
-            return pool;
+            return Ok(pool);
         }
 
         self.io.write_with_verbosity(
@@ -1108,7 +1108,7 @@ impl PoolBuilder {
             io_interface::VERY_VERBOSE,
         );
 
-        pool
+        Ok(pool)
     }
 
     fn run_security_advisory_filter(

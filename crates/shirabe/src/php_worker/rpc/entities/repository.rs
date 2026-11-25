@@ -197,12 +197,13 @@ fn get_canonical_packages(
 
 fn get_dev_package_names(
     repository: &RepositoryInterfaceHandle,
-    _: &mut Call<'_>,
+    call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     let mut borrowed = repository.borrow_mut();
     Ok(borrowed
         .as_writable_repository_interface_mut()
         .expect("only a writable repository crosses as a WritableArrayRepository")
         .get_dev_package_names()
+        .map_err(call.failed())?
         .to_rpc_value())
 }

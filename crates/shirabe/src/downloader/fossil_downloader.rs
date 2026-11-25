@@ -288,8 +288,8 @@ impl DownloaderInterface for FossilDownloader {
         Some(self)
     }
 
-    fn get_installation_source(&self) -> BString {
-        <Self as VcsDownloader>::get_installation_source(self)
+    fn get_installation_source(&self) -> anyhow::Result<BString> {
+        Ok(<Self as VcsDownloader>::get_installation_source(self))
     }
 
     async fn download_with_output(

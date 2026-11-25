@@ -1042,23 +1042,23 @@ impl VcsDriverInterface for GitLabDriver {
         GitLabDriver::get_tags(self)
     }
 
-    fn get_dist(&self, identifier: &BStr) -> Option<IndexMap<BString, BString>> {
-        GitLabDriver::get_dist(self, identifier).map(|m| {
+    fn get_dist(&self, identifier: &BStr) -> anyhow::Result<Option<IndexMap<BString, BString>>> {
+        Ok(GitLabDriver::get_dist(self, identifier).map(|m| {
             m.into_iter()
                 .map(|(k, v)| (k.clone(), BString::from(v.as_string().unwrap_or_default())))
                 .collect()
-        })
+        }))
     }
 
-    fn get_source(&self, identifier: &BStr) -> IndexMap<BString, BString> {
-        GitLabDriver::get_source(self, identifier)
+    fn get_source(&self, identifier: &BStr) -> anyhow::Result<IndexMap<BString, BString>> {
+        Ok(GitLabDriver::get_source(self, identifier)
             .into_iter()
             .map(|(k, v)| (k.clone(), BString::from(v.as_string().unwrap_or_default())))
-            .collect()
+            .collect())
     }
 
-    fn get_url(&self) -> BString {
-        GitLabDriver::get_url(self)
+    fn get_url(&self) -> anyhow::Result<BString> {
+        Ok(GitLabDriver::get_url(self))
     }
 
     fn has_composer_file(&mut self, identifier: &BStr) -> anyhow::Result<bool> {

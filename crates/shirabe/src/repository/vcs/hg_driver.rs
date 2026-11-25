@@ -397,16 +397,16 @@ impl VcsDriverInterface for HgDriver {
         HgDriver::get_tags(self)
     }
 
-    fn get_dist(&self, identifier: &BStr) -> Option<IndexMap<BString, BString>> {
-        HgDriver::get_dist(self, identifier)
+    fn get_dist(&self, identifier: &BStr) -> anyhow::Result<Option<IndexMap<BString, BString>>> {
+        Ok(HgDriver::get_dist(self, identifier))
     }
 
-    fn get_source(&self, identifier: &BStr) -> IndexMap<BString, BString> {
-        HgDriver::get_source(self, identifier)
+    fn get_source(&self, identifier: &BStr) -> anyhow::Result<IndexMap<BString, BString>> {
+        Ok(HgDriver::get_source(self, identifier))
     }
 
-    fn get_url(&self) -> BString {
-        HgDriver::get_url(self)
+    fn get_url(&self) -> anyhow::Result<BString> {
+        Ok(HgDriver::get_url(self))
     }
 
     fn has_composer_file(&mut self, identifier: &BStr) -> anyhow::Result<bool> {

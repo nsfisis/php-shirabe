@@ -19,5 +19,9 @@ pub enum VersionCacheResult {
 }
 
 pub trait VersionCacheInterface: std::fmt::Debug {
-    fn get_version_package(&self, version: &BStr, identifier: &BStr) -> VersionCacheResult;
+    fn get_version_package(
+        &self,
+        version: &BStr,
+        identifier: &BStr,
+    ) -> anyhow::Result<VersionCacheResult>;
 }

@@ -5,5 +5,5 @@ use indexmap::IndexMap;
 use shirabe_php_shim::PhpMixed;
 
 pub trait ConfigurableRepositoryInterface {
-    fn get_repo_config(&self) -> IndexMap<BString, PhpMixed>;
+    fn get_repo_config(&self) -> anyhow::Result<IndexMap<BString, PhpMixed>>;
 }

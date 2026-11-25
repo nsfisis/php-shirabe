@@ -61,12 +61,12 @@ impl InstalledFilesystemRepository {
 }
 
 impl InstalledRepositoryInterface for InstalledFilesystemRepository {
-    fn get_dev_mode(&self) -> Option<bool> {
-        self.inner.get_dev_mode()
+    fn get_dev_mode(&self) -> anyhow::Result<Option<bool>> {
+        Ok(self.inner.get_dev_mode())
     }
 
-    fn is_fresh(&self) -> bool {
-        !self.inner.file.exists()
+    fn is_fresh(&self) -> anyhow::Result<bool> {
+        Ok(!self.inner.file.exists())
     }
 }
 
@@ -103,12 +103,13 @@ impl WritableRepositoryInterface for InstalledFilesystemRepository {
         self.inner.reload()
     }
 
-    fn set_dev_package_names(&mut self, dev_package_names: Vec<BString>) {
+    fn set_dev_package_names(&mut self, dev_package_names: Vec<BString>) -> anyhow::Result<()> {
         self.inner.set_dev_package_names(dev_package_names);
+        Ok(())
     }
 
-    fn get_dev_package_names(&self) -> Vec<BString> {
-        self.inner.get_dev_package_names()
+    fn get_dev_package_names(&self) -> anyhow::Result<Vec<BString>> {
+        Ok(self.inner.get_dev_package_names())
     }
 }
 

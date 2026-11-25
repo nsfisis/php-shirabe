@@ -238,7 +238,7 @@ fn run_test_pool_optimizer(
         None,
     )));
 
-    let pool = pool_optimizer.optimize(&request, &pool);
+    let pool = pool_optimizer.optimize(&request, &pool).unwrap();
 
     assert_eq!(
         reduce_packages_info_for_comparison(expected_packages),

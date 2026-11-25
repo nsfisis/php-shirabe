@@ -3,7 +3,7 @@
 use crate::repository::WritableRepositoryInterface;
 
 pub trait InstalledRepositoryInterface: WritableRepositoryInterface {
-    fn get_dev_mode(&self) -> Option<bool>;
+    fn get_dev_mode(&self) -> anyhow::Result<Option<bool>>;
 
-    fn is_fresh(&self) -> bool;
+    fn is_fresh(&self) -> anyhow::Result<bool>;
 }

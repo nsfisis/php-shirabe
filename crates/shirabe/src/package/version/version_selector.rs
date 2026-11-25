@@ -130,7 +130,7 @@ impl VersionSelector {
                 let mut skip = false;
                 'reqs: for (name, link) in reqs.iter() {
                     if !PlatformRepository::is_platform_package(name)
-                        || platform_requirement_filter.is_ignored(name.as_bstr())
+                        || platform_requirement_filter.is_ignored(name.as_bstr())?
                     {
                         continue;
                     }
@@ -148,7 +148,7 @@ impl VersionSelector {
                                 .downcast_ref::<IgnoreListPlatformRequirementFilter>(
                             );
                             if let Some(list_filter) = list_filter_opt
-                                && list_filter.is_upper_bound_ignored(name.as_bstr())
+                                && list_filter.is_upper_bound_ignored(name.as_bstr())?
                             {
                                 let filtered_constraint = list_filter.filter_constraint(
                                     name.as_bstr(),

@@ -153,8 +153,8 @@ impl ArchiverInterface for PharArchiver {
         })
     }
 
-    fn supports(&self, format: &BStr, _source_type: Option<&BStr>) -> bool {
-        formats().contains_key(format.as_bytes())
+    fn supports(&self, format: &BStr, _source_type: Option<&BStr>) -> anyhow::Result<bool> {
+        Ok(formats().contains_key(format.as_bytes()))
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

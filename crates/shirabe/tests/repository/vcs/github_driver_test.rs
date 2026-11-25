@@ -79,7 +79,7 @@ mod mock_config_source {
             fn remove_property(&self, name: &bstr::BStr) -> anyhow::Result<()>;
             fn add_link(&self, r#type: &bstr::BStr, name: &bstr::BStr, value: &bstr::BStr) -> anyhow::Result<()>;
             fn remove_link(&self, r#type: &bstr::BStr, name: &bstr::BStr) -> anyhow::Result<()>;
-            fn get_name(&self) -> bstr::BString;
+            fn get_name(&self) -> anyhow::Result<bstr::BString>;
         }
     }
 }
@@ -99,7 +99,8 @@ fn null_config_source() -> MockConfigSource {
     m.expect_remove_property().returning(|_| Ok(()));
     m.expect_add_link().returning(|_, _, _| Ok(()));
     m.expect_remove_link().returning(|_, _| Ok(()));
-    m.expect_get_name().returning(bstr::BString::default);
+    m.expect_get_name()
+        .returning(|| Ok(bstr::BString::default()));
     m
 }
 

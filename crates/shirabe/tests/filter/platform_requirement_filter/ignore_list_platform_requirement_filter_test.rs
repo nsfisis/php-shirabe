@@ -15,7 +15,9 @@ fn test_is_ignored() {
 
         assert_eq!(
             expect_ignored,
-            platform_requirement_filter.is_ignored(bstr::BStr::new(req))
+            platform_requirement_filter
+                .is_ignored(bstr::BStr::new(req))
+                .unwrap()
         );
     }
 }
@@ -89,7 +91,9 @@ fn test_is_upper_bound_ignored() {
 
         assert_eq!(
             expect_ignored,
-            platform_requirement_filter.is_upper_bound_ignored(bstr::BStr::new(req))
+            platform_requirement_filter
+                .is_upper_bound_ignored(bstr::BStr::new(req))
+                .unwrap()
         );
     }
 }

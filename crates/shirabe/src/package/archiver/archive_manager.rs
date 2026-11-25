@@ -122,7 +122,7 @@ impl ArchiveManager {
             if archiver.supports(
                 format.as_bstr(),
                 package.get_source_type().as_ref().map(|s| s.as_bstr()),
-            ) {
+            )? {
                 usable_archiver_idx = Some(i);
                 break;
             }

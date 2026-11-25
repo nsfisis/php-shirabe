@@ -165,9 +165,10 @@ impl Bitbucket {
         let local_auth_config_name: Option<BString> = self
             .config
             .get_local_auth_config_source()
-            .map(|c| c.get_name());
+            .map(|c| c.get_name())
+            .transpose()?;
         let has_local_auth_config = local_auth_config_name.is_some();
-        let auth_config_source_name = self.config.get_auth_config_source().get_name();
+        let auth_config_source_name = self.config.get_auth_config_source().get_name()?;
         let url =
             "https://support.atlassian.com/bitbucket-cloud/docs/use-oauth-on-bitbucket-cloud/";
         self.io.write_error("Follow the instructions here:");

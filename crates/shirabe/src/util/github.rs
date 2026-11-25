@@ -106,8 +106,10 @@ impl GitHub {
         let (local_name, auth_name): (Option<BString>, BString) = {
             let cfg = &self.config;
             (
-                cfg.get_local_auth_config_source().map(|c| c.get_name()),
-                cfg.get_auth_config_source().get_name(),
+                cfg.get_local_auth_config_source()
+                    .map(|c| c.get_name())
+                    .transpose()?,
+                cfg.get_auth_config_source().get_name()?,
             )
         };
         let prefix = local_name

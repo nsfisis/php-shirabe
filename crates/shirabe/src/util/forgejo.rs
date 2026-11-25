@@ -44,8 +44,11 @@ impl Forgejo {
         self.io.write_error(&url);
         let (local_auth_name, has_local_auth, auth_name): (BString, bool, BString) = {
             let cfg = &self.config;
-            let local = cfg.get_local_auth_config_source().map(|s| s.get_name());
-            let auth = cfg.get_auth_config_source().get_name();
+            let local = cfg
+                .get_local_auth_config_source()
+                .map(|s| s.get_name())
+                .transpose()?;
+            let auth = cfg.get_auth_config_source().get_name()?;
             (local.clone().unwrap_or_default(), local.is_some(), auth)
         };
         let local_prefix = if has_local_auth {

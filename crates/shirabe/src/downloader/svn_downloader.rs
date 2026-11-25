@@ -441,8 +441,8 @@ impl VcsCapableDownloaderInterface for SvnDownloader {
 
 #[async_trait::async_trait(?Send)]
 impl DownloaderInterface for SvnDownloader {
-    fn get_installation_source(&self) -> BString {
-        <Self as VcsDownloader>::get_installation_source(self)
+    fn get_installation_source(&self) -> anyhow::Result<BString> {
+        Ok(<Self as VcsDownloader>::get_installation_source(self))
     }
 
     fn as_change_report_interface(&self) -> Option<&dyn ChangeReportInterface> {

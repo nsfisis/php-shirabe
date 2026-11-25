@@ -70,8 +70,8 @@ impl ConfigSourceInterface for NullConfigSource {
     fn remove_link(&self, _type: &bstr::BStr, _name: &bstr::BStr) -> anyhow::Result<()> {
         unreachable!()
     }
-    fn get_name(&self) -> bstr::BString {
-        "null".into()
+    fn get_name(&self) -> anyhow::Result<bstr::BString> {
+        Ok("null".into())
     }
 }
 

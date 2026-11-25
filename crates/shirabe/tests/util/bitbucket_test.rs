@@ -46,7 +46,7 @@ mod mock_config_source {
             fn remove_property(&self, name: &bstr::BStr) -> anyhow::Result<()>;
             fn add_link(&self, r#type: &bstr::BStr, name: &bstr::BStr, value: &bstr::BStr) -> anyhow::Result<()>;
             fn remove_link(&self, r#type: &bstr::BStr, name: &bstr::BStr) -> anyhow::Result<()>;
-            fn get_name(&self) -> bstr::BString;
+            fn get_name(&self) -> anyhow::Result<bstr::BString>;
         }
     }
 }
@@ -57,7 +57,7 @@ use mock_config_source::MockConfigSource;
 fn placeholder_auth_config_source() -> std::rc::Rc<MockConfigSource> {
     let mut mock = MockConfigSource::new();
     mock.expect_get_name()
-        .returning(|| "auth-config-source".into());
+        .returning(|| Ok("auth-config-source".into()));
     mock.expect_add_config_setting().returning(|_, _| Ok(()));
     mock.expect_remove_config_setting().returning(|_| Ok(()));
     std::rc::Rc::new(mock)
@@ -140,7 +140,7 @@ fn set_expectations_for_storing_access_token(
     let mut config_source = MockConfigSource::new();
     config_source
         .expect_get_name()
-        .returning(|| "config-source".into());
+        .returning(|| Ok("config-source".into()));
     let removed_key = bformat!("bitbucket-oauth.{ORIGIN}");
     config_source
         .expect_remove_config_setting()
@@ -152,7 +152,7 @@ fn set_expectations_for_storing_access_token(
     let mut auth_config_source = MockConfigSource::new();
     auth_config_source
         .expect_get_name()
-        .returning(|| "auth-config-source".into());
+        .returning(|| Ok("auth-config-source".into()));
     let added_key = bformat!("bitbucket-oauth.{ORIGIN}");
     let expected_value = expected_stored_token(time);
     auth_config_source

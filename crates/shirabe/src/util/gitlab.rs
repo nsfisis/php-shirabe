@@ -178,7 +178,8 @@ impl GitLab {
         let local_auth_config_name: Option<BString> = self
             .config
             .get_local_auth_config_source()
-            .map(|c| c.get_name());
+            .map(|c| c.get_name())
+            .transpose()?;
         let has_local_auth_config = local_auth_config_name.is_some();
         let personal_access_token_link =
             bformat!("{scheme}://{origin_url}/-/user_settings/personal_access_tokens");
@@ -189,7 +190,7 @@ impl GitLab {
                 .as_ref()
                 .map(|name| bformat!("{name} OR "))
                 .unwrap_or_default(),
-            self.config.get_auth_config_source().get_name()
+            self.config.get_auth_config_source().get_name()?
         ));
         self.io
             .write_error("To revoke access to this token you can visit:");

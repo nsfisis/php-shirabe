@@ -154,18 +154,18 @@ impl RepositoryInterfaceHandle {
             .is_some()
     }
 
-    pub fn is_fresh(&self) -> bool {
-        self.0
-            .borrow()
-            .as_installed_repository_interface()
-            .is_some_and(|r| r.is_fresh())
+    pub fn is_fresh(&self) -> anyhow::Result<bool> {
+        match self.0.borrow().as_installed_repository_interface() {
+            Some(r) => r.is_fresh(),
+            None => Ok(false),
+        }
     }
 
-    pub fn get_dev_mode(&self) -> Option<bool> {
-        self.0
-            .borrow()
-            .as_installed_repository_interface()
-            .and_then(|r| r.get_dev_mode())
+    pub fn get_dev_mode(&self) -> anyhow::Result<Option<bool>> {
+        match self.0.borrow().as_installed_repository_interface() {
+            Some(r) => r.get_dev_mode(),
+            None => Ok(None),
+        }
     }
 
     pub fn get_canonical_packages(&self) -> anyhow::Result<Vec<PackageInterfaceHandle>> {
@@ -175,18 +175,18 @@ impl RepositoryInterfaceHandle {
         }
     }
 
-    pub fn get_dev_package_names(&self) -> Vec<BString> {
-        self.0
-            .borrow()
-            .as_installed_repository_interface()
-            .map(|r| r.get_dev_package_names())
-            .unwrap_or_default()
+    pub fn get_dev_package_names(&self) -> anyhow::Result<Vec<BString>> {
+        match self.0.borrow().as_installed_repository_interface() {
+            Some(r) => r.get_dev_package_names(),
+            None => Ok(Vec::new()),
+        }
     }
 
-    pub fn set_dev_package_names(&self, dev_package_names: Vec<BString>) {
+    pub fn set_dev_package_names(&self, dev_package_names: Vec<BString>) -> anyhow::Result<()> {
         if let Some(r) = self.0.borrow_mut().as_installed_repository_interface_mut() {
-            r.set_dev_package_names(dev_package_names);
+            r.set_dev_package_names(dev_package_names)?;
         }
+        Ok(())
     }
 }
 

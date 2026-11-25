@@ -54,8 +54,8 @@ pub struct VcsRepository {
 }
 
 impl ConfigurableRepositoryInterface for VcsRepository {
-    fn get_repo_config(&self) -> IndexMap<BString, PhpMixed> {
-        self.repo_config.clone()
+    fn get_repo_config(&self) -> anyhow::Result<IndexMap<BString, PhpMixed>> {
+        Ok(self.repo_config.clone())
     }
 }
 
@@ -794,7 +794,7 @@ impl VcsRepository {
         );
 
         if !data.contains_key(B("dist")) {
-            let dist = driver.get_dist(identifier);
+            let dist = driver.get_dist(identifier)?;
             data.insert(
                 "dist".into(),
                 match dist {
@@ -808,7 +808,7 @@ impl VcsRepository {
             );
         }
         if !data.contains_key(B("source")) {
-            let source = driver.get_source(identifier);
+            let source = driver.get_source(identifier)?;
             data.insert(
                 "source".into(),
                 PhpMixed::Array(
@@ -893,7 +893,7 @@ impl VcsRepository {
             .version_cache
             .as_ref()
             .unwrap()
-            .get_version_package(version, identifier);
+            .get_version_package(version, identifier)?;
         if matches!(cached_package, VersionCacheResult::Missing) {
             if is_very_verbose {
                 self.io.write_error(bformat!("<warning>Skipped {version}, no composer file (cached from ref {identifier})</warning>"));

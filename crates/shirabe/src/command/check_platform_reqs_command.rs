@@ -236,7 +236,7 @@ impl Command for CheckPlatformReqsCommand {
                 composer.get_locker().get_locked_repository(!no_dev)?.into()
             } else {
                 if no_dev {
-                    remove_packages = local_repo.get_dev_package_names();
+                    remove_packages = local_repo.get_dev_package_names()?;
                 }
                 io.write_error(bformat!(
                     "<info>Checking {}platform requirements for packages in the vendor dir</info>",

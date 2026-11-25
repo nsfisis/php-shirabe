@@ -26,6 +26,7 @@ use Shirabe\Lint\Linters\PhpObjectModel;
 use Shirabe\Lint\Linters\PhpSrcDerivationBoundary;
 use Shirabe\Lint\Linters\PhpThrowConversion;
 use Shirabe\Lint\Linters\PluginClassification;
+use Shirabe\Lint\Linters\PluginContractResult;
 use Shirabe\Lint\Linters\PluginGeneratedStubs;
 use Shirabe\Lint\Linters\RustEntityHandleConstruction;
 use Shirabe\Lint\Linters\SortedDependencies;
@@ -129,6 +130,7 @@ $runner = new Runner($rootDir, [
         ],
     ],
     [new PluginClassification(), []],
+    [new PluginContractResult(), []],
     [new PluginGeneratedStubs(), []],
     [
         new RustEntityHandleConstruction(),

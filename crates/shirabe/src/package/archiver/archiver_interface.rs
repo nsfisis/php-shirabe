@@ -12,7 +12,7 @@ pub trait ArchiverInterface {
         ignore_filters: bool,
     ) -> anyhow::Result<std::path::PathBuf>;
 
-    fn supports(&self, format: &BStr, source_type: Option<&BStr>) -> bool;
+    fn supports(&self, format: &BStr, source_type: Option<&BStr>) -> anyhow::Result<bool>;
 
     /// PHP `$archiver instanceof X` checks; allow downcasting from `dyn ArchiverInterface`.
     fn as_any(&self) -> &dyn std::any::Any;

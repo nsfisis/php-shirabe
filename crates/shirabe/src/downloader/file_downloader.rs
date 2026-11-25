@@ -335,8 +335,8 @@ impl FileDownloader {
 
 #[async_trait::async_trait(?Send)]
 impl DownloaderInterface for FileDownloader {
-    fn get_installation_source(&self) -> BString {
-        BString::from("dist")
+    fn get_installation_source(&self) -> anyhow::Result<BString> {
+        Ok(BString::from("dist"))
     }
 
     fn as_change_report_interface(&self) -> Option<&dyn ChangeReportInterface> {
