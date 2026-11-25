@@ -49,7 +49,7 @@ impl VcsDriverKind {
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
         http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
     ) -> Box<dyn VcsDriverInterface> {
         match self {
             VcsDriverKind::GitHub => Box::new(GitHubDriver::new(

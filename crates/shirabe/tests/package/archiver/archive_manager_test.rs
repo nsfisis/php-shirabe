@@ -35,9 +35,7 @@ impl TestCase {
             Factory::create_http_downloader(io.clone(), &config, StreamContextOptions::new())
                 .unwrap(),
         ));
-        let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-            io.clone(),
-        ))));
+        let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
         let dm = factory
             .create_download_manager(io, &config, &http_downloader, &process, None)
             .unwrap();

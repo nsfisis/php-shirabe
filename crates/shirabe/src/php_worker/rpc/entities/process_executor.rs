@@ -32,13 +32,13 @@ fn cwd(call: &Call<'_>, position: usize) -> Result<Option<std::path::PathBuf>, P
 // it runs children under is the Rust side's; a plugin-built one is a complete instance of the
 // former holding the latter, not a second view on the graph's executor.
 php_entity! {
-    handle: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    handle: std::rc::Rc<ProcessExecutor>,
     type_error: "a ProcessExecutor",
     classes: {
         r"Composer\Util\ProcessExecutor": {
             constructor: {
                 adapters: __php_binding_process_executor,
-                into: |process| std::rc::Rc::new(std::cell::RefCell::new(process)),
+                into: |process| std::rc::Rc::new(process),
             },
         },
     },
@@ -59,7 +59,7 @@ php_entity! {
             instance: {
                 adapters: __php_binding_process_executor,
                 target: ProcessExecutor,
-                borrow: |process| process.borrow(),
+                deref: |process| &**process,
             },
             static: { adapters: __php_binding_process_executor },
         },
@@ -67,7 +67,7 @@ php_entity! {
 }
 
 fn execute(
-    process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: &std::rc::Rc<ProcessExecutor>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     let failed = call.failed();
@@ -77,7 +77,6 @@ fn execute(
     // the stub reproduces the caller's arity, so an absent argument is the forwarding case.
     let Some(output) = call.args().get(1) else {
         return process
-            .borrow()
             .execute(command, ProcessExecutor::FORWARD_OUTPUT, cwd.as_deref())
             .map(|code| code.to_rpc_value())
             .map_err(failed);
@@ -93,14 +92,12 @@ fn execute(
                 Ok(false)
             });
         return process
-            .borrow()
             .execute(command, callback, cwd.as_deref())
             .map(|code| code.to_rpc_value())
             .map_err(failed);
     }
     let mut captured: Option<BString> = None;
     let code = process
-        .borrow()
         .execute(command, &mut captured, cwd.as_deref())
         .map_err(failed)?;
     // PHP leaves `$output` alone when the child was signaled before the assignment, which is
@@ -112,24 +109,22 @@ fn execute(
 }
 
 fn execute_tty(
-    process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: &std::rc::Rc<ProcessExecutor>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     Ok(process
-        .borrow()
         .execute_tty(exec_command_arg(call, 0)?, cwd(call, 1)?.as_deref())
         .map_err(call.failed())?
         .to_rpc_value())
 }
 
 fn split_lines(
-    process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: &std::rc::Rc<ProcessExecutor>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     let output = call.arg::<Option<BString>>(0)?.unwrap_or_default();
     Ok(RpcValue::List(
         process
-            .borrow()
             .split_lines(&output)
             .into_iter()
             .map(RpcValue::string)
@@ -138,27 +133,23 @@ fn split_lines(
 }
 
 fn requires_git_dir_env(
-    process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: &std::rc::Rc<ProcessExecutor>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     Ok(process
-        .borrow()
         .requires_git_dir_env(&exec_command_arg(call, 0)?)
         .to_rpc_value())
 }
 
 fn execute_async(
-    process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: &std::rc::Rc<ProcessExecutor>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     let failed = call.failed();
     let command = exec_command_arg(call, 0)?;
     let cwd = cwd(call, 1)?;
     let started = std::rc::Rc::new(std::cell::Cell::new(false));
-    let mut future =
-        process
-            .borrow()
-            .execute_async_job(command, cwd.as_deref(), Some(started.clone()));
+    let mut future = process.execute_async_job(command, cwd.as_deref(), Some(started.clone()));
     let resolve = |child: shirabe_symfony_process::Process| {
         entity_value(&std::rc::Rc::new(std::cell::RefCell::new(child)))
     };
@@ -191,10 +182,7 @@ fn execute_async(
     ))
 }
 
-fn wait(
-    process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
-    call: &mut Call<'_>,
-) -> Result<RpcValue, PhpThrow> {
+fn wait(process: &std::rc::Rc<ProcessExecutor>, call: &mut Call<'_>) -> Result<RpcValue, PhpThrow> {
     dispatch_tick_method(
         JobOwner::process_executor(process),
         PROCESS_EXECUTOR_TICK_CAP,
@@ -204,7 +192,7 @@ fn wait(
 }
 
 fn count_active_jobs(
-    process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: &std::rc::Rc<ProcessExecutor>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     dispatch_tick_method(

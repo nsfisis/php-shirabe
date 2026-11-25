@@ -248,21 +248,17 @@ fn test_mock_consumes_expectations_in_order() {
     );
 
     let mut output = BString::default();
-    let rc = process
-        .borrow_mut()
-        .execute("git command", &mut output, None)
-        .unwrap();
+    let rc = process.execute("git command", &mut output, None).unwrap();
     assert_eq!(1, rc);
     assert_eq!("out one", output);
 
     let mut output2 = BString::default();
     let rc2 = process
-        .borrow_mut()
         .execute(&["git", "--version"], &mut output2, None)
         .unwrap();
     assert_eq!(0, rc2);
     assert_eq!("git version 2.0.0", output2);
-    assert_eq!("warn", process.borrow().get_error_output());
+    assert_eq!("warn", process.get_error_output());
 }
 
 // Non-strict mode falls back to the default handler for unexpected commands.
@@ -282,10 +278,7 @@ fn test_mock_default_handler_for_unexpected_command() {
     );
 
     let mut output = BString::default();
-    let rc = process
-        .borrow_mut()
-        .execute("anything goes", &mut output, None)
-        .unwrap();
+    let rc = process.execute("anything goes", &mut output, None).unwrap();
     assert_eq!(7, rc);
     assert_eq!("fallback", output);
 }

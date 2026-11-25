@@ -268,7 +268,7 @@ fn test_public_repository() {
         HttpDownloaderMockHandler::default(),
     );
 
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
+    let process = std::rc::Rc::new(ProcessExecutor::new(None));
 
     let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
     repo_config.insert("url".into(), PhpMixed::string(repo_url.to_php_string()));
@@ -360,7 +360,7 @@ fn test_public_repository2() {
         HttpDownloaderMockHandler::default(),
     );
 
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
+    let process = std::rc::Rc::new(ProcessExecutor::new(None));
 
     let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
     repo_config.insert("url".into(), PhpMixed::string(repo_url.to_php_string()));
@@ -458,7 +458,7 @@ fn test_invalid_support_data() {
         HttpDownloaderMockHandler::default(),
     );
 
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
+    let process = std::rc::Rc::new(ProcessExecutor::new(None));
 
     let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
     repo_config.insert("url".into(), PhpMixed::string(repo_url.to_php_string()));
@@ -643,7 +643,7 @@ fn test_funding_format() {
             HttpDownloaderMockHandler::default(),
         );
 
-        let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
+        let process = std::rc::Rc::new(ProcessExecutor::new(None));
 
         let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
         repo_config.insert("url".into(), PhpMixed::string(repo_url.to_php_string()));
@@ -749,7 +749,7 @@ fn test_public_repository_archived() {
         HttpDownloaderMockHandler::default(),
     );
 
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
+    let process = std::rc::Rc::new(ProcessExecutor::new(None));
 
     let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
     repo_config.insert("url".into(), PhpMixed::string(repo_url.to_php_string()));
@@ -935,7 +935,7 @@ fn test_initialize_invalid_repo_url() {
 
         let (http_downloader, _http_guard) =
             get_http_downloader_mock(vec![], true, HttpDownloaderMockHandler::default());
-        let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
+        let process = std::rc::Rc::new(ProcessExecutor::new(None));
 
         let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
         repo_config.insert("url".into(), PhpMixed::string(url.to_php_string()));
@@ -979,7 +979,7 @@ fn test_get_empty_file_content() {
         HttpDownloaderMockHandler::default(),
     );
 
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
+    let process = std::rc::Rc::new(ProcessExecutor::new(None));
 
     let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
     repo_config.insert("url".into(), PhpMixed::string(repo_url.to_php_string()));

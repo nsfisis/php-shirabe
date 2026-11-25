@@ -39,7 +39,7 @@ pub struct VcsRepository {
     loader: std::cell::RefCell<Option<Box<dyn LoaderInterface>>>,
     repo_config: IndexMap<BString, PhpMixed>,
     http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-    process_executor: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process_executor: std::rc::Rc<ProcessExecutor>,
     branch_error_occurred: std::cell::Cell<bool>,
     drivers: IndexMap<BString, VcsDriverKind>,
     driver: std::cell::RefCell<Option<Box<dyn VcsDriverInterface>>>,
@@ -67,7 +67,7 @@ impl VcsRepository {
         config: std::rc::Rc<Config>,
         http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
         dispatcher: Option<std::rc::Rc<EventDispatcher>>,
-        process: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process: Option<std::rc::Rc<ProcessExecutor>>,
         drivers: Option<IndexMap<BString, VcsDriverKind>>,
         version_cache: Option<Box<dyn VersionCacheInterface>>,
     ) -> anyhow::Result<Self> {
@@ -103,11 +103,8 @@ impl VcsRepository {
         );
         let is_verbose = io.is_verbose();
         let is_very_verbose = io.is_very_verbose();
-        let process_executor = process.unwrap_or_else(|| {
-            std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-                io.clone(),
-            ))))
-        });
+        let process_executor =
+            process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
 
         Ok(Self {
             inner,

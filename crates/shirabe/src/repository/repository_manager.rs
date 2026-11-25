@@ -27,7 +27,7 @@ pub struct RepositoryManager {
     config: std::rc::Rc<Config>,
     http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
     event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
 }
 
 impl RepositoryManager {
@@ -36,13 +36,10 @@ impl RepositoryManager {
         config: std::rc::Rc<Config>,
         http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
-        process: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process: Option<std::rc::Rc<ProcessExecutor>>,
     ) -> Self {
-        let process = process.unwrap_or_else(|| {
-            std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-                io.clone(),
-            ))))
-        });
+        let process =
+            process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
         Self {
             local_repository: PhpProp::new(None),
             repositories: PhpProp::default(),

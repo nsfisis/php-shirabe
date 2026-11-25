@@ -25,7 +25,7 @@ pub struct Perforce {
     p4_client_spec: BString,
     p4_depot_type: Option<BString>,
     p4_branch: Option<BString>,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
     unique_perforce_client_name: BString,
     windows_flag: bool,
     command_result: BString,
@@ -38,7 +38,7 @@ impl Perforce {
         repo_config: IndexMap<BString, PhpMixed>,
         port: BString,
         path: std::path::PathBuf,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
         is_windows: bool,
         io: std::rc::Rc<dyn IOInterface>,
     ) -> Self {
@@ -69,7 +69,7 @@ impl Perforce {
         repo_config: IndexMap<BString, PhpMixed>,
         port: BString,
         path: std::path::PathBuf,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
         io: std::rc::Rc<dyn IOInterface>,
     ) -> Self {
         Self::new(repo_config, port, path, process, Platform::is_windows(), io)
@@ -77,7 +77,7 @@ impl Perforce {
 
     pub fn check_server_exists(
         url: &BStr,
-        process_executor: &mut ProcessExecutor,
+        process_executor: &ProcessExecutor,
     ) -> anyhow::Result<bool> {
         let mut ignored_output = BString::default();
         Ok(process_executor.execute(
@@ -149,7 +149,6 @@ impl Perforce {
         self.command_result = BString::default();
 
         self.process
-            .borrow_mut()
             .execute(command, &mut self.command_result, None)
             .unwrap_or(1)
     }
@@ -341,7 +340,7 @@ impl Perforce {
         let command = self.generate_p4_command(vec!["login".into(), "-s".into()], false);
         let exit_code = self.execute_command(CommandLine::Args(command));
         if exit_code != 0 {
-            let error_output = self.process.borrow().get_error_output();
+            let error_output = self.process.get_error_output();
             let user = self.get_user().unwrap_or_default();
             let index = strpos(&error_output, &user);
             if index.is_none() {
@@ -518,7 +517,7 @@ impl Perforce {
                 if !process.is_successful() {
                     return Err(Exception::new(bformat!(
                         "Error logging in:{}",
-                        self.process.borrow().get_error_output()
+                        self.process.get_error_output()
                     ))
                     .into());
                 }

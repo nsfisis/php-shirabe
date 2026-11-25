@@ -50,9 +50,7 @@ fn make_locker(
 
     let io = null_io();
     let json_file = JsonFile::new(&lock_path, None, None).unwrap();
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-        io.clone(),
-    ))));
+    let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
     let locker = Locker::new(
         io.clone(),
         json_file,

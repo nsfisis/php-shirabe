@@ -432,9 +432,7 @@ impl CreateProjectCommand {
         };
         directory = path_from_bytes(&rtrim_chars(path_to_bytes(&directory), "/\\")).to_path_buf();
 
-        let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-            io.clone(),
-        ))));
+        let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
         let fs = std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(Some(process))));
         if !fs.borrow().is_absolute_path(&directory) {
             directory = Platform::get_cwd(false)?.join(&directory);

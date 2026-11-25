@@ -33,6 +33,7 @@ final class PhpObjectModel implements Linter
         'crates/shirabe/src/io/null_io.rs' => ['NullIO'],
         'crates/shirabe/src/package/locker.rs' => ['Locker'],
         'crates/shirabe/src/repository/repository_manager.rs' => ['RepositoryManager'],
+        'crates/shirabe/src/util/process_executor.rs' => ['ProcessExecutor'],
     ];
 
     /** The types and traits that are never wrapped in a `RefCell`. */
@@ -49,6 +50,7 @@ final class PhpObjectModel implements Linter
         'LockerInterface',
         'PartialComposer',
         'PartialOrFullComposer',
+        'ProcessExecutor',
         'RepositoryManager',
         'RepositoryManagerInterface',
     ];

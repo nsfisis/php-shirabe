@@ -128,7 +128,7 @@ fn test_stability_flags_parsing() {
     process_executor.enable_async();
     let guesser = VersionGuesser::new(
         config.clone(),
-        std::rc::Rc::new(std::cell::RefCell::new(process_executor)),
+        std::rc::Rc::new(process_executor),
         VersionParser::new(),
         Some(io.clone()),
     );

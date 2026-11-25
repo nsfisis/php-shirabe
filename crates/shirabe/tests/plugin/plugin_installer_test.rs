@@ -351,9 +351,7 @@ pub(crate) fn set_up() -> SetUp {
             Some(io_dyn.clone()),
         )
         .unwrap();
-        let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-            io_dyn.clone(),
-        ))));
+        let process = std::rc::Rc::new(ProcessExecutor::new(Some(io_dyn.clone())));
         let locker: std::rc::Rc<dyn LockerInterface> = std::rc::Rc::new(Locker::new(
             io_dyn.clone(),
             json_file,

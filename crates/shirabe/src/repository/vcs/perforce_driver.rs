@@ -27,7 +27,7 @@ impl PerforceDriver {
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
         http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
     ) -> Self {
         Self {
             inner: VcsDriverBase::new(repo_config, io, config, http_downloader, process),
@@ -184,7 +184,7 @@ impl PerforceDriver {
         deep: bool,
     ) -> anyhow::Result<bool> {
         if deep || preg_is_match(php_regex!(r"#\b(perforce|p4)\b#i"), url) {
-            return Perforce::check_server_exists(url, &mut ProcessExecutor::new(Some(io)));
+            return Perforce::check_server_exists(url, &ProcessExecutor::new(Some(io)));
         }
         Ok(false)
     }

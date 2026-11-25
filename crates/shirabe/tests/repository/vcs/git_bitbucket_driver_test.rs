@@ -73,9 +73,7 @@ fn get_driver(
     let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
     repo_config.insert("url".into(), PhpMixed::string(url.to_php_string()));
 
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-        io.clone(),
-    ))));
+    let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
 
     let mut driver = GitBitbucketDriver::new(repo_config, io, config, http_downloader, process);
     driver.initialize()?;

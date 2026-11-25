@@ -22,7 +22,7 @@ pub struct VcsDriverBase {
     pub repo_config: IndexMap<BString, PhpMixed>,
     pub io: std::rc::Rc<dyn IOInterface>,
     pub config: std::rc::Rc<Config>,
-    pub process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    pub process: std::rc::Rc<ProcessExecutor>,
     pub http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
     pub info_cache: IndexMap<BString, Option<IndexMap<BString, PhpMixed>>>,
     pub cache: Option<Cache>,
@@ -34,7 +34,7 @@ impl VcsDriverBase {
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
         http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
     ) -> Self {
         let url = BString::from(
             repo_config

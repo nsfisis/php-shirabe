@@ -23,7 +23,7 @@ fn create_path_repo(options: IndexMap<BString, PhpMixed>) -> PathRepository {
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
 
     let config = std::rc::Rc::new(Config::new(true, None));
-    let proc = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
+    let proc = std::rc::Rc::new(ProcessExecutor::new(None));
 
     // ref: createPathRepo wires the ProcessExecutor through a Loop so the VersionGuesser's async
     // git calls are permitted; constructing the Loop calls enable_async() on the shared executor.

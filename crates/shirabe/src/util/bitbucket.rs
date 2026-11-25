@@ -15,7 +15,7 @@ use shirabe_php_shim::{
 pub struct Bitbucket {
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
     http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
     token: Option<IndexMap<BString, PhpMixed>>,
     time: Option<i64>,
@@ -28,15 +28,12 @@ impl Bitbucket {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        process: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process: Option<std::rc::Rc<ProcessExecutor>>,
         http_downloader: Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>,
         time: Option<i64>,
     ) -> anyhow::Result<Self> {
-        let process = process.unwrap_or_else(|| {
-            std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-                io.clone(),
-            ))))
-        });
+        let process =
+            process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
         let http_downloader = match http_downloader {
             Some(h) => h,
             None => std::rc::Rc::new(std::cell::RefCell::new(Factory::create_http_downloader(
@@ -72,7 +69,7 @@ impl Bitbucket {
         }
 
         let mut output = PhpMixed::Null;
-        if self.process.borrow_mut().execute(
+        if self.process.execute(
             &["git", "config", "bitbucket.accesstoken"],
             &mut output,
             None,

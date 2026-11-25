@@ -21,7 +21,7 @@ use shirabe_symfony_console::input::InputValue;
 pub struct Git {
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
     filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
     http_downloader: Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>,
 }
@@ -32,7 +32,7 @@ impl Git {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
         fs: std::rc::Rc<std::cell::RefCell<Filesystem>>,
     ) -> Self {
         Self {
@@ -142,7 +142,7 @@ impl Git {
 
         // PHP closure: $runCommands = function ($url) use (...) { ... };
         let run_commands_inline = |url_arg: &BStr,
-                                   this_process: &mut ProcessExecutor,
+                                   this_process: &ProcessExecutor,
                                    last_cmd: &mut CommandLine,
                                    output: &mut dyn RunCommandOutput|
          -> i64 {
@@ -189,7 +189,7 @@ impl Git {
         if !initial_clone {
             // capture username/password from URL if there is one and we have no auth configured yet
             let mut output = BString::default();
-            self.process.borrow_mut().execute(
+            self.process.execute(
                 &[BString::from("git"), "remote".into(), "-v".into()][..],
                 &mut output,
                 cwd,
@@ -231,7 +231,7 @@ impl Git {
 
                 if run_commands_inline(
                     proto_url.as_bstr(),
-                    &mut self.process.borrow_mut(),
+                    &self.process,
                     &mut last_command,
                     &mut command_output,
                 ) == 0
@@ -240,7 +240,7 @@ impl Git {
                 }
                 messages.push(bformat!(
                     "- {proto_url}\n{}",
-                    preg_replace(r"#^#m", "  ", self.process.borrow().get_error_output())
+                    preg_replace(r"#^#m", "  ", self.process.get_error_output())
                 ));
 
                 if initial_clone && let Some(ref orig) = orig_cwd {
@@ -276,14 +276,9 @@ impl Git {
         let mut auth: Option<IndexMap<BString, Option<BString>>> = None;
         let mut credentials: Vec<BString> = vec![];
         if bypass_ssh_for_github
-            || 0 != run_commands_inline(
-                url,
-                &mut self.process.borrow_mut(),
-                &mut last_command,
-                &mut command_output,
-            )
+            || 0 != run_commands_inline(url, &self.process, &mut last_command, &mut command_output)
         {
-            let mut error_msg = self.process.borrow().get_error_output();
+            let mut error_msg = self.process.get_error_output();
             // private github repository without ssh key access, try https with auth
             let github_matched = match preg_match(
                 bformat!(
@@ -340,7 +335,7 @@ impl Git {
                     );
                     if run_commands_inline(
                         auth_url.as_bstr(),
-                        &mut self.process.borrow_mut(),
+                        &self.process,
                         &mut last_command,
                         &mut command_output,
                     ) == 0
@@ -349,7 +344,7 @@ impl Git {
                     }
 
                     credentials = vec![rawurlencode(&username), rawurlencode(&password)];
-                    error_msg = self.process.borrow().get_error_output();
+                    error_msg = self.process.get_error_output();
                 }
             } else if let Some(m) = preg_match(
                 php_regex!(r"{^(https?)://(bitbucket\.org)/(.*?)(?:\.git)?$}i"),
@@ -418,7 +413,7 @@ impl Git {
 
                     if run_commands_inline(
                         auth_url.as_bstr(),
-                        &mut self.process.borrow_mut(),
+                        &self.process,
                         &mut last_command,
                         &mut command_output,
                     ) == 0
@@ -466,7 +461,7 @@ impl Git {
                     );
                     if run_commands_inline(
                         auth_url.as_bstr(),
-                        &mut self.process.borrow_mut(),
+                        &self.process,
                         &mut last_command,
                         &mut command_output,
                     ) == 0
@@ -483,7 +478,7 @@ impl Git {
                 );
                 if run_commands_inline(
                     ssh_url.as_bstr(),
-                    &mut self.process.borrow_mut(),
+                    &self.process,
                     &mut last_command,
                     &mut command_output,
                 ) == 0
@@ -491,7 +486,7 @@ impl Git {
                     return Ok(());
                 }
 
-                error_msg = self.process.borrow().get_error_output();
+                error_msg = self.process.get_error_output();
             } else if let Some(m) = match preg_match(
                 bformat!(
                     "{{^(git)@{}:(.+?\\.git)$}}i",
@@ -570,7 +565,7 @@ impl Git {
 
                     if run_commands_inline(
                         auth_url.as_bstr(),
-                        &mut self.process.borrow_mut(),
+                        &self.process,
                         &mut last_command,
                         &mut command_output,
                     ) == 0
@@ -579,7 +574,7 @@ impl Git {
                     }
 
                     credentials = vec![rawurlencode(&username), rawurlencode(&password)];
-                    error_msg = self.process.borrow().get_error_output();
+                    error_msg = self.process.get_error_output();
                 }
             } else if let Some(m) = self.get_authentication_failure(url) {
                 // private non-github/gitlab/bitbucket repo that failed to authenticate
@@ -650,7 +645,7 @@ impl Git {
 
                     if run_commands_inline(
                         auth_url.as_bstr(),
-                        &mut self.process.borrow_mut(),
+                        &self.process,
                         &mut last_command,
                         &mut command_output,
                     ) == 0
@@ -664,7 +659,7 @@ impl Git {
                     }
 
                     credentials = vec![rawurlencode(&username), rawurlencode(&password)];
-                    error_msg = self.process.borrow().get_error_output();
+                    error_msg = self.process.get_error_output();
                 }
             }
 
@@ -706,7 +701,7 @@ impl Git {
         // update the repo if it is a valid git repository
         let mut output = BString::default();
         if is_dir(dir)
-            && self.process.borrow_mut().execute(
+            && self.process.execute(
                 &[BString::from("git"), "rev-parse".into(), "--git-dir".into()],
                 &mut output,
                 Some(dir),
@@ -776,11 +771,7 @@ impl Git {
 
             return Ok(true);
         }
-        Self::check_for_repo_ownership_error(
-            self.process.borrow().get_error_output().as_bstr(),
-            dir,
-            None,
-        )?;
+        Self::check_for_repo_ownership_error(self.process.get_error_output().as_bstr(), dir, None)?;
 
         // clean up directory and do a fresh clone into it
         self.filesystem.borrow_mut().remove_directory(dir);
@@ -837,7 +828,7 @@ impl Git {
                 let mut branches: Option<BString> = None;
                 let mut tags: Option<BString> = None;
                 let mut output = BString::default();
-                if self.process.borrow_mut().execute(
+                if self.process.execute(
                     &[BString::from("git"), "branch".into()],
                     &mut output,
                     Some(dir),
@@ -846,7 +837,7 @@ impl Git {
                     branches = Some(output);
                 }
                 let mut output = BString::default();
-                if self.process.borrow_mut().execute(
+                if self.process.execute(
                     &[BString::from("git"), "tag".into()],
                     &mut output,
                     Some(dir),
@@ -885,7 +876,7 @@ impl Git {
     }
 
     pub fn get_no_show_signature_flag(
-        process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: &std::rc::Rc<ProcessExecutor>,
     ) -> anyhow::Result<BString> {
         let git_version = Self::get_version(process)?;
         if let Some(v) = git_version
@@ -898,7 +889,7 @@ impl Git {
     }
 
     pub fn get_no_show_signature_flags(
-        process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: &std::rc::Rc<ProcessExecutor>,
     ) -> anyhow::Result<Vec<BString>> {
         let flags = Self::get_no_show_signature_flag(process)?;
         if flags.is_empty() {
@@ -910,7 +901,7 @@ impl Git {
 
     /// Checks if git version supports --no-commit-header flag (git 2.33+)
     pub fn supports_no_commit_header_flag(
-        process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: &std::rc::Rc<ProcessExecutor>,
     ) -> anyhow::Result<bool> {
         let git_version = Self::get_version(process)?;
 
@@ -921,7 +912,7 @@ impl Git {
 
     /// Builds a git rev-list command with --no-commit-header flag when supported (git 2.33+)
     pub fn build_rev_list_command(
-        process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: &std::rc::Rc<ProcessExecutor>,
         arguments: Vec<BString>,
     ) -> anyhow::Result<Vec<BString>> {
         let mut command: Vec<BString> = vec!["git".into(), "rev-list".into()];
@@ -939,7 +930,7 @@ impl Git {
     /// "commit <hash>" before formatted output. This removes those lines.
     pub fn parse_rev_list_output(
         output: impl AsRef<[u8]>,
-        process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: &std::rc::Rc<ProcessExecutor>,
     ) -> anyhow::Result<BString> {
         let output = output.as_ref();
         // If git supports --no-commit-header, output is already clean
@@ -962,7 +953,7 @@ impl Git {
     ) -> anyhow::Result<bool> {
         let mut output = BString::default();
         if is_dir(dir)
-            && self.process.borrow_mut().execute(
+            && self.process.execute(
                 &[BString::from("git"), "rev-parse".into(), "--git-dir".into()],
                 &mut output,
                 Some(dir),
@@ -970,7 +961,7 @@ impl Git {
             && trim(&output) == "."
         {
             let mut ignored_output = BString::default();
-            let exit_code = self.process.borrow_mut().execute(
+            let exit_code = self.process.execute(
                 &[
                     BString::from("git"),
                     "rev-parse".into(),
@@ -985,11 +976,7 @@ impl Git {
                 return Ok(true);
             }
         }
-        Self::check_for_repo_ownership_error(
-            self.process.borrow().get_error_output().as_bstr(),
-            dir,
-            None,
-        )?;
+        Self::check_for_repo_ownership_error(self.process.get_error_output().as_bstr(), dir, None)?;
 
         Ok(false)
     }
@@ -1005,7 +992,7 @@ impl Git {
             "fatal: could not read Username",
         ];
 
-        let error_output = self.process.borrow().get_error_output();
+        let error_output = self.process.get_error_output();
         for auth_failure in &auth_failures {
             if strpos(&error_output, auth_failure).is_some() {
                 return Some(m);
@@ -1029,7 +1016,7 @@ impl Git {
             let mut output_mixed = PhpMixed::Null;
             if is_local_path_repository {
                 let mut output = BString::default();
-                self.process.borrow_mut().execute(
+                self.process.execute(
                     &[
                         BString::from("git"),
                         "remote".into(),
@@ -1071,7 +1058,6 @@ impl Git {
 
             let lines = self
                 .process
-                .borrow()
                 .split_lines(output_mixed.as_string().unwrap_or_default());
             for line in lines {
                 if let Some(matches) =
@@ -1098,9 +1084,7 @@ impl Git {
         }
     }
 
-    pub fn clean_env(
-        process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
-    ) -> anyhow::Result<()> {
+    pub fn clean_env(process: &std::rc::Rc<ProcessExecutor>) -> anyhow::Result<()> {
         // PHP: $process ?? new ProcessExecutor()
         let git_version = Self::get_version(process)?;
         if let Some(v) = git_version {
@@ -1167,14 +1151,14 @@ impl Git {
         clearstatcache();
 
         let mut ignored_output = BString::default();
-        if self.process.borrow_mut().execute(
+        if self.process.execute(
             &[BString::from("git"), "--version".into()],
             &mut ignored_output,
             None,
         )? != 0
         {
             return Err(RuntimeException::new(
-                Url::sanitize(bformat!("Failed to clone {url}, git was not found, check that it is installed and in your PATH env.\n\n{}", self.process.borrow().get_error_output()))
+                Url::sanitize(bformat!("Failed to clone {url}, git was not found, check that it is installed and in your PATH env.\n\n{}", self.process.get_error_output()))
                 .to_owned(),
             )
             .into());
@@ -1184,14 +1168,12 @@ impl Git {
     }
 
     /// Retrieves the current git version.
-    pub fn get_version(
-        process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
-    ) -> anyhow::Result<Option<BString>> {
+    pub fn get_version(process: &std::rc::Rc<ProcessExecutor>) -> anyhow::Result<Option<BString>> {
         let mut version = VERSION.lock().unwrap();
         if version.is_none() {
             *version = Some(None);
             let mut output = BString::default();
-            let exit_code: i64 = process.borrow_mut().execute(
+            let exit_code: i64 = process.execute(
                 &[BString::from("git"), "--version".into()],
                 &mut output,
                 None,

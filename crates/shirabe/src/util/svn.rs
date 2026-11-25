@@ -23,7 +23,7 @@ pub struct Svn {
     io: std::rc::Rc<dyn IOInterface>,
     url: BString,
     cache_credentials: bool,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
     qty_auth_tries: i64,
     config: std::rc::Rc<Config>,
 }
@@ -37,13 +37,10 @@ impl Svn {
         url: BString,
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        process: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process: Option<std::rc::Rc<ProcessExecutor>>,
     ) -> Self {
-        let process = process.unwrap_or_else(|| {
-            std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-                io.clone(),
-            ))))
-        });
+        let process =
+            process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
         Self {
             url,
             io,
@@ -128,16 +125,13 @@ impl Svn {
                 }
                 Ok(false)
             });
-        let status = self
-            .process
-            .borrow_mut()
-            .execute(command.as_slice(), handler, cwd)?;
+        let status = self.process.execute(command.as_slice(), handler, cwd)?;
         let output = output.borrow().clone();
         if 0 == status {
             return Ok(output);
         }
 
-        let error_output = self.process.borrow().get_error_output();
+        let error_output = self.process.get_error_output();
         let full_output = trim(implode("\n", &[output.unwrap_or_default(), error_output]));
 
         // the error is not auth-related
@@ -359,7 +353,7 @@ impl Svn {
         let mut cached = VERSION.lock().unwrap();
         if cached.is_none() {
             let mut output = BString::default();
-            if 0 == self.process.borrow_mut().execute(
+            if 0 == self.process.execute(
                 &[BString::from("svn"), "--version".into()],
                 &mut output,
                 None,

@@ -12,14 +12,14 @@ static VERSION: std::sync::Mutex<Option<Option<BString>>> = std::sync::Mutex::ne
 pub struct Hg {
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
 }
 
 impl Hg {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
     ) -> Self {
         Self {
             io,
@@ -43,12 +43,7 @@ impl Hg {
         // Try as is
         let command = command_callable(url.to_owned());
         let mut ignored_output = BString::default();
-        if self
-            .process
-            .borrow_mut()
-            .execute(&command, &mut ignored_output, cwd)?
-            == 0
-        {
+        if self.process.execute(&command, &mut ignored_output, cwd)? == 0 {
             return Ok(());
         }
 
@@ -101,16 +96,11 @@ impl Hg {
 
             let command = command_callable(authenticated_url);
             let mut ignored_output = BString::default();
-            if self
-                .process
-                .borrow_mut()
-                .execute(&command, &mut ignored_output, cwd)?
-                == 0
-            {
+            if self.process.execute(&command, &mut ignored_output, cwd)? == 0 {
                 return Ok(());
             }
 
-            let error = self.process.borrow().get_error_output();
+            let error = self.process.get_error_output();
             return self.throw_exception(
                 bformat!("Failed to clone {url}, \n\n{error}").as_bstr(),
                 url,
@@ -128,21 +118,19 @@ impl Hg {
 
     fn throw_exception(&self, message: &BStr, url: &BStr) -> anyhow::Result<()> {
         if Self::get_version(&self.process)?.is_none() {
-            return Err(RuntimeException::new(Url::sanitize(bformat!("Failed to clone {url}, hg was not found, check that it is installed and in your PATH env.\n\n{}", self.process.borrow().get_error_output())))
+            return Err(RuntimeException::new(Url::sanitize(bformat!("Failed to clone {url}, hg was not found, check that it is installed and in your PATH env.\n\n{}", self.process.get_error_output())))
             .into());
         }
 
         Err(RuntimeException::new(Url::sanitize(message)).into())
     }
 
-    pub fn get_version(
-        process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
-    ) -> anyhow::Result<Option<BString>> {
+    pub fn get_version(process: &std::rc::Rc<ProcessExecutor>) -> anyhow::Result<Option<BString>> {
         let mut version = VERSION.lock().unwrap();
         if version.is_none() {
             *version = Some(None);
             let mut output = BString::default();
-            if process.borrow_mut().execute(
+            if process.execute(
                 &[BString::from("hg"), BString::from("--version")],
                 &mut output,
                 None,

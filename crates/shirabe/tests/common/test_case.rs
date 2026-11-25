@@ -298,9 +298,7 @@ pub fn create_composer_lock(
     let io = null_io();
     let json_file = JsonFile::new("./composer.lock", None, None).unwrap();
     let composer_file_contents = std::fs::read("./composer.json").unwrap_or_default();
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-        io.clone(),
-    ))));
+    let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
     let locker = Locker::new(
         io.clone(),
         json_file,

@@ -37,7 +37,7 @@ fn get_test_repo_config() -> IndexMap<BString, PhpMixed> {
 }
 
 fn create_new_perforce_with_windows_flag(flag: bool) -> Perforce {
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
+    let process = std::rc::Rc::new(ProcessExecutor::new(None));
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
     Perforce::new(
         get_test_repo_config(),
@@ -53,7 +53,7 @@ fn create_new_perforce_with_windows_flag(flag: bool) -> Perforce {
 // ProcessExecutor and IO it configured, matching the PHP `setUp` wiring.
 fn create_perforce(
     flag: bool,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
     io: std::rc::Rc<dyn IOInterface>,
 ) -> Perforce {
     Perforce::new(
@@ -331,7 +331,7 @@ fn test_query_p4_password_with_password_already_set() {
         "p4password".into(),
         PhpMixed::string(BString::from("TEST_PASSWORD")),
     );
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
+    let process = std::rc::Rc::new(ProcessExecutor::new(None));
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
     let mut perforce = Perforce::new(
         repo_config,
@@ -788,8 +788,7 @@ fn test_check_server_exists() {
     );
 
     let result =
-        Perforce::check_server_exists("perforce.does.exist:port".into(), &mut process.borrow_mut())
-            .unwrap();
+        Perforce::check_server_exists("perforce.does.exist:port".into(), &process).unwrap();
     assert!(result);
 }
 
@@ -809,8 +808,7 @@ fn test_check_server_client_error() {
     );
 
     let result =
-        Perforce::check_server_exists("perforce.does.exist:port".into(), &mut process.borrow_mut())
-            .unwrap();
+        Perforce::check_server_exists("perforce.does.exist:port".into(), &process).unwrap();
     assert!(!result);
 }
 

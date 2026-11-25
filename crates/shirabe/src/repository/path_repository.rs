@@ -27,7 +27,7 @@ pub struct PathRepository {
     version_guesser: std::cell::RefCell<VersionGuesser>,
     url: BString,
     repo_config: IndexMap<BString, PhpMixed>,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
     options: IndexMap<BString, PhpMixed>,
 }
 
@@ -44,7 +44,7 @@ impl PathRepository {
         config: std::rc::Rc<Config>,
         http_downloader: Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>,
         dispatcher: Option<std::rc::Rc<EventDispatcher>>,
-        process: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process: Option<std::rc::Rc<ProcessExecutor>>,
     ) -> anyhow::Result<Self> {
         if !repo_config.contains_key(B("url")) {
             return Err(RuntimeException::new(BString::from(
@@ -59,11 +59,8 @@ impl PathRepository {
                 .and_then(|v| v.as_string())
                 .unwrap_or_default(),
         );
-        let process = process.unwrap_or_else(|| {
-            std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-                io.clone(),
-            ))))
-        });
+        let process =
+            process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
         let version_guesser = VersionGuesser::new(
             config,
             process.clone(),
@@ -251,14 +248,9 @@ impl PathRepository {
                 let cmd = ["git", "rev-parse", "HEAD"];
                 let code1 = self
                     .process
-                    .borrow_mut()
                     .execute(&cmd, &mut ref1, Some(path_from_bytes(&path)))
                     .unwrap_or(1);
-                let code2 = self
-                    .process
-                    .borrow_mut()
-                    .execute(&cmd, &mut ref2, None)
-                    .unwrap_or(1);
+                let code2 = self.process.execute(&cmd, &mut ref2, None).unwrap_or(1);
                 if code1 == 0 && code2 == 0 && ref1.as_string() == ref2.as_string() {
                     package.insert(
                         "version".into(),
@@ -283,7 +275,6 @@ impl PathRepository {
                 )))
                 && self
                     .process
-                    .borrow_mut()
                     .execute(command, &mut output, Some(path_from_bytes(&path)))
                     .unwrap_or(1)
                     == 0

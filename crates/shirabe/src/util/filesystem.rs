@@ -19,7 +19,7 @@ use shirabe_symfony_finder::Finder;
 
 #[derive(Debug)]
 pub struct Filesystem {
-    process_executor: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+    process_executor: Option<std::rc::Rc<ProcessExecutor>>,
     /// Test-only seam. Always `None` in production; configured via [`Filesystem::__set_mock`].
     mock: Option<FilesystemMock>,
 }
@@ -37,7 +37,7 @@ pub struct FilesystemMock {
 #[php_binding(r"Composer\Util\Filesystem", members = (instance, constructor))]
 impl Filesystem {
     #[php(name = "__construct")]
-    pub fn new(executor: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>) -> Self {
+    pub fn new(executor: Option<std::rc::Rc<ProcessExecutor>>) -> Self {
         Self {
             process_executor: executor,
             mock: None,
@@ -197,7 +197,7 @@ impl Filesystem {
             ];
 
             let process_executor = this.borrow_mut().get_process_handle();
-            let process_future = process_executor.borrow_mut().execute_async(&cmd, None);
+            let process_future = process_executor.execute_async(&cmd, None);
             let mut process = process_future.await?;
 
             process.is_successful()
@@ -846,19 +846,13 @@ impl Filesystem {
         Ok(size)
     }
 
-    fn get_process(&mut self) -> std::cell::RefMut<'_, ProcessExecutor> {
-        self.get_process_handle();
-
-        self.process_executor.as_ref().unwrap().borrow_mut()
+    fn get_process(&mut self) -> std::rc::Rc<ProcessExecutor> {
+        self.get_process_handle()
     }
 
-    pub(crate) fn get_process_handle(
-        &mut self,
-    ) -> std::rc::Rc<std::cell::RefCell<ProcessExecutor>> {
+    pub(crate) fn get_process_handle(&mut self) -> std::rc::Rc<ProcessExecutor> {
         if self.process_executor.is_none() {
-            self.process_executor = Some(std::rc::Rc::new(std::cell::RefCell::new(
-                ProcessExecutor::new(None),
-            )));
+            self.process_executor = Some(std::rc::Rc::new(ProcessExecutor::new(None)));
         }
 
         self.process_executor.as_ref().unwrap().clone()

@@ -17,7 +17,7 @@ use shirabe_symfony_console::input::InputValue;
 pub struct GitLab {
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
     http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
 }
 
@@ -25,14 +25,11 @@ impl GitLab {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        process: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process: Option<std::rc::Rc<ProcessExecutor>>,
         http_downloader: Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>,
     ) -> anyhow::Result<Self> {
-        let process = process.unwrap_or_else(|| {
-            std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-                io.clone(),
-            ))))
-        });
+        let process =
+            process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
         let http_downloader = match http_downloader {
             Some(h) => h,
             None => std::rc::Rc::new(std::cell::RefCell::new(Factory::create_http_downloader(
@@ -62,7 +59,7 @@ impl GitLab {
 
         // if available use token from git config
         let mut output = BString::default();
-        if self.process.borrow_mut().execute(
+        if self.process.execute(
             &[
                 BString::from("git"),
                 BString::from("config"),
@@ -83,7 +80,7 @@ impl GitLab {
         // if available use deploy token from git config
         let mut token_user = BString::default();
         let mut token_password = BString::default();
-        if self.process.borrow_mut().execute(
+        if self.process.execute(
             &[
                 BString::from("git"),
                 BString::from("config"),
@@ -92,7 +89,7 @@ impl GitLab {
             &mut token_user,
             None,
         )? == 0
-            && self.process.borrow_mut().execute(
+            && self.process.execute(
                 &[
                     BString::from("git"),
                     BString::from("config"),

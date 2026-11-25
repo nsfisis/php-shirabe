@@ -19,13 +19,13 @@ pub trait HhvmDetectorInterface: std::fmt::Debug {
 #[derive(Debug)]
 pub struct HhvmDetector {
     executable_finder: Option<ExecutableFinder>,
-    process_executor: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+    process_executor: Option<std::rc::Rc<ProcessExecutor>>,
 }
 
 impl HhvmDetector {
     pub fn new(
         executable_finder: Option<ExecutableFinder>,
-        process_executor: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process_executor: Option<std::rc::Rc<ProcessExecutor>>,
     ) -> Self {
         Self {
             executable_finder,
@@ -54,9 +54,9 @@ impl HhvmDetectorInterface for HhvmDetector {
                 .get_or_insert_with(ExecutableFinder::new);
             let hhvm_path = finder.find("hhvm", None, &[]);
             if let Some(hhvm_path) = hhvm_path {
-                let executor = self.process_executor.get_or_insert_with(|| {
-                    std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)))
-                });
+                let executor = self
+                    .process_executor
+                    .get_or_insert_with(|| std::rc::Rc::new(ProcessExecutor::new(None)));
                 let mut version_output = PhpMixed::Null;
                 let cmd = [
                     hhvm_path.clone(),
@@ -67,7 +67,6 @@ impl HhvmDetectorInterface for HhvmDetector {
                     "echo HHVM_VERSION;".into(),
                 ];
                 let exit_code = executor
-                    .borrow_mut()
                     .execute(&cmd, &mut version_output, None)
                     .unwrap_or(1);
                 if exit_code == 0 {

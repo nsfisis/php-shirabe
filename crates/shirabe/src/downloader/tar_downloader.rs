@@ -29,7 +29,7 @@ impl TarDownloader {
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
         cache: Option<std::rc::Rc<std::cell::RefCell<Cache>>>,
         filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
     ) -> anyhow::Result<Self> {
         Ok(Self {
             inner: FileDownloader::new(

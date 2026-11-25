@@ -26,7 +26,7 @@ impl HgDownloader {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
         fs: std::rc::Rc<std::cell::RefCell<Filesystem>>,
     ) -> Self {
         Self {
@@ -44,7 +44,7 @@ impl VcsDownloader for HgDownloader {
         &self.inner.config
     }
 
-    fn process(&self) -> &std::rc::Rc<std::cell::RefCell<ProcessExecutor>> {
+    fn process(&self) -> &std::rc::Rc<ProcessExecutor> {
         &self.inner.process
     }
 
@@ -104,16 +104,16 @@ impl VcsDownloader for HgDownloader {
             package.get_source_reference().unwrap_or_default(),
         ];
         let mut ignored_output = BString::default();
-        if self.inner.process.borrow_mut().execute(
-            &command,
-            &mut ignored_output,
-            realpath(path).as_deref(),
-        )? != 0
+        if self
+            .inner
+            .process
+            .execute(&command, &mut ignored_output, realpath(path).as_deref())?
+            != 0
         {
             return Err(RuntimeException::new(bformat!(
                 "Failed to execute {}\n\n{}",
                 implode(" ", &command),
-                self.inner.process.borrow().get_error_output()
+                self.inner.process.get_error_output()
             ))
             .into());
         }
@@ -173,16 +173,16 @@ impl VcsDownloader for HgDownloader {
         ];
 
         let mut output = BString::default();
-        if self.inner.process.borrow_mut().execute(
-            &command,
-            &mut output,
-            realpath(path).as_deref(),
-        )? != 0
+        if self
+            .inner
+            .process
+            .execute(&command, &mut output, realpath(path).as_deref())?
+            != 0
         {
             return Err(RuntimeException::new(bformat!(
                 "Failed to execute {}\n\n{}",
                 implode(" ", &command),
-                self.inner.process.borrow().get_error_output()
+                self.inner.process.get_error_output()
             ))
             .into());
         }
@@ -207,11 +207,9 @@ impl ChangeReportInterface for HgDownloader {
         }
 
         let mut output = BString::default();
-        self.inner.process.borrow_mut().execute(
-            &["hg", "st"],
-            &mut output,
-            realpath(path).as_deref(),
-        )?;
+        self.inner
+            .process
+            .execute(&["hg", "st"], &mut output, realpath(path).as_deref())?;
 
         let output = trim(&output);
 

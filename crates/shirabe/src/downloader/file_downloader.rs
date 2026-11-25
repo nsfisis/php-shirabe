@@ -46,7 +46,7 @@ pub struct FileDownloader {
     pub(crate) filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
     cache: Option<std::rc::Rc<std::cell::RefCell<Cache>>>,
     event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
-    pub(crate) process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    pub(crate) process: std::rc::Rc<ProcessExecutor>,
     last_cache_writes: std::sync::Mutex<IndexMap<BString, BString>>,
     additional_cleanup_paths: std::cell::RefCell<IndexMap<BString, Vec<std::path::PathBuf>>>,
 }
@@ -70,13 +70,10 @@ impl FileDownloader {
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
         cache: Option<std::rc::Rc<std::cell::RefCell<Cache>>>,
         filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
-        process: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process: Option<std::rc::Rc<ProcessExecutor>>,
     ) -> anyhow::Result<Self> {
-        let process = process.unwrap_or_else(|| {
-            std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-                io.clone(),
-            ))))
-        });
+        let process =
+            process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
         let filesystem = filesystem.unwrap_or_else(|| {
             std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(Some(
                 process.clone(),

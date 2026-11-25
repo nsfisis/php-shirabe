@@ -30,7 +30,7 @@ impl GitDriver {
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
         http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
     ) -> Self {
         Self {
             inner: VcsDriverBase::new(repo_config, io, config, http_downloader, process),
@@ -151,7 +151,7 @@ impl GitDriver {
             }
 
             let mut output = BString::default();
-            self.inner.process.borrow_mut().execute(
+            self.inner.process.execute(
                 &[
                     BString::from("git"),
                     BString::from("branch"),
@@ -160,7 +160,7 @@ impl GitDriver {
                 &mut output,
                 Some(path_from_bytes(&self.repo_dir)),
             )?;
-            let branches = self.inner.process.borrow().split_lines(&output);
+            let branches = self.inner.process.split_lines(&output);
             if !branches.contains(&BString::from("* master").clone()) {
                 for branch in &branches {
                     if !branch.is_empty()
@@ -204,7 +204,7 @@ impl GitDriver {
         }
 
         let mut content = BString::default();
-        self.inner.process.borrow_mut().execute(
+        self.inner.process.execute(
             &[
                 BString::from("git"),
                 BString::from("show"),
@@ -239,11 +239,9 @@ impl GitDriver {
             ],
         )?;
         let mut output = bstr::BString::default();
-        self.inner.process.borrow_mut().execute(
-            &command,
-            &mut output,
-            Some(path_from_bytes(&self.repo_dir)),
-        )?;
+        self.inner
+            .process
+            .execute(&command, &mut output, Some(path_from_bytes(&self.repo_dir)))?;
 
         let timestamp_str = trim(GitUtil::parse_rev_list_output(
             &output,
@@ -265,7 +263,7 @@ impl GitDriver {
             self.tags = Some(IndexMap::new());
 
             let mut output = BString::default();
-            self.inner.process.borrow_mut().execute(
+            self.inner.process.execute(
                 &[
                     BString::from("git"),
                     BString::from("show-ref"),
@@ -275,7 +273,7 @@ impl GitDriver {
                 &mut output,
                 Some(path_from_bytes(&self.repo_dir)),
             )?;
-            for tag in self.inner.process.borrow().split_lines(&output) {
+            for tag in self.inner.process.split_lines(&output) {
                 if !tag.is_empty()
                     && let Some(caps) = preg_match(
                         php_regex!(r"{^([a-f0-9]{40}) refs/tags/(\S+?)(\^\{\})?$}"),
@@ -299,7 +297,7 @@ impl GitDriver {
             let mut branches = IndexMap::new();
 
             let mut output = BString::default();
-            self.inner.process.borrow_mut().execute(
+            self.inner.process.execute(
                 &[
                     BString::from("git"),
                     BString::from("branch"),
@@ -310,7 +308,7 @@ impl GitDriver {
                 &mut output,
                 Some(path_from_bytes(&self.repo_dir)),
             )?;
-            for branch in self.inner.process.borrow().split_lines(&output) {
+            for branch in self.inner.process.split_lines(&output) {
                 if !branch.is_empty()
                     && !preg_is_match(php_regex!(r"{^ *[^/]+/HEAD }"), &branch)
                     && let Some(caps) = preg_match(
@@ -349,11 +347,9 @@ impl GitDriver {
                 return Ok(false);
             }
 
-            let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-                io.clone(),
-            ))));
+            let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
             let mut output = BString::default();
-            if process.borrow_mut().execute(
+            if process.execute(
                 &[BString::from("git"), BString::from("tag")],
                 &mut output,
                 Some(path_from_bytes(&url)),
@@ -362,7 +358,7 @@ impl GitDriver {
                 return Ok(true);
             }
             GitUtil::check_for_repo_ownership_error(
-                process.borrow().get_error_output().as_bstr(),
+                process.get_error_output().as_bstr(),
                 path_from_bytes(&url),
                 Some(io.clone()),
             )?;
@@ -372,9 +368,7 @@ impl GitDriver {
             return Ok(false);
         }
 
-        let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-            io.clone(),
-        ))));
+        let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
         let mut git_util = GitUtil::new(
             io.clone(),
             config,

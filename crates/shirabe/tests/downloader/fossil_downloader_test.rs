@@ -66,7 +66,7 @@ fn get_package(
 fn get_downloader_mock(
     io: Option<std::rc::Rc<dyn IOInterface>>,
     config: Option<Config>,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
     filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
 ) -> FossilDownloader {
     let io = io.unwrap_or_else(|| std::rc::Rc::new(IOStub::new()) as std::rc::Rc<dyn IOInterface>);

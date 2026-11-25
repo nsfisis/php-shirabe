@@ -38,7 +38,7 @@ impl SvnDriver {
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
         http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
     ) -> Self {
         Self {
             inner: VcsDriverBase::new(repo_config, io, config, http_downloader, process),
@@ -287,7 +287,7 @@ impl SvnDriver {
             vec![BString::from("svn"), BString::from("info")],
             bstr::BStr::new(&bformat!("{}{path}{rev}", self.base_url)),
         )?;
-        for line in self.inner.process.borrow().split_lines(&output) {
+        for line in self.inner.process.split_lines(&output) {
             if !line.is_empty()
                 && let Some(m) = preg_match(php_regex!(r"{^Last Changed Date: ([^(]+)}"), &line)
             {
@@ -317,7 +317,7 @@ impl SvnDriver {
                 )?;
                 if !output.is_empty() {
                     let mut last_rev: i64 = 0;
-                    for line in self.inner.process.borrow().split_lines(&output) {
+                    for line in self.inner.process.split_lines(&output) {
                         let line = BString::from(&trim(&line)[..]);
                         if !line.is_empty()
                             && let Some(m) =
@@ -364,7 +364,7 @@ impl SvnDriver {
                 bstr::BStr::new(&trunk_parent),
             )?;
             if !output.is_empty() {
-                for line in self.inner.process.borrow().split_lines(&output) {
+                for line in self.inner.process.split_lines(&output) {
                     let line = BString::from(&trim(&line)[..]);
                     if !line.is_empty()
                         && let Some(m) = preg_match(php_regex!(r"{^\s*(\S+).*?(\S+)\s*$}"), &line)
@@ -398,7 +398,7 @@ impl SvnDriver {
                 )?;
                 if !output.is_empty() {
                     let mut last_rev: i64 = 0;
-                    for line in self.inner.process.borrow().split_lines(trim(&output)) {
+                    for line in self.inner.process.split_lines(trim(&output)) {
                         let line = BString::from(&trim(&line)[..]);
                         if !line.is_empty()
                             && let Some(m) =
@@ -513,7 +513,7 @@ impl SvnDriver {
             Ok(o) => Ok(o),
             Err(e) => {
                 if self.util.as_mut().unwrap().binary_version()?.is_none() {
-                    return Err(RuntimeException::new(bformat!("Failed to load {}, svn was not found, check that it is installed and in your PATH env.\n\n{}", self.inner.url, self.inner.process.borrow().get_error_output()))
+                    return Err(RuntimeException::new(bformat!("Failed to load {}, svn was not found, check that it is installed and in your PATH env.\n\n{}", self.inner.url, self.inner.process.get_error_output()))
                     .into());
                 }
 

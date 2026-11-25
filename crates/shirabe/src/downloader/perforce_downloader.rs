@@ -28,7 +28,7 @@ impl PerforceDownloader {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
         fs: std::rc::Rc<std::cell::RefCell<Filesystem>>,
     ) -> Self {
         Self {
@@ -94,7 +94,7 @@ impl VcsDownloader for PerforceDownloader {
         &self.inner.config
     }
 
-    fn process(&self) -> &std::rc::Rc<std::cell::RefCell<ProcessExecutor>> {
+    fn process(&self) -> &std::rc::Rc<ProcessExecutor> {
         &self.inner.process
     }
 

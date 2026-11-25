@@ -40,7 +40,7 @@ impl RootPackageLoader {
             process_executor.enable_async();
             Box::new(VersionGuesser::new(
                 config.clone(),
-                std::rc::Rc::new(std::cell::RefCell::new(process_executor)),
+                std::rc::Rc::new(process_executor),
                 inner.version_parser.clone(),
                 io.clone(),
             ))

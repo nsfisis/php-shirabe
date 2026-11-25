@@ -33,7 +33,7 @@ impl GzipDownloader {
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
         cache: Option<std::rc::Rc<std::cell::RefCell<Cache>>>,
         filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
     ) -> anyhow::Result<Self> {
         Ok(Self {
             inner: FileDownloader::new(
@@ -101,7 +101,6 @@ impl ArchiveDownloader for GzipDownloader {
             if self
                 .inner
                 .process
-                .borrow_mut()
                 .execute(&command, &mut process_output, None)?
                 == 0
             {
@@ -116,7 +115,7 @@ impl ArchiveDownloader for GzipDownloader {
             let process_error = bformat!(
                 "Failed to execute {}\n\n{}",
                 implode(" ", &command),
-                self.inner.process.borrow().get_error_output()
+                self.inner.process.get_error_output()
             );
             return Err(RuntimeException::new(process_error).into());
         }

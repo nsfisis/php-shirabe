@@ -27,10 +27,8 @@ impl JobOwner {
         downloader.borrow().job_owner()
     }
 
-    pub(crate) fn process_executor(
-        process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
-    ) -> Self {
-        process.borrow().job_owner()
+    pub(crate) fn process_executor(process: &std::rc::Rc<ProcessExecutor>) -> Self {
+        process.job_owner()
     }
 }
 

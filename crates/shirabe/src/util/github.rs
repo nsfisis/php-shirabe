@@ -16,7 +16,7 @@ use shirabe_php_shim::{
 pub struct GitHub {
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
     http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
 }
 
@@ -27,14 +27,11 @@ impl GitHub {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        process: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process: Option<std::rc::Rc<ProcessExecutor>>,
         http_downloader: Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>,
     ) -> anyhow::Result<Self> {
-        let process = process.unwrap_or_else(|| {
-            std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-                io.clone(),
-            ))))
-        });
+        let process =
+            process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
         let http_downloader = match http_downloader {
             Some(h) => h,
             None => std::rc::Rc::new(std::cell::RefCell::new(Factory::create_http_downloader(
@@ -58,7 +55,7 @@ impl GitHub {
         }
 
         let mut output = BString::default();
-        if self.process.borrow_mut().execute(
+        if self.process.execute(
             &[
                 BString::from("git"),
                 BString::from("config"),
@@ -94,7 +91,6 @@ impl GitHub {
             let mut output = BString::default();
             if self
                 .process
-                .borrow_mut()
                 .execute(&[BString::from("hostname")], &mut output, None)?
                 == 0
             {

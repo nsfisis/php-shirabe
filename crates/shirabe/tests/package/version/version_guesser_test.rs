@@ -35,7 +35,7 @@ fn make_config() -> std::rc::Rc<Config> {
 
 fn make_guesser(
     config: std::rc::Rc<Config>,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
 ) -> VersionGuesser {
     VersionGuesser::new(config, process, VersionParser::new(), None)
 }
@@ -624,7 +624,7 @@ fn test_get_root_version_from_env() {
     for (env, expected_version) in root_env_versions {
         Platform::put_env("COMPOSER_ROOT_VERSION", env).unwrap();
         let config = std::rc::Rc::new(Config::new(true, None));
-        let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
+        let process = std::rc::Rc::new(ProcessExecutor::new(None));
         let guesser = VersionGuesser::new(config, process, VersionParser::new(), None);
         assert_eq!(
             expected_version,

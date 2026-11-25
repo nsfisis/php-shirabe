@@ -40,7 +40,7 @@ impl ZipDownloader {
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
         cache: Option<std::rc::Rc<std::cell::RefCell<Cache>>>,
         filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
     ) -> anyhow::Result<Self> {
         Ok(Self {
             inner: FileDownloader::new(
@@ -113,7 +113,6 @@ impl ZipDownloader {
             if self
                 .inner
                 .process
-                .borrow_mut()
                 .execute(&[command_spec[1].clone()], &mut output, None)
                 .unwrap_or(1)
                 == 0
@@ -127,11 +126,7 @@ impl ZipDownloader {
             }
         }
 
-        let process_future = self
-            .inner
-            .process
-            .borrow_mut()
-            .execute_async(&command, None);
+        let process_future = self.inner.process.execute_async(&command, None);
         let process_result = process_future.await;
         match process_result {
             Ok(mut process) => {

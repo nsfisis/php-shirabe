@@ -70,7 +70,7 @@ impl<T: AsRef<[u8]>, const N: usize> IntoMockCmd for [T; N] {
     }
 }
 
-pub struct ProcessExecutorMockGuard(std::rc::Rc<std::cell::RefCell<ProcessExecutor>>);
+pub struct ProcessExecutorMockGuard(std::rc::Rc<ProcessExecutor>);
 
 impl Drop for ProcessExecutorMockGuard {
     fn drop(&mut self) {
@@ -78,7 +78,7 @@ impl Drop for ProcessExecutorMockGuard {
         if std::thread::panicking() {
             return;
         }
-        self.0.borrow().__assert_complete();
+        self.0.__assert_complete();
     }
 }
 
@@ -89,13 +89,8 @@ pub fn get_process_executor_mock(
     expectations: Vec<MockExpectation>,
     strict: bool,
     default_handler: MockHandler,
-) -> (
-    std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
-    ProcessExecutorMockGuard,
-) {
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
-    process
-        .borrow_mut()
-        .__expects(expectations, strict, default_handler);
+) -> (std::rc::Rc<ProcessExecutor>, ProcessExecutorMockGuard) {
+    let process = std::rc::Rc::new(ProcessExecutor::new(None));
+    process.__expects(expectations, strict, default_handler);
     (process.clone(), ProcessExecutorMockGuard(process))
 }

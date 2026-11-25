@@ -161,7 +161,7 @@ fn buffer_io_verbose() -> std::rc::Rc<BufferIO> {
 fn dispatcher_with_listeners(
     composer: &ComposerHandle,
     io: std::rc::Rc<dyn IOInterface>,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
     callback: Box<dyn Fn(&dyn EventInterface) -> Vec<Callable>>,
 ) -> EventDispatcher {
     let dispatcher = EventDispatcher::new(composer.upcast().downgrade(), io, Some(process));
@@ -920,9 +920,7 @@ fn test_dispatcher_outputs_command() {
     let composer = create_composer_instance();
     let io = std::rc::Rc::new(IOStub::new());
     let io_dyn: std::rc::Rc<dyn IOInterface> = io.clone();
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-        io_dyn.clone(),
-    ))));
+    let process = std::rc::Rc::new(ProcessExecutor::new(Some(io_dyn.clone())));
 
     let dispatcher = dispatcher_with_listeners(
         &composer,
@@ -960,7 +958,7 @@ fn test_dispatcher_outputs_command() {
 fn test_dispatcher_outputs_error_on_failed_command() {
     let _tear_down = TearDown;
 
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
+    let process = std::rc::Rc::new(ProcessExecutor::new(None));
     let composer = create_composer_instance();
     let io = std::rc::Rc::new(
         BufferIO::new(BString::default(), output_interface::VERBOSITY_NORMAL, None).unwrap(),

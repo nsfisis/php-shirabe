@@ -87,9 +87,7 @@ fn test_error_messages() {
         .unwrap(),
     ));
     let filesystem = std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None)));
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-        io.clone(),
-    ))));
+    let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
     let downloader = XzDownloader::new(
         io,
         config,

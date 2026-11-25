@@ -177,7 +177,7 @@ impl RepositoryFactory {
         config: &std::rc::Rc<Config>,
         http_downloader: Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>,
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
-        process: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process: Option<std::rc::Rc<ProcessExecutor>>,
     ) -> anyhow::Result<RepositoryManager> {
         let http_downloader = match http_downloader {
             Some(h) => h,
@@ -192,7 +192,7 @@ impl RepositoryFactory {
             None => {
                 let p = ProcessExecutor::new(Some(io.clone()));
                 p.enable_async();
-                std::rc::Rc::new(std::cell::RefCell::new(p))
+                std::rc::Rc::new(p)
             }
         };
 

@@ -30,7 +30,7 @@ impl FossilDriver {
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
         http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
     ) -> Self {
         Self {
             inner: VcsDriverBase::new(repo_config, io, config, http_downloader, process),
@@ -86,7 +86,7 @@ impl FossilDriver {
 
     fn check_fossil(&self) -> anyhow::Result<()> {
         let mut ignored_output = BString::default();
-        if self.inner.process.borrow_mut().execute(
+        if self.inner.process.execute(
             ["fossil", "version"].map(|s| s.to_php_string()).as_ref(),
             &mut ignored_output,
             None,
@@ -94,7 +94,7 @@ impl FossilDriver {
         {
             return Err(RuntimeException::new(bformat!(
                 "fossil was not found, check that it is installed and in your PATH env.\n\n{}",
-                self.inner.process.borrow().get_error_output()
+                self.inner.process.get_error_output()
             ))
             .into());
         }
@@ -117,19 +117,19 @@ impl FossilDriver {
         // update the repo if it is a valid fossil repository
         if is_file(path_from_bytes(&repo_file))
             && is_dir(path_from_bytes(&self.checkout_dir))
-            && self.inner.process.borrow_mut().execute(
+            && self.inner.process.execute(
                 ["fossil", "info"].map(|s| s.to_php_string()).as_ref(),
                 &mut BString::default(),
                 Some(path_from_bytes(&self.checkout_dir)),
             )? == 0
         {
-            if self.inner.process.borrow_mut().execute(
+            if self.inner.process.execute(
                 ["fossil", "pull"].map(|s| s.to_php_string()).as_ref(),
                 &mut BString::default(),
                 Some(path_from_bytes(&self.checkout_dir)),
             )? != 0
             {
-                self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated ({})</error>", self.inner.url, self.inner.process.borrow().get_error_output()));
+                self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated ({})</error>", self.inner.url, self.inner.process.get_error_output()));
             }
         } else {
             // clean up directory and do a fresh clone into it
@@ -138,7 +138,7 @@ impl FossilDriver {
             fs.ensure_directory_exists(path_from_bytes(&self.checkout_dir))?;
 
             let mut output = BString::default();
-            if self.inner.process.borrow_mut().execute(
+            if self.inner.process.execute(
                 &[
                     BString::from("fossil"),
                     "clone".into(),
@@ -150,7 +150,7 @@ impl FossilDriver {
                 None,
             )? != 0
             {
-                let output = BString::from(&self.inner.process.borrow().get_error_output()[..]);
+                let output = BString::from(&self.inner.process.get_error_output()[..]);
                 return Err(RuntimeException::new(bformat!(
                     "Failed to clone {} to repository {repo_file}\n\n{output}",
                     self.inner.url
@@ -158,7 +158,7 @@ impl FossilDriver {
                 .into());
             }
 
-            if self.inner.process.borrow_mut().execute(
+            if self.inner.process.execute(
                 &[
                     BString::from("fossil"),
                     "open".into(),
@@ -170,7 +170,7 @@ impl FossilDriver {
                 Some(path_from_bytes(&self.checkout_dir)),
             )? != 0
             {
-                let output = BString::from(&self.inner.process.borrow().get_error_output()[..]);
+                let output = BString::from(&self.inner.process.get_error_output()[..]);
                 return Err(RuntimeException::new(bformat!(
                     "Failed to open repository {repo_file} in {}\n\n{output}",
                     self.checkout_dir
@@ -216,7 +216,7 @@ impl FossilDriver {
         }
 
         let mut content = BString::default();
-        self.inner.process.borrow_mut().execute(
+        self.inner.process.execute(
             &[
                 BString::from("fossil"),
                 "cat".into(),
@@ -241,7 +241,7 @@ impl FossilDriver {
         _identifier: &BStr,
     ) -> anyhow::Result<Option<chrono::DateTime<chrono::FixedOffset>>> {
         let mut output = BString::default();
-        self.inner.process.borrow_mut().execute(
+        self.inner.process.execute(
             ["fossil", "finfo", "-b", "-n", "1", "composer.json"]
                 .map(|s| s.to_php_string())
                 .as_ref(),
@@ -259,14 +259,14 @@ impl FossilDriver {
         if self.tags.is_none() {
             let mut tags: IndexMap<BString, BString> = IndexMap::new();
             let mut output = BString::default();
-            self.inner.process.borrow_mut().execute(
+            self.inner.process.execute(
                 ["fossil", "tag", "list"]
                     .map(|s| s.to_php_string())
                     .as_ref(),
                 &mut output,
                 Some(path_from_bytes(&self.checkout_dir)),
             )?;
-            for tag in self.inner.process.borrow().split_lines(&output) {
+            for tag in self.inner.process.split_lines(&output) {
                 tags.insert(BString::from(&tag.clone()[..]), BString::from(&tag[..]));
             }
             self.tags = Some(tags);
@@ -278,14 +278,14 @@ impl FossilDriver {
         if self.branches.is_none() {
             let mut branches: IndexMap<BString, BString> = IndexMap::new();
             let mut output = BString::default();
-            self.inner.process.borrow_mut().execute(
+            self.inner.process.execute(
                 ["fossil", "branch", "list"]
                     .map(|s| s.to_php_string())
                     .as_ref(),
                 &mut output,
                 Some(path_from_bytes(&self.checkout_dir)),
             )?;
-            for branch in self.inner.process.borrow().split_lines(&output) {
+            for branch in self.inner.process.split_lines(&output) {
                 let branch = preg_replace(php_regex!(r"/^\*/"), "", branch.trim_ascii());
                 let branch = BString::from(&trim(&branch)[..]);
                 branches.insert(branch.clone(), branch);

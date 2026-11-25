@@ -26,7 +26,7 @@ impl FossilDownloader {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
         fs: std::rc::Rc<std::cell::RefCell<Filesystem>>,
     ) -> Self {
         Self {
@@ -40,17 +40,11 @@ impl FossilDownloader {
         cwd: Option<&std::path::Path>,
         output: &mut BString,
     ) -> anyhow::Result<()> {
-        if self
-            .inner
-            .process
-            .borrow_mut()
-            .execute(&command, output, cwd)?
-            != 0
-        {
+        if self.inner.process.execute(&command, output, cwd)? != 0 {
             return Err(RuntimeException::new(bformat!(
                 "Failed to execute {}\n\n{}",
                 implode(" ", &command),
-                self.inner.process.borrow().get_error_output()
+                self.inner.process.get_error_output()
             ))
             .into());
         }
@@ -67,7 +61,7 @@ impl VcsDownloader for FossilDownloader {
         &self.inner.config
     }
 
-    fn process(&self) -> &std::rc::Rc<std::cell::RefCell<ProcessExecutor>> {
+    fn process(&self) -> &std::rc::Rc<ProcessExecutor> {
         &self.inner.process
     }
 
@@ -252,7 +246,7 @@ impl ChangeReportInterface for FossilDownloader {
         }
 
         let mut output = BString::default();
-        self.inner.process.borrow_mut().execute(
+        self.inner.process.execute(
             &["fossil", "changes"],
             &mut output,
             realpath(path).as_deref(),

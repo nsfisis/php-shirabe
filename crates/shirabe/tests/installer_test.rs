@@ -436,9 +436,7 @@ fn test_installer() {
         let lock_dir = tempfile::TempDir::new().unwrap();
         let lock_path = lock_dir.path().join("composer.lock");
         let lock_json = JsonFile::new(&lock_path, None, None).unwrap();
-        let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-            io.clone(),
-        ))));
+        let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
         let locker: std::rc::Rc<dyn LockerInterface> = std::rc::Rc::new(Locker::new(
             io.clone(),
             lock_json,
@@ -944,9 +942,7 @@ fn do_test_integration(case: &IntegrationCase, expect_output: Option<&BString>) 
 
     // The Locker needs a concrete InstallationManager; build a fresh recording mock just for it. The
     // asserted trace comes from the composer's own installation manager (read via as_any below).
-    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-        io.clone(),
-    ))));
+    let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
     let locker_loop = composer.get_loop();
     let locker_im = std::rc::Rc::new(InstallationManager::__new_mock(
         locker_loop,

@@ -9,7 +9,7 @@ use shirabe_symfony_console::helper::ProgressBar;
 #[derive(Debug)]
 pub struct Loop {
     http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-    process_executor: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+    process_executor: Option<std::rc::Rc<ProcessExecutor>>,
     /// The services whose jobs a wait waits for.
     job_owners: Vec<JobOwner>,
 }
@@ -17,12 +17,12 @@ pub struct Loop {
 impl Loop {
     pub fn new(
         http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-        process_executor: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process_executor: Option<std::rc::Rc<ProcessExecutor>>,
     ) -> Self {
         http_downloader.borrow_mut().enable_async();
 
         let process_executor = process_executor.inspect(|pe| {
-            pe.borrow_mut().enable_async();
+            pe.enable_async();
         });
 
         let mut job_owners = vec![JobOwner::http_downloader(&http_downloader)];
@@ -40,9 +40,7 @@ impl Loop {
         &self.http_downloader
     }
 
-    pub fn get_process_executor(
-        &self,
-    ) -> Option<&std::rc::Rc<std::cell::RefCell<ProcessExecutor>>> {
+    pub fn get_process_executor(&self) -> Option<&std::rc::Rc<ProcessExecutor>> {
         self.process_executor.as_ref()
     }
 
@@ -176,8 +174,7 @@ mod tests {
         let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(
             HttpDownloader::new(io, config, StreamContextOptions::new(), true).unwrap(),
         ));
-        let process_executor =
-            std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(None)));
+        let process_executor = std::rc::Rc::new(ProcessExecutor::new(None));
         let r#loop = Loop::new(http_downloader, Some(process_executor.clone()));
 
         let output = std::rc::Rc::new(std::cell::RefCell::new(BufferedOutput::new(
@@ -189,9 +186,7 @@ mod tests {
             std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>>>>,
         > = (0..2)
             .map(|_| {
-                let process = process_executor
-                    .borrow()
-                    .execute_async(&["sleep", "0.2"], None);
+                let process = process_executor.execute_async(&["sleep", "0.2"], None);
                 Box::pin(async move { process.await.map(|_| ()) })
                     as std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>>>>
             })

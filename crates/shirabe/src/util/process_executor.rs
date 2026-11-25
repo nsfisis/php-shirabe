@@ -8,12 +8,12 @@ use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
-    Catch as _, LogicException, PHP_EOL, PhpMixed, PregMatches, RuntimeException, array_intersect,
-    array_map, bformat, display_to_bytes, escapeshellarg, explode, implode, in_array_strict,
-    intval, is_dir, is_numeric, path_from_bytes, path_to_bytes, php_regex, php_str, preg_is_match,
-    preg_match, preg_replace, preg_replace_callback, preg_replace_with_limit_and_count, preg_split,
-    rtrim_chars, str_replace, strcspn, strlen, strpbrk, strtolower, strtr_array, substr_replace,
-    trim,
+    Catch as _, LogicException, PHP_EOL, PhpMixed, PhpProp, PregMatches, RuntimeException,
+    array_intersect, array_map, bformat, display_to_bytes, escapeshellarg, explode, implode,
+    in_array_strict, intval, is_dir, is_numeric, path_from_bytes, path_to_bytes, php_regex,
+    php_str, preg_is_match, preg_match, preg_replace, preg_replace_callback,
+    preg_replace_with_limit_and_count, preg_split, rtrim_chars, str_replace, strcspn, strlen,
+    strpbrk, strtolower, strtr_array, substr_replace, trim,
 };
 use shirabe_symfony_process::{
     ExecutableFinder, Process, ProcessMock,
@@ -34,20 +34,20 @@ pub enum CommandLine {
 
 #[derive(Debug)]
 pub struct ProcessExecutor {
-    capture_output: std::cell::Cell<bool>,
-    error_output: std::cell::RefCell<BString>,
+    capture_output: PhpProp<bool>,
+    error_output: PhpProp<BString>,
     io: Option<std::rc::Rc<dyn IOInterface>>,
-    max_jobs: std::cell::Cell<i64>,
+    max_jobs: PhpProp<i64>,
     /// PHP throttles async jobs through the $jobs queue and $maxJobs; here concurrent
     /// `execute_async`/`execute_async_php` calls hold a permit for the duration of the
     /// child process instead (same design as HttpDownloader).
-    semaphore: std::cell::RefCell<std::rc::Rc<tokio::sync::Semaphore>>,
-    allow_async: std::cell::Cell<bool>,
+    semaphore: PhpProp<std::rc::Rc<tokio::sync::Semaphore>>,
+    allow_async: PhpProp<bool>,
     /// What the jobs this executor runs are counted against.
     job_owner: JobOwner,
     /// Test-only mock state. `None` in production; set via [`ProcessExecutor::__expects`] in tests.
     /// Mirrors `composer/tests/Composer/Test/Mock/ProcessExecutorMock.php`.
-    mock: Option<std::cell::RefCell<ProcessExecutorMockState>>,
+    mock: PhpProp<Option<ProcessExecutorMockState>>,
 }
 
 /// Test-only state for the ProcessExecutorMock behaviour (cf.
@@ -176,14 +176,14 @@ impl ProcessExecutor {
     #[php(name = "__construct")]
     pub fn new(io: Option<std::rc::Rc<dyn IOInterface>>) -> Self {
         let this = Self {
-            capture_output: std::cell::Cell::new(false),
-            error_output: std::cell::RefCell::new(BString::default()),
+            capture_output: PhpProp::new(false),
+            error_output: PhpProp::new(BString::default()),
             io,
-            max_jobs: std::cell::Cell::new(10),
-            semaphore: std::cell::RefCell::new(std::rc::Rc::new(tokio::sync::Semaphore::new(10))),
-            allow_async: std::cell::Cell::new(false),
+            max_jobs: PhpProp::new(10),
+            semaphore: PhpProp::new(std::rc::Rc::new(tokio::sync::Semaphore::new(10))),
+            allow_async: PhpProp::new(false),
             job_owner: JobOwner::new(),
-            mock: None,
+            mock: PhpProp::new(None),
         };
         this.reset_max_jobs();
         this
@@ -303,20 +303,20 @@ impl ProcessExecutor {
                     process.run(Some(callback), IndexMap::new())?;
                 }
                 Err(mut output) => {
-                    let capture_output = self.capture_output.get();
+                    let capture_output = self.capture_output.cloned();
                     let mut io = self.io.clone();
                     let callback = move |r#type: &BStr, buffer: &BStr| {
                         Self::output_handler(capture_output, &mut io, r#type, buffer);
                         Ok(false)
                     };
                     process.run(Some(Box::new(callback)), IndexMap::new())?;
-                    if self.capture_output.get() {
+                    if self.capture_output.cloned() {
                         output.write_back(process.get_output()?);
                     }
                 }
             }
 
-            *self.error_output.borrow_mut() = process.get_error_output()?;
+            self.error_output.set(process.get_error_output()?);
             Ok(())
         })();
         if signals.is_triggered()
@@ -360,14 +360,14 @@ impl ProcessExecutor {
     where
         O: IntoExecOutput<'o>,
     {
-        if self.mock.is_some() {
+        if self.mock.update(|mock| mock.is_some()) {
             return self.mock_do_execute(command, cwd, output);
         }
 
         self.output_command_run(&command, cwd, false);
 
         self.capture_output.set(output.capture_output());
-        *self.error_output.borrow_mut() = BString::default();
+        self.error_output.set(BString::default());
 
         let mut env: Option<IndexMap<BString, BString>> = None;
 
@@ -424,7 +424,24 @@ impl ProcessExecutor {
             CommandLine::Shell(command) => command.clone(),
         };
 
-        let mut mock = self.mock.as_ref().unwrap().borrow_mut();
+        let matched = self.mock.update(|mock| {
+            let mock = mock.as_mut().expect("the mock is configured");
+            Self::mock_match_state(mock, command, cwd, command_string)
+        })?;
+        let (stdout, stderr, r#return, callback) = matched;
+        if let Some(mut callback) = callback {
+            callback();
+        }
+
+        Ok((stdout, stderr, r#return))
+    }
+
+    fn mock_match_state(
+        mock: &mut ProcessExecutorMockState,
+        command: &CommandLine,
+        cwd: Option<&std::path::Path>,
+        command_string: BString,
+    ) -> anyhow::Result<(BString, BString, i64, Option<Box<dyn FnMut()>>)> {
         mock.log.push(command_string);
 
         let matched = mock
@@ -468,12 +485,7 @@ impl ProcessExecutor {
             .into());
         }
 
-        drop(mock);
-        if let Some(mut callback) = callback {
-            callback();
-        }
-
-        Ok((stdout, stderr, r#return))
+        Ok((stdout, stderr, r#return, callback))
     }
 
     /// Mock replacement for `do_execute` when [`Self::mock`] is set (cf.
@@ -490,7 +502,7 @@ impl ProcessExecutor {
     {
         let capture_output = output.capture_output();
         self.capture_output.set(capture_output);
-        *self.error_output.borrow_mut() = BString::default();
+        self.error_output.set(BString::default());
 
         let (stdout, stderr, r#return) = self.mock_match(&command, cwd)?;
 
@@ -518,7 +530,7 @@ impl ProcessExecutor {
             }
         }
 
-        *self.error_output.borrow_mut() = stderr;
+        self.error_output.set(stderr);
 
         Ok(r#return)
     }
@@ -526,12 +538,12 @@ impl ProcessExecutor {
     /// For testing only. Configures the mock expectation queue (cf. `ProcessExecutorMock::expects`).
     /// Activates the mock branch in `do_execute`/`execute_async`.
     pub fn __expects(
-        &mut self,
+        &self,
         expectations: Vec<MockExpectation>,
         strict: bool,
         default_handler: MockHandler,
     ) {
-        self.mock = Some(std::cell::RefCell::new(ProcessExecutorMockState {
+        self.mock.set(Some(ProcessExecutorMockState {
             expectations: Some(expectations),
             strict,
             default_handler,
@@ -542,10 +554,14 @@ impl ProcessExecutor {
     /// For testing only. Asserts all configured expectations were consumed (cf.
     /// `ProcessExecutorMock::assertComplete`). Panics with the remaining/received commands otherwise.
     pub fn __assert_complete(&self) {
-        let Some(mock) = self.mock.as_ref() else {
-            return;
-        };
-        let mock = mock.borrow();
+        self.mock.update(|mock| {
+            if let Some(mock) = mock {
+                Self::assert_mock_complete(mock);
+            }
+        });
+    }
+
+    fn assert_mock_complete(mock: &ProcessExecutorMockState) {
         // Not configured to expect anything, so no need to react here.
         let Some(expectations) = mock.expectations.as_ref() else {
             return;
@@ -613,7 +629,7 @@ impl ProcessExecutor {
         C: IntoExecCommand,
     {
         let command = command.into_exec_command();
-        if self.mock.is_some() {
+        if self.mock.update(|mock| mock.is_some()) {
             // PHP resolves the promise with a Process mock whose getOutput/isSuccessful/getExitCode
             // reflect the doExecute result; reuse the same expectation matching as the sync mock
             // branch and fabricate the resolved Process via `Process::__mock`, a test seam mirroring
@@ -621,7 +637,7 @@ impl ProcessExecutor {
             let matched = self.mock_match(&command, cwd);
             if let Ok((_, ref stderr, _)) = matched {
                 self.capture_output.set(true);
-                *self.error_output.borrow_mut() = stderr.clone();
+                self.error_output.set(stderr.clone());
             }
             return Box::pin(async move {
                 let (stdout, stderr, r#return) = matched?;
@@ -632,8 +648,8 @@ impl ProcessExecutor {
                 }))
             });
         }
-        let allow_async = self.allow_async.get();
-        let semaphore = self.semaphore.borrow().clone();
+        let allow_async = self.allow_async.cloned();
+        let semaphore = self.semaphore.cloned();
         let io = self.io.clone();
         let cwd = cwd.map(std::path::Path::to_path_buf);
 
@@ -715,8 +731,10 @@ impl ProcessExecutor {
 
     pub fn set_max_jobs(&self, max_jobs: i64) {
         self.max_jobs.set(max_jobs);
-        *self.semaphore.borrow_mut() =
-            std::rc::Rc::new(tokio::sync::Semaphore::new(max_jobs as usize));
+        self.semaphore
+            .set(std::rc::Rc::new(tokio::sync::Semaphore::new(
+                max_jobs as usize,
+            )));
     }
 
     pub fn reset_max_jobs(&self) {
@@ -730,8 +748,10 @@ impl ProcessExecutor {
         } else {
             self.max_jobs.set(10);
         }
-        *self.semaphore.borrow_mut() =
-            std::rc::Rc::new(tokio::sync::Semaphore::new(self.max_jobs.get() as usize));
+        self.semaphore
+            .set(std::rc::Rc::new(tokio::sync::Semaphore::new(
+                self.max_jobs.cloned() as usize,
+            )));
     }
 
     pub fn enable_async(&self) {
@@ -751,7 +771,7 @@ impl ProcessExecutor {
 
     /// Get any error output from the last command
     pub fn get_error_output(&self) -> BString {
-        self.error_output.borrow().clone()
+        self.error_output.cloned()
     }
 
     pub fn get_timeout() -> i64 {

@@ -30,7 +30,7 @@ impl SvnDownloader {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
         fs: std::rc::Rc<std::cell::RefCell<Filesystem>>,
     ) -> Self {
         Self {
@@ -68,15 +68,15 @@ impl SvnDownloader {
 
     async fn discard_changes(&self, path: &std::path::Path) -> anyhow::Result<Option<PhpMixed>> {
         let mut output = BString::default();
-        if self.inner.process.borrow_mut().execute(
-            &["svn", "revert", "-R", "."],
-            &mut output,
-            Some(path),
-        )? != 0
+        if self
+            .inner
+            .process
+            .execute(&["svn", "revert", "-R", "."], &mut output, Some(path))?
+            != 0
         {
             return Err(RuntimeException::new(bformat!(
                 "Could not reset changes\n\n:{}",
-                self.inner.process.borrow().get_error_output()
+                self.inner.process.get_error_output()
             ))
             .into());
         }
@@ -111,7 +111,7 @@ impl VcsDownloader for SvnDownloader {
         &self.inner.config
     }
 
-    fn process(&self) -> &std::rc::Rc<std::cell::RefCell<ProcessExecutor>> {
+    fn process(&self) -> &std::rc::Rc<ProcessExecutor> {
         &self.inner.process
     }
 
@@ -341,14 +341,13 @@ impl VcsDownloader for SvnDownloader {
             if self
                 .inner
                 .process
-                .borrow_mut()
                 .execute(&command, &mut output, Some(path))?
                 != 0
             {
                 return Err(RuntimeException::new(bformat!(
                     "Failed to execute {}\n\n{}",
                     implode(" ", &command),
-                    self.inner.process.borrow().get_error_output()
+                    self.inner.process.get_error_output()
                 ))
                 .into());
             }
@@ -415,7 +414,7 @@ impl ChangeReportInterface for SvnDownloader {
         }
 
         let mut output = BString::default();
-        self.inner.process.borrow_mut().execute(
+        self.inner.process.execute(
             &["svn", "status", "--ignore-externals"],
             &mut output,
             Some(path),

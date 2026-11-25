@@ -35,7 +35,7 @@ pub trait VersionGuesserInterface: std::fmt::Debug {
 pub struct VersionGuesser {
     config: std::rc::Rc<Config>,
 
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
 
     version_parser: VersionParser,
 
@@ -58,7 +58,7 @@ pub struct VersionData {
 impl VersionGuesser {
     pub fn new(
         config: std::rc::Rc<Config>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
         version_parser: VersionParser,
         io: Option<std::rc::Rc<dyn IOInterface>>,
     ) -> Self {
@@ -75,7 +75,7 @@ impl VersionGuesser {
     /// `Composer\Test\Mock\VersionGuesserMock`.
     pub fn __new_mock(
         config: std::rc::Rc<Config>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
         version_parser: VersionParser,
         io: Option<std::rc::Rc<dyn IOInterface>>,
     ) -> Self {
@@ -211,7 +211,7 @@ impl VersionGuesser {
 
         // try to fetch current version from git branch
         let mut output = BString::default();
-        if 0 == self.process.borrow_mut().execute(
+        if 0 == self.process.execute(
             &["git", "branch", "-a", "--no-color", "--no-abbrev", "-v"],
             &mut output,
             Some(path),
@@ -220,7 +220,7 @@ impl VersionGuesser {
             let mut is_feature_branch = false;
 
             // find current branch and collect all branch names
-            for branch in self.process.borrow().split_lines(&output) {
+            for branch in self.process.split_lines(&output) {
                 if !branch.is_empty()
                     && let Some(m) = preg_match(
                         php_regex!(
@@ -282,7 +282,7 @@ impl VersionGuesser {
             }
         }
         GitUtil::check_for_repo_ownership_error(
-            self.process.borrow().get_error_output().as_bstr(),
+            self.process.get_error_output().as_bstr(),
             path,
             self.io.clone(),
         );
@@ -305,7 +305,6 @@ impl VersionGuesser {
             let mut command_output = BString::default();
             if 0 == self
                 .process
-                .borrow_mut()
                 .execute(&command, &mut command_output, Some(path))?
             {
                 let parsed = trim(GitUtil::parse_rev_list_output(
@@ -335,7 +334,7 @@ impl VersionGuesser {
     ) -> anyhow::Result<Option<(BString, BString)>> {
         // try to fetch current version from git tags
         let mut output = BString::default();
-        if 0 == self.process.borrow_mut().execute(
+        if 0 == self.process.execute(
             &["git", "describe", "--exact-match", "--tags"],
             &mut output,
             Some(path),
@@ -360,7 +359,6 @@ impl VersionGuesser {
         let mut output = BString::default();
         if 0 == self
             .process
-            .borrow_mut()
             .execute(&["hg", "branch"], &mut output, Some(path))?
         {
             let branch = trim(&output);
@@ -499,7 +497,7 @@ impl VersionGuesser {
                 strnatcasecmp(b, a)
             });
 
-            self.process.borrow_mut().set_max_jobs(30);
+            self.process.set_max_jobs(30);
             // TODO(async): PHP runs every candidate diff in parallel and cancels the siblings once a
             // zero-length diff is found. Here each diff is block_on'd serially through the sync
             // bridge, and the loop stops at the first zero-length match.
@@ -524,10 +522,7 @@ impl VersionGuesser {
                         },
                         &scm_cmdline,
                     );
-                    let process_future = self
-                        .process
-                        .borrow_mut()
-                        .execute_async(&cmd_line, Some(path));
+                    let process_future = self.process.execute_async(&cmd_line, Some(path));
                     let mut process = sync_executor::block_on(process_future)?;
                     if !process.is_successful() {
                         continue;
@@ -551,7 +546,7 @@ impl VersionGuesser {
 
                 Ok(())
             })();
-            self.process.borrow_mut().reset_max_jobs();
+            self.process.reset_max_jobs();
             result?;
         }
 
@@ -594,11 +589,10 @@ impl VersionGuesser {
 
         // try to fetch current version from fossil
         let mut output = BString::default();
-        if 0 == self.process.borrow_mut().execute(
-            &["fossil", "branch", "list"],
-            &mut output,
-            Some(path),
-        )? {
+        if 0 == self
+            .process
+            .execute(&["fossil", "branch", "list"], &mut output, Some(path))?
+        {
             let branch = trim(&output);
             version = Some(self.version_parser.normalize_branch(&branch)?);
             pretty_version = Some(bformat!("dev-{branch}"));
@@ -606,11 +600,10 @@ impl VersionGuesser {
 
         // try to fetch current version from fossil tags
         let mut output = BString::default();
-        if 0 == self.process.borrow_mut().execute(
-            &["fossil", "tag", "list"],
-            &mut output,
-            Some(path),
-        )? {
+        if 0 == self
+            .process
+            .execute(&["fossil", "tag", "list"], &mut output, Some(path))?
+        {
             match self.version_parser.normalize(trim(&output), None) {
                 Ok(v) => {
                     version = Some(v);
@@ -638,11 +631,10 @@ impl VersionGuesser {
 
         // try to fetch current version from svn
         let mut output = BString::default();
-        if 0 == self.process.borrow_mut().execute(
-            &["svn", "info", "--xml"],
-            &mut output,
-            Some(path),
-        )? {
+        if 0 == self
+            .process
+            .execute(&["svn", "info", "--xml"], &mut output, Some(path))?
+        {
             let trunk_path = package_config
                 .get(B("trunk-path"))
                 .and_then(|v| v.as_string())

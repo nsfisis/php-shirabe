@@ -97,7 +97,7 @@ pub struct EventDispatcher {
     composer: PartialComposerWeakHandle,
     io: std::rc::Rc<dyn IOInterface>,
     loader: PhpProp<Option<std::rc::Rc<std::cell::RefCell<ClassLoader>>>>,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
     listeners: PhpProp<std::rc::Rc<IndexMap<BString, IndexMap<i64, Vec<Callable>>>>>,
     run_scripts: PhpProp<bool>,
     event_stack: PhpProp<std::rc::Rc<Vec<BString>>>,
@@ -138,13 +138,10 @@ impl EventDispatcher {
     pub fn new(
         composer: PartialComposerWeakHandle,
         io: std::rc::Rc<dyn IOInterface>,
-        process: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process: Option<std::rc::Rc<ProcessExecutor>>,
     ) -> Self {
-        let process = process.unwrap_or_else(|| {
-            std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-                io.clone(),
-            ))))
-        });
+        let process =
+            process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
         let event_stack: Vec<BString> = Vec::new();
         let skip_scripts_env = Platform::get_env("COMPOSER_SKIP_SCRIPTS").unwrap_or_default();
         let skip_scripts: Vec<BString> = explode(",", &skip_scripts_env)
@@ -459,10 +456,7 @@ impl EventDispatcher {
                                 );
 
                                 return Err(ScriptExecutionException::new(
-                                    bformat!(
-                                        "Error Output: {}",
-                                        self.process.borrow().get_error_output()
-                                    ),
+                                    bformat!("Error Output: {}", self.process.get_error_output()),
                                     exit_code,
                                 )
                                 .into());
@@ -790,10 +784,7 @@ impl EventDispatcher {
                             );
 
                             return Err(ScriptExecutionException::new(
-                                bformat!(
-                                    "Error Output: {}",
-                                    self.process.borrow().get_error_output()
-                                ),
+                                bformat!("Error Output: {}", self.process.get_error_output()),
                                 exit_code,
                             )
                             .into());
@@ -835,11 +826,10 @@ impl EventDispatcher {
 
     fn execute_tty(&self, exec: &BString) -> anyhow::Result<i64> {
         if self.io.is_interactive() {
-            return self.process.borrow_mut().execute_tty(exec, None);
+            return self.process.execute_tty(exec, None);
         }
 
         self.process
-            .borrow_mut()
             .execute(exec, ProcessExecutor::FORWARD_OUTPUT, None)
     }
 

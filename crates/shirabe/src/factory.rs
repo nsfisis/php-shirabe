@@ -581,9 +581,7 @@ impl Factory {
                             &config,
                             StreamContextOptions::new(),
                         )?));
-                    let process = std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(
-                        Some(io.clone()),
-                    )));
+                    let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
                     let r#loop = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(
                         http_downloader.clone(),
                         Some(process.clone()),
@@ -859,7 +857,7 @@ impl Factory {
         rm: &RepositoryManager,
         vendor_dir: &BStr,
         root_package: RootPackageInterfaceHandle,
-        process: Option<&std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process: Option<&std::rc::Rc<ProcessExecutor>>,
     ) {
         // FactoryMock::addLocalRepository installs a bare InstalledArrayRepository instead.
         if self.mock {
@@ -936,7 +934,7 @@ impl Factory {
         io: std::rc::Rc<dyn IOInterface>,
         config: &std::rc::Rc<Config>,
         http_downloader: &std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-        process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: &std::rc::Rc<ProcessExecutor>,
         event_dispatcher: Option<&std::rc::Rc<EventDispatcher>>,
     ) -> anyhow::Result<std::rc::Rc<DownloadManager>> {
         let cache_files_ttl = config.get_cache_files_ttl();
@@ -1172,7 +1170,7 @@ impl Factory {
         im: &std::rc::Rc<dyn InstallationManagerInterface>,
         composer: PartialComposerWeakHandle,
         io: std::rc::Rc<dyn IOInterface>,
-        process: Option<&std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process: Option<&std::rc::Rc<ProcessExecutor>>,
     ) -> anyhow::Result<()> {
         // FactoryMock::createDefaultInstallers is a noop (no installers registered).
         if self.mock {

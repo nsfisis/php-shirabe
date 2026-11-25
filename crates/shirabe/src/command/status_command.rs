@@ -77,11 +77,7 @@ impl StatusCommand {
             .borrow()
             .get_process_executor()
             .map(std::rc::Rc::clone)
-            .unwrap_or_else(|| {
-                std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-                    io.clone(),
-                ))))
-            });
+            .unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
         let mut guesser = VersionGuesser::new(
             composer.get_config(),
             process_executor,

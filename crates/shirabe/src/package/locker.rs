@@ -36,7 +36,7 @@ pub struct Locker {
     content_hash: BString,
     loader: ArrayLoader,
     dumper: ArrayDumper,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
     lock_data_cache: PhpProp<Option<std::rc::Rc<IndexMap<BString, PhpMixed>>>>,
     virtual_file_written: PhpProp<bool>,
 }
@@ -49,7 +49,7 @@ impl Locker {
         lock_file: JsonFile,
         installation_manager: std::rc::Rc<InstallationManager>,
         composer_file_contents: impl AsRef<[u8]>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
     ) -> Self {
         let composer_file_contents = composer_file_contents.as_ref();
         Self {
@@ -812,11 +812,10 @@ impl Locker {
                     args.extend(no_show_signature_flags);
                     let command = GitUtil::build_rev_list_command(&self.process, args)?;
                     let mut output = PhpMixed::Null;
-                    if 0 == self.process.borrow_mut().execute(
-                        command,
-                        &mut output,
-                        path.as_deref(),
-                    )? {
+                    if 0 == self
+                        .process
+                        .execute(command, &mut output, path.as_deref())?
+                    {
                         let output_str = trim(&GitUtil::parse_rev_list_output(
                             output.as_string().unwrap_or_default(),
                             &self.process,
@@ -829,7 +828,7 @@ impl Locker {
                 }
                 b"hg" => {
                     let mut output = PhpMixed::Null;
-                    if 0 == self.process.borrow_mut().execute(
+                    if 0 == self.process.execute(
                         vec![
                             BString::from("hg"),
                             "log".into(),

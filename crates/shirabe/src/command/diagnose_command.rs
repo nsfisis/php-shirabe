@@ -65,7 +65,7 @@ pub struct DiagnoseCommand {
     base_command_data: BaseCommandData,
 
     http_downloader: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>>,
-    process: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>>,
+    process: std::cell::RefCell<Option<std::rc::Rc<ProcessExecutor>>>,
     exit_code: std::cell::Cell<i64>,
 }
 
@@ -149,21 +149,15 @@ impl DiagnoseCommand {
         }
 
         let mut output = BString::default();
-        let _ = self
-            .process
-            .borrow()
-            .as_ref()
-            .unwrap()
-            .borrow_mut()
-            .execute(
-                vec![
-                    BString::from("git"),
-                    BString::from("config"),
-                    BString::from("color.ui"),
-                ],
-                &mut output,
-                None,
-            );
+        let _ = self.process.borrow().as_ref().unwrap().execute(
+            vec![
+                BString::from("git"),
+                BString::from("config"),
+                BString::from("color.ui"),
+            ],
+            &mut output,
+            None,
+        );
         if strtolower(trim_chars(&output, " \t\n\r\0\u{0B}")) == "always" {
             return Ok(BString::from(
                 "<comment>Your git color.ui setting is set to always, this is known to create issues. Use \"git config --global color.ui true\" to set it correctly.</comment>",
@@ -1149,18 +1143,13 @@ impl Command for DiagnoseCommand {
                     .borrow()
                     .get_process_executor()
                     .map(std::rc::Rc::clone)
-                    .unwrap_or_else(|| {
-                        std::rc::Rc::new(std::cell::RefCell::new(ProcessExecutor::new(Some(
-                            io.clone(),
-                        ))))
-                    }),
+                    .unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())))),
             );
         } else {
             config = std::rc::Rc::new(Factory::create_config(None, None)?);
 
-            *self.process.borrow_mut() = Some(std::rc::Rc::new(std::cell::RefCell::new(
-                ProcessExecutor::new(Some(io.clone())),
-            )));
+            *self.process.borrow_mut() =
+                Some(std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
         }
         let mut config_inner = IndexMap::new();
         config_inner.insert("secure-http".into(), PhpMixed::Bool(false));

@@ -34,7 +34,7 @@ impl GitDownloader {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        process: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+        process: Option<std::rc::Rc<ProcessExecutor>>,
         fs: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
     ) -> Self {
         let inner = VcsDownloaderBase::new(io, config, process, fs);
@@ -74,14 +74,13 @@ impl GitDownloader {
         if self
             .inner
             .process
-            .borrow_mut()
             .execute(&command, &mut output, Some(&path))?
             != 0
         {
             return Err(RuntimeException::new(bformat!(
                 "Failed to execute {}\n\n{}",
                 implode(" ", &command),
-                self.inner.process.borrow().get_error_output()
+                self.inner.process.get_error_output()
             ))
             .into());
         }
@@ -167,16 +166,16 @@ impl GitDownloader {
                         "--".into(),
                     ];
                     let mut output = BString::default();
-                    if self.inner.process.borrow_mut().execute(
-                        &command,
-                        &mut output,
-                        Some(&path),
-                    )? != 0
+                    if self
+                        .inner
+                        .process
+                        .execute(&command, &mut output, Some(&path))?
+                        != 0
                     {
                         return Err(RuntimeException::new(bformat!(
                             "Failed to execute {}\n\n{}",
                             implode(" ", &command),
-                            self.inner.process.borrow().get_error_output()
+                            self.inner.process.get_error_output()
                         ))
                         .into());
                     }
@@ -201,11 +200,9 @@ impl GitDownloader {
             // remotes and then try again as outdated remotes can sometimes cause false-positives
             if unpushed_changes.is_some() && i == 0 {
                 let mut output = BString::default();
-                self.inner.process.borrow_mut().execute(
-                    &["git", "fetch", "--all"],
-                    &mut output,
-                    Some(&path),
-                )?;
+                self.inner
+                    .process
+                    .execute(&["git", "fetch", "--all"], &mut output, Some(&path))?;
 
                 // update list of refs after fetching
                 let command: Vec<BString> = vec![
@@ -218,14 +215,13 @@ impl GitDownloader {
                 if self
                     .inner
                     .process
-                    .borrow_mut()
                     .execute(&command, &mut output, Some(&path))?
                     != 0
                 {
                     return Err(RuntimeException::new(bformat!(
                         "Failed to execute {}\n\n{}",
                         implode(" ", &command),
-                        self.inner.process.borrow().get_error_output()
+                        self.inner.process.get_error_output()
                     ))
                     .into());
                 }
@@ -286,11 +282,11 @@ impl GitDownloader {
         let mut branches: Option<BString> = None;
         {
             let mut output = BString::default();
-            if self.inner.process.borrow_mut().execute(
-                &["git", "branch", "-r"],
-                &mut output,
-                Some(path),
-            )? == 0
+            if self
+                .inner
+                .process
+                .execute(&["git", "branch", "-r"], &mut output, Some(path))?
+                == 0
             {
                 branches = Some(output);
             }
@@ -322,17 +318,15 @@ impl GitDownloader {
             ];
 
             let mut output = BString::default();
-            let ok1 =
-                self.inner
-                    .process
-                    .borrow_mut()
-                    .execute(&command1, &mut output, Some(path))?
-                    == 0;
+            let ok1 = self
+                .inner
+                .process
+                .execute(&command1, &mut output, Some(path))?
+                == 0;
             let ok2 = if ok1 {
                 let mut output = BString::default();
                 self.inner
                     .process
-                    .borrow_mut()
                     .execute(&command2, &mut output, Some(path))?
                     == 0
             } else {
@@ -378,19 +372,17 @@ impl GitDownloader {
             ];
 
             let mut output = BString::default();
-            let ok_command =
-                self.inner
-                    .process
-                    .borrow_mut()
-                    .execute(&command, &mut output, Some(path))?
-                    == 0;
+            let ok_command = self
+                .inner
+                .process
+                .execute(&command, &mut output, Some(path))?
+                == 0;
             let ok_fallback = if !ok_command {
                 let mut output = BString::default();
-                self.inner.process.borrow_mut().execute(
-                    &fallback_command,
-                    &mut output,
-                    Some(path),
-                )? == 0
+                self.inner
+                    .process
+                    .execute(&fallback_command, &mut output, Some(path))?
+                    == 0
             } else {
                 false
             };
@@ -398,7 +390,6 @@ impl GitDownloader {
                 let mut output = BString::default();
                 self.inner
                     .process
-                    .borrow_mut()
                     .execute(&reset_command, &mut output, Some(path))?
                     == 0
             } else {
@@ -421,17 +412,15 @@ impl GitDownloader {
         ];
         {
             let mut output = BString::default();
-            let ok1 =
-                self.inner
-                    .process
-                    .borrow_mut()
-                    .execute(&command1, &mut output, Some(path))?
-                    == 0;
+            let ok1 = self
+                .inner
+                .process
+                .execute(&command1, &mut output, Some(path))?
+                == 0;
             let ok2 = if ok1 {
                 let mut output = BString::default();
                 self.inner
                     .process
-                    .borrow_mut()
                     .execute(&command2, &mut output, Some(path))?
                     == 0
             } else {
@@ -445,7 +434,7 @@ impl GitDownloader {
         let mut exception_extra = BString::default();
 
         // reference was not found (prints "fatal: reference is not a tree: $ref")
-        if strpos(self.inner.process.borrow().get_error_output(), reference).is_some() {
+        if strpos(self.inner.process.get_error_output(), reference).is_some() {
             self.inner.io.write_error(bformat!(
                 "    <warning>{reference} is gone (history was rewritten?)</warning>"
             ));
@@ -465,7 +454,7 @@ impl GitDownloader {
         Err(RuntimeException::new(
             Url::sanitize(bformat!(
                 "Failed to execute {command}\n\n{}{exception_extra}",
-                self.inner.process.borrow().get_error_output()
+                self.inner.process.get_error_output()
             ))
             .to_owned(),
         )
@@ -474,7 +463,7 @@ impl GitDownloader {
 
     fn update_origin_url(&self, path: &std::path::Path, url: &BStr) -> anyhow::Result<()> {
         let mut output = BString::default();
-        self.inner.process.borrow_mut().execute(
+        self.inner.process.execute(
             &[
                 BString::from("git"),
                 "remote".into(),
@@ -518,7 +507,6 @@ impl GitDownloader {
             let mut ignored_output = BString::default();
             self.inner
                 .process
-                .borrow_mut()
                 .execute(&cmd, &mut ignored_output, Some(path))?;
         }
 
@@ -528,22 +516,22 @@ impl GitDownloader {
     async fn discard_changes(&self, path: &std::path::Path) -> anyhow::Result<Option<PhpMixed>> {
         let path = self.normalize_path(path);
         let mut output = BString::default();
-        if self.inner.process.borrow_mut().execute(
-            &["git", "clean", "-df"],
-            &mut output,
-            Some(&path),
-        )? != 0
+        if self
+            .inner
+            .process
+            .execute(&["git", "clean", "-df"], &mut output, Some(&path))?
+            != 0
         {
             return Err(
                 RuntimeException::new(bformat!("Could not reset changes\n\n:{output}")).into(),
             );
         }
         let mut output = BString::default();
-        if self.inner.process.borrow_mut().execute(
-            &["git", "reset", "--hard"],
-            &mut output,
-            Some(&path),
-        )? != 0
+        if self
+            .inner
+            .process
+            .execute(&["git", "reset", "--hard"], &mut output, Some(&path))?
+            != 0
         {
             return Err(
                 RuntimeException::new(bformat!("Could not reset changes\n\n:{output}")).into(),
@@ -560,7 +548,7 @@ impl GitDownloader {
     async fn stash_changes(&self, path: &std::path::Path) -> anyhow::Result<Option<PhpMixed>> {
         let path = self.normalize_path(path);
         let mut output = BString::default();
-        if self.inner.process.borrow_mut().execute(
+        if self.inner.process.execute(
             &["git", "stash", "--include-untracked"],
             &mut output,
             Some(&path),
@@ -581,11 +569,11 @@ impl GitDownloader {
     fn view_diff(&self, path: &std::path::Path) -> anyhow::Result<()> {
         let path = self.normalize_path(path);
         let mut output = BString::default();
-        if self.inner.process.borrow_mut().execute(
-            &["git", "diff", "HEAD"],
-            &mut output,
-            Some(&path),
-        )? != 0
+        if self
+            .inner
+            .process
+            .execute(&["git", "diff", "HEAD"], &mut output, Some(&path))?
+            != 0
         {
             return Err(RuntimeException::new(bformat!("Could not view diff\n\n:{output}")).into());
         }
@@ -696,14 +684,13 @@ impl ChangeReportInterface for GitDownloader {
         if self
             .inner
             .process
-            .borrow_mut()
             .execute(&command, &mut output, Some(path))?
             != 0
         {
             return Err(RuntimeException::new(bformat!(
                 "Failed to execute {}\n\n{}",
                 implode(" ", &command),
-                self.inner.process.borrow().get_error_output()
+                self.inner.process.get_error_output()
             ))
             .into());
         }
@@ -737,7 +724,7 @@ impl VcsDownloader for GitDownloader {
         &self.inner.config
     }
 
-    fn process(&self) -> &std::rc::Rc<std::cell::RefCell<ProcessExecutor>> {
+    fn process(&self) -> &std::rc::Rc<ProcessExecutor> {
         &self.inner.process
     }
 
@@ -1005,7 +992,7 @@ impl VcsDownloader for GitDownloader {
         self.inner.io.write_error(&msg);
 
         let mut output = BString::default();
-        if self.inner.process.borrow_mut().execute(
+        if self.inner.process.execute(
             &[
                 BString::from("git"),
                 "rev-parse".into(),
@@ -1062,11 +1049,11 @@ impl VcsDownloader for GitDownloader {
 
         let mut update_origin_url = false;
         let mut output = BString::default();
-        if self.inner.process.borrow_mut().execute(
-            &["git", "remote", "-v"],
-            &mut output,
-            Some(&path),
-        )? == 0
+        if self
+            .inner
+            .process
+            .execute(&["git", "remote", "-v"], &mut output, Some(&path))?
+            == 0
             && let Some(origin_match) =
                 preg_match(php_regex!(r"{^origin\s+(?P<url>\S+)}m"), &output)
             && let Some(composer_match) =
@@ -1238,15 +1225,15 @@ impl VcsDownloader for GitDownloader {
                 .io
                 .write_error("    <info>Re-applying stashed changes</info>");
             let mut output = BString::default();
-            if self.inner.process.borrow_mut().execute(
-                &["git", "stash", "pop"],
-                &mut output,
-                Some(&path),
-            )? != 0
+            if self
+                .inner
+                .process
+                .execute(&["git", "stash", "pop"], &mut output, Some(&path))?
+                != 0
             {
                 return Err(RuntimeException::new(bformat!(
                     "Failed to apply stashed changes:\n\n{}",
-                    self.inner.process.borrow().get_error_output()
+                    self.inner.process.get_error_output()
                 ))
                 .into());
             }
@@ -1276,14 +1263,13 @@ impl VcsDownloader for GitDownloader {
         if self
             .inner
             .process
-            .borrow_mut()
             .execute(&command, &mut output, Some(&path))?
             != 0
         {
             return Err(RuntimeException::new(bformat!(
                 "Failed to execute {}\n\n{}",
                 implode(" ", &command),
-                self.inner.process.borrow().get_error_output()
+                self.inner.process.get_error_output()
             ))
             .into());
         }

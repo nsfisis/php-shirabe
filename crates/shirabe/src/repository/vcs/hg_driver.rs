@@ -29,7 +29,7 @@ impl HgDriver {
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
         http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-        process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+        process: std::rc::Rc<ProcessExecutor>,
     ) -> Self {
         Self {
             inner: VcsDriverBase::new(repo_config, io, config, http_downloader, process),
@@ -79,19 +79,19 @@ impl HgDriver {
             );
 
             if is_dir(path_from_bytes(&self.repo_dir))
-                && self.inner.process.borrow_mut().execute(
+                && self.inner.process.execute(
                     ["hg", "summary"].map(|s| s.to_php_string()).as_ref(),
                     &mut BString::default(),
                     Some(path_from_bytes(&self.repo_dir)),
                 )? == 0
             {
-                if self.inner.process.borrow_mut().execute(
+                if self.inner.process.execute(
                     ["hg", "pull"].map(|s| s.to_php_string()).as_ref(),
                     &mut BString::default(),
                     Some(path_from_bytes(&self.repo_dir)),
                 )? != 0
                 {
-                    self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated ({})</error>", self.inner.url, self.inner.process.borrow().get_error_output()));
+                    self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated ({})</error>", self.inner.url, self.inner.process.get_error_output()));
                 }
             } else {
                 let mut fs2 = Filesystem::new(None);
@@ -122,14 +122,14 @@ impl HgDriver {
     pub fn get_root_identifier(&mut self) -> anyhow::Result<BString> {
         if self.root_identifier.is_none() {
             let mut output = BString::default();
-            self.inner.process.borrow_mut().execute(
+            self.inner.process.execute(
                 ["hg", "tip", "--template", "{node}"]
                     .map(|s| s.to_php_string())
                     .as_ref(),
                 &mut output,
                 Some(path_from_bytes(&self.repo_dir)),
             )?;
-            let lines = self.inner.process.borrow().split_lines(&output);
+            let lines = self.inner.process.split_lines(&output);
             self.root_identifier = lines.into_iter().next().map(|s| BString::from(&s[..]));
         }
 
@@ -171,7 +171,7 @@ impl HgDriver {
             file.into(),
         ];
         let mut content = BString::default();
-        self.inner.process.borrow_mut().execute(
+        self.inner.process.execute(
             &resource,
             &mut content,
             Some(path_from_bytes(&self.repo_dir)),
@@ -194,7 +194,7 @@ impl HgDriver {
         }
 
         let mut output = BString::default();
-        self.inner.process.borrow_mut().execute(
+        self.inner.process.execute(
             &[
                 BString::from("hg"),
                 "log".into(),
@@ -215,12 +215,12 @@ impl HgDriver {
         if self.tags.is_none() {
             let mut tags: IndexMap<BString, BString> = IndexMap::new();
             let mut output = BString::default();
-            self.inner.process.borrow_mut().execute(
+            self.inner.process.execute(
                 ["hg", "tags"].map(|s| s.to_php_string()).as_ref(),
                 &mut output,
                 Some(path_from_bytes(&self.repo_dir)),
             )?;
-            for tag in self.inner.process.borrow().split_lines(&output) {
+            for tag in self.inner.process.split_lines(&output) {
                 if !tag.is_empty()
                     && let Some(m) = preg_match(php_regex!(r"(^([^\s]+)\s+\d+:(.*)$)"), &tag)
                 {
@@ -244,12 +244,12 @@ impl HgDriver {
             let mut bookmarks: IndexMap<BString, BString> = IndexMap::new();
 
             let mut output = BString::default();
-            self.inner.process.borrow_mut().execute(
+            self.inner.process.execute(
                 ["hg", "branches"].map(|s| s.to_php_string()).as_ref(),
                 &mut output,
                 Some(path_from_bytes(&self.repo_dir)),
             )?;
-            for branch in self.inner.process.borrow().split_lines(&output) {
+            for branch in self.inner.process.split_lines(&output) {
                 if !branch.is_empty()
                     && let Some(m) =
                         preg_match(php_regex!(r"(^([^\s]+)\s+\d+:([a-f0-9]+))"), &branch)
@@ -262,12 +262,12 @@ impl HgDriver {
             }
 
             output.clear();
-            self.inner.process.borrow_mut().execute(
+            self.inner.process.execute(
                 ["hg", "bookmarks"].map(|s| s.to_php_string()).as_ref(),
                 &mut output,
                 Some(path_from_bytes(&self.repo_dir)),
             )?;
-            for branch in self.inner.process.borrow().split_lines(&output) {
+            for branch in self.inner.process.split_lines(&output) {
                 if !branch.is_empty()
                     && let Some(m) =
                         preg_match(php_regex!(r"(^(?:[\s*]*)([^\s]+)\s+\d+:(.*)$)"), &branch)

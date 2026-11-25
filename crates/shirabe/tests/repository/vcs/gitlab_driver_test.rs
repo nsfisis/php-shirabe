@@ -40,7 +40,7 @@ struct Fixtures {
     home: tempfile::TempDir,
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
-    process: std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
+    process: std::rc::Rc<ProcessExecutor>,
     _process_guard: ProcessExecutorMockGuard,
 }
 
