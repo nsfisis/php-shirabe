@@ -1,40 +1,161 @@
-//! Thin wrappers that evaluate a PHP built-in, or load a piece of runtime, in the worker on behalf
-//! of the ported code.
+//! The PHP runtime the ported code runs PHP code on in the worker.
 //!
-//! The wrappers differ in what they set up before the call, and are kept apart by module:
+//! [`PhpRuntime`] stands for the worker set up to run Composer's PHP code, a plugin's or a script's:
+//! the Composer PHP runtime (symfony/console, the Composer contracts) is loaded, and the autoloader
+//! that resolves classes through the Rust-side [`ClassLoader`]s is on. Its methods set both up
+//! before they run, once per worker session. The functions beside it run against whatever the
+//! worker has loaded so far.
 //!
-//! - the ones here run against whatever the worker has loaded so far;
-//! - the ones in [`autoloading`] turn the script autoloader on first.
+//! [`ClassLoader`]: crate::autoload::ClassLoader
 
+use crate::config::Config;
 use crate::php_worker::call::PhpCall;
-use crate::php_worker::{bundle, error_handler, installed_versions};
+use crate::php_worker::{bundle, context, error_handler, installed_versions};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_rpc::{FromRpcValue, PhpEntityHandle, RpcValue};
-use shirabe_php_shim::bformat;
+use shirabe_php_shim::{bformat, path_from_bytes};
 
-pub(crate) mod autoloading;
+/// The worker set up to run Composer's PHP code. `config` names the cache directory a runtime
+/// bundle the worker cannot read in place is unpacked under.
+#[derive(Debug, Clone)]
+pub(crate) struct PhpRuntime {
+    config: std::rc::Rc<Config>,
+}
 
-/// Makes the worker's script-class autoloader active, so class queries and script execution
-/// in the child can resolve classes through the Rust-side [`ClassLoader`]s registered on the
-/// autoload stack.
+impl PhpRuntime {
+    pub(crate) fn new(config: std::rc::Rc<Config>) -> Self {
+        Self { config }
+    }
+
+    /// Loads the Composer PHP runtime and turns the script autoloader on, unless this session has
+    /// already done so.
+    fn prepare(&self) -> anyhow::Result<()> {
+        load_composer_php_runtime(|| {
+            let cache_dir = self.config.get_path("cache-dir")?;
+            Ok(path_from_bytes(&cache_dir).to_path_buf())
+        })?;
+        ensure_script_autoloader()
+    }
+
+    /// Runs `call` on the prepared worker.
+    pub(crate) fn run<R: FromRpcValue>(
+        &self,
+        call: PhpCall<'_>,
+        args: Vec<RpcValue>,
+    ) -> anyhow::Result<R> {
+        self.prepare()?;
+        call.run(args)
+    }
+
+    /// `class_exists($class, $autoload)`.
+    pub(crate) fn class_exists(&self, class: &BStr, autoload: bool) -> anyhow::Result<bool> {
+        self.run(
+            PhpCall::Function(BStr::new("class_exists")),
+            vec![RpcValue::string(class), RpcValue::Bool(autoload)],
+        )
+    }
+
+    /// `is_a($class, $parent, true)`: whether the class named `class` is `parent` or extends or
+    /// implements it.
+    pub(crate) fn is_a_class(&self, class: &BStr, parent: &BStr) -> anyhow::Result<bool> {
+        self.run(
+            PhpCall::Function(BStr::new("is_a")),
+            vec![
+                RpcValue::string(class),
+                RpcValue::string(parent),
+                RpcValue::Bool(true),
+            ],
+        )
+    }
+
+    /// `is_subclass_of($class, $parent, true)`.
+    pub(crate) fn is_subclass_of(&self, class: &BStr, parent: &BStr) -> anyhow::Result<bool> {
+        self.run(
+            PhpCall::Function(BStr::new("is_subclass_of")),
+            vec![
+                RpcValue::string(class),
+                RpcValue::string(parent),
+                RpcValue::Bool(true),
+            ],
+        )
+    }
+
+    /// `is_callable($callable)` for a `Class::method` string.
+    pub(crate) fn is_callable(&self, callable: &BStr) -> anyhow::Result<bool> {
+        self.run(
+            PhpCall::Function(BStr::new("is_callable")),
+            vec![RpcValue::string(callable)],
+        )
+    }
+
+    /// `defined($name)`.
+    pub(crate) fn defined(&self, name: &BStr) -> anyhow::Result<bool> {
+        self.run(
+            PhpCall::Function(BStr::new("defined")),
+            vec![RpcValue::string(name)],
+        )
+    }
+
+    /// `new $class(...$args)`, returning the PHP entity handle of the new entity.
+    pub(crate) fn new_object(
+        &self,
+        class: &BStr,
+        args: Vec<RpcValue>,
+    ) -> anyhow::Result<PhpEntityHandle> {
+        self.run(PhpCall::New(class), args)
+    }
+
+    /// `eval($code)`.
+    pub(crate) fn eval(&self, code: BString) -> anyhow::Result<()> {
+        self.run::<RpcValue>(
+            PhpCall::Function(BStr::new("__shirabe_eval")),
+            vec![RpcValue::string(code)],
+        )?;
+        Ok(())
+    }
+
+    /// `\Composer\Autoload\composerRequire($fileIdentifier, $file)`.
+    pub(crate) fn composer_require(
+        &self,
+        file_identifier: &BStr,
+        file: &BStr,
+    ) -> anyhow::Result<()> {
+        self.run::<RpcValue>(
+            PhpCall::Function(BStr::new("__shirabe_composer_require")),
+            vec![RpcValue::string(file_identifier), RpcValue::string(file)],
+        )?;
+        Ok(())
+    }
+}
+
+/// Makes the worker's script-class autoloader active, unless this session has already done so,
+/// so class queries in the child resolve classes through the Rust-side [`ClassLoader`]s
+/// registered on the autoload stack.
 ///
 /// [`ClassLoader`]: crate::autoload::ClassLoader
 pub(crate) fn ensure_script_autoloader() -> anyhow::Result<()> {
+    if context::with(|context| context.script_autoloader_enabled.get()) {
+        return Ok(());
+    }
     PhpCall::Function(BStr::new("__shirabe_enable_script_autoloader"))
         .run::<RpcValue>(Vec::new())?;
+    context::with(|context| context.script_autoloader_enabled.set(true));
     Ok(())
 }
 
-/// Loads the Composer PHP runtime (symfony/console and friends) into the worker, needed
-/// before a `scripts` Command class can be autoloaded and hosted, or a plugin class can implement
-/// a Composer interface there.
-pub(crate) fn ensure_composer_php_runtime(
+/// Loads the Composer PHP runtime into the worker, unless this session has already done so, and
+/// replays what was waiting for it: the `ErrorHandler::register()` calls and `installed.php`.
+fn load_composer_php_runtime(
     cache_dir: impl FnOnce() -> anyhow::Result<std::path::PathBuf>,
 ) -> anyhow::Result<()> {
-    let autoload = composer_php_runtime_autoload(cache_dir)?;
+    if context::with(|context| context.composer_php_runtime_loaded.get()) {
+        return Ok(());
+    }
+    let autoload = bformat!("{}/vendor/autoload.php", bundle::base_path(cache_dir)?);
     PhpCall::Function(BStr::new("__shirabe_require"))
         .run::<RpcValue>(vec![RpcValue::string(autoload)])?;
+    context::with(|context| context.composer_php_runtime_loaded.set(true));
     error_handler::register_pending()?;
     installed_versions::load_pending()
 }
@@ -43,33 +164,7 @@ pub(crate) fn ensure_composer_php_runtime(
 /// PHP runtime in the worker before a class of its own can implement a Composer interface
 /// there.
 pub fn __ensure_composer_php_runtime(cache_dir: &std::path::Path) -> anyhow::Result<()> {
-    ensure_composer_php_runtime(|| Ok(cache_dir.to_path_buf()))
-}
-
-/// The `vendor/autoload.php` of the Composer PHP runtime.
-fn composer_php_runtime_autoload(
-    cache_dir: impl FnOnce() -> anyhow::Result<std::path::PathBuf>,
-) -> anyhow::Result<BString> {
-    Ok(bformat!(
-        "{}/vendor/autoload.php",
-        bundle::base_path(cache_dir)?
-    ))
-}
-
-/// `class_exists($class, $autoload)`.
-pub(crate) fn class_exists(class: &BStr, autoload: bool) -> anyhow::Result<bool> {
-    PhpCall::Function(BStr::new("class_exists"))
-        .run(vec![RpcValue::string(class), RpcValue::Bool(autoload)])
-}
-
-/// `is_a($class, $parent, true)`: whether the class named `class` is `parent` or extends or
-/// implements it.
-pub(crate) fn is_a_class(class: &BStr, parent: &BStr) -> anyhow::Result<bool> {
-    PhpCall::Function(BStr::new("is_a")).run(vec![
-        RpcValue::string(class),
-        RpcValue::string(parent),
-        RpcValue::Bool(true),
-    ])
+    load_composer_php_runtime(|| Ok(cache_dir.to_path_buf()))
 }
 
 /// `is_a($obj, $class)` evaluated in the worker: the child's own class table answers, so
@@ -79,26 +174,6 @@ pub(crate) fn is_a(handle: &PhpEntityHandle, class: &BStr) -> anyhow::Result<boo
         RpcValue::PhpEntityHandle(handle.clone()),
         RpcValue::string(class),
     ])
-}
-
-/// `eval($code)`.
-pub(crate) fn eval(code: BString) -> anyhow::Result<()> {
-    PhpCall::Function(BStr::new("__shirabe_eval")).run::<RpcValue>(vec![RpcValue::string(code)])?;
-    Ok(())
-}
-
-/// `\Composer\Autoload\composerRequire($fileIdentifier, $file)`.
-pub(crate) fn composer_require(file_identifier: &BStr, file: &BStr) -> anyhow::Result<()> {
-    PhpCall::Function(BStr::new("__shirabe_composer_require")).run::<RpcValue>(vec![
-        RpcValue::string(file_identifier),
-        RpcValue::string(file),
-    ])?;
-    Ok(())
-}
-
-/// `new $class(...$args)`, returning the PHP entity handle of the new entity.
-pub(crate) fn new_object(class: &BStr, args: Vec<RpcValue>) -> anyhow::Result<PhpEntityHandle> {
-    PhpCall::New(class).run(args)
 }
 
 /// The replacement `doRenderThrowable` writes for an anonymous class name found in a message:

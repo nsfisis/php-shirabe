@@ -4,11 +4,11 @@
 use crate::event_dispatcher::{CallableObject, EventInterface};
 use crate::php_worker::call::PhpCall;
 use crate::php_worker::rpc::entity::entity_value;
-use crate::php_worker::runtime::{ensure_composer_php_runtime, ensure_script_autoloader};
+use crate::php_worker::runtime::{PhpRuntime, ensure_script_autoloader};
 use crate::php_worker::throwable::throw_into_error;
 use bstr::{BStr, BString};
 use shirabe_php_rpc::{PhpEntityHandle, PhpThrow, RpcValue};
-use shirabe_php_shim::{PhpMixed, RuntimeException, bformat, var_export_str};
+use shirabe_php_shim::{PhpMixed, RuntimeException, bformat};
 
 /// The event as the argument a PHP callable receives: a proxy stub of the event's class.
 fn event_argument(
@@ -69,23 +69,23 @@ impl CallableObject for PhpCallableObject {
 
 /// `$className::$methodName($event)` for a `Class::method` script.
 pub(crate) fn call_static_with_event(
+    runtime: &PhpRuntime,
     class_name: &BStr,
     method_name: &BStr,
     event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
-    cache_dir: impl FnOnce() -> anyhow::Result<std::path::PathBuf>,
 ) -> anyhow::Result<PhpMixed> {
     let argument = event_argument(event, bformat!("{class_name}::{method_name}"))?;
-
     // The event stub the script receives hands out stubs of the Composer object graph, and
     // those extend and implement the real Composer contracts (`PackageInterface` and the
     // rest), which only the Composer PHP runtime carries.
-    ensure_composer_php_runtime(cache_dir)?;
-    ensure_script_autoloader()?;
-    PhpCall::StaticMethod(class_name, method_name).run(vec![argument])
+    runtime.run(
+        PhpCall::StaticMethod(class_name, method_name),
+        vec![argument],
+    )
 }
 
 shirabe_php_rpc::rpc_value_record! {
-    /// What the snippet hosting a `scripts` Command class reports about its run: the exit status,
+    /// What `__shirabe_run_command_script` reports about the run of a `scripts` Command class: the exit status,
     /// or the exception it ended with and whether Composer would have caught that exception.
     #[derive(Debug)]
     struct ScriptCommandResult {
@@ -111,29 +111,30 @@ pub(crate) struct CommandScriptOutcome {
 
 /// Runs the `scripts` Command class `class_name` for the event `event_name`. PHP hosts the
 /// command in a throwaway, bare `Symfony\Component\Console\Application` (NOT Composer's
-/// Application), built by a generated snippet running inside the worker.
+/// Application), built by `__shirabe_run_command_script` in the worker.
 ///
 /// TODO(plugin): the BufferedOutput has to go. The command has to run against the real output
 /// stream, the way upstream hands the live output object of `$this->io` to `$app->run()`;
 /// collecting the output and writing the buffer back once the run has returned is not a
 /// substitute.
 pub(crate) fn run_command_script(
+    runtime: &PhpRuntime,
     class_name: &BStr,
     event_name: &BStr,
     verbosity: i64,
     decorated: bool,
     input: &BStr,
 ) -> anyhow::Result<CommandScriptOutcome> {
-    let snippet = bformat!(
-        "\n$className = {};\n$app = new \\Symfony\\Component\\Console\\Application();\n$app->setCatchExceptions(false);\nif (method_exists($app, 'setCatchErrors')) {{\n    $app->setCatchErrors(false);\n}}\n$app->setAutoExit(false);\n$cmd = new $className({});\nif (method_exists($app, 'addCommand')) {{\n    $app->addCommand($cmd);\n}} else {{\n    $app->add($cmd);\n}}\n$app->setDefaultCommand((string) $cmd->getName(), true);\n$output = new \\Symfony\\Component\\Console\\Output\\BufferedOutput({verbosity}, {});\ntry {{\n    $status = $app->run(new \\Symfony\\Component\\Console\\Input\\StringInput({}), $output);\n    return ['status' => $status, 'output' => $output->fetch(), 'throw' => null, 'caught' => false];\n}} catch (\\Throwable $e) {{\n    return ['status' => null, 'output' => $output->fetch(), 'throw' => \\Shirabe\\ThrowableRecord::fromThrowable($e), 'caught' => $e instanceof \\Exception];\n}}\n",
-        var_export_str(class_name, true),
-        var_export_str(event_name, true),
-        if decorated { "true" } else { "false" },
-        var_export_str(input, true)
-    );
-    ensure_script_autoloader()?;
-    let result: ScriptCommandResult =
-        PhpCall::Function(BStr::new("__shirabe_eval")).run(vec![RpcValue::string(snippet)])?;
+    let result: ScriptCommandResult = runtime.run(
+        PhpCall::Function(BStr::new("__shirabe_run_command_script")),
+        vec![
+            RpcValue::string(class_name),
+            RpcValue::string(event_name),
+            RpcValue::Int(verbosity),
+            RpcValue::Bool(decorated),
+            RpcValue::string(input),
+        ],
+    )?;
     Ok(CommandScriptOutcome {
         status: result.status,
         output: result.output,

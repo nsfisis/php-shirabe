@@ -4,7 +4,7 @@ use crate::command::BaseCommand;
 use crate::php_worker::call::PhpCall;
 use crate::php_worker::proxy::{PhpCommandProxy, plugin_value};
 use crate::php_worker::rpc::entity::entity_value;
-use crate::php_worker::runtime;
+use crate::php_worker::runtime::{self, PhpRuntime};
 use crate::php_worker::throwable::throw_into_error;
 use crate::plugin::capability::{Capability, CommandProvider};
 use crate::plugin::{CapabilityArgument, PluginInterface};
@@ -18,6 +18,7 @@ use shirabe_php_shim::{UnexpectedValueException, bformat};
 /// entity in the child's PHP entity table; a Rust-implemented one crosses as a Rust entity handle
 /// to its entity.
 pub(crate) fn new_capability_object(
+    runtime: &PhpRuntime,
     capability_class: &BStr,
     ctor_args: IndexMap<BString, CapabilityArgument>,
     plugin: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
@@ -34,7 +35,7 @@ pub(crate) fn new_capability_object(
         args.insert(key, value);
     }
     args.insert(BString::from("plugin"), plugin_value(plugin)?);
-    runtime::new_object(
+    runtime.new_object(
         capability_class,
         vec![RpcValue::Array(args.into_iter().collect())],
     )

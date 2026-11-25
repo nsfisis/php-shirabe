@@ -39,6 +39,10 @@ pub(crate) struct PhpWorkerContext {
     /// Where the worker reads the Composer PHP runtime from, or why it cannot, once resolved:
     /// the bundle is opened in the worker itself.
     pub(crate) runtime_base_path: std::cell::RefCell<Option<Result<bstr::BString, bstr::BString>>>,
+    /// Whether the Composer PHP runtime is loaded into the worker.
+    pub(crate) composer_php_runtime_loaded: std::cell::Cell<bool>,
+    /// Whether the worker's script autoloader is on.
+    pub(crate) script_autoloader_enabled: std::cell::Cell<bool>,
     /// The `installed.php` waiting for the Composer PHP runtime to be loaded into the worker.
     pub(crate) pending_installed_versions: std::cell::RefCell<Option<std::path::PathBuf>>,
 }

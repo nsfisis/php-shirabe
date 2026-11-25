@@ -165,6 +165,37 @@ final class ComposerEntryPoints
                 ini_set('phar.require_hash', '1');
                 return $read === $bundleId;
             },
+            // ref: composer/src/Composer/EventDispatcher/EventDispatcher.php sha1:7ee457208f3d134d389add482cdffa5fce71d424
+            // Hosts a `scripts` Command class in a throwaway, bare Symfony Application (not
+            // Composer's), as EventDispatcher::doDispatch does, and reports how the run ended.
+            '__shirabe_run_command_script' => static function ($args) {
+                [$className, $eventName, $verbosity, $decorated, $input] = $args;
+                $app = new \Symfony\Component\Console\Application();
+                $app->setCatchExceptions(false);
+                if (method_exists($app, 'setCatchErrors')) {
+                    $app->setCatchErrors(false);
+                }
+                $app->setAutoExit(false);
+                $cmd = new $className($eventName);
+                if (method_exists($app, 'addCommand')) {
+                    $app->addCommand($cmd);
+                } else {
+                    $app->add($cmd);
+                }
+                $app->setDefaultCommand((string) $cmd->getName(), true);
+                $output = new \Symfony\Component\Console\Output\BufferedOutput($verbosity, $decorated);
+                try {
+                    $status = $app->run(new \Symfony\Component\Console\Input\StringInput($input), $output);
+                    return ['status' => $status, 'output' => $output->fetch(), 'throw' => null, 'caught' => false];
+                } catch (\Throwable $e) {
+                    return [
+                        'status' => null,
+                        'output' => $output->fetch(),
+                        'throw' => ThrowableRecord::fromThrowable($e),
+                        'caught' => $e instanceof \Exception,
+                    ];
+                }
+            },
             '__shirabe_enable_script_autoloader' => static function ($args) {
                 self::enableScriptAutoloader();
                 return true;

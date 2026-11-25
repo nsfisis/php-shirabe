@@ -10,7 +10,8 @@ use crate::event_dispatcher::{
 };
 use crate::installer::{BinaryInstaller, InstallerEvent, PackageEvent};
 use crate::io::{IOInterface, IOInterfaceWrite, QUIET, VERBOSE};
-use crate::php_worker::{callable, runtime};
+use crate::php_worker::callable;
+use crate::php_worker::runtime::PhpRuntime;
 use crate::repository::InstalledRepositoryInterfaceHandle;
 use crate::script::Event as ScriptEvent;
 use crate::util::{Platform, ProcessExecutor};
@@ -522,14 +523,17 @@ impl EventDispatcher {
                         let method_name = substr(callable_str, pos + 2, None);
 
                         self.make_autoloader(event, &Callable::String(callable_str.clone()))?;
-                        if !runtime::autoloading::class_exists(class_name.as_bstr())? {
+                        if !self
+                            .php_runtime()
+                            .class_exists(class_name.as_bstr(), true)?
+                        {
                             self.io.write_error_with_verbosity(
                                 bformat!("<warning>Class {class_name} is not autoloadable, can not call {} script</warning>", event_name.as_bstr()),
                                 QUIET,
                             );
                             continue;
                         }
-                        if !runtime::autoloading::is_callable(callable_str.as_bstr())? {
+                        if !self.php_runtime().is_callable(callable_str.as_bstr())? {
                             self.io.write_error_with_verbosity(
                                 bformat!("<warning>Method {callable_str} is not callable, can not call {} script</warning>", event_name.as_bstr()),
                                 QUIET,
@@ -563,25 +567,24 @@ impl EventDispatcher {
                             event,
                             &Callable::ArrayCallable(callable_str.clone(), BString::from("run")),
                         )?;
-                        // The user's command class extends Symfony's Command, so the child
-                        // process needs the real symfony/console classes before it can even
-                        // autoload the user class.
-                        runtime::ensure_composer_php_runtime(|| self.cache_dir())?;
-                        if !runtime::autoloading::class_exists(class_name.as_bstr())? {
+                        if !self
+                            .php_runtime()
+                            .class_exists(class_name.as_bstr(), true)?
+                        {
                             self.io.write_error_with_verbosity(
                                 bformat!("<warning>Class {class_name} is not autoloadable, can not call {} script</warning>", event_name.as_bstr()),
                                 QUIET,
                             );
                             continue;
                         }
-                        if !runtime::autoloading::is_a_class(
+                        if !self.php_runtime().is_a_class(
                             class_name.as_bstr(),
                             BStr::new("Symfony\\Component\\Console\\Command\\Command"),
                         )? {
                             self.io.write_error_with_verbosity(bformat!("<warning>Class {class_name} does not extend Symfony\\Component\\Console\\Command\\Command, can not call {} script</warning>", event_name.as_bstr()), QUIET);
                             continue;
                         }
-                        if runtime::autoloading::defined(
+                        if self.php_runtime().defined(
                             bformat!(
                                 "Composer\\Script\\ScriptEvents::{}",
                                 str_replace("-", "_", strtoupper(event_name.as_bstr()))
@@ -618,6 +621,7 @@ impl EventDispatcher {
                             output_interface::VERBOSITY_NORMAL
                         };
                         let result = callable::run_command_script(
+                            &self.php_runtime(),
                             class_name.as_bstr(),
                             event_name.as_bstr(),
                             verbosity,
@@ -891,7 +895,7 @@ impl EventDispatcher {
                 .write_error(bformat!("> {class_name}::{method_name}"));
         }
 
-        callable::call_static_with_event(class_name, method_name, event, || self.cache_dir())
+        callable::call_static_with_event(&self.php_runtime(), class_name, method_name, event)
     }
 
     fn event_needs_to_output(&self, event: &dyn EventInterface) -> bool {
@@ -1198,9 +1202,9 @@ impl EventDispatcher {
             Callable::ObjectMethod(object, method_name) => {
                 object.is_callable_method(method_name.as_bstr())
             }
-            Callable::ArrayCallable(class_name, method_name) => {
-                runtime::autoloading::is_callable(bformat!("{class_name}::{method_name}").as_bstr())
-            }
+            Callable::ArrayCallable(class_name, method_name) => self
+                .php_runtime()
+                .is_callable(bformat!("{class_name}::{method_name}").as_bstr()),
             Callable::String(_) => unreachable!("string callables are dispatched separately"),
         }
     }
@@ -1220,10 +1224,10 @@ impl EventDispatcher {
             }
             Callable::ArrayCallable(class_name, method_name) => Ok(matches!(
                 callable::call_static_with_event(
+                    &self.php_runtime(),
                     class_name.as_bstr(),
                     method_name.as_bstr(),
                     event,
-                    || self.cache_dir(),
                 )?,
                 PhpMixed::Bool(false)
             )),
@@ -1231,9 +1235,8 @@ impl EventDispatcher {
         }
     }
 
-    fn cache_dir(&self) -> anyhow::Result<std::path::PathBuf> {
-        let cache_dir = self.composer().get_config().get_path("cache-dir")?;
-        Ok(path_from_bytes(&cache_dir).to_path_buf())
+    fn php_runtime(&self) -> PhpRuntime {
+        PhpRuntime::new(self.composer().get_config())
     }
 
     fn io_clone(&self) -> std::rc::Rc<dyn IOInterface> {

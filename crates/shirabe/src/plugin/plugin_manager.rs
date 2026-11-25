@@ -16,7 +16,7 @@ use crate::php_worker::proxy::{
     php_installer_proxy,
 };
 use crate::php_worker::rpc::entity::entity_value;
-use crate::php_worker::runtime;
+use crate::php_worker::runtime::{self, PhpRuntime};
 use crate::php_worker::throwable::throw_into_error;
 use crate::plugin::capability::Capability;
 use crate::plugin::{PluginBlockedException, PluginInterface, plugin_interface};
@@ -358,13 +358,9 @@ impl PluginManager {
         let class_loader = generator.borrow().create_loader(&map, Some(vendor_dir))?;
         ClassLoader::register(&class_loader, false);
 
-        // The plugin code runs in the PHP worker: load the Composer PHP runtime (contracts like
-        // PluginInterface) and the reverse-RPC autoloader before touching plugin classes there.
-        runtime::ensure_composer_php_runtime(|| {
-            let cache_dir = composer.get_config().get_path("cache-dir")?;
-            Ok(path_from_bytes(&cache_dir).to_path_buf())
-        })?;
-        runtime::ensure_script_autoloader()?;
+        // The plugin code runs in the PHP worker, on the Composer PHP runtime (contracts like
+        // PluginInterface).
+        let php = PhpRuntime::new(composer.get_config());
 
         if let Some(files) = map.get(B("files")).and_then(|v| v.as_array()) {
             for (file_identifier, file) in files {
@@ -377,7 +373,7 @@ impl PluginManager {
                 let file = file.as_string().unwrap_or_else(|| {
                     panic!("autoload files entry {file_identifier:?} is not a string path")
                 });
-                runtime::composer_require(file_identifier.as_bstr(), file)?;
+                php.composer_require(file_identifier.as_bstr(), file)?;
             }
         }
 
@@ -391,7 +387,7 @@ impl PluginManager {
                 .into());
             };
             let mut class = BString::from(class);
-            if runtime::class_exists(class.as_bstr(), false)? {
+            if php.class_exists(class.as_bstr(), false)? {
                 class = trim_chars(&class, "\\");
                 // PHP: findFile() answers false, which file_get_contents() under strict_types
                 // rejects with a TypeError.
@@ -451,13 +447,13 @@ impl PluginManager {
                 let code = strtr_array(&code, &replacements);
                 let code =
                     preg_replace_with_limit_and_count(r"/^\s*<\?(php)?/i", "", &code, 1, None);
-                runtime::eval(code)?;
+                php.eval(code)?;
                 class = bformat!("{class}_composer_tmp{class_counter}");
                 CLASS_COUNTER.store(class_counter + 1, std::sync::atomic::Ordering::Relaxed);
             }
 
             if old_installer_plugin {
-                if !runtime::is_a_class(
+                if !php.is_a_class(
                     class.as_bstr(),
                     BStr::new("Composer\\Installer\\InstallerInterface"),
                 )? {
@@ -470,7 +466,7 @@ impl PluginManager {
                         ""
                     }));
                 let composer = self.composer_full();
-                let handle = runtime::new_object(
+                let handle = php.new_object(
                     class.as_bstr(),
                     vec![
                         entity_value(&self.io).map_err(throw_into_error)?,
@@ -485,15 +481,15 @@ impl PluginManager {
                     .entry(package.get_name())
                     .or_default()
                     .push(PluginOrInstaller::Installer(installer));
-            } else if runtime::class_exists(class.as_bstr(), true)? {
-                if !runtime::is_a_class(
+            } else if php.class_exists(class.as_bstr(), true)? {
+                if !php.is_a_class(
                     class.as_bstr(),
                     BStr::new("Composer\\Plugin\\PluginInterface"),
                 )? {
                     return Err(RuntimeException::new(bformat!("Could not activate plugin \"{}\" as \"{class}\" does not implement Composer\\Plugin\\PluginInterface", package.get_name()))
                     .into());
                 }
-                let handle = runtime::new_object(class.as_bstr(), vec![])?;
+                let handle = php.new_object(class.as_bstr(), vec![])?;
                 let plugin: std::rc::Rc<std::cell::RefCell<dyn PluginInterface>> =
                     std::rc::Rc::new(std::cell::RefCell::new(PhpPluginProxy::new(handle)));
                 self.add_plugin(plugin.clone(), is_global_plugin, Some(package.clone()))?;
@@ -926,14 +922,15 @@ impl PluginManager {
         };
 
         // PHP: if (!class_exists($capabilityClass))
-        if !runtime::class_exists(capability_class.as_bstr(), true)? {
+        let php = PhpRuntime::new(self.composer_full().get_config());
+        if !php.class_exists(capability_class.as_bstr(), true)? {
             return Err(RuntimeException::new(bformat!("Cannot instantiate Capability, as class {capability_class} from plugin {} does not exist.", plugin.borrow().get_class_name()))
             .into());
         }
 
         // PHP: $ctorArgs['plugin'] = $plugin;
         // PHP: $capabilityObj = new $capabilityClass($ctorArgs);
-        let handle = new_capability_object(capability_class.as_bstr(), ctor_args, plugin)?;
+        let handle = new_capability_object(&php, capability_class.as_bstr(), ctor_args, plugin)?;
 
         // PHP: if (!$capabilityObj instanceof Capability || !$capabilityObj instanceof $capabilityClassName)
         if !runtime::is_a(

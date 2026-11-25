@@ -27,10 +27,11 @@ use crate::php_worker::console::{
     extend_console_application_rust_command, publish_console_application_context,
     register_worker_reverse_application, rust_command_metadata, worker_command_handles,
 };
+use crate::php_worker::error_handler;
 use crate::php_worker::proxy::PhpCommandProxy;
 use crate::php_worker::rpc::dispatch::find_file_in_registered_loaders;
+use crate::php_worker::runtime::{self, PhpRuntime};
 use crate::php_worker::xdebug::is_xdebug_active;
-use crate::php_worker::{error_handler, runtime};
 use crate::plugin::CapabilityArgument;
 use crate::util::{ErrorHandler, Filesystem, HttpDownloader, Platform};
 use bstr::{B, BStr, BString, ByteSlice as _, ByteVec as _};
@@ -2290,34 +2291,38 @@ impl ApplicationHandle {
                                 // declared in the process. A script naming one of those (say
                                 // `Composer\Command\AboutCommand`) is imported as a command by
                                 // PHP but falls through to ScriptAliasCommand here.
-                                let is_command_class = is_string(dummy)
+                                let php = if is_string(dummy)
                                     && find_file_in_registered_loaders(dummy_str)?.is_some()
-                                    && {
-                                        runtime::ensure_composer_php_runtime(|| {
-                                            let cache_dir = match composer_opt {
-                                                Some(ref composer_handle) => {
-                                                    composer_full(composer_handle)
-                                                        .get_config()
-                                                        .get_path("cache-dir")?
-                                                }
-                                                None => {
-                                                    Factory::create_config(Some(io.clone()), None)?
-                                                        .get_path("cache-dir")?
-                                                }
-                                            };
-                                            Ok(path_from_bytes(&cache_dir).to_path_buf())
-                                        })?;
-                                        runtime::autoloading::class_exists(dummy_str.as_bstr())?
-                                            && runtime::autoloading::is_subclass_of(
+                                {
+                                    Some(PhpRuntime::new(match composer_opt {
+                                        Some(ref composer_handle) => {
+                                            composer_full(composer_handle).get_config()
+                                        }
+                                        None => std::rc::Rc::new(Factory::create_config(
+                                            Some(io.clone()),
+                                            None,
+                                        )?),
+                                    }))
+                                } else {
+                                    None
+                                };
+                                let is_command_class =
+                                    match &php {
+                                        Some(php) => php.class_exists(dummy_str.as_bstr(), true)?
+                                            && php.is_subclass_of(
                                                 dummy_str.as_bstr(),
                                                 BStr::new(
                                                     "Symfony\\Component\\Console\\Command\\Command",
                                                 ),
-                                            )?
+                                            )?,
+                                        None => false,
                                     };
                                 let cmd: std::rc::Rc<std::cell::RefCell<dyn SymfonyCommand>> =
                                     if is_command_class {
-                                        if runtime::autoloading::is_subclass_of(
+                                        let php = php
+                                            .as_ref()
+                                            .expect("a command class is found on the PHP runtime");
+                                        if php.is_subclass_of(
                                             dummy_str.as_bstr(),
                                             BStr::new(
                                                 "Symfony\\Component\\Console\\SingleCommandApplication",
@@ -2327,6 +2332,7 @@ impl ApplicationHandle {
                                         }
 
                                         let handle = PhpCommandProxy::instantiate_script_command(
+                                            php,
                                             dummy_str.as_bstr(),
                                             script.as_bstr(),
                                         )?;

@@ -10,13 +10,12 @@ use crate::package::{LockerInterface, PackageInterfaceHandle, RootPackageInterfa
 use crate::php_worker::call::PhpCall;
 use crate::php_worker::codec::encode_class_map_generator_class_map;
 use crate::php_worker::rpc::entity::Call;
-use crate::php_worker::runtime::autoloading;
 use crate::repository::RepositoryInterfaceHandle;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_entity;
 use shirabe_php_rpc::codec::DecodeError;
-use shirabe_php_rpc::{FromRpcValue, PhpThrow, RpcValue, ToRpcValue, codec};
+use shirabe_php_rpc::{FromRpcValue, PhpEntityHandle, PhpThrow, RpcValue, ToRpcValue, codec};
 use shirabe_php_shim::{E_USER_DEPRECATED, PhpMixed, trigger_error};
 
 php_entity! {
@@ -196,10 +195,8 @@ fn class_loader_to_php(
     loader: &ClassLoader,
     vendor_dir: Option<BString>,
 ) -> anyhow::Result<RpcValue> {
-    let handle = autoloading::new_object(
-        BStr::new("Composer\\Autoload\\ClassLoader"),
-        vec![vendor_dir.to_rpc_value()],
-    )?;
+    let handle: PhpEntityHandle = PhpCall::New(BStr::new("Composer\\Autoload\\ClassLoader"))
+        .run(vec![vendor_dir.to_rpc_value()])?;
     let add = |method: &[u8], prefix: &[u8], paths: &[BString]| {
         PhpCall::Method(&handle, BStr::new(method))
             .run::<RpcValue>(vec![

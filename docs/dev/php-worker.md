@@ -40,9 +40,12 @@ those fields. The worker code reading or writing such an array uses the same sna
 
 Notable internal helpers:
 
-- `__shirabe_eval` — runs a Rust-generated PHP snippet and returns its `return` value (used by
-  the `scripts` Command-class execution path and the `_composer_tmp` class-rename path of
-  `PluginManager::registerPackage`).
+- `__shirabe_eval` — runs a PHP snippet and returns its `return` value (used by the
+  `_composer_tmp` class-rename path of `PluginManager::registerPackage`, which `eval()`s the plugin
+  class as Composer does).
+- `__shirabe_run_command_script` — hosts a `scripts` Command class in a throwaway Symfony
+  `Application` and reports how the run ended (the status, the output, and the exception with
+  whether Composer would have caught it).
 - `__shirabe_require` — `require_once` a file (e.g. an autoloader) into the worker, then
   re-prepends the stub autoloader so proxied FQCNs keep resolving to stubs even when the
   required file registered its own prepending autoloader (a Composer `vendor/autoload.php`
@@ -50,6 +53,10 @@ Notable internal helpers:
 - `__shirabe_enable_script_autoloader` — registers the autoloader that resolves classes through
   the Rust-side `ClassLoader`s on the autoload stack via the `__shirabe_find_file` runtime
   service.
+
+`php_worker::runtime::PhpRuntime` runs Composer's, a plugin's or a script's PHP code: each of its
+methods loads the Composer PHP runtime with `__shirabe_require` and turns the script autoloader on
+first, once per worker session.
 - `__shirabe_composer_require` — the body of `\Composer\Autoload\composerRequire`, sharing
   its `$GLOBALS['__composer_autoload_files']` guard (files-autoload entries of plugin
   packages).

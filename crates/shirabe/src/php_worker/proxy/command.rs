@@ -4,7 +4,7 @@ use crate::command::{BaseCommand, BaseCommandData};
 use crate::delegate_base_command_trait_impls_to_inner;
 use crate::php_worker::call::PhpCall;
 use crate::php_worker::console::console_application_context;
-use crate::php_worker::runtime;
+use crate::php_worker::runtime::{self, PhpRuntime};
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_rpc::{FromRpcValue, PhpEntityHandle, RpcValue};
 use shirabe_php_shim::{PhpClass, PhpMixed, RuntimeException, ToPhpString, bformat};
@@ -85,13 +85,13 @@ impl PhpCommandProxy {
         Self::build(handle, proxy_command)
     }
 
-    /// `new $class($name)` for a command class named by a `composer.json` script, with the
-    /// script autoloader active.
+    /// `new $class($name)` for a command class named by a `composer.json` script.
     pub(crate) fn instantiate_script_command(
+        runtime: &PhpRuntime,
         class: &BStr,
         name: &BStr,
     ) -> anyhow::Result<PhpEntityHandle> {
-        runtime::autoloading::new_object(class, vec![RpcValue::string(name)])
+        runtime.new_object(class, vec![RpcValue::string(name)])
     }
 
     /// `$command->getName()` on a command entity no proxy is built for yet.

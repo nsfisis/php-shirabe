@@ -10,16 +10,14 @@ use crate::config::Config;
 use crate::io::IOInterface;
 use crate::php_worker::call::PhpCall;
 use crate::php_worker::rpc::entity::entity_value;
-use crate::php_worker::runtime;
+use crate::php_worker::runtime::PhpRuntime;
 use crate::php_worker::throwable::throw_into_error;
 use crate::util::StreamContextOptions;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_rpc::codec::DecodeError;
 use shirabe_php_rpc::{FromRpcValue, PhpEntityHandle, RpcValue, ToRpcValue, codec};
-use shirabe_php_shim::{
-    PhpMixed, path_from_bytes, path_to_bytes, php_regex, php_str, preg_match, utf8_text,
-};
+use shirabe_php_shim::{PhpMixed, path_to_bytes, php_regex, php_str, preg_match, utf8_text};
 
 const CLASS: &BStr = php_str(b"Composer\\Util\\RemoteFilesystem");
 
@@ -142,16 +140,15 @@ impl RemoteFilesystem {
             return Ok(entity);
         }
 
-        runtime::ensure_composer_php_runtime(|| {
-            let cache_dir = self.config.get_path("cache-dir")?;
-            Ok(path_from_bytes(&cache_dir).to_path_buf())
-        })?;
-        let handle: PhpEntityHandle = PhpCall::New(CLASS).run(vec![
-            entity_value(&self.io).map_err(throw_into_error)?,
-            entity_value(&self.config).map_err(throw_into_error)?,
-            self.options.clone().to_rpc_value(),
-            RpcValue::Bool(self.disable_tls),
-        ])?;
+        let handle: PhpEntityHandle = PhpRuntime::new(self.config.clone()).new_object(
+            CLASS,
+            vec![
+                entity_value(&self.io).map_err(throw_into_error)?,
+                entity_value(&self.config).map_err(throw_into_error)?,
+                self.options.clone().to_rpc_value(),
+                RpcValue::Bool(self.disable_tls),
+            ],
+        )?;
 
         Ok(self.entity.get_or_init(|| handle))
     }
