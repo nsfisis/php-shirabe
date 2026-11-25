@@ -43,6 +43,8 @@ pub struct ProcessExecutor {
     /// child process instead (same design as HttpDownloader).
     semaphore: std::cell::RefCell<std::rc::Rc<tokio::sync::Semaphore>>,
     allow_async: std::cell::Cell<bool>,
+    /// What the jobs this executor runs are counted against.
+    job_owner: JobOwner,
     /// Test-only mock state. `None` in production; set via [`ProcessExecutor::__expects`] in tests.
     /// Mirrors `composer/tests/Composer/Test/Mock/ProcessExecutorMock.php`.
     mock: Option<std::cell::RefCell<ProcessExecutorMockState>>,
@@ -180,10 +182,17 @@ impl ProcessExecutor {
             max_jobs: std::cell::Cell::new(10),
             semaphore: std::cell::RefCell::new(std::rc::Rc::new(tokio::sync::Semaphore::new(10))),
             allow_async: std::cell::Cell::new(false),
+            job_owner: JobOwner::new(),
             mock: None,
         };
         this.reset_max_jobs();
         this
+    }
+
+    /// What the jobs this executor runs are counted against.
+    #[php(skip)]
+    pub(crate) fn job_owner(&self) -> JobOwner {
+        self.job_owner
     }
 
     /// runs a process on the commandline
@@ -583,7 +592,7 @@ impl ProcessExecutor {
     where
         C: IntoExecCommand,
     {
-        let owner = JobOwner::of_process_executor(self);
+        let owner = self.job_owner;
         let job = self.execute_async_job(command, cwd, None);
         Box::pin(async move {
             let _recorded = record_internal_job(owner, None);

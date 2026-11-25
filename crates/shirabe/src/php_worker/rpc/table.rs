@@ -9,11 +9,11 @@ use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_rpc::codec::DecodeError;
 use shirabe_php_rpc::{FromRpcValue, PhpThrow, RpcValue, codec};
-use shirabe_php_shim::bformat;
+use shirabe_php_shim::{RcIdentity, bformat};
 
 /// A Rust entity table entry: one registered entity, whatever its kind.
 trait Slot: std::fmt::Debug {
-    fn address(&self) -> *const ();
+    fn identity(&self) -> RcIdentity;
     fn call(
         &self,
         method: &BStr,
@@ -33,14 +33,14 @@ impl<H: Entity> std::fmt::Debug for Registered<H> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Registered")
             .field("class", &BStr::new(self.class.name))
-            .field("address", &self.entity.address())
+            .field("identity", &self.entity.identity())
             .finish()
     }
 }
 
 impl<H: Entity> Slot for Registered<H> {
-    fn address(&self) -> *const () {
-        self.entity.address()
+    fn identity(&self) -> RcIdentity {
+        self.entity.identity()
     }
 
     fn call(
@@ -84,21 +84,21 @@ impl<H: Entity> Slot for Registered<H> {
 #[derive(Debug, Default)]
 pub(crate) struct RustEntityTable {
     slots: IndexMap<u64, std::rc::Rc<dyn Slot>>,
-    /// `Slot::address` => Rust entity id.
-    by_address: IndexMap<usize, u64>,
+    /// `Slot::identity` => Rust entity id.
+    by_identity: IndexMap<RcIdentity, u64>,
 }
 
 impl RustEntityTable {
     /// The Rust entity id `slot`'s entity is registered under, registering it if it is not yet.
-    /// `same_kind` tells whether the slot already registered at that address holds the same kind
+    /// `same_kind` tells whether the slot already registered for that identity holds the same kind
     /// of entity.
     fn intern(
         &mut self,
         slot: std::rc::Rc<dyn Slot>,
         same_kind: impl FnOnce(&dyn Slot) -> bool,
     ) -> (u64, std::rc::Rc<dyn Slot>) {
-        let address = slot.address() as usize;
-        if let Some(entity_id) = self.by_address.get(&address) {
+        let identity = slot.identity();
+        if let Some(entity_id) = self.by_identity.get(&identity) {
             let existing = self.slots[entity_id].clone();
             // One PHP object belongs to one class, so one allocation crossing as two kinds of
             // entity is a bug of the Rust side.
@@ -110,13 +110,13 @@ impl RustEntityTable {
         }
         let entity_id = shirabe_php_rpc::alloc_entity_id();
         self.slots.insert(entity_id, slot.clone());
-        self.by_address.insert(address, entity_id);
+        self.by_identity.insert(identity, entity_id);
         (entity_id, slot)
     }
 
     fn release(&mut self, entity_id: u64) -> Option<std::rc::Rc<dyn Slot>> {
         let slot = self.slots.shift_remove(&entity_id)?;
-        self.by_address.shift_remove(&(slot.address() as usize));
+        self.by_identity.shift_remove(&slot.identity());
         Some(slot)
     }
 }
@@ -124,8 +124,7 @@ impl RustEntityTable {
 /// The Rust entity table of this thread's worker session. Entries are strong references held
 /// while the child-side stub lives; a ReleaseHandle notification (sent by the stub's
 /// `__destruct`) removes the entry. Ids are monotonically increasing and never reused, so a
-/// released id can never be confused with a later entity (no generation counter is needed). A
-/// slot holds its entity strongly, so the address of a registered entity is not reused either.
+/// released id can never be confused with a later entity (no generation counter is needed).
 ///
 /// An entity that holds a PHP entity handle, directly or not, keeps a PHP object alive whose stub
 /// keeps the entity alive in turn. The cycle spans both processes, so neither side collects it,

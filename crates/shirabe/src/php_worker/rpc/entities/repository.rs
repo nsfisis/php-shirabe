@@ -11,13 +11,13 @@ use bstr::{BString, ByteSlice as _};
 use shirabe_php_binding_macros::php_entity;
 use shirabe_php_rpc::codec::DecodeError;
 use shirabe_php_rpc::{PhpThrow, RpcValue, ToRpcValue};
-use shirabe_php_shim::bformat;
+use shirabe_php_shim::{RcIdentity, bformat};
 
 // TODO(plugin): the remaining RepositoryInterface surface is widened on demand.
 php_entity! {
     handle: RepositoryInterfaceHandle,
     type_error: "a repository",
-    identity: |repository| repository.ptr_id() as *const (),
+    identity: |repository| RcIdentity::of(repository.as_rc()),
     class_of: |repository| {
         repository.borrow().php_class().map(|class| &**class).ok_or_else(|| {
             // TODO(plugin): the remaining repository classes get stubs on demand.

@@ -183,7 +183,6 @@ fn execute_async(
         };
     Ok(job::register(
         JobOwner::process_executor(process),
-        process.clone(),
         started,
         // TODO(async): cancelling drops the future and the `Process` in it, whose drop stops
         // the child with SIGTERM; PHP sends SIGINT first and then calls `stop(1)`.

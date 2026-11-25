@@ -75,7 +75,6 @@ fn add_job(
             let method = call.method().to_owned();
             Ok(job::register(
                 JobOwner::http_downloader(downloader),
-                downloader.clone(),
                 started,
                 error_throw(
                     BStr::new(""),

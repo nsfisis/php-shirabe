@@ -19,33 +19,27 @@ use shirabe_php_rpc::{PhpThrow, RpcValue};
 use shirabe_php_shim::bformat;
 
 /// The service a job is counted against: the one whose `countActiveJobs()` reports it and whose
-/// tick drives it.
+/// tick drives it. Each `HttpDownloader` and `ProcessExecutor` gets a key of its own when it is
+/// built, never given to another service.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct JobOwner(usize);
+pub(crate) struct JobOwner(u64);
 
 impl JobOwner {
+    pub(crate) fn new() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+
     pub(crate) fn http_downloader(
         downloader: &std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
     ) -> Self {
-        Self(downloader.as_ptr() as usize)
-    }
-
-    /// The same key as [`JobOwner::http_downloader`], for code that only has the downloader the
-    /// shared cell holds.
-    pub(crate) fn of_http_downloader(downloader: &HttpDownloader) -> Self {
-        Self(downloader as *const HttpDownloader as usize)
+        downloader.borrow().job_owner()
     }
 
     pub(crate) fn process_executor(
         process: &std::rc::Rc<std::cell::RefCell<ProcessExecutor>>,
     ) -> Self {
-        Self(process.as_ptr() as usize)
-    }
-
-    /// The same key as [`JobOwner::process_executor`], for code that only has the executor the
-    /// shared cell holds.
-    pub(crate) fn of_process_executor(process: &ProcessExecutor) -> Self {
-        Self(process as *const ProcessExecutor as usize)
+        process.borrow().job_owner()
     }
 }
 
@@ -60,9 +54,6 @@ struct RustJob {
     started: std::rc::Rc<std::cell::Cell<bool>>,
     /// What the canceller of the job's promise throws when the job had started.
     canceled: PhpThrow,
-    /// Keeps the owner's address from being reused for another service while the job is counted
-    /// against it.
-    _owner_entity: std::rc::Rc<dyn std::any::Any>,
 }
 
 /// A PHP-owned promise: one plugin code handed to the Rust side, settled by the worker.
@@ -117,7 +108,6 @@ static NEXT_PROMISE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::Atomic
 /// worker builds for it.
 pub(crate) fn register(
     owner: JobOwner,
-    owner_entity: std::rc::Rc<dyn std::any::Any>,
     started: std::rc::Rc<std::cell::Cell<bool>>,
     canceled: PhpThrow,
     future: std::pin::Pin<Box<dyn std::future::Future<Output = Result<RpcValue, PhpThrow>>>>,
@@ -131,7 +121,6 @@ pub(crate) fn register(
                 future: Some(future),
                 started,
                 canceled,
-                _owner_entity: owner_entity,
             },
         );
     });

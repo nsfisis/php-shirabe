@@ -56,7 +56,6 @@ fn job(
     let downloader = graph_http_downloader(dm)?;
     Ok(JobContext {
         owner: JobOwner::http_downloader(&downloader),
-        owner_entity: downloader,
         // TODO(async): Composer's cancel reaches the request or the process at the root of the
         // chain and rejects with that job's own exception; the root is not known here.
         canceled: error_throw(

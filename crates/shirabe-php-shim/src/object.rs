@@ -61,3 +61,40 @@ impl<T: std::fmt::Debug> std::fmt::Debug for PhpProp<T> {
         }
     }
 }
+
+/// The identity of a shared object: PHP's `===` on two objects. Two identities are equal exactly
+/// when they stand for the same allocation. An identity holds the allocation it stands for, so the
+/// allocation cannot be freed, and its address reused by another object, while the identity lives.
+pub struct RcIdentity {
+    address: *const (),
+    _allocation: Box<dyn std::any::Any>,
+}
+
+impl RcIdentity {
+    pub fn of<T: ?Sized + 'static>(rc: &std::rc::Rc<T>) -> Self {
+        Self {
+            address: std::rc::Rc::as_ptr(rc).cast(),
+            _allocation: Box::new(rc.clone()),
+        }
+    }
+}
+
+impl PartialEq for RcIdentity {
+    fn eq(&self, other: &Self) -> bool {
+        self.address == other.address
+    }
+}
+
+impl Eq for RcIdentity {}
+
+impl std::hash::Hash for RcIdentity {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.address.hash(state);
+    }
+}
+
+impl std::fmt::Debug for RcIdentity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("RcIdentity").field(&self.address).finish()
+    }
+}

@@ -11,6 +11,8 @@ use shirabe_symfony_console::helper::ProgressBar;
 pub struct Loop {
     http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
     process_executor: Option<std::rc::Rc<std::cell::RefCell<ProcessExecutor>>>,
+    /// The services whose jobs a wait waits for.
+    job_owners: Vec<JobOwner>,
 }
 
 impl Loop {
@@ -24,9 +26,14 @@ impl Loop {
             pe.borrow_mut().enable_async();
         });
 
+        let mut job_owners = vec![JobOwner::http_downloader(&http_downloader)];
+        if let Some(process_executor) = &process_executor {
+            job_owners.push(JobOwner::process_executor(process_executor));
+        }
         Self {
             http_downloader,
             process_executor,
+            job_owners,
         }
     }
 
@@ -49,7 +56,7 @@ impl Loop {
     ) -> anyhow::Result<()> {
         let mut pending: futures::stream::FuturesUnordered<_> = promises.into_iter().collect();
         let mut uncaught: Option<anyhow::Error> = None;
-        let owners = self.job_owners();
+        let owners = self.job_owners.clone();
         // The awaits a wait further up the stack is parked on are not this group's.
         let parked_before = job::parked_php_promises();
         let mut progress_started = false;
@@ -133,25 +140,18 @@ impl Loop {
     }
 
     fn count_active_jobs(&self) -> i64 {
-        self.job_owners()
-            .into_iter()
+        self.job_owners
+            .iter()
+            .copied()
             .map(job::count_active_jobs)
             .sum()
-    }
-
-    fn job_owners(&self) -> Vec<JobOwner> {
-        let mut owners = vec![JobOwner::http_downloader(&self.http_downloader)];
-        if let Some(process_executor) = &self.process_executor {
-            owners.push(JobOwner::process_executor(process_executor));
-        }
-        owners
     }
 
     pub fn abort_jobs(&self) {
         // TODO(async): only the requests the Rust side awaits on the downloader are cancelled.
         // PHP cancels every promise of the groups being waited on, which also reaches the
         // processes they started.
-        job::abort_internal_jobs(Some(&self.job_owners()));
+        job::abort_internal_jobs(Some(&self.job_owners));
     }
 }
 

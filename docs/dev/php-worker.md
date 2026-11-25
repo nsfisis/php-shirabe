@@ -233,8 +233,9 @@ is its identity, the PHP class it appears as in the worker, and optionally its c
 entity is handed to the child only through `entity_value`, which registers it and builds the Rust
 entity handle from the class `Entity::class` chose, and is read back as `EntityArg<H>`.
 
-The table interns by address, so the same shared instance is always sent with the same Rust entity
-id (`===` in the child). The class is fixed when the entity is registered, as the child fixes the class of the stub
+The table interns by identity (`Entity::identity`, a `shirabe_php_shim::RcIdentity` holding the
+allocation), so the same shared instance is always sent with the same Rust entity id (`===` in the
+child). The class is fixed when the entity is registered, as the child fixes the class of the stub
 it builds for a Rust entity id.
 
 ### Forwarding classes

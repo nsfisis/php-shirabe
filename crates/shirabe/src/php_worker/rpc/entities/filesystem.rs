@@ -59,7 +59,6 @@ mod promise {
             }
             std::task::Poll::Pending => Ok(job::register(
                 JobOwner::process_executor(&executor),
-                executor,
                 std::rc::Rc::new(std::cell::Cell::new(true)),
                 PhpThrow::runtime("Aborted process"),
                 Box::pin(async move {

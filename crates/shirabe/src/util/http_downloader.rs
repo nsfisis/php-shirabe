@@ -31,6 +31,8 @@ pub struct HttpDownloader {
     /// Replaces PHP's `$runningJobs`/`$maxJobs` counters: a permit is held for the duration of
     /// each in-flight request and released when it settles.
     semaphore: std::rc::Rc<tokio::sync::Semaphore>,
+    /// What the jobs this downloader runs are counted against.
+    job_owner: JobOwner,
     /// Takes the http(s) requests, in the place of Composer's `?CurlDownloader`.
     native: Option<std::rc::Rc<NativeHttpDownloader>>,
     /// Takes `file://` URLs and local paths, which Composer hands to its `RemoteFilesystem`.
@@ -143,6 +145,7 @@ impl HttpDownloader {
             config,
             options: self_options,
             semaphore: std::rc::Rc::new(tokio::sync::Semaphore::new(max_jobs as usize)),
+            job_owner: JobOwner::new(),
             native,
             local,
             rfs,
@@ -243,7 +246,7 @@ impl HttpDownloader {
             .await;
         }
         let (abort_handle, abort_registration) = futures::future::AbortHandle::new_pair();
-        let _recorded = record_internal_job(JobOwner::of_http_downloader(self), Some(abort_handle));
+        let _recorded = record_internal_job(self.job_owner, Some(abort_handle));
         let request = Self::download_with_native(
             self.semaphore.clone(),
             self.native.clone().unwrap(),
@@ -615,6 +618,12 @@ impl HttpDownloader {
         extension_loaded("curl")
     }
 
+    /// What the jobs this downloader runs are counted against.
+    #[php(skip)]
+    pub(crate) fn job_owner(&self) -> JobOwner {
+        self.job_owner
+    }
+
     /// For testing only. Builds an HttpDownloader whose request methods are fully
     /// short-circuited by the mock (see [`HttpDownloader::__expects`]), without
     /// constructing the native downloader. Mirrors HttpDownloaderMock, which
@@ -632,6 +641,7 @@ impl HttpDownloader {
             config,
             options: StreamContextOptions::new(),
             semaphore: std::rc::Rc::new(tokio::sync::Semaphore::new(12)),
+            job_owner: JobOwner::new(),
             native: None,
             disabled: false,
             allow_async: false,

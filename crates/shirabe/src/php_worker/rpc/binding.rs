@@ -347,7 +347,6 @@ const fn bytes_eq(a: &[u8], b: &[u8]) -> bool {
 /// `job::register`.
 pub(crate) struct JobContext {
     pub(crate) owner: JobOwner,
-    pub(crate) owner_entity: std::rc::Rc<dyn std::any::Any>,
     pub(crate) canceled: PhpThrow,
 }
 
@@ -374,13 +373,7 @@ pub(crate) fn register_job(
     >,
 ) -> RpcValue {
     let started = std::rc::Rc::new(std::cell::Cell::new(false));
-    job::register(
-        job.owner,
-        job.owner_entity,
-        started.clone(),
-        job.canceled,
-        future(started),
-    )
+    job::register(job.owner, started.clone(), job.canceled, future(started))
 }
 
 /// Whether one handle forwards both an `async fn` and a `&mut self` method: the former holds its
