@@ -317,7 +317,7 @@ impl RequireCommand {
         let command_event_name = command_event.get_name().to_owned();
         composer.get_event_dispatcher().dispatch(
             Some(command_event_name.as_ref()),
-            Some(std::rc::Rc::new(std::cell::RefCell::new(command_event))),
+            Some(std::rc::Rc::new(command_event)),
         )?;
 
         composer.get_installation_manager().set_output_progress(

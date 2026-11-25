@@ -7,20 +7,21 @@ use crate::repository::RepositoryInterfaceHandle;
 use bstr::BString;
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
+use shirabe_php_shim::PhpProp;
 
 #[derive(Debug)]
 pub struct PrePoolCreateEvent {
     inner: Event,
     repositories: Vec<RepositoryInterfaceHandle>,
-    request: Request,
+    request: PhpProp<Request>,
     acceptable_stabilities: IndexMap<BString, i64>,
     stability_flags: IndexMap<BString, i64>,
     root_aliases: IndexMap<BString, IndexMap<BString, IndexMap<BString, BString>>>,
     root_references: IndexMap<BString, BString>,
     // TODO(type-model): PoolBuilder's package array keeps the keys of the entries it unset, which
     // a listener sees in PHP; the list here is reindexed.
-    packages: Vec<BasePackageHandle>,
-    unacceptable_fixed_packages: Vec<BasePackageHandle>,
+    packages: PhpProp<Vec<BasePackageHandle>>,
+    unacceptable_fixed_packages: PhpProp<Vec<BasePackageHandle>>,
 }
 
 #[php_binding(r"Composer\Plugin\PrePoolCreateEvent", members = instance)]
@@ -44,13 +45,13 @@ impl PrePoolCreateEvent {
         Self {
             inner: Event::new(name, vec![], EventFlags::default()),
             repositories,
-            request,
+            request: PhpProp::new(request),
             acceptable_stabilities,
             stability_flags,
             root_aliases,
             root_references,
-            packages,
-            unacceptable_fixed_packages,
+            packages: PhpProp::new(packages),
+            unacceptable_fixed_packages: PhpProp::new(unacceptable_fixed_packages),
         }
     }
 
@@ -58,10 +59,9 @@ impl PrePoolCreateEvent {
         &self.repositories
     }
 
-    #[php(skip)]
-    pub fn get_request(&self) -> &Request {
-        &self.request
-    }
+    // TODO(type-model): `getRequest()` is not ported. The event holds the request in a PhpProp,
+    // which hands out no reference, and `Request` is not shared, so a listener cannot see the
+    // object the solver goes on to use.
 
     /// Hands back the request the event was built with. `PoolBuilder` lends the event the
     /// `Request` it is building the pool for, which PHP shares by reference, and takes it back
@@ -70,8 +70,8 @@ impl PrePoolCreateEvent {
     /// TODO(plugin): the event is left holding an empty request, so a listener that keeps the
     /// event past its dispatch no longer reaches the request the solver goes on to use; sharing
     /// it needs the `Request` in shared ownership once it crosses the boundary at all.
-    pub(crate) fn take_request(&mut self) -> Request {
-        std::mem::replace(&mut self.request, Request::new(None))
+    pub(crate) fn take_request(&self) -> Request {
+        self.request.replace(Request::new(None))
     }
 
     pub fn get_acceptable_stabilities(&self) -> &IndexMap<BString, i64> {
@@ -92,20 +92,20 @@ impl PrePoolCreateEvent {
         &self.root_references
     }
 
-    pub fn get_packages(&self) -> &Vec<BasePackageHandle> {
-        &self.packages
+    pub fn get_packages(&self) -> Vec<BasePackageHandle> {
+        self.packages.cloned()
     }
 
-    pub fn get_unacceptable_fixed_packages(&self) -> &Vec<BasePackageHandle> {
-        &self.unacceptable_fixed_packages
+    pub fn get_unacceptable_fixed_packages(&self) -> Vec<BasePackageHandle> {
+        self.unacceptable_fixed_packages.cloned()
     }
 
-    pub fn set_packages(&mut self, packages: Vec<BasePackageHandle>) {
-        self.packages = packages;
+    pub fn set_packages(&self, packages: Vec<BasePackageHandle>) {
+        self.packages.set(packages);
     }
 
-    pub fn set_unacceptable_fixed_packages(&mut self, packages: Vec<BasePackageHandle>) {
-        self.unacceptable_fixed_packages = packages;
+    pub fn set_unacceptable_fixed_packages(&self, packages: Vec<BasePackageHandle>) {
+        self.unacceptable_fixed_packages.set(packages);
     }
 }
 

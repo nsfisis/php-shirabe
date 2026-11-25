@@ -825,9 +825,7 @@ pub fn base_command_initialize(
         let dispatcher = composer.get_event_dispatcher();
         dispatcher.dispatch(
             Some(pre_command_run_event_name.as_ref()),
-            Some(std::rc::Rc::new(std::cell::RefCell::new(
-                pre_command_run_event,
-            ))),
+            Some(std::rc::Rc::new(pre_command_run_event)),
         )?;
     }
 

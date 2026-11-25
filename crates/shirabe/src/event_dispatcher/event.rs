@@ -3,14 +3,14 @@
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
-use shirabe_php_shim::PhpMixed;
+use shirabe_php_shim::{PhpMixed, PhpProp};
 
 #[derive(Debug)]
 pub struct Event {
     name: BString,
     args: Vec<BString>,
     flags: EventFlags,
-    propagation_stopped: bool,
+    propagation_stopped: PhpProp<bool>,
 }
 
 impl Event {
@@ -19,7 +19,7 @@ impl Event {
             name: name.into(),
             args,
             flags,
-            propagation_stopped: false,
+            propagation_stopped: PhpProp::new(false),
         }
     }
 
@@ -40,11 +40,11 @@ impl Event {
     }
 
     pub fn is_propagation_stopped(&self) -> bool {
-        self.propagation_stopped
+        self.propagation_stopped.cloned()
     }
 
-    pub fn stop_propagation(&mut self) {
-        self.propagation_stopped = true;
+    pub fn stop_propagation(&self) {
+        self.propagation_stopped.set(true);
     }
 }
 
@@ -92,7 +92,6 @@ pub trait EventInterface: std::fmt::Debug {
     /// For downcasting to the concrete event type (PHP `instanceof`), mirroring
     /// `IOInterface::as_any`.
     fn as_any(&self) -> &dyn std::any::Any;
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any;
     /// The PHP class this event crosses the plugin boundary as, or `None` for an event with no
     /// proxy stub.
     fn php_class(&self) -> Option<&'static BStr>;
@@ -105,15 +104,11 @@ pub trait EventInterface: std::fmt::Debug {
     fn get_arguments(&self) -> &Vec<BString>;
     fn get_flags(&self) -> &EventFlags;
     fn is_propagation_stopped(&self) -> bool;
-    fn stop_propagation(&mut self);
+    fn stop_propagation(&self);
 }
 
 impl EventInterface for Event {
     fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
         self
     }
 
@@ -134,11 +129,11 @@ impl EventInterface for Event {
     }
 
     fn is_propagation_stopped(&self) -> bool {
-        self.propagation_stopped
+        self.propagation_stopped.cloned()
     }
 
-    fn stop_propagation(&mut self) {
-        self.propagation_stopped = true;
+    fn stop_propagation(&self) {
+        self.propagation_stopped.set(true);
     }
 }
 
@@ -157,10 +152,6 @@ macro_rules! delegate_event_interface_to_inner {
     (@impl $Type:ty, $field:ident, $php_class:literal $(, $dev_mode:item)?) => {
         impl crate::event_dispatcher::EventInterface for $Type {
             fn as_any(&self) -> &dyn std::any::Any {
-                self
-            }
-
-            fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
                 self
             }
 
@@ -186,7 +177,7 @@ macro_rules! delegate_event_interface_to_inner {
                 self.$field.is_propagation_stopped()
             }
 
-            fn stop_propagation(&mut self) {
+            fn stop_propagation(&self) {
                 self.$field.stop_propagation();
             }
         }

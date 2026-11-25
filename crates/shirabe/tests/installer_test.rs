@@ -163,7 +163,7 @@ impl EventDispatcherInterface for StubEventDispatcher {
     fn dispatch(
         &self,
         _event_name: Option<&bstr::BStr>,
-        _event: Option<std::rc::Rc<std::cell::RefCell<dyn EventInterface>>>,
+        _event: Option<std::rc::Rc<dyn EventInterface>>,
     ) -> anyhow::Result<i64> {
         Ok(0)
     }

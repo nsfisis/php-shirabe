@@ -2711,7 +2711,7 @@ impl ComposerRepository {
             let attempt: anyhow::Result<()> = (|| -> anyhow::Result<()> {
                 let mut options = self.options.clone();
                 if let Some(dispatcher) = self.event_dispatcher.as_ref() {
-                    let mut pre_file_download_event = PreFileDownloadEvent::new(
+                    let pre_file_download_event = PreFileDownloadEvent::new(
                         PluginEvents::PRE_FILE_DOWNLOAD.to_php_string(),
                         self.http_downloader.clone(),
                         filename.clone(),
@@ -2721,15 +2721,13 @@ impl ComposerRepository {
                     pre_file_download_event.set_transport_options(self.options.clone());
                     let pre_file_download_event_name =
                         pre_file_download_event.get_name().to_owned();
-                    let pre_file_download_event =
-                        std::rc::Rc::new(std::cell::RefCell::new(pre_file_download_event));
+                    let pre_file_download_event = std::rc::Rc::new(pre_file_download_event);
                     dispatcher.dispatch(
                         Some(pre_file_download_event_name.as_ref()),
                         Some(pre_file_download_event.clone()),
                     )?;
-                    let pre_file_download_event = pre_file_download_event.borrow();
-                    filename = BString::from(pre_file_download_event.get_processed_url());
-                    options = pre_file_download_event.get_transport_options().clone();
+                    filename = pre_file_download_event.get_processed_url();
+                    options = pre_file_download_event.get_transport_options();
                 }
 
                 let mut response = self.http_downloader.get(&filename, options)?;
@@ -2766,9 +2764,7 @@ impl ComposerRepository {
                         post_file_download_event.get_name().to_owned();
                     dispatcher.dispatch(
                         Some(post_file_download_event_name.as_ref()),
-                        Some(std::rc::Rc::new(std::cell::RefCell::new(
-                            post_file_download_event,
-                        ))),
+                        Some(std::rc::Rc::new(post_file_download_event)),
                     )?;
                 }
 
@@ -2876,7 +2872,7 @@ impl ComposerRepository {
         let result: anyhow::Result<FetchFileIfLastModifiedResult> = (|| {
             let mut options = self.options.clone();
             if let Some(dispatcher) = self.event_dispatcher.as_ref() {
-                let mut pre_file_download_event = PreFileDownloadEvent::new(
+                let pre_file_download_event = PreFileDownloadEvent::new(
                     PluginEvents::PRE_FILE_DOWNLOAD.to_php_string(),
                     self.http_downloader.clone(),
                     filename.clone(),
@@ -2885,15 +2881,13 @@ impl ComposerRepository {
                 );
                 pre_file_download_event.set_transport_options(self.options.clone());
                 let pre_file_download_event_name = pre_file_download_event.get_name().to_owned();
-                let pre_file_download_event =
-                    std::rc::Rc::new(std::cell::RefCell::new(pre_file_download_event));
+                let pre_file_download_event = std::rc::Rc::new(pre_file_download_event);
                 dispatcher.dispatch(
                     Some(pre_file_download_event_name.as_ref()),
                     Some(pre_file_download_event.clone()),
                 )?;
-                let pre_file_download_event = pre_file_download_event.borrow();
-                filename = BString::from(pre_file_download_event.get_processed_url());
-                options = pre_file_download_event.get_transport_options().clone();
+                filename = pre_file_download_event.get_processed_url();
+                options = pre_file_download_event.get_transport_options();
             }
 
             // cast http.header to array, then append
@@ -2921,9 +2915,7 @@ impl ComposerRepository {
                 let post_file_download_event_name = post_file_download_event.get_name().to_owned();
                 dispatcher.dispatch(
                     Some(post_file_download_event_name.as_ref()),
-                    Some(std::rc::Rc::new(std::cell::RefCell::new(
-                        post_file_download_event,
-                    ))),
+                    Some(std::rc::Rc::new(post_file_download_event)),
                 )?;
             }
 
@@ -3006,7 +2998,7 @@ impl ComposerRepository {
         let mut filename = BString::from(filename);
         let mut options = self.options.clone();
         if let Some(dispatcher) = self.event_dispatcher.as_ref() {
-            let mut pre_file_download_event = PreFileDownloadEvent::new(
+            let pre_file_download_event = PreFileDownloadEvent::new(
                 PluginEvents::PRE_FILE_DOWNLOAD.to_php_string(),
                 self.http_downloader.clone(),
                 filename.clone(),
@@ -3015,15 +3007,13 @@ impl ComposerRepository {
             );
             pre_file_download_event.set_transport_options(self.options.clone());
             let pre_file_download_event_name = pre_file_download_event.get_name().to_owned();
-            let pre_file_download_event =
-                std::rc::Rc::new(std::cell::RefCell::new(pre_file_download_event));
+            let pre_file_download_event = std::rc::Rc::new(pre_file_download_event);
             dispatcher.dispatch(
                 Some(pre_file_download_event_name.as_ref()),
                 Some(pre_file_download_event.clone()),
             )?;
-            let pre_file_download_event = pre_file_download_event.borrow();
-            filename = BString::from(pre_file_download_event.get_processed_url());
-            options = pre_file_download_event.get_transport_options().clone();
+            filename = pre_file_download_event.get_processed_url();
+            options = pre_file_download_event.get_transport_options();
         }
 
         if let Some(last_modified_time) = last_modified_time {
@@ -3083,9 +3073,7 @@ impl ComposerRepository {
             let post_file_download_event_name = post_file_download_event.get_name().to_owned();
             dispatcher.dispatch(
                 Some(post_file_download_event_name.as_ref()),
-                Some(std::rc::Rc::new(std::cell::RefCell::new(
-                    post_file_download_event,
-                ))),
+                Some(std::rc::Rc::new(post_file_download_event)),
             )?;
         }
 

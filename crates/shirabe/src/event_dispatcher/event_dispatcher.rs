@@ -60,7 +60,7 @@ pub trait CallableObject: std::any::Any + std::fmt::Debug {
     fn call_method_with_event(
         &self,
         method_name: &BStr,
-        event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
+        event: &std::rc::Rc<dyn EventInterface>,
     ) -> anyhow::Result<bool>;
 
     /// PHP: `$object === $other`.
@@ -201,16 +201,15 @@ impl EventDispatcher {
     pub fn dispatch(
         &self,
         event_name: Option<&BStr>,
-        event: Option<std::rc::Rc<std::cell::RefCell<dyn EventInterface>>>,
+        event: Option<std::rc::Rc<dyn EventInterface>>,
     ) -> anyhow::Result<i64> {
         match event {
             None => {
                 let name = event_name.ok_or_else(|| -> anyhow::Error {
                     InvalidArgumentException::new(BString::from("If no $event is passed in to Composer\\EventDispatcher\\EventDispatcher::dispatch you have to pass in an $eventName, got null.")).into()
                 })?;
-                let event: std::rc::Rc<std::cell::RefCell<dyn EventInterface>> = std::rc::Rc::new(
-                    std::cell::RefCell::new(Event::new(name, Vec::new(), EventFlags::default())),
-                );
+                let event: std::rc::Rc<dyn EventInterface> =
+                    std::rc::Rc::new(Event::new(name, Vec::new(), EventFlags::default()));
                 self.do_dispatch(&event)
             }
             Some(event) => self.do_dispatch(&event),
@@ -299,17 +298,14 @@ impl EventDispatcher {
     }
 
     /// Triggers the listeners of an event.
-    fn do_dispatch(
-        &self,
-        event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
-    ) -> anyhow::Result<i64> {
+    fn do_dispatch(&self, event: &std::rc::Rc<dyn EventInterface>) -> anyhow::Result<i64> {
         if boolval(&Platform::get_env("COMPOSER_DEBUG_EVENTS")) {
             // TODO(plugin): PackageEvent / CommandEvent / PreCommandRunEvent specialization
             // requires polymorphic dispatch; the simple Event branch is sufficient for now.
             let details: Option<BString> = None;
             self.io.write_error(bformat!(
                 "Dispatching <info>{}</info>{} event",
-                event.borrow().get_name(),
+                event.get_name(),
                 details
                     .as_ref()
                     .map(|d| bformat!(" ({d})"))
@@ -317,9 +313,9 @@ impl EventDispatcher {
             ));
         }
 
-        let listeners = self.get_listeners(&*event.borrow());
+        let listeners = self.get_listeners(&**event);
 
-        self.push_event(&*event.borrow())?;
+        self.push_event(&**event)?;
 
         let result = self.do_dispatch_body(event, listeners);
 
@@ -334,17 +330,17 @@ impl EventDispatcher {
 
     fn do_dispatch_body(
         &self,
-        event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
+        event: &std::rc::Rc<dyn EventInterface>,
         listeners: Vec<Callable>,
     ) -> anyhow::Result<i64> {
         // An event's name, arguments and flags are fixed at construction.
-        let event_name = event.borrow().get_name().to_owned();
+        let event_name = event.get_name().to_owned();
         let mut return_max = 0_i64;
         for callable in listeners {
             let mut r#return: i64 = 0;
             self.ensure_bin_dir_is_in_path()?;
 
-            let mut additional_args = event.borrow().get_arguments().clone();
+            let mut additional_args = event.get_arguments().clone();
             let mut callable = callable;
             if let Callable::String(ref s) = callable
                 && s.contains_str("@no_additional_args")
@@ -426,7 +422,7 @@ impl EventDispatcher {
                             merged.extend(additional_args.clone());
                             args = merged;
                         }
-                        let mut flags = event.borrow().get_flags().clone();
+                        let mut flags = event.get_flags().clone();
                         if let Some(script_alias_input) = &mut flags.script_alias_input {
                             let args_string = implode(
                                 " ",
@@ -494,7 +490,7 @@ impl EventDispatcher {
                             // TODO(plugin): script_event.set_originating_event(event.clone())
                             match self.dispatch(
                                 Some(script_name.as_ref()),
-                                Some(std::rc::Rc::new(std::cell::RefCell::new(script_event))),
+                                Some(std::rc::Rc::new(script_event)),
                             ) {
                                 Ok(v) => r#return = v,
                                 Err(e) => {
@@ -599,12 +595,8 @@ impl EventDispatcher {
                                 .map(ProcessExecutor::escape)
                                 .collect::<Vec<_>>(),
                         );
-                        let string_input = event
-                            .borrow()
-                            .get_flags()
-                            .script_alias_input
-                            .clone()
-                            .unwrap_or(args);
+                        let string_input =
+                            event.get_flags().script_alias_input.clone().unwrap_or(args);
                         let verbosity = if self.io.is_debug() {
                             output_interface::VERBOSITY_DEBUG
                         } else if self.io.is_very_verbose() {
@@ -666,7 +658,7 @@ impl EventDispatcher {
                         if self.io.is_verbose() {
                             self.io
                                 .write_error(bformat!("> {}: {exec}", event_name.as_bstr()));
-                        } else if self.event_needs_to_output(&*event.borrow()) {
+                        } else if self.event_needs_to_output(&**event) {
                             self.io.write_error(bformat!("> {exec}"));
                         }
 
@@ -796,7 +788,7 @@ impl EventDispatcher {
 
             return_max = std::cmp::max(return_max, r#return);
 
-            if event.borrow().is_propagation_stopped() {
+            if event.is_propagation_stopped() {
                 break;
             }
         }
@@ -804,24 +796,15 @@ impl EventDispatcher {
     }
 
     fn do_dispatch_script(&self, event: ScriptEvent) -> anyhow::Result<i64> {
-        self.do_dispatch(
-            &(std::rc::Rc::new(std::cell::RefCell::new(event))
-                as std::rc::Rc<std::cell::RefCell<dyn EventInterface>>),
-        )
+        self.do_dispatch(&(std::rc::Rc::new(event) as std::rc::Rc<dyn EventInterface>))
     }
 
     fn do_dispatch_package(&self, event: PackageEvent) -> anyhow::Result<i64> {
-        self.do_dispatch(
-            &(std::rc::Rc::new(std::cell::RefCell::new(event))
-                as std::rc::Rc<std::cell::RefCell<dyn EventInterface>>),
-        )
+        self.do_dispatch(&(std::rc::Rc::new(event) as std::rc::Rc<dyn EventInterface>))
     }
 
     fn do_dispatch_installer(&self, event: InstallerEvent) -> anyhow::Result<i64> {
-        self.do_dispatch(
-            &(std::rc::Rc::new(std::cell::RefCell::new(event))
-                as std::rc::Rc<std::cell::RefCell<dyn EventInterface>>),
-        )
+        self.do_dispatch(&(std::rc::Rc::new(event) as std::rc::Rc<dyn EventInterface>))
     }
 
     fn execute_tty(&self, exec: &BString) -> anyhow::Result<i64> {
@@ -874,13 +857,13 @@ impl EventDispatcher {
         &self,
         class_name: &BStr,
         method_name: &BStr,
-        event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
+        event: &std::rc::Rc<dyn EventInterface>,
     ) -> anyhow::Result<PhpMixed> {
-        let event_name = event.borrow().get_name().to_owned();
+        let event_name = event.get_name().to_owned();
         if self.io.is_verbose() {
             self.io
                 .write_error(bformat!("> {event_name}: {class_name}::{method_name}"));
-        } else if self.event_needs_to_output(&*event.borrow()) {
+        } else if self.event_needs_to_output(&**event) {
             self.io
                 .write_error(bformat!("> {class_name}::{method_name}"));
         }
@@ -1113,7 +1096,7 @@ impl EventDispatcher {
 
     fn make_autoloader(
         &self,
-        event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
+        event: &std::rc::Rc<dyn EventInterface>,
         callable: &Callable,
     ) -> anyhow::Result<()> {
         let composer = self.composer();
@@ -1149,7 +1132,7 @@ impl EventDispatcher {
                 .map(|p| bformat!("{}/{}", p.get_name(), p.get_version()))
                 .collect::<Vec<_>>(),
         );
-        let dev_mode = event.borrow().dev_mode();
+        let dev_mode = event.dev_mode();
         if let Some(dev_mode) = dev_mode {
             generator.borrow().set_dev_mode(dev_mode);
             if dev_mode {
@@ -1203,12 +1186,10 @@ impl EventDispatcher {
     fn call_listener(
         &self,
         callable: &Callable,
-        event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
+        event: &std::rc::Rc<dyn EventInterface>,
     ) -> anyhow::Result<bool> {
         match callable {
-            Callable::Closure(closure) => {
-                Ok(matches!(closure(&*event.borrow()), PhpMixed::Bool(false)))
-            }
+            Callable::Closure(closure) => Ok(matches!(closure(&**event), PhpMixed::Bool(false))),
             Callable::ObjectMethod(object, method_name) => {
                 object.call_method_with_event(method_name.as_bstr(), event)
             }
@@ -1247,7 +1228,7 @@ pub trait EventDispatcherInterface: std::fmt::Debug {
     fn dispatch(
         &self,
         event_name: Option<&BStr>,
-        event: Option<std::rc::Rc<std::cell::RefCell<dyn EventInterface>>>,
+        event: Option<std::rc::Rc<dyn EventInterface>>,
     ) -> anyhow::Result<i64>;
     fn dispatch_script(
         &self,
@@ -1273,7 +1254,7 @@ impl EventDispatcherInterface for EventDispatcher {
     fn dispatch(
         &self,
         event_name: Option<&BStr>,
-        event: Option<std::rc::Rc<std::cell::RefCell<dyn EventInterface>>>,
+        event: Option<std::rc::Rc<dyn EventInterface>>,
     ) -> anyhow::Result<i64> {
         self.dispatch(event_name, event)
     }

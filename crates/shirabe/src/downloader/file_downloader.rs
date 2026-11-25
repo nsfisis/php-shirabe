@@ -390,30 +390,28 @@ impl DownloaderInterface for FileDownloader {
             let mut url = urls[0].clone();
 
             if let Some(event_dispatcher) = self.event_dispatcher.as_ref() {
-                let pre_file_download_event =
-                    std::rc::Rc::new(std::cell::RefCell::new(PreFileDownloadEvent::new(
-                        PluginEvents::PRE_FILE_DOWNLOAD.to_php_string(),
-                        self.http_downloader.clone(),
-                        url.processed.clone(),
-                        "package".into(),
-                        Some(FileDownloadContext::Package(package.clone())),
-                    )));
-                let pre_file_download_event_name =
-                    pre_file_download_event.borrow().get_name().to_owned();
+                let pre_file_download_event = std::rc::Rc::new(PreFileDownloadEvent::new(
+                    PluginEvents::PRE_FILE_DOWNLOAD.to_php_string(),
+                    self.http_downloader.clone(),
+                    url.processed.clone(),
+                    "package".into(),
+                    Some(FileDownloadContext::Package(package.clone())),
+                ));
+                let pre_file_download_event_name = pre_file_download_event.get_name().to_owned();
                 event_dispatcher.dispatch(
                     Some(pre_file_download_event_name.as_ref()),
                     Some(pre_file_download_event.clone()),
                 )?;
-                let pre_file_download_event = pre_file_download_event.borrow();
                 if let Some(custom_cache_key) = pre_file_download_event.get_custom_cache_key() {
-                    url.cache_key = cache_key_generator(package.clone(), custom_cache_key);
+                    url.cache_key =
+                        cache_key_generator(package.clone(), custom_cache_key.as_bstr());
                 } else if pre_file_download_event.get_processed_url() != url.processed {
                     url.cache_key = cache_key_generator(
                         package.clone(),
-                        pre_file_download_event.get_processed_url(),
+                        pre_file_download_event.get_processed_url().as_bstr(),
                     );
                 }
-                url.processed = BString::from(pre_file_download_event.get_processed_url());
+                url.processed = pre_file_download_event.get_processed_url();
             }
 
             urls[0] = url.clone();
@@ -615,9 +613,7 @@ impl DownloaderInterface for FileDownloader {
                 let post_file_download_event_name = post_file_download_event.get_name().to_owned();
                 event_dispatcher.dispatch(
                     Some(post_file_download_event_name.as_ref()),
-                    Some(std::rc::Rc::new(std::cell::RefCell::new(
-                        post_file_download_event,
-                    ))),
+                    Some(std::rc::Rc::new(post_file_download_event)),
                 )?;
             }
 

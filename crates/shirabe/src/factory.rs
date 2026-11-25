@@ -822,7 +822,7 @@ impl Factory {
             let dispatcher = composer.get_event_dispatcher();
             dispatcher.dispatch(
                 Some(init_event_name.as_ref()),
-                Some(std::rc::Rc::new(std::cell::RefCell::new(init_event))),
+                Some(std::rc::Rc::new(init_event)),
             )?;
 
             // once everything is initialized we can

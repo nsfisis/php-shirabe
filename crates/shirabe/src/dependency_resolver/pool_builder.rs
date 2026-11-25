@@ -308,30 +308,27 @@ impl PoolBuilder {
         let mut unacceptable_fixed_or_locked_packages =
             std::mem::take(&mut self.unacceptable_fixed_or_locked_packages);
         if let Some(event_dispatcher) = self.event_dispatcher.clone() {
-            let pre_pool_create_event =
-                std::rc::Rc::new(std::cell::RefCell::new(PrePoolCreateEvent::new(
-                    PluginEvents::PRE_POOL_CREATE.to_php_string(),
-                    repositories.clone(),
-                    std::mem::replace(request, Request::new(None)),
-                    self.acceptable_stabilities.clone(),
-                    self.stability_flags.clone(),
-                    self.root_aliases.clone(),
-                    self.root_references.clone(),
-                    packages,
-                    unacceptable_fixed_or_locked_packages,
-                )));
-            let pre_pool_create_event_name = pre_pool_create_event.borrow().get_name().to_owned();
+            let pre_pool_create_event = std::rc::Rc::new(PrePoolCreateEvent::new(
+                PluginEvents::PRE_POOL_CREATE.to_php_string(),
+                repositories.clone(),
+                std::mem::replace(request, Request::new(None)),
+                self.acceptable_stabilities.clone(),
+                self.stability_flags.clone(),
+                self.root_aliases.clone(),
+                self.root_references.clone(),
+                packages,
+                unacceptable_fixed_or_locked_packages,
+            ));
+            let pre_pool_create_event_name = pre_pool_create_event.get_name().to_owned();
             let dispatched = event_dispatcher.dispatch(
                 Some(pre_pool_create_event_name.as_ref()),
                 Some(pre_pool_create_event.clone()),
             );
-            let mut pre_pool_create_event = pre_pool_create_event.borrow_mut();
             *request = pre_pool_create_event.take_request();
             dispatched?;
-            packages = pre_pool_create_event.get_packages().clone();
-            unacceptable_fixed_or_locked_packages = pre_pool_create_event
-                .get_unacceptable_fixed_packages()
-                .clone();
+            packages = pre_pool_create_event.get_packages();
+            unacceptable_fixed_or_locked_packages =
+                pre_pool_create_event.get_unacceptable_fixed_packages();
         }
 
         let mut pool = Pool::new(

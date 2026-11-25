@@ -22,10 +22,9 @@ const CONCRETE: &str = "an event crosses as the class of its concrete type";
 // TODO(plugin): the originating event of a script event needs the event it wraps proxied the
 // other way round.
 php_entity! {
-    handle: std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
+    handle: std::rc::Rc<dyn EventInterface>,
     type_error: "an event",
     class_of: |event| {
-        let event = event.borrow();
         event.php_class().map(|class| &**class).ok_or_else(|| {
             // TODO(plugin): an event class without a proxy stub cannot cross the boundary.
             PhpThrow::runtime(bformat!(
@@ -50,20 +49,14 @@ php_entity! {
             instance: {
                 adapters: __php_binding_event_interface,
                 target: dyn EventInterface,
-                borrow: |event| event.borrow(),
-                borrow_mut: |event| event.borrow_mut(),
+                deref: |event| &**event,
             },
         },
         r"Composer\Script\Event": {
             instance: {
                 adapters: __php_binding_event,
                 target: ScriptEvent,
-                borrow: |event| std::cell::Ref::map(event.borrow(), |event| {
-                    event.as_any().downcast_ref::<ScriptEvent>().expect(CONCRETE)
-                }),
-                borrow_mut: |event| std::cell::RefMut::map(event.borrow_mut(), |event| {
-                    event.as_any_mut().downcast_mut::<ScriptEvent>().expect(CONCRETE)
-                }),
+                deref: |event| event.as_any().downcast_ref::<ScriptEvent>().expect(CONCRETE),
             },
             unimplemented: [getOriginatingEvent, setOriginatingEvent],
         },
@@ -71,36 +64,21 @@ php_entity! {
             instance: {
                 adapters: __php_binding_package_event,
                 target: PackageEvent,
-                borrow: |event| std::cell::Ref::map(event.borrow(), |event| {
-                    event.as_any().downcast_ref::<PackageEvent>().expect(CONCRETE)
-                }),
-                borrow_mut: |event| std::cell::RefMut::map(event.borrow_mut(), |event| {
-                    event.as_any_mut().downcast_mut::<PackageEvent>().expect(CONCRETE)
-                }),
+                deref: |event| event.as_any().downcast_ref::<PackageEvent>().expect(CONCRETE),
             },
         },
         r"Composer\Installer\InstallerEvent": {
             instance: {
                 adapters: __php_binding_installer_event,
                 target: InstallerEvent,
-                borrow: |event| std::cell::Ref::map(event.borrow(), |event| {
-                    event.as_any().downcast_ref::<InstallerEvent>().expect(CONCRETE)
-                }),
-                borrow_mut: |event| std::cell::RefMut::map(event.borrow_mut(), |event| {
-                    event.as_any_mut().downcast_mut::<InstallerEvent>().expect(CONCRETE)
-                }),
+                deref: |event| event.as_any().downcast_ref::<InstallerEvent>().expect(CONCRETE),
             },
         },
         r"Composer\Plugin\CommandEvent": {
             instance: {
                 adapters: __php_binding_command_event,
                 target: CommandEvent,
-                borrow: |event| std::cell::Ref::map(event.borrow(), |event| {
-                    event.as_any().downcast_ref::<CommandEvent>().expect(CONCRETE)
-                }),
-                borrow_mut: |event| std::cell::RefMut::map(event.borrow_mut(), |event| {
-                    event.as_any_mut().downcast_mut::<CommandEvent>().expect(CONCRETE)
-                }),
+                deref: |event| event.as_any().downcast_ref::<CommandEvent>().expect(CONCRETE),
             },
             refused: {
                 getInput: "the console input cannot cross the boundary",
@@ -111,12 +89,7 @@ php_entity! {
             instance: {
                 adapters: __php_binding_pre_command_run_event,
                 target: PreCommandRunEvent,
-                borrow: |event| std::cell::Ref::map(event.borrow(), |event| {
-                    event.as_any().downcast_ref::<PreCommandRunEvent>().expect(CONCRETE)
-                }),
-                borrow_mut: |event| std::cell::RefMut::map(event.borrow_mut(), |event| {
-                    event.as_any_mut().downcast_mut::<PreCommandRunEvent>().expect(CONCRETE)
-                }),
+                deref: |event| event.as_any().downcast_ref::<PreCommandRunEvent>().expect(CONCRETE),
             },
             refused: {
                 getInput: "the console input cannot cross the boundary",
@@ -126,36 +99,21 @@ php_entity! {
             instance: {
                 adapters: __php_binding_pre_file_download_event,
                 target: PreFileDownloadEvent,
-                borrow: |event| std::cell::Ref::map(event.borrow(), |event| {
-                    event.as_any().downcast_ref::<PreFileDownloadEvent>().expect(CONCRETE)
-                }),
-                borrow_mut: |event| std::cell::RefMut::map(event.borrow_mut(), |event| {
-                    event.as_any_mut().downcast_mut::<PreFileDownloadEvent>().expect(CONCRETE)
-                }),
+                deref: |event| event.as_any().downcast_ref::<PreFileDownloadEvent>().expect(CONCRETE),
             },
         },
         r"Composer\Plugin\PostFileDownloadEvent": {
             instance: {
                 adapters: __php_binding_post_file_download_event,
                 target: PostFileDownloadEvent,
-                borrow: |event| std::cell::Ref::map(event.borrow(), |event| {
-                    event.as_any().downcast_ref::<PostFileDownloadEvent>().expect(CONCRETE)
-                }),
-                borrow_mut: |event| std::cell::RefMut::map(event.borrow_mut(), |event| {
-                    event.as_any_mut().downcast_mut::<PostFileDownloadEvent>().expect(CONCRETE)
-                }),
+                deref: |event| event.as_any().downcast_ref::<PostFileDownloadEvent>().expect(CONCRETE),
             },
         },
         r"Composer\Plugin\PrePoolCreateEvent": {
             instance: {
                 adapters: __php_binding_pre_pool_create_event,
                 target: PrePoolCreateEvent,
-                borrow: |event| std::cell::Ref::map(event.borrow(), |event| {
-                    event.as_any().downcast_ref::<PrePoolCreateEvent>().expect(CONCRETE)
-                }),
-                borrow_mut: |event| std::cell::RefMut::map(event.borrow_mut(), |event| {
-                    event.as_any_mut().downcast_mut::<PrePoolCreateEvent>().expect(CONCRETE)
-                }),
+                deref: |event| event.as_any().downcast_ref::<PrePoolCreateEvent>().expect(CONCRETE),
             },
             refused: {
                 getRequest: "the Request cannot cross the boundary",

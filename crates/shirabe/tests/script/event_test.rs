@@ -34,7 +34,7 @@ fn test_event_sets_originating_event() {
         EventFlags::default(),
     );
 
-    let mut script_event = Event::new(
+    let script_event = Event::new(
         BString::from("test"),
         composer.downgrade(),
         io,
@@ -54,6 +54,7 @@ fn test_event_sets_originating_event() {
     assert_eq!(
         script_event
             .get_originating_event()
+            .as_deref()
             .map(EventInterface::get_name),
         Some("originatingEvent".into()),
         "getOriginatingEvent() SHOULD return test event"
@@ -71,7 +72,7 @@ fn test_event_calculates_nested_originating_event() {
         EventFlags::default(),
     );
 
-    let mut intermediate_event = Event::new(
+    let intermediate_event = Event::new(
         BString::from("intermediate"),
         composer.downgrade(),
         io.clone(),
@@ -81,7 +82,7 @@ fn test_event_calculates_nested_originating_event() {
     );
     intermediate_event.set_originating_event(OriginatingEvent::Base(originating_event));
 
-    let mut script_event = Event::new(
+    let script_event = Event::new(
         BString::from("test"),
         composer.downgrade(),
         io,
@@ -92,9 +93,8 @@ fn test_event_calculates_nested_originating_event() {
     script_event.set_originating_event(OriginatingEvent::Script(Box::new(intermediate_event)));
 
     // assertNotSame/assertSame: compare by name since Rust lacks PHP object identity.
-    let name = script_event
-        .get_originating_event()
-        .map(EventInterface::get_name);
+    let originating_event = script_event.get_originating_event();
+    let name = originating_event.as_deref().map(EventInterface::get_name);
     assert_ne!(
         name,
         Some("intermediate".into()),

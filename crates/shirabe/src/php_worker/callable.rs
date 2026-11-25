@@ -12,14 +12,14 @@ use shirabe_php_shim::{PhpMixed, RuntimeException, bformat};
 
 /// The event as the argument a PHP callable receives: a proxy stub of the event's class.
 fn event_argument(
-    event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
+    event: &std::rc::Rc<dyn EventInterface>,
     callee: BString,
 ) -> anyhow::Result<RpcValue> {
     // TODO(plugin): an event class without a proxy stub cannot cross the boundary.
     entity_value(event).map_err(|_| -> anyhow::Error {
         RuntimeException::new(bformat!(
             "no proxy stub is available yet for the event `{}` dispatched to {callee}",
-            event.borrow().get_name()
+            event.get_name()
         ))
         .into()
     })
@@ -53,7 +53,7 @@ impl CallableObject for PhpCallableObject {
     fn call_method_with_event(
         &self,
         method_name: &BStr,
-        event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
+        event: &std::rc::Rc<dyn EventInterface>,
     ) -> anyhow::Result<bool> {
         let argument = event_argument(event, bformat!("{}::{method_name}", self.handle.class()))?;
         let value: RpcValue = PhpCall::Method(&self.handle, method_name).run(vec![argument])?;
@@ -72,7 +72,7 @@ pub(crate) fn call_static_with_event(
     runtime: &PhpRuntime,
     class_name: &BStr,
     method_name: &BStr,
-    event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
+    event: &std::rc::Rc<dyn EventInterface>,
 ) -> anyhow::Result<PhpMixed> {
     let argument = event_argument(event, bformat!("{class_name}::{method_name}"))?;
     // The event stub the script receives hands out stubs of the Composer object graph, and

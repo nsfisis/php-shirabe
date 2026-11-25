@@ -185,7 +185,7 @@ impl Command for SearchCommand {
         let dispatcher = composer_ref.get_event_dispatcher().clone();
         dispatcher.dispatch(
             Some(command_event_name.as_ref()),
-            Some(std::rc::Rc::new(std::cell::RefCell::new(command_event))),
+            Some(std::rc::Rc::new(command_event)),
         )?;
 
         let mut mode: i64 = repository_interface::SEARCH_FULLTEXT;

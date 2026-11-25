@@ -94,7 +94,7 @@ mod mock_event_dispatcher {
             fn dispatch<'a>(
                 &self,
                 event_name: Option<&'a bstr::BStr>,
-                event: Option<std::rc::Rc<std::cell::RefCell<dyn EventInterface>>>,
+                event: Option<std::rc::Rc<dyn EventInterface>>,
             ) -> anyhow::Result<i64>;
             fn dispatch_script(
                 &self,

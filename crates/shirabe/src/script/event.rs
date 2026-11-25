@@ -7,6 +7,7 @@ use crate::event_dispatcher::{
 use crate::io::IOInterface;
 use bstr::BString;
 use shirabe_php_binding_macros::php_binding;
+use shirabe_php_shim::PhpProp;
 
 #[derive(Debug)]
 pub struct Event {
@@ -14,7 +15,7 @@ pub struct Event {
     composer: ComposerWeakHandle,
     io: std::rc::Rc<dyn IOInterface>,
     dev_mode: bool,
-    originating_event: Option<OriginatingEvent>,
+    originating_event: PhpProp<Option<std::rc::Rc<OriginatingEvent>>>,
 }
 
 #[derive(Debug)]
@@ -38,7 +39,7 @@ impl Event {
             composer,
             io,
             dev_mode,
-            originating_event: None,
+            originating_event: PhpProp::new(None),
         }
     }
 
@@ -55,23 +56,26 @@ impl Event {
     }
 
     #[php(skip)]
-    pub fn get_originating_event(&self) -> Option<&OriginatingEvent> {
-        self.originating_event.as_ref()
+    pub fn get_originating_event(&self) -> Option<std::rc::Rc<OriginatingEvent>> {
+        self.originating_event.cloned()
     }
 
     #[php(skip)]
-    pub fn set_originating_event(&mut self, event: OriginatingEvent) -> &mut Self {
-        self.originating_event = Some(Self::calculate_originating_event(event));
+    pub fn set_originating_event(&self, event: OriginatingEvent) -> &Self {
+        self.originating_event
+            .set(Some(Self::calculate_originating_event(std::rc::Rc::new(
+                event,
+            ))));
         self
     }
 
-    fn calculate_originating_event(event: OriginatingEvent) -> OriginatingEvent {
-        if let OriginatingEvent::Script(boxed) = event {
-            let mut inner_event = *boxed;
-            if let Some(originating) = inner_event.originating_event.take() {
-                return Self::calculate_originating_event(originating);
-            }
-            return OriginatingEvent::Script(Box::new(inner_event));
+    fn calculate_originating_event(
+        event: std::rc::Rc<OriginatingEvent>,
+    ) -> std::rc::Rc<OriginatingEvent> {
+        if let OriginatingEvent::Script(script_event) = &*event
+            && let Some(originating) = script_event.get_originating_event()
+        {
+            return Self::calculate_originating_event(originating);
         }
 
         event
@@ -82,10 +86,6 @@ delegate_event_interface_to_inner!(Event, inner, "Composer\\Script\\Event", dev_
 
 impl EventInterface for OriginatingEvent {
     fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
         self
     }
 
@@ -122,7 +122,7 @@ impl EventInterface for OriginatingEvent {
         }
     }
 
-    fn stop_propagation(&mut self) {
+    fn stop_propagation(&self) {
         match self {
             OriginatingEvent::Base(e) => e.stop_propagation(),
             OriginatingEvent::Script(e) => e.stop_propagation(),

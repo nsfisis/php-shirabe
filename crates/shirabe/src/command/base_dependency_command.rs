@@ -57,7 +57,7 @@ pub trait BaseDependencyCommand: BaseCommand {
         let event_dispatcher = composer.get_event_dispatcher();
         event_dispatcher.dispatch(
             Some(command_event_name.as_ref()),
-            Some(std::rc::Rc::new(std::cell::RefCell::new(command_event))),
+            Some(std::rc::Rc::new(command_event)),
         )?;
         let composer = composer_full(&composer);
 

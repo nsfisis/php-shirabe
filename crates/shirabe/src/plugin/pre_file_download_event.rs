@@ -5,6 +5,7 @@ use crate::package::PackageInterfaceHandle;
 use crate::util::{HttpDownloader, StreamContextOptions};
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_binding_macros::php_binding;
+use shirabe_php_shim::PhpProp;
 
 /// The `$context` a file download event carries: the package a dist download is for, or the
 /// array a repository passes along with a metadata download.
@@ -22,11 +23,11 @@ pub enum FileDownloadContext {
 pub struct PreFileDownloadEvent {
     inner: Event,
     http_downloader: std::rc::Rc<HttpDownloader>,
-    processed_url: BString,
-    custom_cache_key: Option<BString>,
+    processed_url: PhpProp<BString>,
+    custom_cache_key: PhpProp<Option<BString>>,
     r#type: BString,
     context: Option<FileDownloadContext>,
-    transport_options: StreamContextOptions,
+    transport_options: PhpProp<StreamContextOptions>,
 }
 
 #[php_binding(r"Composer\Plugin\PreFileDownloadEvent", members = instance)]
@@ -41,11 +42,11 @@ impl PreFileDownloadEvent {
         Self {
             inner: Event::new(name, vec![], EventFlags::default()),
             http_downloader,
-            processed_url,
-            custom_cache_key: None,
+            processed_url: PhpProp::new(processed_url),
+            custom_cache_key: PhpProp::new(None),
             r#type,
             context,
-            transport_options: StreamContextOptions::new(),
+            transport_options: PhpProp::new(StreamContextOptions::new()),
         }
     }
 
@@ -57,20 +58,20 @@ impl PreFileDownloadEvent {
         &self.http_downloader
     }
 
-    pub fn get_processed_url(&self) -> &BStr {
-        self.processed_url.as_bstr()
+    pub fn get_processed_url(&self) -> BString {
+        self.processed_url.cloned()
     }
 
-    pub fn set_processed_url(&mut self, processed_url: BString) {
-        self.processed_url = processed_url;
+    pub fn set_processed_url(&self, processed_url: BString) {
+        self.processed_url.set(processed_url);
     }
 
-    pub fn get_custom_cache_key(&self) -> Option<&BStr> {
-        self.custom_cache_key.as_ref().map(|key| key.as_bstr())
+    pub fn get_custom_cache_key(&self) -> Option<BString> {
+        self.custom_cache_key.cloned()
     }
 
-    pub fn set_custom_cache_key(&mut self, custom_cache_key: Option<BString>) {
-        self.custom_cache_key = custom_cache_key;
+    pub fn set_custom_cache_key(&self, custom_cache_key: Option<BString>) {
+        self.custom_cache_key.set(custom_cache_key);
     }
 
     pub fn get_type(&self) -> &BStr {
@@ -81,12 +82,12 @@ impl PreFileDownloadEvent {
         self.context.as_ref()
     }
 
-    pub fn get_transport_options(&self) -> &StreamContextOptions {
-        &self.transport_options
+    pub fn get_transport_options(&self) -> StreamContextOptions {
+        self.transport_options.cloned()
     }
 
-    pub fn set_transport_options(&mut self, options: StreamContextOptions) {
-        self.transport_options = options;
+    pub fn set_transport_options(&self, options: StreamContextOptions) {
+        self.transport_options.set(options);
     }
 }
 
