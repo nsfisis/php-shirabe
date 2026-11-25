@@ -252,7 +252,7 @@ fn test_load_versions() {
     repo_config.insert("url".into(), PhpMixed::string(path_to_bytes(&git_repo)));
     repo_config.insert("type".into(), PhpMixed::string(BString::from("vcs")));
 
-    let mut repo = VcsRepository::new(
+    let repo = VcsRepository::new(
         repo_config,
         io,
         config,

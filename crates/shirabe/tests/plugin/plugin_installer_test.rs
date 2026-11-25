@@ -467,7 +467,6 @@ fn test_install_multiple_plugins() {
     // PHP: $this->repository->getPackages() returns [$this->packages[3]].
     set_up
         .repository
-        .borrow_mut()
         .add_package(set_up.packages[3].clone())
         .unwrap();
     let installer = new_installer(&set_up);
@@ -501,7 +500,6 @@ fn test_upgrade_with_new_class_name() {
     // real repository seeded with the initial package reproduces naturally.
     set_up
         .repository
-        .borrow_mut()
         .add_package(set_up.packages[0].clone())
         .unwrap();
     let installer = new_installer(&set_up);
@@ -535,7 +533,6 @@ fn test_uninstall() {
     let set_up = set_up();
     set_up
         .repository
-        .borrow_mut()
         .add_package(set_up.packages[0].clone())
         .unwrap();
     let installer = new_installer(&set_up);
@@ -559,7 +556,6 @@ fn test_upgrade_with_same_class_name() {
     // PHP: getPackages returns [$this->packages[1]]; hasPackage answers (true, false).
     set_up
         .repository
-        .borrow_mut()
         .add_package(set_up.packages[1].clone())
         .unwrap();
     let installer = new_installer(&set_up);
@@ -641,12 +637,9 @@ fn set_plugin_api_version_with_plugins(
     .into();
     let repository =
         InstalledRepositoryInterfaceHandle::new(InstalledArrayRepository::new().unwrap());
-    repository
-        .borrow_mut()
-        .add_package(plug_api_internal_package)
-        .unwrap();
+    repository.add_package(plug_api_internal_package).unwrap();
     for plugin in plugins {
-        repository.borrow_mut().add_package(plugin).unwrap();
+        repository.add_package(plugin).unwrap();
     }
     set_up
         .composer
@@ -754,7 +747,6 @@ fn test_command_provider_capability() {
     // the real InstalledArrayRepository reaches the same state by adding the package.
     set_up
         .repository
-        .borrow_mut()
         .add_package(set_up.packages[7].clone())
         .unwrap();
     let _installer = new_installer(&set_up);

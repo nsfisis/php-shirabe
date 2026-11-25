@@ -53,7 +53,7 @@ impl VcsDownloaderBase {
         path: &std::path::Path,
     ) -> anyhow::Result<Option<bstr::BString>> {
         let parser = VersionParser::new();
-        let mut guesser = VersionGuesser::new(
+        let guesser = VersionGuesser::new(
             self.config.clone(),
             self.process.clone(),
             parser,
@@ -402,7 +402,7 @@ pub trait VcsDownloader:
         let dumper = ArrayDumper::new();
 
         let package_config = dumper.dump(package)?;
-        let mut guesser = guesser;
+        let guesser = guesser;
         if let Ok(Some(package_version)) = guesser.guess_version(&package_config, path) {
             return Ok(package_version.commit);
         }

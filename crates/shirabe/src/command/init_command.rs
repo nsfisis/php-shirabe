@@ -1074,8 +1074,7 @@ impl Command for InitCommand {
                 };
             let platform_repo: Option<PlatformRepositoryHandle> =
                 if repos.is::<CompositeRepository>() {
-                    let borrowed = repos.borrow();
-                    let composite = borrowed
+                    let composite = repos
                         .as_any()
                         .downcast_ref::<CompositeRepository>()
                         .expect("is::<CompositeRepository>() checked above");

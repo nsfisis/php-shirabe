@@ -13,34 +13,33 @@ use crate::repository::{
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    ToPhpString, bformat, explode_with_limit, implode, php_regex, preg_is_match, preg_quote,
-    preg_split, strtolower,
+    PhpProp, ToPhpString, bformat, explode_with_limit, implode, php_regex, preg_is_match,
+    preg_quote, preg_split, strtolower,
 };
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
 
 /// A repository implementation that simply stores packages in an array
 #[derive(Debug)]
 pub struct ArrayRepository {
-    pub(crate) packages: std::cell::RefCell<Option<Vec<BasePackageHandle>>>,
+    pub(crate) packages: PhpProp<Option<std::rc::Rc<Vec<BasePackageHandle>>>>,
 
-    pub(crate) package_map: std::cell::RefCell<Option<IndexMap<BString, BasePackageHandle>>>,
+    pub(crate) package_map: PhpProp<Option<std::rc::Rc<IndexMap<BString, BasePackageHandle>>>>,
 
     /// Weak reference to the outermost repository handle wrapping this `ArrayRepository`,
     /// injected via `set_self_handle`. Used to wire package -> repository back-references.
-    self_weak: std::cell::RefCell<Option<RepositoryInterfaceWeakHandle>>,
+    self_weak: PhpProp<Option<RepositoryInterfaceWeakHandle>>,
 }
 
 impl ArrayRepository {
     pub(crate) fn get_packages_internal(&self) -> Vec<BasePackageHandle> {
-        if self.packages.borrow().is_none() {
+        if !self.is_initialized() {
             self.initialize();
         }
-        assert!(
-            self.packages.borrow().is_some(),
-            "initialize failed to initialize the packages array"
-        );
 
-        self.packages.borrow().as_ref().unwrap().to_vec()
+        self.packages
+            .cloned()
+            .expect("initialize failed to initialize the packages array")
+            .to_vec()
     }
 
     pub(crate) fn find_package_internal(
@@ -110,9 +109,9 @@ impl ArrayRepository {
 
     pub fn new(packages: Vec<PackageInterfaceHandle>) -> anyhow::Result<Self> {
         let this = Self {
-            packages: std::cell::RefCell::new(None),
-            package_map: std::cell::RefCell::new(None),
-            self_weak: std::cell::RefCell::new(None),
+            packages: PhpProp::new(None),
+            package_map: PhpProp::new(None),
+            self_weak: PhpProp::new(None),
         };
         for package in packages {
             this.add_package(package)?;
@@ -122,7 +121,7 @@ impl ArrayRepository {
 
     /// Adds a new package to the repository
     pub fn add_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
-        if self.packages.borrow().is_none() {
+        if !self.is_initialized() {
             self.initialize();
         }
         // PHP: $package->setRepository($this). The back-reference is wired only once this
@@ -130,7 +129,7 @@ impl ArrayRepository {
         // packages added during construction are wired later in set_self_handle.
         if let Some(handle) = self
             .self_weak
-            .borrow()
+            .cloned()
             .as_ref()
             .and_then(std::rc::Weak::upgrade)
         {
@@ -140,7 +139,9 @@ impl ArrayRepository {
         let aliased_package: Option<PackageHandle> =
             package.as_alias().map(|alias| alias.get_alias_of());
 
-        self.packages.borrow_mut().as_mut().unwrap().push(package);
+        self.packages.update(|packages| {
+            std::rc::Rc::make_mut(packages.as_mut().expect("packages initialized")).push(package)
+        });
 
         if let Some(aliased_package) = aliased_package {
             // PHP: if ($aliasedPackage->getRepository() === null) $this->addPackage($aliasedPackage);
@@ -150,7 +151,7 @@ impl ArrayRepository {
         }
 
         // invalidate package map cache
-        *self.package_map.borrow_mut() = None;
+        self.package_map.set(None);
         Ok(())
     }
 
@@ -179,16 +180,17 @@ impl ArrayRepository {
     pub fn remove_package(&self, package: PackageInterfaceHandle) {
         let package_id = package.get_unique_name();
 
-        let mut packages_borrow = self.packages.borrow_mut();
-        let packages = packages_borrow.as_mut().expect("packages initialized");
+        let packages = self.packages.cloned().expect("packages initialized");
         for (key, repo_package) in packages.iter().enumerate() {
             if package_id == repo_package.get_unique_name() {
                 // PHP: array_splice($this->packages, $key, 1)
-                packages.remove(key);
+                self.packages.update(|packages| {
+                    std::rc::Rc::make_mut(packages.as_mut().expect("packages initialized"))
+                        .remove(key);
+                });
 
-                drop(packages_borrow);
                 // invalidate package map cache
-                *self.package_map.borrow_mut() = None;
+                self.package_map.set(None);
 
                 return;
             }
@@ -197,31 +199,31 @@ impl ArrayRepository {
 
     /// Initializes the packages array. Mostly meant as an extension point.
     pub(crate) fn initialize(&self) {
-        *self.packages.borrow_mut() = Some(vec![]);
+        self.packages.set(Some(std::rc::Rc::new(vec![])));
     }
 
     /// Shared body of `RepositoryInterface::count`.
     pub(crate) fn base_count(&self) -> usize {
-        if self.packages.borrow().is_none() {
+        if !self.is_initialized() {
             self.initialize();
         }
 
-        self.packages.borrow().as_ref().unwrap().len()
+        self.packages.cloned().expect("packages initialized").len()
     }
 
     /// Resets the packages cache so the next access re-runs `initialize`.
     pub(crate) fn reset_packages(&self) {
-        *self.packages.borrow_mut() = None;
+        self.packages.set(None);
     }
 
     pub(crate) fn is_initialized(&self) -> bool {
-        self.packages.borrow().is_some()
+        self.packages.cloned().is_some()
     }
 }
 
 impl RepositoryInterface for ArrayRepository {
     /// Returns the number of packages in this repository
-    fn count(&mut self) -> anyhow::Result<usize> {
+    fn count(&self) -> anyhow::Result<usize> {
         Ok(self.base_count())
     }
 
@@ -234,7 +236,7 @@ impl RepositoryInterface for ArrayRepository {
     }
 
     fn load_packages(
-        &mut self,
+        &self,
         package_name_map: IndexMap<BString, Option<AnyConstraint>>,
         acceptable_stabilities: IndexMap<BString, i64>,
         stability_flags: IndexMap<BString, i64>,
@@ -302,7 +304,7 @@ impl RepositoryInterface for ArrayRepository {
     }
 
     fn find_package(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: FindPackageConstraint,
     ) -> anyhow::Result<Option<BasePackageHandle>> {
@@ -310,7 +312,7 @@ impl RepositoryInterface for ArrayRepository {
     }
 
     fn find_packages(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: Option<FindPackageConstraint>,
     ) -> anyhow::Result<Vec<BasePackageHandle>> {
@@ -318,7 +320,7 @@ impl RepositoryInterface for ArrayRepository {
     }
 
     fn search(
-        &mut self,
+        &self,
         query: BString,
         mode: i64,
         r#type: Option<BString>,
@@ -409,28 +411,28 @@ impl RepositoryInterface for ArrayRepository {
         Ok(matches.into_values().collect())
     }
 
-    fn has_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
-        if self.package_map.borrow().is_none() {
-            let mut map: IndexMap<BString, BasePackageHandle> = IndexMap::new();
-            for repo_package in self.get_packages_internal() {
-                map.insert(
-                    bstr::BString::from(&repo_package.get_unique_name()[..]),
-                    repo_package,
-                );
+    fn has_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+        let package_map = match self.package_map.cloned() {
+            Some(package_map) => package_map,
+            None => {
+                let mut map: IndexMap<BString, BasePackageHandle> = IndexMap::new();
+                for repo_package in self.get_packages_internal() {
+                    map.insert(
+                        bstr::BString::from(&repo_package.get_unique_name()[..]),
+                        repo_package,
+                    );
+                }
+                let map = std::rc::Rc::new(map);
+                self.package_map.set(Some(map.clone()));
+                map
             }
-            *self.package_map.borrow_mut() = Some(map);
-        }
+        };
 
-        Ok(self
-            .package_map
-            .borrow()
-            .as_ref()
-            .unwrap()
-            .contains_key(&package.get_unique_name()))
+        Ok(package_map.contains_key(&package.get_unique_name()))
     }
 
     fn get_providers(
-        &mut self,
+        &self,
         package_name: BString,
     ) -> anyhow::Result<IndexMap<BString, ProviderInfo>> {
         let mut result: IndexMap<BString, ProviderInfo> = IndexMap::new();
@@ -459,7 +461,7 @@ impl RepositoryInterface for ArrayRepository {
         Ok(result)
     }
 
-    fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         Ok(self.get_packages_internal())
     }
 
@@ -468,7 +470,7 @@ impl RepositoryInterface for ArrayRepository {
     }
 
     fn set_self_handle(&self, weak: RepositoryInterfaceWeakHandle) {
-        *self.self_weak.borrow_mut() = Some(weak.clone());
+        self.self_weak.set(Some(weak.clone()));
         // Wire back-references for packages added before this repository was wrapped in a handle
         // (e.g. those passed to ArrayRepository::new). Reads the field directly to avoid
         // triggering lazy initialization in wrapper repositories.
@@ -476,9 +478,8 @@ impl RepositoryInterface for ArrayRepository {
             let handle = RepositoryInterfaceHandle::from_rc(handle);
             let pkgs: Vec<BasePackageHandle> = self
                 .packages
-                .borrow()
-                .as_ref()
-                .map(|v| v.clone())
+                .cloned()
+                .map(|v| v.to_vec())
                 .unwrap_or_default();
             for pkg in pkgs {
                 let _ = pkg.set_repository(handle.clone());

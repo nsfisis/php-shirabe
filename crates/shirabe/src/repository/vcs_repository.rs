@@ -19,8 +19,8 @@ use crate::util::{HttpDownloader, Platform, ProcessExecutor, Url};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    Catch as _, InvalidArgumentException, PhpClass, PhpMixed, ToPhpString, bformat, error_message,
-    php_regex, preg_is_match, preg_replace, str_replace, strpos,
+    Catch as _, InvalidArgumentException, PhpClass, PhpMixed, PhpProp, ToPhpString, bformat,
+    error_message, php_regex, preg_is_match, preg_replace, str_replace, strpos,
 };
 use shirabe_semver::constraint::SimpleConstraint;
 
@@ -29,27 +29,29 @@ use shirabe_semver::constraint::SimpleConstraint;
 pub struct VcsRepository {
     inner: ArrayRepository,
     url: BString,
-    package_name: std::cell::RefCell<Option<BString>>,
+    package_name: PhpProp<Option<BString>>,
     is_verbose: bool,
     is_very_verbose: bool,
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
-    version_parser: std::cell::RefCell<Option<VersionParser>>,
+    version_parser: PhpProp<Option<VersionParser>>,
     r#type: BString,
-    loader: std::cell::RefCell<Option<Box<dyn LoaderInterface>>>,
+    loader: PhpProp<Option<std::rc::Rc<dyn LoaderInterface>>>,
     repo_config: IndexMap<BString, PhpMixed>,
     http_downloader: std::rc::Rc<HttpDownloader>,
     process_executor: std::rc::Rc<ProcessExecutor>,
-    branch_error_occurred: std::cell::Cell<bool>,
+    branch_error_occurred: PhpProp<bool>,
     drivers: IndexMap<BString, VcsDriverKind>,
-    driver: std::cell::RefCell<Option<Box<dyn VcsDriverInterface>>>,
+    // TODO(plugin): the VCS drivers still take `&mut self`, so the driver is kept in a RefCell and a
+    // call back into the same driver while one of its methods runs panics.
+    driver: PhpProp<Option<std::rc::Rc<std::cell::RefCell<Box<dyn VcsDriverInterface>>>>>,
     /// Kind of the resolved `driver`, used by `get_repo_name` to recover the driver type
     /// (PHP `array_search(get_class($driver), $this->drivers)`).
-    driver_kind: std::cell::Cell<Option<VcsDriverKind>>,
+    driver_kind: PhpProp<Option<VcsDriverKind>>,
     version_cache: Option<Box<dyn VersionCacheInterface>>,
-    empty_references: std::cell::RefCell<Vec<BString>>,
+    empty_references: PhpProp<std::rc::Rc<Vec<BString>>>,
     version_transport_exceptions:
-        std::cell::RefCell<IndexMap<BString, IndexMap<BString, TransportException>>>,
+        PhpProp<std::rc::Rc<IndexMap<BString, IndexMap<BString, TransportException>>>>,
     _dispatcher: Option<std::rc::Rc<EventDispatcher>>,
 }
 
@@ -109,24 +111,24 @@ impl VcsRepository {
         Ok(Self {
             inner,
             url,
-            package_name: std::cell::RefCell::new(None),
+            package_name: PhpProp::new(None),
             is_verbose,
             is_very_verbose,
             io,
             config,
-            version_parser: std::cell::RefCell::new(None),
+            version_parser: PhpProp::new(None),
             r#type,
-            loader: std::cell::RefCell::new(None),
+            loader: PhpProp::new(None),
             repo_config,
             http_downloader,
             process_executor,
-            branch_error_occurred: std::cell::Cell::new(false),
+            branch_error_occurred: PhpProp::new(false),
             drivers,
-            driver: std::cell::RefCell::new(None),
-            driver_kind: std::cell::Cell::new(None),
+            driver: PhpProp::new(None),
+            driver_kind: PhpProp::new(None),
             version_cache,
-            empty_references: std::cell::RefCell::new(vec![]),
-            version_transport_exceptions: std::cell::RefCell::new(IndexMap::new()),
+            empty_references: PhpProp::new(std::rc::Rc::new(vec![])),
+            version_transport_exceptions: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
             _dispatcher: dispatcher,
         })
     }
@@ -134,9 +136,9 @@ impl VcsRepository {
     pub fn get_repo_name(&self) -> BString {
         // Ensure the driver is resolved so `driver_kind` is populated.
         self.ensure_driver();
-        assert!(self.driver.borrow().is_some(), "driver should be available");
+        assert!(self.driver.cloned().is_some(), "driver should be available");
         // PHP: array_search(get_class($driver), $this->drivers), falling back to the class name.
-        let driver_type = match self.driver_kind.get() {
+        let driver_type = match self.driver_kind.cloned() {
             Some(kind) => self
                 .drivers
                 .iter()
@@ -153,14 +155,14 @@ impl VcsRepository {
         &self.repo_config
     }
 
-    pub fn set_loader(&mut self, loader: Box<dyn LoaderInterface>) {
-        *self.loader.borrow_mut() = Some(loader);
+    pub fn set_loader(&self, loader: Box<dyn LoaderInterface>) {
+        self.loader.set(Some(std::rc::Rc::from(loader)));
     }
 
     /// PHP `getDriver()` lazily instantiates and memoizes the matching VCS driver. This populates
     /// `self.driver`/`self.driver_kind` once.
     pub fn ensure_driver(&self) {
-        if self.driver.borrow().is_some() {
+        if self.driver.cloned().is_some() {
             return;
         }
 
@@ -173,7 +175,8 @@ impl VcsRepository {
                 self.process_executor.clone(),
             );
             let _ = driver.initialize();
-            *self.driver.borrow_mut() = Some(driver);
+            self.driver
+                .set(Some(std::rc::Rc::new(std::cell::RefCell::new(driver))));
             self.driver_kind.set(Some(kind));
             return;
         }
@@ -198,7 +201,8 @@ impl VcsRepository {
                     self.process_executor.clone(),
                 );
                 let _ = driver.initialize();
-                *self.driver.borrow_mut() = Some(driver);
+                self.driver
+                    .set(Some(std::rc::Rc::new(std::cell::RefCell::new(driver))));
                 self.driver_kind.set(Some(*kind));
                 return;
             }
@@ -222,32 +226,37 @@ impl VcsRepository {
                     self.process_executor.clone(),
                 );
                 let _ = driver.initialize();
-                *self.driver.borrow_mut() = Some(driver);
+                self.driver
+                    .set(Some(std::rc::Rc::new(std::cell::RefCell::new(driver))));
                 self.driver_kind.set(Some(*kind));
                 return;
             }
         }
     }
 
+    fn driver(&self) -> std::rc::Rc<std::cell::RefCell<Box<dyn VcsDriverInterface>>> {
+        self.driver.cloned().expect("driver should be available")
+    }
+
     pub fn had_invalid_branches(&self) -> bool {
-        self.branch_error_occurred.get()
+        self.branch_error_occurred.cloned()
     }
 
     pub fn get_empty_references(&self) -> Vec<BString> {
-        self.empty_references.borrow().clone()
+        self.empty_references.cloned().to_vec()
     }
 
     pub fn get_version_transport_exceptions(
         &self,
     ) -> IndexMap<BString, IndexMap<BString, TransportException>> {
-        self.version_transport_exceptions.borrow().clone()
+        (*self.version_transport_exceptions.cloned()).clone()
     }
 
     /// For testing only: drives `initialize` (which shells out to the VCS driver to discover
     /// tags/branches and load each package) and returns the packages collected by the inner
     /// `ArrayRepository`, mirroring the polymorphic `RepositoryInterface::getPackages` dispatch
     /// in PHP where `VcsRepository` inherits `getPackages` from `ArrayRepository`.
-    pub fn __get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    pub fn __get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.initialize()?;
         self.inner.get_packages()
     }
@@ -271,49 +280,44 @@ impl VcsRepository {
 
         let driver_url = self.url.clone();
         self.ensure_driver();
-        if self.driver.borrow().is_none() {
+        if self.driver.cloned().is_none() {
             return Err(InvalidArgumentException::new(bformat!(
                 "No driver found to handle VCS repository {driver_url}"
             ))
             .into());
         }
-        *self.version_parser.borrow_mut() = Some(VersionParser::new());
-        if self.loader.borrow().is_none() {
-            let version_parser = self.version_parser.borrow().clone();
-            *self.loader.borrow_mut() = Some(Box::new(ArrayLoader::new(version_parser, false)));
+        self.version_parser.set(Some(VersionParser::new()));
+        if self.loader.cloned().is_none() {
+            let version_parser = self.version_parser.cloned();
+            self.loader.set(Some(std::rc::Rc::new(ArrayLoader::new(
+                version_parser,
+                false,
+            ))));
         }
 
         let mut has_root_identifier_composer_json = false;
-        let root_identifier_result = self
-            .driver
-            .borrow_mut()
-            .as_mut()
-            .unwrap()
-            .get_root_identifier();
+        let root_identifier_result = self.driver().borrow_mut().get_root_identifier();
         if let Ok(root_identifier) = root_identifier_result {
             let has_composer_file = self
-                .driver
+                .driver()
                 .borrow_mut()
-                .as_mut()
-                .unwrap()
                 .has_composer_file(root_identifier.as_bstr());
             match has_composer_file {
                 Ok(b) => {
                     has_root_identifier_composer_json = b;
                     if has_root_identifier_composer_json {
                         let composer_information = self
-                            .driver
+                            .driver()
                             .borrow_mut()
-                            .as_mut()
-                            .unwrap()
                             .get_composer_information(root_identifier.as_bstr());
                         match composer_information {
                             Ok(Some(data)) => {
-                                *self.package_name.borrow_mut() = data
-                                    .get(B("name"))
-                                    .and_then(|v| v.as_string())
-                                    .filter(|s| !s.is_empty())
-                                    .map(bstr::BString::from);
+                                self.package_name.set(
+                                    data.get(B("name"))
+                                        .and_then(|v| v.as_string())
+                                        .filter(|s| !s.is_empty())
+                                        .map(bstr::BString::from),
+                                );
                             }
                             Ok(None) => {}
                             Err(e) => {
@@ -348,13 +352,12 @@ impl VcsRepository {
             }
         }
 
-        let tags = self.driver.borrow_mut().as_mut().unwrap().get_tags()?;
+        let tags = self.driver().borrow_mut().get_tags()?;
         for (tag, identifier) in tags {
             let msg = bformat!(
                 "Reading composer.json of <info>{}</info> (<comment>{tag}</comment>)",
                 self.package_name
-                    .borrow()
-                    .clone()
+                    .cloned()
                     .unwrap_or_else(|| self.url.clone())
             );
 
@@ -374,7 +377,9 @@ impl VcsRepository {
                     continue;
                 }
                 CachedPackageResult::Missing => {
-                    self.empty_references.borrow_mut().push(identifier.clone());
+                    self.empty_references.update(|empty_references| {
+                        std::rc::Rc::make_mut(empty_references).push(identifier.clone())
+                    });
                     continue;
                 }
                 CachedPackageResult::None => {}
@@ -399,10 +404,8 @@ impl VcsRepository {
 
             let result: anyhow::Result<()> = (|| -> anyhow::Result<()> {
                 let data_opt = self
-                    .driver
+                    .driver()
                     .borrow_mut()
-                    .as_mut()
-                    .unwrap()
                     .get_composer_information(identifier.as_bstr())?;
                 if data_opt.is_none() {
                     if is_very_verbose {
@@ -410,19 +413,25 @@ impl VcsRepository {
                             "<warning>Skipped tag {tag}, no composer file</warning>"
                         ));
                     }
-                    self.empty_references.borrow_mut().push(identifier.clone());
+                    self.empty_references.update(|empty_references| {
+                        std::rc::Rc::make_mut(empty_references).push(identifier.clone())
+                    });
                     return Ok(());
                 }
                 let mut data = data_opt.unwrap();
 
                 // manually versioned package
                 if data.contains_key(B("version")) {
-                    let normalized = self.version_parser.borrow().as_ref().unwrap().normalize(
-                        data.get(B("version"))
-                            .and_then(|v| v.as_string())
-                            .unwrap_or_default(),
-                        None,
-                    )?;
+                    let normalized = self
+                        .version_parser
+                        .cloned()
+                        .expect("initialize sets the version parser")
+                        .normalize(
+                            data.get(B("version"))
+                                .and_then(|v| v.as_string())
+                                .unwrap_or_default(),
+                            None,
+                        )?;
                     data.insert("version_normalized".into(), PhpMixed::string(normalized));
                 } else {
                     // auto-versioned package, read value from tag
@@ -478,8 +487,7 @@ impl VcsRepository {
 
                 let tag_package_name = self
                     .package_name
-                    .borrow()
-                    .clone()
+                    .cloned()
                     .filter(|s| !s.is_empty())
                     .unwrap_or_else(|| {
                         BString::from(
@@ -507,15 +515,13 @@ impl VcsRepository {
                 }
 
                 let processed = {
-                    let driver_ref = self.driver.borrow();
-                    let driver = driver_ref.as_ref().unwrap();
-                    self.pre_process(&**driver, data, identifier.as_bstr())?
+                    let driver = self.driver();
+                    self.pre_process(&**driver.borrow(), data, identifier.as_bstr())?
                 };
                 let loaded = self
                     .loader
-                    .borrow()
-                    .as_ref()
-                    .unwrap()
+                    .cloned()
+                    .expect("initialize sets the loader")
                     .load(processed, None)?;
                 self.inner.add_package(loaded)?;
                 Ok(())
@@ -523,12 +529,16 @@ impl VcsRepository {
             if let Err(e) = result {
                 if let Some(te) = e.catch::<TransportException>() {
                     self.version_transport_exceptions
-                        .borrow_mut()
-                        .entry(BString::from("tags"))
-                        .or_default()
-                        .insert(tag.clone(), te.clone());
+                        .update(|version_transport_exceptions| {
+                            std::rc::Rc::make_mut(version_transport_exceptions)
+                                .entry(BString::from("tags"))
+                                .or_default()
+                                .insert(tag.clone(), te.clone())
+                        });
                     if te.get_code() == 404 {
-                        self.empty_references.borrow_mut().push(identifier.clone());
+                        self.empty_references.update(|empty_references| {
+                            std::rc::Rc::make_mut(empty_references).push(identifier.clone())
+                        });
                     }
                     if self.should_rethrow_transport_exception(te) {
                         return Err(e);
@@ -554,14 +564,9 @@ impl VcsRepository {
             self.io.overwrite_error_no_newline("");
         }
 
-        let mut branches = self.driver.borrow_mut().as_mut().unwrap().get_branches()?;
+        let mut branches = self.driver().borrow_mut().get_branches()?;
         // make sure the root identifier branch gets loaded first
-        let root_identifier = self
-            .driver
-            .borrow_mut()
-            .as_mut()
-            .unwrap()
-            .get_root_identifier()?;
+        let root_identifier = self.driver().borrow_mut().get_root_identifier()?;
         if has_root_identifier_composer_json && branches.contains_key(&root_identifier) {
             let mut new_branches: IndexMap<BString, BString> = IndexMap::new();
             new_branches.insert(
@@ -580,8 +585,7 @@ impl VcsRepository {
             let msg = bformat!(
                 "Reading composer.json of <info>{}</info> (<comment>{branch}</comment>)",
                 self.package_name
-                    .borrow()
-                    .clone()
+                    .cloned()
                     .unwrap_or_else(|| self.url.clone())
             );
             if is_very_verbose {
@@ -620,13 +624,7 @@ impl VcsRepository {
                 );
             }
 
-            let is_default_branch = self
-                .driver
-                .borrow_mut()
-                .as_mut()
-                .unwrap()
-                .get_root_identifier()?
-                == branch;
+            let is_default_branch = self.driver().borrow_mut().get_root_identifier()? == branch;
             let cached_package = self.get_cached_package_version(
                 version.as_bstr(),
                 identifier.as_bstr(),
@@ -640,7 +638,9 @@ impl VcsRepository {
                     continue;
                 }
                 CachedPackageResult::Missing => {
-                    self.empty_references.borrow_mut().push(identifier.clone());
+                    self.empty_references.update(|empty_references| {
+                        std::rc::Rc::make_mut(empty_references).push(identifier.clone())
+                    });
                     continue;
                 }
                 CachedPackageResult::None => {}
@@ -648,10 +648,8 @@ impl VcsRepository {
 
             let result: anyhow::Result<()> = (|| -> anyhow::Result<()> {
                 let data_opt = self
-                    .driver
+                    .driver()
                     .borrow_mut()
-                    .as_mut()
-                    .unwrap()
                     .get_composer_information(identifier.as_bstr())?;
                 if data_opt.is_none() {
                     if is_very_verbose {
@@ -659,7 +657,9 @@ impl VcsRepository {
                             "<warning>Skipped branch {branch}, no composer file</warning>"
                         ));
                     }
-                    self.empty_references.borrow_mut().push(identifier.clone());
+                    self.empty_references.update(|empty_references| {
+                        std::rc::Rc::make_mut(empty_references).push(identifier.clone())
+                    });
                     return Ok(());
                 }
                 let mut data = data_opt.unwrap();
@@ -672,14 +672,7 @@ impl VcsRepository {
                 );
 
                 data.shift_remove(B("default-branch"));
-                if self
-                    .driver
-                    .borrow_mut()
-                    .as_mut()
-                    .unwrap()
-                    .get_root_identifier()?
-                    == branch
-                {
+                if self.driver().borrow_mut().get_root_identifier()? == branch {
                     data.insert("default-branch".into(), PhpMixed::Bool(true));
                 }
 
@@ -693,19 +686,17 @@ impl VcsRepository {
                 }
 
                 let package_data = {
-                    let driver_ref = self.driver.borrow();
-                    let driver = driver_ref.as_ref().unwrap();
-                    self.pre_process(&**driver, data, identifier.as_bstr())?
+                    let driver = self.driver();
+                    self.pre_process(&**driver.borrow(), data, identifier.as_bstr())?
                 };
                 let package = self
                     .loader
-                    .borrow()
-                    .as_ref()
-                    .unwrap()
+                    .cloned()
+                    .expect("initialize sets the loader")
                     .load(package_data.clone(), None)?;
                 // PHP: `$this->loader instanceof ValidatingArrayLoader`.
-                let loader_ref = self.loader.borrow();
-                let loader_as_validating = loader_ref
+                let loader = self.loader.cloned();
+                let loader_as_validating = loader
                     .as_ref()
                     .and_then(|l| l.as_any().downcast_ref::<ValidatingArrayLoader>());
                 if let Some(validating) = loader_as_validating
@@ -718,19 +709,22 @@ impl VcsRepository {
                     )
                     .into());
                 }
-                drop(loader_ref);
                 self.inner.add_package(package)?;
                 Ok(())
             })();
             if let Err(e) = result {
                 if let Some(te) = e.catch::<TransportException>() {
                     self.version_transport_exceptions
-                        .borrow_mut()
-                        .entry(BString::from("branches"))
-                        .or_default()
-                        .insert(branch.clone(), te.clone());
+                        .update(|version_transport_exceptions| {
+                            std::rc::Rc::make_mut(version_transport_exceptions)
+                                .entry(BString::from("branches"))
+                                .or_default()
+                                .insert(branch.clone(), te.clone())
+                        });
                     if te.get_code() == 404 {
-                        self.empty_references.borrow_mut().push(identifier.clone());
+                        self.empty_references.update(|empty_references| {
+                            std::rc::Rc::make_mut(empty_references).push(identifier.clone())
+                        });
                     }
                     if self.should_rethrow_transport_exception(te) {
                         return Err(e);
@@ -752,7 +746,7 @@ impl VcsRepository {
                 continue;
             }
         }
-        self.driver.borrow_mut().as_mut().unwrap().cleanup()?;
+        self.driver().borrow_mut().cleanup()?;
 
         if !is_very_verbose {
             self.io.overwrite_error_no_newline("");
@@ -778,8 +772,7 @@ impl VcsRepository {
         let data_package_name = data.get(B("name")).and_then(|v| v.as_string());
         let name_value = self
             .package_name
-            .borrow()
-            .clone()
+            .cloned()
             .filter(|s| !s.is_empty())
             .or(data_package_name.map(bstr::BString::from));
         data.insert(
@@ -844,17 +837,15 @@ impl VcsRepository {
     fn validate_branch(&self, branch: &BStr) -> Option<BString> {
         let result = self
             .version_parser
-            .borrow()
-            .as_ref()
-            .unwrap()
+            .cloned()
+            .expect("initialize sets the version parser")
             .normalize_branch(branch);
         if let Ok(normalized_branch) = result {
             // validate that the branch name has no weird characters conflicting with constraints
             if self
                 .version_parser
-                .borrow()
-                .as_ref()
-                .unwrap()
+                .cloned()
+                .expect("initialize sets the version parser")
                 .parse_constraints(&normalized_branch)
                 .is_ok()
             {
@@ -867,9 +858,8 @@ impl VcsRepository {
 
     fn validate_tag(&self, version: &BStr) -> Option<BString> {
         self.version_parser
-            .borrow()
-            .as_ref()
-            .unwrap()
+            .cloned()
+            .expect("initialize sets the version parser")
             .normalize(version, None)
             .ok()
     }
@@ -903,8 +893,7 @@ impl VcsRepository {
             let msg = bformat!(
                 "Found cached composer.json of <info>{}</info> (<comment>{version}</comment>)",
                 self.package_name
-                    .borrow()
-                    .clone()
+                    .cloned()
                     .unwrap_or_else(|| self.url.clone())
             );
             if is_very_verbose {
@@ -942,7 +931,11 @@ impl VcsRepository {
         }
 
         if let VersionCacheResult::Package(data) = cached_package {
-            let loaded = self.loader.borrow().as_ref().unwrap().load(data, None)?;
+            let loaded = self
+                .loader
+                .cloned()
+                .expect("initialize sets the loader")
+                .load(data, None)?;
             return Ok(CachedPackageResult::Package(loaded));
         }
 
@@ -958,18 +951,18 @@ impl RepositoryInterface for VcsRepository {
     // The structural methods are inherited from ArrayRepository in PHP, where the lazy package load
     // is driven by the overridden initialize(). Here each one first ensures that load has happened
     // (see ensure_initialized), then delegates to the inner ArrayRepository.
-    fn count(&mut self) -> anyhow::Result<usize> {
+    fn count(&self) -> anyhow::Result<usize> {
         self.ensure_initialized()?;
         self.inner.count()
     }
 
-    fn has_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+    fn has_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
         self.ensure_initialized()?;
         self.inner.has_package(package)
     }
 
     fn find_package(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: FindPackageConstraint,
     ) -> anyhow::Result<Option<BasePackageHandle>> {
@@ -978,7 +971,7 @@ impl RepositoryInterface for VcsRepository {
     }
 
     fn find_packages(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: Option<FindPackageConstraint>,
     ) -> anyhow::Result<Vec<BasePackageHandle>> {
@@ -986,13 +979,13 @@ impl RepositoryInterface for VcsRepository {
         self.inner.find_packages(name, constraint)
     }
 
-    fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.ensure_initialized()?;
         self.inner.get_packages()
     }
 
     fn load_packages(
-        &mut self,
+        &self,
         package_name_map: IndexMap<BString, Option<shirabe_semver::constraint::AnyConstraint>>,
         acceptable_stabilities: IndexMap<BString, i64>,
         stability_flags: IndexMap<BString, i64>,
@@ -1008,7 +1001,7 @@ impl RepositoryInterface for VcsRepository {
     }
 
     fn search(
-        &mut self,
+        &self,
         query: BString,
         mode: i64,
         r#type: Option<BString>,
@@ -1018,7 +1011,7 @@ impl RepositoryInterface for VcsRepository {
     }
 
     fn get_providers(
-        &mut self,
+        &self,
         package_name: BString,
     ) -> anyhow::Result<IndexMap<BString, ProviderInfo>> {
         self.ensure_initialized()?;

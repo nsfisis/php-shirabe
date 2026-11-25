@@ -197,7 +197,7 @@ fn test_load_data() {
             HttpDownloaderMockHandler::default(),
         );
 
-        let mut repository = ComposerRepository::new(
+        let repository = ComposerRepository::new(
             repo_config(BStr::new("http://example.org")),
             null_io(),
             &config,
@@ -297,17 +297,16 @@ fn test_what_provides() {
     )
     .unwrap();
 
-    let rc = std::rc::Rc::new(std::cell::RefCell::new(repo));
-    let rc_dyn: std::rc::Rc<std::cell::RefCell<dyn RepositoryInterface>> = rc.clone();
-    rc.borrow().set_self_handle(std::rc::Rc::downgrade(&rc_dyn));
+    let rc = std::rc::Rc::new(repo);
+    let rc_dyn: std::rc::Rc<dyn RepositoryInterface> = rc.clone();
+    rc.set_self_handle(std::rc::Rc::downgrade(&rc_dyn));
 
     let mut provider_listing: IndexMap<BString, ProviderListingEntry> = IndexMap::new();
     provider_listing.insert("a".into(), ProviderListingEntry { sha256 });
-    rc.borrow_mut().__set_provider_listing(provider_listing);
-    rc.borrow_mut()
-        .__set_providers_url("https://dummy.test.link/to/%package%/file");
+    rc.__set_provider_listing(provider_listing);
+    rc.__set_providers_url("https://dummy.test.link/to/%package%/file");
 
-    let packages = rc.borrow_mut().__what_provides("a".into()).unwrap();
+    let packages = rc.__what_provides("a".into()).unwrap();
 
     assert_eq!(5, packages.len());
     assert_eq!(
@@ -353,7 +352,7 @@ fn test_search_with_type() {
         HttpDownloaderMockHandler::default(),
     );
 
-    let mut repository = ComposerRepository::new(
+    let repository = ComposerRepository::new(
         repo_config(BStr::new("http://example.org")),
         null_io(),
         &config,
@@ -407,7 +406,7 @@ fn test_search_with_special_chars() {
         HttpDownloaderMockHandler::default(),
     );
 
-    let mut repository = ComposerRepository::new(
+    let repository = ComposerRepository::new(
         repo_config(BStr::new("http://example.org")),
         null_io(),
         &config,
@@ -463,7 +462,7 @@ fn test_search_with_abandoned_packages() {
         HttpDownloaderMockHandler::default(),
     );
 
-    let mut repository = ComposerRepository::new(
+    let repository = ComposerRepository::new(
         repo_config(BStr::new("http://example.org")),
         null_io(),
         &config,
@@ -544,7 +543,7 @@ fn test_canonicalize_url() {
         let (http_downloader, _http_guard): (_, HttpDownloaderMockGuard) =
             get_http_downloader_mock(vec![], false, HttpDownloaderMockHandler::default());
 
-        let mut repository = ComposerRepository::new(
+        let repository = ComposerRepository::new(
             repo_config(repository_url),
             null_io(),
             &config,
@@ -601,7 +600,7 @@ fn test_get_provider_names_will_return_partial_package_names() {
         HttpDownloaderMockHandler::default(),
     );
 
-    let mut repository = ComposerRepository::new(
+    let repository = ComposerRepository::new(
         repo_config(BStr::new("http://example.org/packages.json")),
         null_io(),
         &config,
@@ -684,7 +683,7 @@ fn test_get_security_advisories_assert_repository_http_options_are_used() {
         )]),
     );
 
-    let mut repository =
+    let repository =
         ComposerRepository::new(repo_config, null_io(), &config, http_downloader, None).unwrap();
 
     let constraint: AnyConstraint =
@@ -862,7 +861,7 @@ fn test_get_security_advisories_assert_repository_advisories_is_zero_indexed_arr
         )]),
     );
 
-    let mut repository =
+    let repository =
         ComposerRepository::new(repo_config, null_io(), &config, http_downloader, None).unwrap();
 
     let constraint: AnyConstraint =

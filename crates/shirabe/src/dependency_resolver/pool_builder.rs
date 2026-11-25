@@ -147,12 +147,7 @@ impl PoolBuilder {
                 .into());
             }
 
-            for locked_package in request
-                .get_locked_repository()
-                .unwrap()
-                .borrow_mut()
-                .get_packages()?
-            {
+            for locked_package in request.get_locked_repository().unwrap().get_packages()? {
                 if !self.is_update_allowed(locked_package.clone()) {
                     // remember which packages we skipped loading remote content for in this partial update
                     self.skipped_load
@@ -837,12 +832,7 @@ impl PoolBuilder {
 
             let pattern_regexp = base_package::package_name_to_regexp(pattern);
             // update pattern matches a locked package? => all good
-            for package in request
-                .get_locked_repository()
-                .unwrap()
-                .borrow_mut()
-                .get_packages()?
-            {
+            for package in request.get_locked_repository().unwrap().get_packages()? {
                 if preg_is_match(&pattern_regexp, package.get_name()) {
                     continue 'outer;
                 }

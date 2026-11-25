@@ -212,10 +212,7 @@ fn test_is_installed() {
     assert!(!library.is_installed(&repository, package.clone()).unwrap());
 
     // package being in repo is not enough to be installed
-    repository
-        .borrow_mut()
-        .add_package(package.clone())
-        .unwrap();
+    repository.add_package(package.clone()).unwrap();
     assert!(!library.is_installed(&repository, package.clone()).unwrap());
 
     // package being in repo and vendor/pkg/foo dir present means it is seen as installed
@@ -225,10 +222,7 @@ fn test_is_installed() {
     std::fs::create_dir_all(&pkg_dir).unwrap();
     assert!(library.is_installed(&repository, package.clone()).unwrap());
 
-    repository
-        .borrow_mut()
-        .remove_package(package.clone())
-        .unwrap();
+    repository.remove_package(package.clone()).unwrap();
     assert!(!library.is_installed(&repository, package).unwrap());
 
     tear_down(&mut setup);
@@ -262,7 +256,7 @@ fn test_install() {
     run(library.install(&repository, package.clone())).unwrap();
 
     // PHP asserts repository->addPackage was called once with $package.
-    assert!(repository.borrow_mut().has_package(package).unwrap());
+    assert!(repository.has_package(package).unwrap());
 
     assert!(setup.vendor_dir.exists(), "Vendor dir should be created");
     assert!(setup.bin_dir.exists(), "Bin dir should be created");
@@ -305,10 +299,7 @@ fn test_update() {
 
     let repository =
         InstalledRepositoryInterfaceHandle::new(InstalledArrayRepository::new().unwrap());
-    repository
-        .borrow_mut()
-        .add_package(initial.clone())
-        .unwrap();
+    repository.add_package(initial.clone()).unwrap();
 
     // The default Filesystem is fine; the LibraryInstaller's own filesystem performs the rename.
     let library =
@@ -322,13 +313,8 @@ fn test_update() {
     );
     assert!(!std::path::Path::new(&old_target_dir).exists());
 
-    assert!(
-        !repository
-            .borrow_mut()
-            .has_package(initial.clone())
-            .unwrap()
-    );
-    assert!(repository.borrow_mut().has_package(target.clone()).unwrap());
+    assert!(!repository.has_package(initial.clone()).unwrap());
+    assert!(repository.has_package(target.clone()).unwrap());
 
     assert!(setup.vendor_dir.exists(), "Vendor dir should be created");
     assert!(setup.bin_dir.exists(), "Bin dir should be created");
@@ -366,19 +352,11 @@ fn test_uninstall() {
     // the first uninstall removes it.
     let repository =
         InstalledRepositoryInterfaceHandle::new(InstalledArrayRepository::new().unwrap());
-    repository
-        .borrow_mut()
-        .add_package(package.clone())
-        .unwrap();
+    repository.add_package(package.clone()).unwrap();
 
     run(library.uninstall(&repository, package.clone())).unwrap();
 
-    assert!(
-        !repository
-            .borrow_mut()
-            .has_package(package.clone())
-            .unwrap()
-    );
+    assert!(!repository.has_package(package.clone()).unwrap());
 
     // Uninstalling again, with the package no longer installed, fails.
     assert!(run(library.uninstall(&repository, package)).is_err());

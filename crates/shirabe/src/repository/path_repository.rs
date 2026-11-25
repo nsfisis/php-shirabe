@@ -24,7 +24,7 @@ use shirabe_php_shim::{
 pub struct PathRepository {
     inner: ArrayRepository,
     loader: ArrayLoader,
-    version_guesser: std::cell::RefCell<VersionGuesser>,
+    version_guesser: VersionGuesser,
     url: BString,
     repo_config: IndexMap<BString, PhpMixed>,
     process: std::rc::Rc<ProcessExecutor>,
@@ -83,7 +83,7 @@ impl PathRepository {
         Ok(Self {
             inner: ArrayRepository::new(vec![])?,
             loader: ArrayLoader::new(None, true),
-            version_guesser: std::cell::RefCell::new(version_guesser),
+            version_guesser,
             url,
             repo_config,
             process,
@@ -106,19 +106,19 @@ impl PathRepository {
     /// For testing only: drives `initialize` (globbing the configured url and loading each
     /// path package) and returns the packages collected by the inner `ArrayRepository`,
     /// mirroring the polymorphic `RepositoryInterface::getPackages` dispatch in PHP.
-    pub fn __get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    pub fn __get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.initialize()?;
         self.inner.get_packages()
     }
 
     /// For testing only: returns `RepositoryInterface::count` after `initialize`.
-    pub fn __count(&mut self) -> anyhow::Result<usize> {
+    pub fn __count(&self) -> anyhow::Result<usize> {
         self.initialize()?;
         self.inner.count()
     }
 
     /// For testing only: returns `RepositoryInterface::has_package` after `initialize`.
-    pub fn __has_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+    pub fn __has_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
         self.initialize()?;
         self.inner.has_package(package)
     }
@@ -254,9 +254,7 @@ impl PathRepository {
                 if code1 == 0 && code2 == 0 && ref1.as_string() == ref2.as_string() {
                     package.insert(
                         "version".into(),
-                        PhpMixed::string(
-                            self.version_guesser.borrow().get_root_version_from_env()?,
-                        ),
+                        PhpMixed::string(self.version_guesser.get_root_version_from_env()?),
                     );
                 }
             }
@@ -291,7 +289,6 @@ impl PathRepository {
             if !package.contains_key(B("version")) {
                 let version_data = self
                     .version_guesser
-                    .borrow_mut()
                     .guess_version(&package, path_from_bytes(&path))?;
                 if let Some(version_data) = version_data {
                     if let Some(pretty_version) = version_data
@@ -362,18 +359,18 @@ impl RepositoryInterface for PathRepository {
     // The structural methods are inherited from ArrayRepository in PHP, where the lazy package load
     // is driven by the overridden initialize(). Here each one first ensures that load has happened
     // (see ensure_initialized), then delegates to the inner ArrayRepository.
-    fn count(&mut self) -> anyhow::Result<usize> {
+    fn count(&self) -> anyhow::Result<usize> {
         self.ensure_initialized()?;
         self.inner.count()
     }
 
-    fn has_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+    fn has_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
         self.ensure_initialized()?;
         self.inner.has_package(package)
     }
 
     fn find_package(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: FindPackageConstraint,
     ) -> anyhow::Result<Option<BasePackageHandle>> {
@@ -382,7 +379,7 @@ impl RepositoryInterface for PathRepository {
     }
 
     fn find_packages(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: Option<FindPackageConstraint>,
     ) -> anyhow::Result<Vec<BasePackageHandle>> {
@@ -390,13 +387,13 @@ impl RepositoryInterface for PathRepository {
         self.inner.find_packages(name, constraint)
     }
 
-    fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.ensure_initialized()?;
         self.inner.get_packages()
     }
 
     fn load_packages(
-        &mut self,
+        &self,
         package_name_map: IndexMap<BString, Option<shirabe_semver::constraint::AnyConstraint>>,
         acceptable_stabilities: IndexMap<BString, i64>,
         stability_flags: IndexMap<BString, i64>,
@@ -412,7 +409,7 @@ impl RepositoryInterface for PathRepository {
     }
 
     fn search(
-        &mut self,
+        &self,
         query: BString,
         mode: i64,
         r#type: Option<BString>,
@@ -422,7 +419,7 @@ impl RepositoryInterface for PathRepository {
     }
 
     fn get_providers(
-        &mut self,
+        &self,
         package_name: BString,
     ) -> anyhow::Result<IndexMap<BString, ProviderInfo>> {
         self.ensure_initialized()?;

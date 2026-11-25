@@ -186,13 +186,12 @@ impl InstallationManager {
     ) -> anyhow::Result<bool> {
         // For testing only (ref InstallationManagerMock::isPackageInstalled).
         if self.mock.is_some() {
-            return repo.borrow_mut().has_package(package);
+            return repo.has_package(package);
         }
 
         if let Some(alias) = package.as_alias() {
             let alias_of: PackageInterfaceHandle = alias.get_alias_of().into();
-            return Ok(repo.borrow_mut().has_package(package)?
-                && self.is_package_installed(repo, alias_of)?);
+            return Ok(repo.has_package(package)? && self.is_package_installed(repo, alias_of)?);
         }
 
         self.get_installer(package.get_type())?
@@ -234,7 +233,6 @@ impl InstallationManager {
         if let Some(mock) = self.mock.as_ref() {
             mock.update(|mock| -> anyhow::Result<()> {
                 let _ = (dev_mode, run_scripts, download_only);
-                let mut repo = repo.borrow_mut();
                 for operation in operations {
                     let trace = strip_tags(operation.show(false));
                     match &*operation {
@@ -376,7 +374,7 @@ impl InstallationManager {
         // do a last write so that we write the repository even if nothing changed
         // as that can trigger an update of some files like InstalledVersions.php if
         // running a new composer version
-        repo.borrow_mut().write(dev_mode, self)?;
+        repo.write(dev_mode, self)?;
 
         Ok(())
     }
@@ -588,10 +586,10 @@ impl InstallationManager {
                 }
                 match &*operation {
                     AnyOperation::MarkAliasInstalled(op) => {
-                        self.mark_alias_installed(&mut *repo.borrow_mut(), op)?;
+                        self.mark_alias_installed(&**repo, op)?;
                     }
                     AnyOperation::MarkAliasUninstalled(op) => {
-                        self.mark_alias_uninstalled(&mut *repo.borrow_mut(), op);
+                        self.mark_alias_uninstalled(&**repo, op);
                     }
                     _ => {}
                 }
@@ -674,7 +672,7 @@ impl InstallationManager {
                 }
 
                 // PHP: ->then(fn() => $repo->write($devMode, $this)) persists the repository after each op.
-                repo.borrow_mut().write(dev_mode, self)?;
+                repo.write(dev_mode, self)?;
 
                 Ok(())
             }));
@@ -788,7 +786,7 @@ impl InstallationManager {
     /// Executes markAliasInstalled operation.
     pub fn mark_alias_installed(
         &self,
-        repo: &mut dyn InstalledRepositoryInterface,
+        repo: &dyn InstalledRepositoryInterface,
         operation: &MarkAliasInstalledOperation,
     ) -> anyhow::Result<()> {
         let package = operation.get_package();
@@ -803,7 +801,7 @@ impl InstallationManager {
     /// Executes markAlias operation.
     pub fn mark_alias_uninstalled(
         &self,
-        repo: &mut dyn InstalledRepositoryInterface,
+        repo: &dyn InstalledRepositoryInterface,
         operation: &MarkAliasUninstalledOperation,
     ) {
         let package = operation.get_package();

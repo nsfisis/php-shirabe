@@ -8,27 +8,28 @@ use crate::repository::{
 };
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
+use shirabe_php_shim::PhpProp;
 use shirabe_semver::constraint::AnyConstraint;
 
 #[derive(Debug)]
 pub struct WritableArrayRepository {
     inner: ArrayRepository,
-    pub(crate) dev_package_names: std::cell::RefCell<Vec<BString>>,
-    dev_mode: Option<bool>,
+    dev_package_names: PhpProp<std::rc::Rc<Vec<BString>>>,
+    dev_mode: PhpProp<Option<bool>>,
 }
 
 impl WritableArrayRepository {
     pub fn new(packages: Vec<PackageInterfaceHandle>) -> anyhow::Result<Self> {
         Ok(Self {
             inner: ArrayRepository::new(packages)?,
-            dev_package_names: std::cell::RefCell::new(Vec::new()),
-            dev_mode: None,
+            dev_package_names: PhpProp::new(std::rc::Rc::new(Vec::new())),
+            dev_mode: PhpProp::new(None),
         })
     }
 
     /// Returns true if dev requirements were installed, false if --no-dev was used, None if yet unknown.
     pub fn get_dev_mode(&self) -> Option<bool> {
-        self.dev_mode
+        self.dev_mode.cloned()
     }
 
     /// See `ArrayRepository::base_count`.
@@ -37,24 +38,25 @@ impl WritableArrayRepository {
     }
 
     pub fn set_dev_package_names(&self, dev_package_names: Vec<BString>) {
-        *self.dev_package_names.borrow_mut() = dev_package_names;
+        self.dev_package_names
+            .set(std::rc::Rc::new(dev_package_names));
     }
 
     pub fn get_dev_package_names(&self) -> Vec<BString> {
-        self.dev_package_names.borrow().clone()
+        self.dev_package_names.cloned().to_vec()
     }
 
     pub fn write(
-        &mut self,
+        &self,
         dev_mode: bool,
         _installation_manager: &InstallationManager,
     ) -> anyhow::Result<()> {
-        self.dev_mode = Some(dev_mode);
+        self.dev_mode.set(Some(dev_mode));
         Ok(())
     }
 
-    pub fn reload(&mut self) {
-        self.dev_mode = None;
+    pub fn reload(&self) {
+        self.dev_mode.set(None);
     }
 
     pub fn reset_packages(&self) {
@@ -73,7 +75,7 @@ impl WritableArrayRepository {
         self.inner.set_self_handle(weak);
     }
 
-    pub fn remove_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
+    pub fn remove_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
         self.inner.remove_package(package);
         Ok(())
     }
@@ -112,7 +114,7 @@ impl WritableArrayRepository {
         canonical_packages
     }
 
-    pub fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    pub fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.inner.get_packages()
     }
 
@@ -122,16 +124,16 @@ impl WritableArrayRepository {
 }
 
 impl RepositoryInterface for WritableArrayRepository {
-    fn count(&mut self) -> anyhow::Result<usize> {
+    fn count(&self) -> anyhow::Result<usize> {
         self.inner.count()
     }
 
-    fn has_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+    fn has_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
         self.inner.has_package(package)
     }
 
     fn find_package(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: FindPackageConstraint,
     ) -> anyhow::Result<Option<BasePackageHandle>> {
@@ -139,19 +141,19 @@ impl RepositoryInterface for WritableArrayRepository {
     }
 
     fn find_packages(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: Option<FindPackageConstraint>,
     ) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.inner.find_packages(name, constraint)
     }
 
-    fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.inner.get_packages()
     }
 
     fn load_packages(
-        &mut self,
+        &self,
         package_name_map: IndexMap<BString, Option<AnyConstraint>>,
         acceptable_stabilities: IndexMap<BString, i64>,
         stability_flags: IndexMap<BString, i64>,
@@ -166,7 +168,7 @@ impl RepositoryInterface for WritableArrayRepository {
     }
 
     fn search(
-        &mut self,
+        &self,
         query: BString,
         mode: i64,
         r#type: Option<BString>,
@@ -175,7 +177,7 @@ impl RepositoryInterface for WritableArrayRepository {
     }
 
     fn get_providers(
-        &mut self,
+        &self,
         package_name: BString,
     ) -> anyhow::Result<IndexMap<BString, ProviderInfo>> {
         self.inner.get_providers(package_name)

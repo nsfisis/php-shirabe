@@ -284,5 +284,5 @@ fn test_filter_repo_wrapping() {
 
     assert!(repo.is::<FilterRepository>());
     let filter = repo.downcast_rc::<FilterRepository>().unwrap();
-    assert!(filter.borrow().get_repository().is::<PathRepository>());
+    assert!(filter.get_repository().is::<PathRepository>());
 }

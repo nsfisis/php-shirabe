@@ -99,7 +99,7 @@ fn test_repo_matching() {
     ];
 
     for (expected, cfg) in cases {
-        let mut repo = FilterRepository::new(set_up(), cfg).unwrap();
+        let repo = FilterRepository::new(set_up(), cfg).unwrap();
         let packages = repo.get_packages().unwrap();
         let names: Vec<bstr::BString> = packages
             .iter()
@@ -118,8 +118,7 @@ fn test_both_filters_disallowed() {
 
 #[test]
 fn test_security_advisories_disabled_in_child() {
-    let mut repo =
-        FilterRepository::new(set_up(), config(Some(&[BStr::new("foo/*")]), None)).unwrap();
+    let repo = FilterRepository::new(set_up(), config(Some(&[BStr::new("foo/*")]), None)).unwrap();
 
     assert!(!repo.has_security_advisories().unwrap());
 
@@ -135,7 +134,7 @@ fn test_security_advisories_disabled_in_child() {
 
 #[test]
 fn test_canonical_default_true() {
-    let mut repo = FilterRepository::new(set_up(), config(None, None)).unwrap();
+    let repo = FilterRepository::new(set_up(), config(None, None)).unwrap();
 
     let mut map: IndexMap<BString, Option<AnyConstraint>> = IndexMap::new();
     map.insert(BString::from("foo/aaa"), Some(match_all()));
@@ -151,7 +150,7 @@ fn test_canonical_default_true() {
 fn test_non_canonical() {
     let mut cfg: IndexMap<BString, PhpMixed> = IndexMap::new();
     cfg.insert("canonical".into(), PhpMixed::Bool(false));
-    let mut repo = FilterRepository::new(set_up(), cfg).unwrap();
+    let repo = FilterRepository::new(set_up(), cfg).unwrap();
 
     let mut map: IndexMap<BString, Option<AnyConstraint>> = IndexMap::new();
     map.insert(BString::from("foo/aaa"), Some(match_all()));

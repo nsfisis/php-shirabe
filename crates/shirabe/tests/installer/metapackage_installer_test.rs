@@ -24,7 +24,7 @@ fn test_install() {
 
     run(installer.install(&repository, package.clone())).unwrap();
 
-    assert!(repository.borrow_mut().has_package(package).unwrap());
+    assert!(repository.has_package(package).unwrap());
 }
 
 #[test]
@@ -38,13 +38,8 @@ fn test_update() {
 
     run(installer.update(&repository, initial.clone(), target.clone())).unwrap();
 
-    assert!(
-        !repository
-            .borrow_mut()
-            .has_package(initial.clone())
-            .unwrap()
-    );
-    assert!(repository.borrow_mut().has_package(target.clone()).unwrap());
+    assert!(!repository.has_package(initial.clone()).unwrap());
+    assert!(repository.has_package(target.clone()).unwrap());
 
     // Updating again, with the initial package no longer installed, fails.
     assert!(run(installer.update(&repository, initial, target)).is_err());
@@ -60,12 +55,7 @@ fn test_uninstall() {
 
     run(installer.uninstall(&repository, package.clone())).unwrap();
 
-    assert!(
-        !repository
-            .borrow_mut()
-            .has_package(package.clone())
-            .unwrap()
-    );
+    assert!(!repository.has_package(package.clone()).unwrap());
 
     // Uninstalling again, with the package no longer installed, fails.
     assert!(run(installer.uninstall(&repository, package)).is_err());

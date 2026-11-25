@@ -1176,10 +1176,10 @@ impl Command for DiagnoseCommand {
         let platform_overrides = config.get_map_or_empty("platform")?;
         let platform_overrides_unboxed: indexmap::IndexMap<BString, PhpMixed> =
             platform_overrides.into_iter().collect();
-        let mut platform_repo =
+        let platform_repo =
             PlatformRepository::new(vec![], platform_overrides_unboxed, None, None).unwrap();
         let php_pkg = <PlatformRepository as RepositoryInterface>::find_package(
-            &mut platform_repo,
+            &platform_repo,
             bstr::BStr::new("php"),
             FindPackageConstraint::String(BString::from("*")),
         )?

@@ -88,7 +88,7 @@ mod mock_version_guesser {
         pub VersionGuesser {}
         impl VersionGuesserInterface for VersionGuesser {
             fn guess_version(
-                &mut self,
+                &self,
                 package_config: &IndexMap<BString, PhpMixed>,
                 path: &std::path::Path,
             ) -> anyhow::Result<Option<VersionData>>;

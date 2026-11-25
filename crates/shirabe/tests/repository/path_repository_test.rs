@@ -54,7 +54,7 @@ fn test_load_package_from_file_system_with_incorrect_path() {
     let repository_url = std::path::Path::new(&fixtures_dir())
         .join("path")
         .join("missing");
-    let mut repository = create_path_repo(coordinates(vec![(
+    let repository = create_path_repo(coordinates(vec![(
         BStr::new("url"),
         PhpMixed::string(path_to_bytes(&repository_url)),
     )]));
@@ -66,7 +66,7 @@ fn test_load_package_from_file_system_with_version() {
     let repository_url = std::path::Path::new(&fixtures_dir())
         .join("path")
         .join("with-version");
-    let mut repository = create_path_repo(coordinates(vec![(
+    let repository = create_path_repo(coordinates(vec![(
         BStr::new("url"),
         PhpMixed::string(path_to_bytes(&repository_url)),
     )]));
@@ -85,7 +85,7 @@ fn test_load_package_from_file_system_without_version() {
     let repository_url = std::path::Path::new(&fixtures_dir())
         .join("path")
         .join("without-version");
-    let mut repository = create_path_repo(coordinates(vec![(
+    let repository = create_path_repo(coordinates(vec![(
         BStr::new("url"),
         PhpMixed::string(path_to_bytes(&repository_url)),
     )]));
@@ -103,7 +103,7 @@ fn test_load_package_from_file_system_without_version() {
 #[test]
 fn test_load_package_from_file_system_with_wildcard() {
     let repository_url = std::path::Path::new(&fixtures_dir()).join("path").join("*");
-    let mut repository = create_path_repo(coordinates(vec![(
+    let repository = create_path_repo(coordinates(vec![(
         BStr::new("url"),
         PhpMixed::string(path_to_bytes(&repository_url)),
     )]));
@@ -142,7 +142,7 @@ fn test_load_package_with_explicit_versions() {
     let options = coordinates(vec![(BStr::new("versions"), PhpMixed::Array(versions))]);
 
     let repository_url = std::path::Path::new(&fixtures_dir()).join("path").join("*");
-    let mut repository = create_path_repo(coordinates(vec![
+    let repository = create_path_repo(coordinates(vec![
         (
             BStr::new("url"),
             PhpMixed::string(path_to_bytes(&repository_url)),
@@ -237,7 +237,7 @@ fn test_url_remains_relative() {
             .trim_start_with(|c| c == std::path::MAIN_SEPARATOR),
     );
 
-    let mut repository = create_path_repo(coordinates(vec![(
+    let repository = create_path_repo(coordinates(vec![(
         BStr::new("url"),
         PhpMixed::string(relative_url.clone()),
     )]));
@@ -260,7 +260,7 @@ fn test_reference_none() {
         PhpMixed::string(BString::from("none")),
     )]);
     let repository_url = std::path::Path::new(&fixtures_dir()).join("path").join("*");
-    let mut repository = create_path_repo(coordinates(vec![
+    let repository = create_path_repo(coordinates(vec![
         (
             BStr::new("url"),
             PhpMixed::string(path_to_bytes(&repository_url)),
@@ -286,7 +286,7 @@ fn test_reference_config() {
         (BStr::new("relative"), PhpMixed::Bool(true)),
     ]);
     let repository_url = std::path::Path::new(&fixtures_dir()).join("path").join("*");
-    let mut repository = create_path_repo(coordinates(vec![
+    let repository = create_path_repo(coordinates(vec![
         (
             BStr::new("url"),
             PhpMixed::string(path_to_bytes(&repository_url)),

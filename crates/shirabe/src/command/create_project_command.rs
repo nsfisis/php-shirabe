@@ -589,12 +589,12 @@ impl CreateProjectCommand {
         }
 
         let platform_overrides = config.get_map("platform")?;
-        let mut platform_repo = PlatformRepository::new(vec![], platform_overrides, None, None)?;
+        let platform_repo = PlatformRepository::new(vec![], platform_overrides, None, None)?;
 
         // find the latest version if there are multiple
         let mut version_selector = VersionSelector::new(
             std::rc::Rc::new(std::cell::RefCell::new(repository_set)),
-            Some(&mut platform_repo),
+            Some(&platform_repo),
         )?;
         let package = version_selector.find_best_candidate(
             bstr::BStr::new(&name),

@@ -64,7 +64,7 @@ impl ArtifactRepository {
     /// For testing only: drives `initialize` (scanning the lookup directory) and returns the
     /// packages collected by the inner `ArrayRepository`, mirroring the polymorphic
     /// `RepositoryInterface::getPackages` dispatch in PHP.
-    pub fn __get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    pub fn __get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.initialize()?;
         self.inner.get_packages()
     }
@@ -226,18 +226,18 @@ impl RepositoryInterface for ArtifactRepository {
     // The structural methods are inherited from ArrayRepository in PHP, where the lazy directory
     // scan is driven by the overridden initialize(). Here each one first ensures that scan has
     // happened (see ensure_initialized), then delegates to the inner ArrayRepository.
-    fn count(&mut self) -> anyhow::Result<usize> {
+    fn count(&self) -> anyhow::Result<usize> {
         self.ensure_initialized()?;
         self.inner.count()
     }
 
-    fn has_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+    fn has_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
         self.ensure_initialized()?;
         self.inner.has_package(package)
     }
 
     fn find_package(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: FindPackageConstraint,
     ) -> anyhow::Result<Option<BasePackageHandle>> {
@@ -246,7 +246,7 @@ impl RepositoryInterface for ArtifactRepository {
     }
 
     fn find_packages(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: Option<FindPackageConstraint>,
     ) -> anyhow::Result<Vec<BasePackageHandle>> {
@@ -254,13 +254,13 @@ impl RepositoryInterface for ArtifactRepository {
         self.inner.find_packages(name, constraint)
     }
 
-    fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.ensure_initialized()?;
         self.inner.get_packages()
     }
 
     fn load_packages(
-        &mut self,
+        &self,
         package_name_map: IndexMap<BString, Option<AnyConstraint>>,
         acceptable_stabilities: IndexMap<BString, i64>,
         stability_flags: IndexMap<BString, i64>,
@@ -276,7 +276,7 @@ impl RepositoryInterface for ArtifactRepository {
     }
 
     fn search(
-        &mut self,
+        &self,
         query: BString,
         mode: i64,
         r#type: Option<BString>,
@@ -286,7 +286,7 @@ impl RepositoryInterface for ArtifactRepository {
     }
 
     fn get_providers(
-        &mut self,
+        &self,
         package_name: BString,
     ) -> anyhow::Result<IndexMap<BString, ProviderInfo>> {
         self.ensure_initialized()?;

@@ -33,7 +33,7 @@ fn test_repository_read() {
     ));
     let json = JsonFile::new(path, None, None).unwrap();
 
-    let mut repository = FilesystemRepository::new(json, false, None, None).unwrap();
+    let repository = FilesystemRepository::new(json, false, None, None).unwrap();
 
     let packages = repository.get_packages().unwrap();
 
@@ -50,7 +50,7 @@ fn test_corrupted_repository_file() {
     let (_dir, path) = create_temp_json_file(BStr::new(r#""foo""#));
     let json = JsonFile::new(path, None, None).unwrap();
 
-    let mut repository = FilesystemRepository::new(json, false, None, None).unwrap();
+    let repository = FilesystemRepository::new(json, false, None, None).unwrap();
 
     let result = repository.get_packages();
     let err = result.unwrap_err();
@@ -66,7 +66,7 @@ fn test_unexistent_repository_file() {
     let path = dir.path().join("missing.json");
     let json = JsonFile::new(&path, None, None).unwrap();
 
-    let mut repository = FilesystemRepository::new(json, false, None, None).unwrap();
+    let repository = FilesystemRepository::new(json, false, None, None).unwrap();
 
     let packages = repository.get_packages().unwrap();
     assert_eq!(packages.len(), 0);
@@ -122,7 +122,7 @@ fn test_repository_write() {
 
     let json_path = repo_dir.join("vendor/composer/installed.json");
     let json = JsonFile::new(&json_path, None, None).unwrap();
-    let mut repository = FilesystemRepository::new(json, false, None, None).unwrap();
+    let repository = FilesystemRepository::new(json, false, None, None).unwrap();
 
     let mut im = MockInstallationManager::new();
     let fixed_path = repo_dir.join("vendor/woop/woop").to_path_buf();
@@ -236,7 +236,7 @@ fn test_repository_writes_installed_php() {
     )
     .unwrap();
 
-    let mut repository =
+    let repository =
         FilesystemRepository::new(json, true, Some(root_package.into()), None).unwrap();
     repository.set_dev_package_names(vec![BString::from("c/c")]);
 

@@ -160,7 +160,7 @@ impl Command for LicensesCommand {
                 .as_bool()
                 .unwrap_or(false);
             let repo = locker.get_locked_repository(!no_dev)?;
-            repo.borrow_mut().get_packages()?
+            repo.get_packages()?
         } else {
             let repository_manager = composer.get_repository_manager().clone();
             let repo = repository_manager.get_local_repository();

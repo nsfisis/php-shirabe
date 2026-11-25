@@ -17,9 +17,10 @@ use crate::repository::{
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    InvalidArgumentException, PhpMixed, ToPhpString, UnexpectedValueException, array_slice_strs,
-    bformat, explode, get_class, get_debug_type, implode, intval, is_string, php_regex, php_str,
-    preg_is_match, preg_match, preg_replace, str_replace, strpos, strtolower, var_export,
+    InvalidArgumentException, PhpMixed, PhpProp, ToPhpString, UnexpectedValueException,
+    array_slice_strs, bformat, explode, get_class, get_debug_type, implode, intval, is_string,
+    php_regex, php_str, preg_is_match, preg_match, preg_replace, str_replace, strpos, strtolower,
+    var_export,
 };
 use shirabe_semver::constraint::SimpleConstraint;
 
@@ -39,11 +40,11 @@ pub struct PlatformOverride {
 #[derive(Debug)]
 pub struct PlatformRepository {
     inner: ArrayRepository,
-    version_parser: Option<VersionParser>,
+    version_parser: PhpProp<Option<VersionParser>>,
     overrides: IndexMap<BString, PlatformOverride>,
-    disabled_packages: IndexMap<BString, CompletePackageInterfaceHandle>,
-    platform_info: Option<PlatformInfo>,
-    hhvm_detector: Box<dyn HhvmDetectorInterface>,
+    disabled_packages: PhpProp<std::rc::Rc<IndexMap<BString, CompletePackageInterfaceHandle>>>,
+    platform_info: PhpProp<Option<PlatformInfo>>,
+    hhvm_detector: PhpProp<Box<dyn HhvmDetectorInterface>>,
 }
 
 impl PlatformRepository {
@@ -83,13 +84,13 @@ impl PlatformRepository {
         }
         // PHP: parent::__construct($packages) runs after the overrides are set, and the parent
         // ctor's $this->addPackage() calls late-bind to PlatformRepository::addPackage.
-        let mut this = Self {
+        let this = Self {
             inner: ArrayRepository::new(vec![])?,
-            version_parser: None,
+            version_parser: PhpProp::new(None),
             overrides: overrides_map,
-            disabled_packages: IndexMap::new(),
-            platform_info,
-            hhvm_detector,
+            disabled_packages: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            platform_info: PhpProp::new(platform_info),
+            hhvm_detector: PhpProp::new(hhvm_detector),
         };
         for package in packages {
             this.add_package(package)?;
@@ -102,14 +103,16 @@ impl PlatformRepository {
     }
 
     pub fn is_platform_package_disabled(&self, name: &BStr) -> bool {
-        self.disabled_packages.contains_key(name)
+        self.disabled_packages.cloned().contains_key(name)
     }
 
-    pub fn get_disabled_packages(&self) -> &IndexMap<BString, CompletePackageInterfaceHandle> {
-        &self.disabled_packages
+    pub fn get_disabled_packages(
+        &self,
+    ) -> std::rc::Rc<IndexMap<BString, CompletePackageInterfaceHandle>> {
+        self.disabled_packages.cloned()
     }
 
-    fn ensure_initialized(&mut self) -> anyhow::Result<()> {
+    fn ensure_initialized(&self) -> anyhow::Result<()> {
         if !self.inner.is_initialized() {
             self.initialize()?;
         }
@@ -117,20 +120,21 @@ impl PlatformRepository {
     }
 
     #[tracing::instrument(skip_all)]
-    fn initialize(&mut self) -> anyhow::Result<()> {
+    fn initialize(&self) -> anyhow::Result<()> {
         self.inner.initialize();
 
-        let platform_info = match &self.platform_info {
-            Some(platform_info) => platform_info.clone(),
-            None => self
-                .platform_info
-                .insert(get_platform_info()?.clone())
-                .clone(),
+        let platform_info = match self.platform_info.cloned() {
+            Some(platform_info) => platform_info,
+            None => {
+                let platform_info = get_platform_info()?.clone();
+                self.platform_info.set(Some(platform_info.clone()));
+                platform_info
+            }
         };
 
         let mut libraries: IndexMap<BString, bool> = IndexMap::new();
 
-        self.version_parser = Some(VersionParser::new());
+        self.version_parser.set(Some(VersionParser::new()));
 
         // Add each of the override versions as options.
         // Later we might even replace the extensions instead.
@@ -161,8 +165,8 @@ impl PlatformRepository {
         let mut version = BString::from(
             &self
                 .version_parser
-                .as_ref()
-                .unwrap()
+                .cloned()
+                .expect("initialize sets the version parser")
                 .normalize(&pretty_version, None)?[..],
         );
         let mut composer = CompletePackage::new(
@@ -177,8 +181,8 @@ impl PlatformRepository {
         version = BString::from(
             &self
                 .version_parser
-                .as_ref()
-                .unwrap()
+                .cloned()
+                .expect("initialize sets the version parser")
                 .normalize(&pretty_version, None)?[..],
         );
         let mut composer_plugin_api = CompletePackage::new(
@@ -193,8 +197,8 @@ impl PlatformRepository {
         version = BString::from(
             &self
                 .version_parser
-                .as_ref()
-                .unwrap()
+                .cloned()
+                .expect("initialize sets the version parser")
                 .normalize(&pretty_version, None)?[..],
         );
         let mut composer_runtime_api = CompletePackage::new(
@@ -214,8 +218,8 @@ impl PlatformRepository {
         };
         match self
             .version_parser
-            .as_ref()
-            .unwrap()
+            .cloned()
+            .expect("initialize sets the version parser")
             .normalize(&php_version_str, None)
         {
             Ok(v) => {
@@ -228,8 +232,8 @@ impl PlatformRepository {
                 version = BString::from(
                     &self
                         .version_parser
-                        .as_ref()
-                        .unwrap()
+                        .cloned()
+                        .expect("initialize sets the version parser")
                         .normalize(&pretty_version, None)?[..],
                 );
             }
@@ -1307,13 +1311,15 @@ impl PlatformRepository {
             }
         }
 
-        let hhvm_version = self.hhvm_detector.get_version();
+        let hhvm_version = self
+            .hhvm_detector
+            .update(|hhvm_detector| hhvm_detector.get_version());
         if let Some(hhvm_version) = hhvm_version {
             let (pretty_version, version);
             match self
                 .version_parser
-                .as_ref()
-                .unwrap()
+                .cloned()
+                .expect("initialize sets the version parser")
                 .normalize(&hhvm_version, None)
             {
                 Ok(v) => {
@@ -1325,8 +1331,8 @@ impl PlatformRepository {
                         preg_replace(php_regex!("#^([^~+-]+).*$#"), "$1", &hhvm_version);
                     version = self
                         .version_parser
-                        .as_ref()
-                        .unwrap()
+                        .cloned()
+                        .expect("initialize sets the version parser")
                         .normalize(&pretty_version, None)?;
                 }
             }
@@ -1338,7 +1344,7 @@ impl PlatformRepository {
         Ok(())
     }
 
-    pub fn add_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
+    pub fn add_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
         if package.as_complete().is_none() {
             return Err(UnexpectedValueException::new(bformat!(
                 "Expected CompletePackage but got {}",
@@ -1407,7 +1413,7 @@ impl PlatformRepository {
     }
 
     fn add_overridden_package(
-        &mut self,
+        &self,
         r#override: &PlatformOverride,
         name: Option<BString>,
     ) -> anyhow::Result<CompletePackageHandle> {
@@ -1417,8 +1423,8 @@ impl PlatformRepository {
         };
         let version = self
             .version_parser
-            .as_ref()
-            .unwrap()
+            .cloned()
+            .expect("initialize sets the version parser")
             .normalize(&version_str, None)?;
         let mut package = CompletePackage::new(
             name.unwrap_or_else(|| r#override.name.clone()),
@@ -1443,7 +1449,7 @@ impl PlatformRepository {
         Ok(package)
     }
 
-    fn add_disabled_package_from_pkg(&mut self, package: PackageInterfaceHandle) {
+    fn add_disabled_package_from_pkg(&self, package: PackageInterfaceHandle) {
         // PHP type-hints CompletePackage here; the handle is guaranteed complete by add_package.
         let complete = package
             .as_complete()
@@ -1451,7 +1457,7 @@ impl PlatformRepository {
         self.add_disabled_package(complete);
     }
 
-    fn add_disabled_package(&mut self, package: CompletePackageInterfaceHandle) {
+    fn add_disabled_package(&self, package: CompletePackageInterfaceHandle) {
         let current_description = package.get_description().unwrap_or_default();
         package.set_description(bformat!(
             "{current_description}. <warning>Package disabled via config.platform</warning>"
@@ -1467,18 +1473,20 @@ impl PlatformRepository {
             _ => unreachable!("disabled platform package must be a concrete CompletePackage"),
         }
 
-        self.disabled_packages.insert(package.get_name(), package);
+        self.disabled_packages.update(|disabled_packages| {
+            std::rc::Rc::make_mut(disabled_packages).insert(package.get_name(), package)
+        });
     }
 
     /// Parses the version and adds a new package to the repository
-    fn add_extension(&mut self, name: &BStr, pretty_version: &BStr) -> anyhow::Result<()> {
+    fn add_extension(&self, name: &BStr, pretty_version: &BStr) -> anyhow::Result<()> {
         let mut extra_description: Option<BString> = None;
         let mut pretty_version = BString::from(pretty_version);
 
         let version = match self
             .version_parser
-            .as_ref()
-            .unwrap()
+            .cloned()
+            .expect("initialize sets the version parser")
             .normalize(&pretty_version, None)
         {
             Ok(v) => v,
@@ -1493,8 +1501,8 @@ impl PlatformRepository {
                     pretty_version = "0".into();
                 }
                 self.version_parser
-                    .as_ref()
-                    .unwrap()
+                    .cloned()
+                    .expect("initialize sets the version parser")
                     .normalize(&pretty_version, None)?
             }
         };
@@ -1531,7 +1539,7 @@ impl PlatformRepository {
     }
 
     fn add_library(
-        &mut self,
+        &self,
         libraries: &mut IndexMap<BString, bool>,
         name: &BStr,
         pretty_version: Option<impl AsRef<[u8]>>,
@@ -1545,8 +1553,8 @@ impl PlatformRepository {
         };
         let version = match self
             .version_parser
-            .as_ref()
-            .unwrap()
+            .cloned()
+            .expect("initialize sets the version parser")
             .normalize(pretty_version, None)
         {
             Ok(v) => v,
@@ -1630,7 +1638,7 @@ impl PlatformRepository {
     }
 
     pub fn search(
-        &mut self,
+        &self,
         query: BString,
         mode: i64,
         r#type: Option<BString>,
@@ -1652,18 +1660,18 @@ impl PlatformRepository {
 impl RepositoryInterface for PlatformRepository {
     // PHP's ArrayRepository::count()/hasPackage() call $this->initialize(), which
     // virtual-dispatches to PlatformRepository::initialize(); the guard restores that.
-    fn count(&mut self) -> anyhow::Result<usize> {
+    fn count(&self) -> anyhow::Result<usize> {
         self.ensure_initialized()?;
         self.inner.count()
     }
 
-    fn has_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+    fn has_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
         self.ensure_initialized()?;
         self.inner.has_package(package)
     }
 
     fn find_package(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: FindPackageConstraint,
     ) -> anyhow::Result<Option<BasePackageHandle>> {
@@ -1672,7 +1680,7 @@ impl RepositoryInterface for PlatformRepository {
     }
 
     fn find_packages(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: Option<FindPackageConstraint>,
     ) -> anyhow::Result<Vec<BasePackageHandle>> {
@@ -1680,13 +1688,13 @@ impl RepositoryInterface for PlatformRepository {
         self.inner.find_packages(name, constraint)
     }
 
-    fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.ensure_initialized()?;
         self.inner.get_packages()
     }
 
     fn load_packages(
-        &mut self,
+        &self,
         package_name_map: IndexMap<BString, Option<shirabe_semver::constraint::AnyConstraint>>,
         acceptable_stabilities: IndexMap<BString, i64>,
         stability_flags: IndexMap<BString, i64>,
@@ -1702,7 +1710,7 @@ impl RepositoryInterface for PlatformRepository {
     }
 
     fn search(
-        &mut self,
+        &self,
         query: BString,
         mode: i64,
         r#type: Option<BString>,
@@ -1711,7 +1719,7 @@ impl RepositoryInterface for PlatformRepository {
     }
 
     fn get_providers(
-        &mut self,
+        &self,
         package_name: BString,
     ) -> anyhow::Result<IndexMap<BString, ProviderInfo>> {
         self.ensure_initialized()?;

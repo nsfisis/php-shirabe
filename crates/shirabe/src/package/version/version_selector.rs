@@ -35,7 +35,7 @@ pub struct VersionSelector {
 impl VersionSelector {
     pub fn new(
         repository_set: std::rc::Rc<std::cell::RefCell<dyn RepositorySetInterface>>,
-        platform_repo: Option<&mut PlatformRepository>,
+        platform_repo: Option<&PlatformRepository>,
     ) -> anyhow::Result<Self> {
         let mut platform_constraints: IndexMap<BString, Vec<AnyConstraint>> = IndexMap::new();
         if let Some(platform_repo) = platform_repo {

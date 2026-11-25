@@ -66,7 +66,7 @@ pub trait CompletionTrait: BaseCommand {
 
             let mut platform_hint: Vec<BString> = vec![];
             if include_platform_packages {
-                let mut platform_repo = if locker.is_locked() {
+                let platform_repo = if locker.is_locked() {
                     let overrides: IndexMap<BString, PhpMixed> = locker
                         .get_platform_overrides()?
                         .into_iter()
@@ -113,7 +113,7 @@ pub trait CompletionTrait: BaseCommand {
                 }
             }
 
-            let mut installed_repo = InstalledRepository::new(installed_repos);
+            let installed_repo = InstalledRepository::new(installed_repos);
 
             let mut names: Vec<BString> = installed_repo
                 .get_packages()?
@@ -145,7 +145,7 @@ pub trait CompletionTrait: BaseCommand {
                 installed_repos.push(composer.get_repository_manager().get_local_repository());
             }
 
-            let mut installed_repo = InstalledRepository::new(installed_repos);
+            let installed_repo = InstalledRepository::new(installed_repos);
 
             // array_values(array_unique(array_map(getType, ...))) — array_unique keeps the
             // first occurrence in order.
@@ -172,7 +172,7 @@ pub trait CompletionTrait: BaseCommand {
             let composer = this.require_composer(None, None)?;
             let composer = composer_full(&composer);
             let repository_manager = composer.get_repository_manager();
-            let mut repos = CompositeRepository::new(repository_manager.get_repositories().clone());
+            let repos = CompositeRepository::new(repository_manager.get_repositories().clone());
 
             let mut results: Vec<SearchResult> = vec![];
             let mut show_vendors = false;
@@ -262,7 +262,7 @@ pub trait CompletionTrait: BaseCommand {
             let composer = this.require_composer(None, None)?;
             let composer = composer_full(&composer);
             let overrides = composer.get_config().get_map("platform")?;
-            let mut repos = PlatformRepository::new(vec![], overrides, None, None)?;
+            let repos = PlatformRepository::new(vec![], overrides, None, None)?;
 
             let pattern =
                 base_package::package_name_to_regexp(bformat!("{}*", input.get_completion_value()));

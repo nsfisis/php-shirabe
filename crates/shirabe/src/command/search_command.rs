@@ -177,7 +177,7 @@ impl Command for SearchCommand {
         for r in composer_ref.get_repository_manager().get_repositories() {
             all_repos.push(r.clone());
         }
-        let mut repos = CompositeRepository::new(all_repos);
+        let repos = CompositeRepository::new(all_repos);
 
         let command_event =
             CommandEvent::new(PluginEvents::COMMAND, "search", input.clone(), output);

@@ -49,7 +49,7 @@ fn reprs(results: &[SearchResult]) -> Vec<(BString, Option<BString>, Abandoned)>
 
 #[test]
 fn test_add_package() {
-    let mut repo = ArrayRepository::new(vec![]).unwrap();
+    let repo = ArrayRepository::new(vec![]).unwrap();
     repo.add_package(get_package("foo", "1")).unwrap();
 
     assert_eq!(1, repo.count().unwrap());
@@ -59,7 +59,7 @@ fn test_add_package() {
 fn test_remove_package() {
     let package = get_package("bar", "2");
 
-    let mut repo = ArrayRepository::new(vec![]).unwrap();
+    let repo = ArrayRepository::new(vec![]).unwrap();
     repo.add_package(get_package("foo", "1")).unwrap();
     repo.add_package(package.clone()).unwrap();
 
@@ -75,7 +75,7 @@ fn test_remove_package() {
 
 #[test]
 fn test_has_package() {
-    let mut repo = ArrayRepository::new(vec![]).unwrap();
+    let repo = ArrayRepository::new(vec![]).unwrap();
     repo.add_package(get_package("foo", "1")).unwrap();
     repo.add_package(get_package("bar", "2")).unwrap();
 
@@ -85,7 +85,7 @@ fn test_has_package() {
 
 #[test]
 fn test_find_packages() {
-    let mut repo = ArrayRepository::new(vec![]).unwrap();
+    let repo = ArrayRepository::new(vec![]).unwrap();
     repo.add_package(get_package("foo", "1")).unwrap();
     repo.add_package(get_package("bar", "2")).unwrap();
     repo.add_package(get_package("bar", "3")).unwrap();
@@ -101,7 +101,7 @@ fn test_find_packages() {
 
 #[test]
 fn test_automatically_add_aliased_package_but_not_remove() {
-    let mut repo = ArrayRepository::new(vec![]).unwrap();
+    let repo = ArrayRepository::new(vec![]).unwrap();
 
     let package = get_package("foo", "1");
     let alias = get_alias_package(&package, "2");
@@ -119,7 +119,7 @@ fn test_automatically_add_aliased_package_but_not_remove() {
 
 #[test]
 fn test_search() {
-    let mut repo = ArrayRepository::new(vec![]).unwrap();
+    let repo = ArrayRepository::new(vec![]).unwrap();
 
     repo.add_package(get_package("foo", "1")).unwrap();
     repo.add_package(get_package("bar", "1")).unwrap();
@@ -151,7 +151,7 @@ fn test_search() {
 
 #[test]
 fn test_search_with_package_type() {
-    let mut repo = ArrayRepository::new(vec![]).unwrap();
+    let repo = ArrayRepository::new(vec![]).unwrap();
 
     repo.add_package(get_package("foo", "1")).unwrap();
     repo.add_package(get_package("bar", "1")).unwrap();
@@ -205,7 +205,7 @@ fn test_search_with_package_type() {
 
 #[test]
 fn test_search_with_abandoned_packages() {
-    let mut repo = ArrayRepository::new(vec![]).unwrap();
+    let repo = ArrayRepository::new(vec![]).unwrap();
 
     let package1 = loaded(
         BStr::new("foo1"),

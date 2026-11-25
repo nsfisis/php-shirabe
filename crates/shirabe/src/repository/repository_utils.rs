@@ -53,8 +53,7 @@ impl RepositoryUtils {
     ) -> Vec<RepositoryInterfaceHandle> {
         let repo: RepositoryInterfaceHandle = if unwrap_filter_repos {
             let unwrapped = {
-                let r = repo.borrow();
-                r.as_any()
+                repo.as_any()
                     .downcast_ref::<FilterRepository>()
                     .map(|filter_repo| filter_repo.get_repository())
             };
@@ -67,14 +66,13 @@ impl RepositoryUtils {
         // port embeds the CompositeRepository instead of inheriting it, so the downcast is tried
         // explicitly here.
         let nested = {
-            let r = repo.borrow();
-            r.as_any()
+            repo.as_any()
                 .downcast_ref::<CompositeRepository>()
-                .map(|composite_repo| composite_repo.get_repositories().clone())
+                .map(|composite_repo| composite_repo.get_repositories().to_vec())
                 .or_else(|| {
-                    r.as_any()
+                    repo.as_any()
                         .downcast_ref::<InstalledRepository>()
-                        .map(|installed_repo| installed_repo.get_repositories().clone())
+                        .map(|installed_repo| installed_repo.get_repositories().to_vec())
                 })
         };
         if let Some(nested) = nested {

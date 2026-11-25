@@ -30,7 +30,7 @@ pub struct InstalledRepository {
 
 impl InstalledRepository {
     pub fn new(repositories: Vec<RepositoryInterfaceHandle>) -> Self {
-        let mut this = Self {
+        let this = Self {
             inner: CompositeRepository::new(vec![]),
         };
         for repo in repositories {
@@ -39,7 +39,7 @@ impl InstalledRepository {
         this
     }
 
-    pub fn get_repositories(&self) -> &Vec<RepositoryInterfaceHandle> {
+    pub fn get_repositories(&self) -> std::rc::Rc<Vec<RepositoryInterfaceHandle>> {
         self.inner.get_repositories()
     }
 
@@ -60,7 +60,7 @@ impl InstalledRepository {
         };
 
         let mut matches = vec![];
-        for repo in self.inner.get_repositories() {
+        for repo in self.inner.get_repositories().iter() {
             'candidates: for candidate in repo.get_packages()? {
                 if name == candidate.get_name() {
                     if constraint.is_none()
@@ -98,7 +98,7 @@ impl InstalledRepository {
     }
 
     pub fn get_dependents(
-        &mut self,
+        &self,
         needle: NeedleInput,
         constraint: Option<AnyConstraint>,
         invert: bool,
@@ -360,7 +360,7 @@ impl InstalledRepository {
         Ok(results)
     }
 
-    pub fn add_repository(&mut self, repository: RepositoryInterfaceHandle) {
+    pub fn add_repository(&self, repository: RepositoryInterfaceHandle) {
         assert!(
             repository.is::<LockArrayRepository>()
                 || repository.is_installed_repository_interface()
@@ -382,7 +382,7 @@ impl InstalledRepository {
 }
 
 impl RepositoryInterface for InstalledRepository {
-    fn count(&mut self) -> anyhow::Result<usize> {
+    fn count(&self) -> anyhow::Result<usize> {
         self.inner.count()
     }
 
@@ -396,12 +396,12 @@ impl RepositoryInterface for InstalledRepository {
         Ok(bformat!("installed repo ({})", implode(", ", &names)))
     }
 
-    fn has_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+    fn has_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
         self.inner.has_package(package)
     }
 
     fn find_package(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: FindPackageConstraint,
     ) -> anyhow::Result<Option<BasePackageHandle>> {
@@ -409,19 +409,19 @@ impl RepositoryInterface for InstalledRepository {
     }
 
     fn find_packages(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: Option<FindPackageConstraint>,
     ) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.inner.find_packages(name, constraint)
     }
 
-    fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.inner.get_packages()
     }
 
     fn load_packages(
-        &mut self,
+        &self,
         package_name_map: IndexMap<BString, Option<AnyConstraint>>,
         acceptable_stabilities: IndexMap<BString, i64>,
         stability_flags: IndexMap<BString, i64>,
@@ -436,7 +436,7 @@ impl RepositoryInterface for InstalledRepository {
     }
 
     fn search(
-        &mut self,
+        &self,
         query: BString,
         mode: i64,
         r#type: Option<BString>,
@@ -445,7 +445,7 @@ impl RepositoryInterface for InstalledRepository {
     }
 
     fn get_providers(
-        &mut self,
+        &self,
         package_name: BString,
     ) -> anyhow::Result<IndexMap<BString, ProviderInfo>> {
         self.inner.get_providers(package_name)

@@ -257,7 +257,7 @@ impl Command for CheckPlatformReqsCommand {
 
         let root_pkg_repo =
             RootPackageRepository::new(RootPackageInterfaceHandle::dup(&composer.get_package()));
-        let mut installed_repo = InstalledRepository::new(vec![
+        let installed_repo = InstalledRepository::new(vec![
             installed_repo_base,
             RepositoryInterfaceHandle::new(root_pkg_repo),
         ]);

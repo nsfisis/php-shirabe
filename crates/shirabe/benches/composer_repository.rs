@@ -99,7 +99,7 @@ fn repository(
 }
 
 fn load(
-    repository: &mut ComposerRepository,
+    repository: &ComposerRepository,
     package: &BStr,
     constraint: &AnyConstraint,
     acceptable_stabilities: &IndexMap<bstr::BString, i64>,

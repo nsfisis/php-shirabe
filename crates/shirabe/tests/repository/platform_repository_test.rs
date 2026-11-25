@@ -141,7 +141,7 @@ fn test_hhvm_package() {
         .times(..)
         .returning(|| Some("2.1.0".into()));
 
-    let mut platform_repository =
+    let platform_repository =
         PlatformRepository::new(vec![], IndexMap::new(), None, Some(Box::new(hhvm_detector)))
             .unwrap();
 
@@ -253,7 +253,7 @@ fn test_php_version() {
             &[],
         );
 
-        let mut repository =
+        let repository =
             PlatformRepository::new(vec![], IndexMap::new(), Some(platform_info), None).unwrap();
 
         for (package_name, version) in packages {
@@ -311,7 +311,7 @@ fn test_inet_pton_regression() {
         &[],
     );
 
-    let mut repository =
+    let repository =
         PlatformRepository::new(vec![], IndexMap::new(), Some(platform_info), None).unwrap();
     let package = repository
         .find_package(
@@ -1707,7 +1707,7 @@ fn test_library_information() {
             &case.class_definitions,
         );
 
-        let mut platform_repository =
+        let platform_repository =
             PlatformRepository::new(vec![], IndexMap::new(), Some(platform_info), None).unwrap();
 
         let libraries: Vec<bstr::BString> = platform_repository
@@ -1814,7 +1814,7 @@ fn test_composer_platform_version() {
         &[],
     );
 
-    let mut platform_repository =
+    let platform_repository =
         PlatformRepository::new(vec![], IndexMap::new(), Some(platform_info), None).unwrap();
 
     let package = platform_repository

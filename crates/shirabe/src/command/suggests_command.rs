@@ -155,7 +155,7 @@ impl Command for SuggestsCommand {
             installed_repos.push(composer.get_repository_manager().get_local_repository());
         }
 
-        let mut installed_repo = InstalledRepository::new(installed_repos);
+        let installed_repo = InstalledRepository::new(installed_repos);
         let mut reporter = SuggestedPackagesReporter::new(self.get_io().clone());
 
         let filter = input.borrow().get_argument("packages")?;
@@ -165,7 +165,7 @@ impl Command for SuggestsCommand {
             .iter()
             .map(|value| PhpMixed::string(value.clone()))
             .collect();
-        let mut packages = RepositoryInterface::get_packages(&mut installed_repo)?;
+        let mut packages = RepositoryInterface::get_packages(&installed_repo)?;
         let root_pkg_as_base: BasePackageHandle = composer.get_package().clone().into();
         packages.push(root_pkg_as_base);
         for package in &packages {
@@ -209,7 +209,7 @@ impl Command for SuggestsCommand {
                 None
             };
 
-        reporter.output(mode, Some(&mut installed_repo), only_dependents_of)?;
+        reporter.output(mode, Some(&installed_repo), only_dependents_of)?;
 
         Ok(0)
     }

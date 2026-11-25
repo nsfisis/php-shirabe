@@ -497,7 +497,6 @@ fn run_test_pool_builder(
         let array_repo = repo_handle.downcast_rc::<ArrayRepository>().unwrap();
         for package in &packages_list {
             array_repo
-                .borrow()
                 .add_package(load_package(&loader, &mut package_ids, package))
                 .unwrap();
         }
@@ -514,7 +513,6 @@ fn run_test_pool_builder(
     if let Some(locked) = request_map.get(B("locked")) {
         for package in locked.as_list().unwrap() {
             locked_repo
-                .borrow()
                 .add_package(load_package(
                     &loader,
                     &mut package_ids,

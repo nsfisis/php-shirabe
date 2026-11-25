@@ -29,7 +29,7 @@ use indexmap::IndexMap;
 use shirabe_metadata_minifier::{ExpandedVersion, ExpandedVersions, MetadataMinifier};
 use shirabe_php_shim::{
     AnyThrowable, Catch as _, CmpOp, InvalidArgumentException, LogicException, PHP_EOL, PhpClass,
-    PhpMixed, RuntimeException, ToPhpString, UnexpectedValueException, bformat, empty,
+    PhpMixed, PhpProp, RuntimeException, ToPhpString, UnexpectedValueException, bformat, empty,
     error_message, explode, extension_loaded, hash, http_build_query_mixed, implode,
     json_decode_assoc, parse_url, path_from_bytes, php_regex, preg_grep, preg_is_match, preg_match,
     preg_replace, preg_split, realpath, rtrim_chars, str_replace, strpos, strtolower, strtr,
@@ -44,25 +44,25 @@ pub enum RootData {
     True,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SecurityAdvisoryConfig {
     pub metadata: bool,
     pub api_url: Option<BString>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SourceMirror {
     pub url: BString,
     pub preferred: bool,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct DistMirror {
     pub url: BString,
     pub preferred: bool,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ProviderListingEntry {
     pub sha256: BString,
 }
@@ -72,45 +72,46 @@ pub struct ComposerRepository {
     inner: ArrayRepository,
     /// Weak reference to the outermost repository handle wrapping this `ComposerRepository`,
     /// injected via `set_self_handle`. Used to wire package -> repository back-references.
-    self_weak: std::cell::RefCell<Option<RepositoryInterfaceWeakHandle>>,
+    self_weak: PhpProp<Option<RepositoryInterfaceWeakHandle>>,
     repo_config: IndexMap<BString, PhpMixed>,
     options: StreamContextOptions,
     /// non-empty-string
-    url: BString,
+    url: PhpProp<BString>,
     /// non-empty-string
-    base_url: BString,
+    base_url: PhpProp<BString>,
     io: std::rc::Rc<dyn IOInterface>,
     http_downloader: std::rc::Rc<HttpDownloader>,
     r#loop: std::rc::Rc<std::cell::RefCell<Loop>>,
-    cache: std::cell::RefCell<Cache>,
-    notify_url: Option<BString>,
-    search_url: Option<BString>,
-    providers_api_url: Option<BString>,
-    has_providers: bool,
-    providers_url: Option<BString>,
-    list_url: Option<BString>,
-    has_available_package_list: bool,
-    available_packages: Option<IndexMap<BString, BString>>,
-    available_package_patterns: Option<Vec<BString>>,
-    lazy_providers_url: Option<BString>,
-    provider_listing: Option<IndexMap<BString, ProviderListingEntry>>,
+    cache: PhpProp<Cache>,
+    notify_url: PhpProp<Option<BString>>,
+    search_url: PhpProp<Option<BString>>,
+    providers_api_url: PhpProp<Option<BString>>,
+    has_providers: PhpProp<bool>,
+    providers_url: PhpProp<Option<BString>>,
+    list_url: PhpProp<Option<BString>>,
+    has_available_package_list: PhpProp<bool>,
+    available_packages: PhpProp<Option<std::rc::Rc<IndexMap<BString, BString>>>>,
+    available_package_patterns: PhpProp<Option<std::rc::Rc<Vec<BString>>>>,
+    lazy_providers_url: PhpProp<Option<BString>>,
+    provider_listing: PhpProp<Option<std::rc::Rc<IndexMap<BString, ProviderListingEntry>>>>,
     loader: ArrayLoader,
-    allow_ssl_downgrade: bool,
+    allow_ssl_downgrade: PhpProp<bool>,
     event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
-    source_mirrors: Option<IndexMap<BString, Vec<SourceMirror>>>,
-    dist_mirrors: Option<Vec<DistMirror>>,
-    degraded_mode: std::cell::Cell<bool>,
-    root_data: Option<RootData>,
-    has_partial_packages: bool,
-    partial_packages_by_name: Option<IndexMap<BString, Vec<IndexMap<BString, PhpMixed>>>>,
-    displayed_warning_about_non_matching_package_index: bool,
-    security_advisory_config: Option<SecurityAdvisoryConfig>,
+    source_mirrors: PhpProp<Option<std::rc::Rc<IndexMap<BString, Vec<SourceMirror>>>>>,
+    dist_mirrors: PhpProp<Option<std::rc::Rc<Vec<DistMirror>>>>,
+    degraded_mode: PhpProp<bool>,
+    root_data: PhpProp<Option<RootData>>,
+    has_partial_packages: PhpProp<bool>,
+    partial_packages_by_name:
+        PhpProp<Option<std::rc::Rc<IndexMap<BString, Vec<IndexMap<BString, PhpMixed>>>>>>,
+    displayed_warning_about_non_matching_package_index: PhpProp<bool>,
+    security_advisory_config: PhpProp<Option<SecurityAdvisoryConfig>>,
     /// list of package names which are fresh and can be loaded from the cache directly in case loadPackage is called several times
     /// useful for v2 metadata repositories with lazy providers
-    fresh_metadata_urls: std::cell::RefCell<IndexMap<BString, bool>>,
+    fresh_metadata_urls: PhpProp<std::rc::Rc<IndexMap<BString, bool>>>,
     /// list of package names which returned a 404 and should not be re-fetched in case loadPackage is called several times
     /// useful for v2 metadata repositories with lazy providers
-    packages_not_found_cache: std::cell::RefCell<IndexMap<BString, bool>>,
+    packages_not_found_cache: PhpProp<std::rc::Rc<IndexMap<BString, bool>>>,
     version_parser: VersionParser,
 }
 
@@ -339,49 +340,48 @@ impl ComposerRepository {
 
         let this = Self {
             inner: inner?,
-            self_weak: std::cell::RefCell::new(None),
+            self_weak: PhpProp::new(None),
             repo_config,
             options,
-            url,
-            base_url,
+            url: PhpProp::new(url),
+            base_url: PhpProp::new(base_url),
             io,
             http_downloader,
             r#loop,
-            cache: std::cell::RefCell::new(cache),
-            notify_url: None,
-            search_url: None,
-            providers_api_url: None,
-            has_providers: false,
-            providers_url: None,
-            list_url: None,
-            has_available_package_list: false,
-            available_packages: None,
-            available_package_patterns: None,
-            lazy_providers_url: None,
-            provider_listing: None,
+            cache: PhpProp::new(cache),
+            notify_url: PhpProp::new(None),
+            search_url: PhpProp::new(None),
+            providers_api_url: PhpProp::new(None),
+            has_providers: PhpProp::new(false),
+            providers_url: PhpProp::new(None),
+            list_url: PhpProp::new(None),
+            has_available_package_list: PhpProp::new(false),
+            available_packages: PhpProp::new(None),
+            available_package_patterns: PhpProp::new(None),
+            lazy_providers_url: PhpProp::new(None),
+            provider_listing: PhpProp::new(None),
             loader,
-            allow_ssl_downgrade,
+            allow_ssl_downgrade: PhpProp::new(allow_ssl_downgrade),
             event_dispatcher,
-            source_mirrors: None,
-            dist_mirrors: None,
-            degraded_mode: std::cell::Cell::new(false),
-            root_data: None,
-            has_partial_packages: false,
-            partial_packages_by_name: None,
-            displayed_warning_about_non_matching_package_index: false,
-            security_advisory_config: None,
-            fresh_metadata_urls: std::cell::RefCell::new(IndexMap::new()),
-            packages_not_found_cache: std::cell::RefCell::new(IndexMap::new()),
+            source_mirrors: PhpProp::new(None),
+            dist_mirrors: PhpProp::new(None),
+            degraded_mode: PhpProp::new(false),
+            root_data: PhpProp::new(None),
+            has_partial_packages: PhpProp::new(false),
+            partial_packages_by_name: PhpProp::new(None),
+            displayed_warning_about_non_matching_package_index: PhpProp::new(false),
+            security_advisory_config: PhpProp::new(None),
+            fresh_metadata_urls: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            packages_not_found_cache: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
             version_parser,
         };
         this.cache
-            .borrow_mut()
-            .set_read_only(config.get_bool("cache-read-only"));
+            .update(|cache| cache.set_read_only(config.get_bool("cache-read-only")));
         Ok(this)
     }
 
     pub fn get_repo_name(&self) -> BString {
-        bformat!("composer repo ({})", Url::sanitize(&self.url))
+        bformat!("composer repo ({})", Url::sanitize(self.url.cloned()))
     }
 
     pub fn get_repo_config_pub(&self) -> IndexMap<BString, PhpMixed> {
@@ -427,12 +427,12 @@ impl ComposerRepository {
         FindPackageReturn::Packages(filtered_packages)
     }
 
-    pub fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    pub fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         let has_providers = self.has_providers()?;
 
-        if self.lazy_providers_url.is_some() {
-            if let Some(ref available_packages) = self.available_packages.clone()
-                && self.available_package_patterns.is_none()
+        if self.lazy_providers_url.cloned().is_some() {
+            if let Some(ref available_packages) = self.available_packages.cloned()
+                && self.available_package_patterns.cloned().is_none()
             {
                 let mut package_map: IndexMap<BString, Option<AnyConstraint>> = IndexMap::new();
                 for name in available_packages.values() {
@@ -445,16 +445,16 @@ impl ComposerRepository {
             }
 
             if self.has_partial_packages()? {
-                if self.partial_packages_by_name.is_none() {
+                if self.partial_packages_by_name.cloned().is_none() {
                     return Err(LogicException::new(BString::from(
                         "hasPartialPackages failed to initialize $this->partialPackagesByName",
                     ))
                     .into());
                 }
 
-                let partial = self.partial_packages_by_name.clone().unwrap();
+                let partial = self.partial_packages_by_name.cloned().unwrap();
                 let flat: Vec<IndexMap<BString, PhpMixed>> =
-                    partial.into_values().flatten().collect();
+                    partial.values().flatten().cloned().collect();
                 return self.create_packages(flat, Some("packages.json inline packages".into()));
             }
 
@@ -475,10 +475,7 @@ impl ComposerRepository {
         self.inner.get_packages()
     }
 
-    pub fn get_package_names(
-        &mut self,
-        package_filter: Option<&BStr>,
-    ) -> anyhow::Result<Vec<BString>> {
+    pub fn get_package_names(&self, package_filter: Option<&BStr>) -> anyhow::Result<Vec<BString>> {
         let has_providers = self.has_providers()?;
 
         let package_filter_regex: Option<BString> = match package_filter {
@@ -492,20 +489,21 @@ impl ComposerRepository {
             }
         };
 
-        if self.lazy_providers_url.is_some() {
-            if let Some(ref available_packages) = self.available_packages {
+        if self.lazy_providers_url.cloned().is_some() {
+            if let Some(ref available_packages) = self.available_packages.cloned() {
                 let keys: Vec<BString> = available_packages.keys().cloned().collect();
                 return filter_results(keys);
             }
 
-            if self.list_url.is_some() {
+            if self.list_url.cloned().is_some() {
                 // no need to call $filterResults here as the $packageFilter is applied in the function itself
                 return self.load_package_list(package_filter);
             }
 
-            if self.has_partial_packages()? && self.partial_packages_by_name.is_some() {
+            if self.has_partial_packages()? && self.partial_packages_by_name.cloned().is_some() {
                 let keys: Vec<BString> = self
                     .partial_packages_by_name
+                    .cloned()
                     .as_ref()
                     .unwrap()
                     .keys()
@@ -529,12 +527,12 @@ impl ComposerRepository {
         filter_results(names)
     }
 
-    fn get_vendor_names(&mut self) -> anyhow::Result<Vec<BString>> {
+    fn get_vendor_names(&self) -> anyhow::Result<Vec<BString>> {
         let cache_key = "vendor-list.txt";
-        let cache_age = self.cache.borrow_mut().get_age(cache_key);
+        let cache_age = self.cache.update(|cache| cache.get_age(cache_key));
         if let Some(age) = cache_age
             && age < 600
-            && let Some(cached_data) = self.cache.borrow_mut().read(cache_key)
+            && let Some(cached_data) = self.cache.update(|cache| cache.read(cache_key))
         {
             return Ok(explode("\n", &cached_data));
         }
@@ -549,24 +547,23 @@ impl ComposerRepository {
 
         let vendors: Vec<BString> = uniques.keys().cloned().collect();
 
-        if !self.cache.borrow().is_read_only() {
+        if !self.cache.update(|cache| cache.is_read_only()) {
             self.cache
-                .borrow_mut()
-                .write(cache_key, implode("\n", &vendors));
+                .update(|cache| cache.write(cache_key, implode("\n", &vendors)));
         }
 
         Ok(vendors)
     }
 
-    fn load_package_list(&mut self, package_filter: Option<&BStr>) -> anyhow::Result<Vec<BString>> {
-        if self.list_url.is_none() {
+    fn load_package_list(&self, package_filter: Option<&BStr>) -> anyhow::Result<Vec<BString>> {
+        if self.list_url.cloned().is_none() {
             return Err(LogicException::new(BString::from(
                 "Make sure to call loadRootServerFile before loadPackageList",
             ))
             .into());
         }
 
-        let url = self.list_url.clone().unwrap();
+        let url = self.list_url.cloned().unwrap();
         if let Some(filter) = package_filter
             && !filter.is_empty()
         {
@@ -590,10 +587,10 @@ impl ComposerRepository {
         }
 
         let cache_key = "package-list.txt";
-        let cache_age = self.cache.borrow_mut().get_age(cache_key);
+        let cache_age = self.cache.update(|cache| cache.get_age(cache_key));
         if let Some(age) = cache_age
             && age < 600
-            && let Some(cached_data) = self.cache.borrow_mut().read(cache_key)
+            && let Some(cached_data) = self.cache.update(|cache| cache.read(cache_key))
         {
             return Ok(explode("\n", &cached_data));
         }
@@ -612,17 +609,16 @@ impl ComposerRepository {
                     .collect()
             })
             .unwrap_or_default();
-        if !self.cache.borrow().is_read_only() {
+        if !self.cache.update(|cache| cache.is_read_only()) {
             self.cache
-                .borrow_mut()
-                .write(cache_key, implode("\n", &package_names));
+                .update(|cache| cache.write(cache_key, implode("\n", &package_names)));
         }
 
         Ok(package_names)
     }
 
     pub fn load_packages(
-        &mut self,
+        &self,
         mut package_name_map: IndexMap<BString, Option<AnyConstraint>>,
         acceptable_stabilities: IndexMap<BString, i64>,
         stability_flags: IndexMap<BString, i64>,
@@ -631,7 +627,10 @@ impl ComposerRepository {
         // this call initializes loadRootServerFile which is needed for the rest below to work
         let has_providers = self.has_providers()?;
 
-        if !has_providers && !self.has_partial_packages()? && self.lazy_providers_url.is_none() {
+        if !has_providers
+            && !self.has_partial_packages()?
+            && self.lazy_providers_url.cloned().is_none()
+        {
             // PHP relies on ArrayRepository::loadPackages() invoking the virtual getPackages()
             // (which in turn invokes the virtual initialize()), both overridden by
             // ComposerRepository. Embedded inheritance does not dispatch back to the wrapper, so
@@ -661,6 +660,7 @@ impl ComposerRepository {
                 if !has_providers
                     && !self
                         .partial_packages_by_name
+                        .cloned()
                         .as_ref()
                         .is_some_and(|m| m.contains_key(&name))
                 {
@@ -719,8 +719,8 @@ impl ComposerRepository {
             }
         }
 
-        if self.lazy_providers_url.is_some() && !package_name_map.is_empty() {
-            if self.has_available_package_list {
+        if self.lazy_providers_url.cloned().is_some() && !package_name_map.is_empty() {
+            if self.has_available_package_list.cloned() {
                 let names: Vec<BString> = package_name_map.keys().cloned().collect();
                 for name in names {
                     if !self.lazy_providers_repo_contains(strtolower(&name).as_bstr())? {
@@ -750,14 +750,14 @@ impl ComposerRepository {
     }
 
     pub fn search(
-        &mut self,
+        &self,
         query: BString,
         mode: i64,
         r#type: Option<BString>,
     ) -> anyhow::Result<Vec<IndexMap<BString, PhpMixed>>> {
         self.load_root_server_file(Some(600))?;
 
-        if let Some(search_url) = self.search_url.clone()
+        if let Some(search_url) = self.search_url.cloned()
             && mode == SEARCH_FULLTEXT
         {
             let url = str_replace("%query%", urlencode(&query), &search_url);
@@ -814,12 +814,12 @@ impl ComposerRepository {
             return Ok(results);
         }
 
-        if self.has_providers()? || self.lazy_providers_url.is_some() {
+        if self.has_providers()? || self.lazy_providers_url.cloned().is_some() {
             // optimize search for "^foo/bar" where at least "^foo/" is present by loading this directly from the listUrl if present
             if let Some(match_groups) = preg_match(
                 php_regex!(r"{^\^(?P<query>(?P<vendor>[a-z0-9_.-]+)/[a-z0-9_.-]*)\*?$}i"),
                 &query,
-            ) && let Some(list_url) = self.list_url.as_ref()
+            ) && let Some(list_url) = self.list_url.cloned().as_ref()
             {
                 let q = match_groups.name("query").unwrap_or_default();
                 let vendor = match_groups.name("vendor").unwrap_or_default();
@@ -902,22 +902,23 @@ impl ComposerRepository {
         Ok(converted)
     }
 
-    pub fn has_security_advisories(&mut self) -> anyhow::Result<bool> {
+    pub fn has_security_advisories(&self) -> anyhow::Result<bool> {
         self.load_root_server_file(Some(600))?;
 
         Ok(self
             .security_advisory_config
+            .cloned()
             .as_ref()
             .is_some_and(|c| c.metadata || c.api_url.is_some()))
     }
 
     pub fn get_security_advisories(
-        &mut self,
+        &self,
         mut package_constraint_map: IndexMap<BString, AnyConstraint>,
         allow_partial_advisories: bool,
     ) -> anyhow::Result<SecurityAdvisoryResult> {
         self.load_root_server_file(Some(600))?;
-        if self.security_advisory_config.is_none() {
+        if self.security_advisory_config.cloned().is_none() {
             return Ok(SecurityAdvisoryResult {
                 names_found: vec![],
                 advisories: IndexMap::new(),
@@ -929,11 +930,12 @@ impl ComposerRepository {
 
         let api_url = self
             .security_advisory_config
+            .cloned()
             .as_ref()
             .and_then(|c| c.api_url.clone());
 
         // respect available-package-patterns / available-packages directives from the repo
-        if self.has_available_package_list {
+        if self.has_available_package_list.cloned() {
             let names: Vec<BString> = package_constraint_map.keys().cloned().collect();
             for name in names {
                 if !self.lazy_providers_repo_contains(strtolower(&name).as_bstr())? {
@@ -971,6 +973,7 @@ impl ComposerRepository {
 
         if self
             .security_advisory_config
+            .cloned()
             .as_ref()
             .is_some_and(|c| c.metadata)
             && (allow_partial_advisories || api_url.is_none())
@@ -989,7 +992,7 @@ impl ComposerRepository {
             // TODO(async): `PoolBuilder` and `Problem` reach this through the synchronous
             // `AdvisoryProviderInterface`, so the fan-out is driven from a bridge here rather than
             // awaited by the caller (see util/sync_executor.rs).
-            let this: &ComposerRepository = &*self;
+            let this: &ComposerRepository = self;
             let specs: Vec<anyhow::Result<PhpMixed>> = sync_executor::block_on(async {
                 let downloads: futures::stream::FuturesOrdered<_> = names
                     .iter()
@@ -1118,13 +1121,13 @@ impl ComposerRepository {
     }
 
     pub fn get_providers(
-        &mut self,
+        &self,
         package_name: &BStr,
     ) -> anyhow::Result<IndexMap<BString, IndexMap<BString, PhpMixed>>> {
         self.load_root_server_file(None)?;
         let mut result: IndexMap<BString, IndexMap<BString, PhpMixed>> = IndexMap::new();
 
-        if let Some(providers_api_url) = self.providers_api_url.clone() {
+        if let Some(providers_api_url) = self.providers_api_url.cloned() {
             let api_result = match self.http_downloader.get(
                 str_replace("%package%", package_name, &providers_api_url),
                 self.options.clone(),
@@ -1162,13 +1165,19 @@ impl ComposerRepository {
         }
 
         if self.has_partial_packages()? {
-            if self.partial_packages_by_name.is_none() {
+            if self.partial_packages_by_name.cloned().is_none() {
                 return Err(LogicException::new(BString::from(
                     "hasPartialPackages failed to initialize $this->partialPackagesByName",
                 ))
                 .into());
             }
-            for (_name, versions) in self.partial_packages_by_name.as_ref().unwrap().iter() {
+            for (_name, versions) in self
+                .partial_packages_by_name
+                .cloned()
+                .as_ref()
+                .unwrap()
+                .iter()
+            {
                 for candidate in versions.iter() {
                     let candidate_name = BString::from(
                         candidate
@@ -1208,13 +1217,7 @@ impl ComposerRepository {
         // PHP checks the raw $this->packages property (`if ($this->packages)`); going through
         // count() would run ArrayRepository::initialize() and freeze the initialization flag,
         // so the root file would never be loaded afterwards.
-        if self
-            .inner
-            .packages
-            .borrow()
-            .as_ref()
-            .is_some_and(|p| !p.is_empty())
-        {
+        if self.inner.packages.cloned().is_some_and(|p| !p.is_empty()) {
             for (k, v) in self.inner.get_providers(BString::from(package_name))? {
                 let mut entry: IndexMap<BString, PhpMixed> = IndexMap::new();
                 entry.insert("name".into(), PhpMixed::string(v.name));
@@ -1233,10 +1236,10 @@ impl ComposerRepository {
         Ok(result)
     }
 
-    fn get_provider_names(&mut self) -> anyhow::Result<Vec<BString>> {
+    fn get_provider_names(&self) -> anyhow::Result<Vec<BString>> {
         self.load_root_server_file(None)?;
 
-        if self.provider_listing.is_none() {
+        if self.provider_listing.cloned().is_none() {
             let data = self.load_root_server_file(None)?;
             if let RootData::Data(arr) = &data {
                 let arr_clone = arr.clone();
@@ -1244,13 +1247,13 @@ impl ComposerRepository {
             }
         }
 
-        if self.lazy_providers_url.is_some() {
+        if self.lazy_providers_url.cloned().is_some() {
             // Can not determine list of provided packages for lazy repositories
             return Ok(vec![]);
         }
 
-        if self.providers_url.is_some()
-            && let Some(provider_listing) = self.provider_listing.as_ref()
+        if self.providers_url.cloned().is_some()
+            && let Some(provider_listing) = self.provider_listing.cloned().as_ref()
         {
             return Ok(provider_listing.keys().cloned().collect());
         }
@@ -1260,7 +1263,7 @@ impl ComposerRepository {
 
     fn configure_package_transport_options(&self, package: PackageInterfaceHandle) {
         for url in package.get_dist_urls() {
-            if url.starts_with(&self.base_url) {
+            if url.starts_with(&self.base_url.cloned()) {
                 package.set_transport_options(self.options.to_array());
 
                 return;
@@ -1268,14 +1271,14 @@ impl ComposerRepository {
         }
     }
 
-    fn has_providers(&mut self) -> anyhow::Result<bool> {
+    fn has_providers(&self) -> anyhow::Result<bool> {
         self.load_root_server_file(None)?;
 
-        Ok(self.has_providers)
+        Ok(self.has_providers.cloned())
     }
 
     fn what_provides(
-        &mut self,
+        &self,
         name: &BStr,
         acceptable_stabilities: Option<&IndexMap<BString, i64>>,
         stability_flags: Option<&IndexMap<BString, i64>>,
@@ -1287,6 +1290,7 @@ impl ComposerRepository {
         if !self.has_partial_packages()?
             || !self
                 .partial_packages_by_name
+                .cloned()
                 .as_ref()
                 .is_some_and(|m| m.contains_key(name))
         {
@@ -1295,7 +1299,7 @@ impl ComposerRepository {
                 return Ok(IndexMap::new());
             }
 
-            if self.provider_listing.is_none() {
+            if self.provider_listing.cloned().is_none() {
                 let data = self.load_root_server_file(None)?;
                 if let RootData::Data(arr) = &data {
                     let arr_clone = arr.clone();
@@ -1307,9 +1311,10 @@ impl ComposerRepository {
             let hash_opt: Option<BString>;
             let url: BString;
             let cache_key: BString;
-            if let Some(lazy_providers_url) = self.lazy_providers_url.as_ref()
+            if let Some(lazy_providers_url) = self.lazy_providers_url.cloned().as_ref()
                 && !self
                     .provider_listing
+                    .cloned()
                     .as_ref()
                     .is_some_and(|m| m.contains_key(name))
             {
@@ -1317,17 +1322,18 @@ impl ComposerRepository {
                 url = str_replace("%package%", name, lazy_providers_url);
                 cache_key = bformat!("provider-{}.json", strtr(name, "/", "$"));
                 use_last_modified_check = true;
-            } else if let Some(providers_url) = self.providers_url.clone() {
+            } else if let Some(providers_url) = self.providers_url.cloned() {
                 // package does not exist in this repo
                 if !self
                     .provider_listing
+                    .cloned()
                     .as_ref()
                     .is_some_and(|m| m.contains_key(name))
                 {
                     return Ok(IndexMap::new());
                 }
 
-                let listing = self.provider_listing.as_ref().unwrap();
+                let listing = self.provider_listing.cloned().unwrap();
                 let entry = listing.get(name).unwrap();
                 hash_opt = Some(entry.sha256.clone());
                 url = str_replace(
@@ -1343,9 +1349,9 @@ impl ComposerRepository {
             let mut packages_opt: Option<IndexMap<BString, PhpMixed>> = None;
             if !use_last_modified_check
                 && hash_opt.is_some()
-                && self.cache.borrow_mut().sha256(&cache_key) == hash_opt
+                && self.cache.update(|cache| cache.sha256(&cache_key)) == hash_opt
             {
-                if let Some(raw) = self.cache.borrow_mut().read(&cache_key)
+                if let Some(raw) = self.cache.update(|cache| cache.read(&cache_key))
                     && let PhpMixed::Array(map) = json_decode_assoc(&raw)?
                 {
                     packages_opt = Some(map);
@@ -1355,7 +1361,7 @@ impl ComposerRepository {
                     ));
                 }
             } else if use_last_modified_check {
-                let contents_raw_opt = self.cache.borrow_mut().read(&cache_key);
+                let contents_raw_opt = self.cache.update(|cache| cache.read(&cache_key));
                 if let Some(contents_raw) = contents_raw_opt
                     && let PhpMixed::Array(contents) = json_decode_assoc(&contents_raw)?
                 {
@@ -1410,7 +1416,7 @@ impl ComposerRepository {
                         // 404s are acceptable for lazy provider repos
                         if let Some(te) = e.catch::<TransportException>() {
                             let status_code = te.get_status_code();
-                            if self.lazy_providers_url.is_some()
+                            if self.lazy_providers_url.cloned().is_some()
                                 && matches!(status_code, Some(404 | 499))
                             {
                                 let mut p: IndexMap<BString, PhpMixed> = IndexMap::new();
@@ -1441,6 +1447,7 @@ impl ComposerRepository {
             let mut packages_inner: IndexMap<BString, PhpMixed> = IndexMap::new();
             let entries = self
                 .partial_packages_by_name
+                .cloned()
                 .as_ref()
                 .unwrap()
                 .get(name)
@@ -1503,6 +1510,7 @@ impl ComposerRepository {
                     && self.has_partial_packages()?
                     && self
                         .partial_packages_by_name
+                        .cloned()
                         .as_ref()
                         .is_some_and(|m| m.contains_key(&normalized_name))
                 {
@@ -1598,7 +1606,7 @@ impl ComposerRepository {
         Ok(result)
     }
 
-    pub fn initialize(&mut self) -> anyhow::Result<()> {
+    pub fn initialize(&self) -> anyhow::Result<()> {
         self.inner.initialize();
 
         let repo_data = self.load_data_from_server()?;
@@ -1614,7 +1622,7 @@ impl ComposerRepository {
     }
 
     /// Adds a new package to the repository
-    pub fn add_package(&mut self, package: BasePackageHandle) -> anyhow::Result<()> {
+    pub fn add_package(&self, package: BasePackageHandle) -> anyhow::Result<()> {
         self.configure_package_transport_options(package.clone());
         // PHP: ArrayRepository::addPackage() calls the late-bound $this->initialize(), which
         // resolves to ComposerRepository::initialize (loading the root file).
@@ -1627,13 +1635,13 @@ impl ComposerRepository {
     /// Forwards the outermost handle's weak to the inner `ArrayRepository` so that packages added
     /// through `add_package` get the back-reference to this `ComposerRepository` wrapper.
     pub fn set_self_handle(&self, weak: RepositoryInterfaceWeakHandle) {
-        *self.self_weak.borrow_mut() = Some(weak.clone());
+        self.self_weak.set(Some(weak.clone()));
         self.inner.set_self_handle(weak);
     }
 
     fn self_handle(&self) -> Option<RepositoryInterfaceHandle> {
         self.self_weak
-            .borrow()
+            .cloned()
             .as_ref()
             .and_then(std::rc::Weak::upgrade)
             .map(RepositoryInterfaceHandle::from_rc)
@@ -1642,7 +1650,7 @@ impl ComposerRepository {
     /// For testing only. Exposes the private `whatProvides` method, mirroring the
     /// `ReflectionMethod` invocation in `ComposerRepositoryTest::testWhatProvides`.
     pub fn __what_provides(
-        &mut self,
+        &self,
         name: &BStr,
     ) -> anyhow::Result<IndexMap<BString, BasePackageHandle>> {
         self.what_provides(name, None, None, IndexMap::new())
@@ -1656,28 +1664,29 @@ impl ComposerRepository {
 
     /// For testing only. Sets the private `url` property, mirroring the
     /// `ReflectionProperty` write in `ComposerRepositoryTest::testCanonicalizeUrl`.
-    pub fn __set_url(&mut self, url: impl Into<BString>) {
-        self.url = url.into();
+    pub fn __set_url(&self, url: impl Into<BString>) {
+        self.url.set(url.into());
     }
 
     /// For testing only. Sets the private `providerListing` property, mirroring the
     /// `ReflectionProperty` write in `ComposerRepositoryTest::testWhatProvides`.
     pub fn __set_provider_listing(
-        &mut self,
+        &self,
         provider_listing: IndexMap<BString, ProviderListingEntry>,
     ) {
-        self.provider_listing = Some(provider_listing);
+        self.provider_listing
+            .set(Some(std::rc::Rc::new(provider_listing)));
     }
 
     /// For testing only. Sets the private `providersUrl` property, mirroring the
     /// `ReflectionProperty` write in `ComposerRepositoryTest::testWhatProvides`.
-    pub fn __set_providers_url(&mut self, providers_url: impl Into<BString>) {
-        self.providers_url = Some(providers_url.into());
+    pub fn __set_providers_url(&self, providers_url: impl Into<BString>) {
+        self.providers_url.set(Some(providers_url.into()));
     }
 
     #[tracing::instrument(skip_all)]
     fn load_async_packages(
-        &mut self,
+        &self,
         mut package_names: IndexMap<BString, Option<AnyConstraint>>,
         acceptable_stabilities: Option<&IndexMap<BString, i64>>,
         stability_flags: Option<&IndexMap<BString, i64>>,
@@ -1688,7 +1697,7 @@ impl ComposerRepository {
         let mut packages: IndexMap<BString, BasePackageHandle> = IndexMap::new();
         let mut names_found: IndexMap<BString, bool> = IndexMap::new();
 
-        if self.lazy_providers_url.is_none() {
+        if self.lazy_providers_url.cloned().is_none() {
             return Err(LogicException::new(BString::from(
                 "loadAsyncPackages only supports v2 protocol composer repos with a metadata-url",
             ))
@@ -1746,7 +1755,7 @@ impl ComposerRepository {
         // TODO(async): the callers (`load_packages`, `find_packages`, `search`, ...) are the
         // synchronous `RepositoryInterface`, so the fan-out is driven from a bridge here rather
         // than awaited by the caller (see util/sync_executor.rs).
-        let this: &ComposerRepository = &*self;
+        let this: &ComposerRepository = self;
         let specs: Vec<anyhow::Result<PhpMixed>> = sync_executor::block_on(async {
             let downloads: futures::stream::FuturesOrdered<_> = download_targets
                 .iter()
@@ -1927,7 +1936,7 @@ impl ComposerRepository {
         file_name: &BStr,
         package_name: Option<&BStr>,
     ) -> anyhow::Result<PhpMixed> {
-        if self.lazy_providers_url.is_none() {
+        if self.lazy_providers_url.cloned().is_none() {
             return Err(LogicException::new(BString::from("startCachedAsyncDownload only supports v2 protocol composer repos with a metadata-url")).into());
         }
 
@@ -1937,13 +1946,13 @@ impl ComposerRepository {
         let url = str_replace(
             "%package%",
             &name,
-            self.lazy_providers_url.as_ref().unwrap(),
+            self.lazy_providers_url.cloned().as_ref().unwrap(),
         );
         let cache_key = bformat!("provider-{}.json", strtr(&name, "/", "~"));
 
         let mut last_modified: Option<BString> = None;
         let contents_opt: Option<IndexMap<BString, PhpMixed>>;
-        if let Some(raw) = self.cache.borrow_mut().read(&cache_key) {
+        if let Some(raw) = self.cache.update(|cache| cache.read(&cache_key)) {
             if let PhpMixed::Array(map) = json_decode_assoc(&raw)? {
                 last_modified = map
                     .get(B("last-modified"))
@@ -2077,37 +2086,37 @@ impl ComposerRepository {
     }
 
     pub fn get_packages_json_url(&self) -> BString {
-        let json_url_parts = parse_url(strtr(&self.url, "\\", "/"));
+        let json_url_parts = parse_url(strtr(self.url.cloned(), "\\", "/"));
 
         let has_json = json_url_parts
             .and_then(|json_url_parts| json_url_parts.path)
             .is_some_and(|path| path.contains_str(".json"));
         if has_json {
-            return self.url.clone();
+            return self.url.cloned();
         }
 
-        bformat!("{}/packages.json", self.url)
+        bformat!("{}/packages.json", self.url.cloned())
     }
 
-    fn load_root_server_file(&mut self, root_max_age: Option<i64>) -> anyhow::Result<RootData> {
-        if let Some(rd) = &self.root_data {
+    fn load_root_server_file(&self, root_max_age: Option<i64>) -> anyhow::Result<RootData> {
+        if let Some(rd) = &self.root_data.cloned() {
             return Ok(rd.clone());
         }
 
-        if !extension_loaded("openssl") && self.url.starts_with(b"https") {
+        if !extension_loaded("openssl") && self.url.cloned().starts_with(b"https") {
             return Err(RuntimeException::new(bformat!(
                 "You must enable the openssl extension in your php.ini to load information from {}",
-                self.url
+                self.url.cloned()
             ))
             .into());
         }
 
         let mut data: Option<IndexMap<BString, PhpMixed>> = None;
-        let cached_raw_opt = self.cache.borrow_mut().read("packages.json");
+        let cached_raw_opt = self.cache.update(|cache| cache.read("packages.json"));
         if let Some(cached_raw) = cached_raw_opt
             && let PhpMixed::Array(cached_data) = json_decode_assoc(&cached_raw)?
         {
-            let age = self.cache.borrow_mut().get_age("packages.json");
+            let age = self.cache.update(|cache| cache.get_age("packages.json"));
             if root_max_age.is_some() && age.is_some() && age.unwrap() <= root_max_age.unwrap() {
                 data = Some(cached_data);
             } else if let Some(last_modified) = cached_data
@@ -2144,14 +2153,16 @@ impl ComposerRepository {
             .filter(|s| !s.is_empty())
             .map(BString::from)
         {
-            self.notify_url = Some(self.canonicalize_url(notify_batch.as_bstr())?);
+            self.notify_url
+                .set(Some(self.canonicalize_url(notify_batch.as_bstr())?));
         } else if let Some(notify) = data
             .get(B("notify"))
             .and_then(|v| v.as_string())
             .filter(|s| !s.is_empty())
             .map(BString::from)
         {
-            self.notify_url = Some(self.canonicalize_url(notify.as_bstr())?);
+            self.notify_url
+                .set(Some(self.canonicalize_url(notify.as_bstr())?));
         }
 
         if let Some(search) = data
@@ -2160,7 +2171,8 @@ impl ComposerRepository {
             .filter(|s| !s.is_empty())
             .map(BString::from)
         {
-            self.search_url = Some(self.canonicalize_url(search.as_bstr())?);
+            self.search_url
+                .set(Some(self.canonicalize_url(search.as_bstr())?));
         }
 
         if let Some(mirrors) = data.get(B("mirrors")).and_then(|v| v.as_list()).cloned() {
@@ -2179,14 +2191,17 @@ impl ComposerRepository {
                         .get(B("preferred"))
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
-                    self.source_mirrors
-                        .get_or_insert_with(IndexMap::new)
+                    self.source_mirrors.update(|source_mirrors| {
+                        std::rc::Rc::make_mut(
+                            source_mirrors.get_or_insert_with(|| std::rc::Rc::new(IndexMap::new())),
+                        )
                         .entry("git".into())
                         .or_default()
                         .push(SourceMirror {
                             url: git_url,
                             preferred,
-                        });
+                        })
+                    });
                 }
                 if let Some(hg_url) = mirror
                     .get(B("hg-url"))
@@ -2198,14 +2213,17 @@ impl ComposerRepository {
                         .get(B("preferred"))
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
-                    self.source_mirrors
-                        .get_or_insert_with(IndexMap::new)
+                    self.source_mirrors.update(|source_mirrors| {
+                        std::rc::Rc::make_mut(
+                            source_mirrors.get_or_insert_with(|| std::rc::Rc::new(IndexMap::new())),
+                        )
                         .entry("hg".into())
                         .or_default()
                         .push(SourceMirror {
                             url: hg_url,
                             preferred,
-                        });
+                        })
+                    });
                 }
                 if let Some(dist_url) = mirror
                     .get(B("dist-url"))
@@ -2218,9 +2236,12 @@ impl ComposerRepository {
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
                     let url = self.canonicalize_url(dist_url.as_bstr())?;
-                    self.dist_mirrors
-                        .get_or_insert_with(Vec::new)
-                        .push(DistMirror { url, preferred });
+                    self.dist_mirrors.update(|dist_mirrors| {
+                        std::rc::Rc::make_mut(
+                            dist_mirrors.get_or_insert_with(|| std::rc::Rc::new(Vec::new())),
+                        )
+                        .push(DistMirror { url, preferred })
+                    });
                 }
             }
         }
@@ -2231,17 +2252,19 @@ impl ComposerRepository {
             .filter(|s| !s.is_empty())
             .map(BString::from)
         {
-            self.lazy_providers_url = Some(self.canonicalize_url(providers_lazy_url.as_bstr())?);
-            self.has_providers = true;
+            self.lazy_providers_url
+                .set(Some(self.canonicalize_url(providers_lazy_url.as_bstr())?));
+            self.has_providers.set(true);
 
-            self.has_partial_packages = data
-                .get(B("packages"))
-                .map(|v| match v {
-                    PhpMixed::Array(a) => !a.is_empty(),
-                    PhpMixed::List(l) => !l.is_empty(),
-                    _ => false,
-                })
-                .unwrap_or(false);
+            self.has_partial_packages.set(
+                data.get(B("packages"))
+                    .map(|v| match v {
+                        PhpMixed::Array(a) => !a.is_empty(),
+                        PhpMixed::List(l) => !l.is_empty(),
+                        _ => false,
+                    })
+                    .unwrap_or(false),
+            );
         }
 
         // metadata-url indicates V2 repo protocol so it takes over from all the V1 types
@@ -2253,18 +2276,20 @@ impl ComposerRepository {
             .filter(|s| !s.is_empty())
             .map(BString::from)
         {
-            self.lazy_providers_url = Some(self.canonicalize_url(metadata_url.as_bstr())?);
-            self.providers_url = None;
-            self.has_providers = false;
-            self.has_partial_packages = data
-                .get(B("packages"))
-                .map(|v| match v {
-                    PhpMixed::Array(a) => !a.is_empty(),
-                    PhpMixed::List(l) => !l.is_empty(),
-                    _ => false,
-                })
-                .unwrap_or(false);
-            self.allow_ssl_downgrade = false;
+            self.lazy_providers_url
+                .set(Some(self.canonicalize_url(metadata_url.as_bstr())?));
+            self.providers_url.set(None);
+            self.has_providers.set(false);
+            self.has_partial_packages.set(
+                data.get(B("packages"))
+                    .map(|v| match v {
+                        PhpMixed::Array(a) => !a.is_empty(),
+                        PhpMixed::List(l) => !l.is_empty(),
+                        _ => false,
+                    })
+                    .unwrap_or(false),
+            );
+            self.allow_ssl_downgrade.set(false);
 
             // provides a list of package names that are available in this repo
             // this disables lazy-provider behavior in the sense that if a list is available we assume it is finite and won't search for other packages in that repo
@@ -2283,8 +2308,9 @@ impl ComposerRepository {
                 for k in avail_packages.iter() {
                     combined.insert(k.clone(), k.clone());
                 }
-                self.available_packages = Some(combined);
-                self.has_available_package_list = true;
+                self.available_packages
+                    .set(Some(std::rc::Rc::new(combined)));
+                self.has_available_package_list.set(true);
             }
 
             // Provides a list of package name patterns (using * wildcards to match any substring, e.g. "vendor/*") that are available in this repo
@@ -2301,8 +2327,9 @@ impl ComposerRepository {
                     .filter_map(|v| v.as_string())
                     .map(base_package::package_name_to_regexp)
                     .collect();
-                self.available_package_patterns = Some(mapped);
-                self.has_available_package_list = true;
+                self.available_package_patterns
+                    .set(Some(std::rc::Rc::new(mapped)));
+                self.has_available_package_list.set(true);
             }
 
             // Remove legacy keys as most repos need to be compatible with Composer v1
@@ -2329,19 +2356,22 @@ impl ComposerRepository {
                 } else {
                     None
                 };
-                self.security_advisory_config = Some(SecurityAdvisoryConfig {
-                    metadata,
-                    api_url: api_url.clone(),
-                });
-                if api_url.is_none() && !self.has_available_package_list {
+                self.security_advisory_config
+                    .set(Some(SecurityAdvisoryConfig {
+                        metadata,
+                        api_url: api_url.clone(),
+                    }));
+                if api_url.is_none() && !self.has_available_package_list.cloned() {
                     return Err(UnexpectedValueException::new(bformat!("Invalid security advisory configuration on {}: If the repository does not provide a security-advisories.api-url then available-packages or available-package-patterns are required to be provided for performance reason.", self.get_repo_name())).into());
                 }
             }
         }
 
-        if self.allow_ssl_downgrade {
-            self.url = str_replace("https://", "http://", &self.url);
-            self.base_url = str_replace("https://", "http://", &self.base_url);
+        if self.allow_ssl_downgrade.cloned() {
+            self.url
+                .set(str_replace("https://", "http://", self.url.cloned()));
+            self.base_url
+                .set(str_replace("https://", "http://", self.base_url.cloned()));
         }
 
         if let Some(providers_url) = data
@@ -2350,8 +2380,9 @@ impl ComposerRepository {
             .filter(|s| !s.is_empty())
             .map(BString::from)
         {
-            self.providers_url = Some(self.canonicalize_url(providers_url.as_bstr())?);
-            self.has_providers = true;
+            self.providers_url
+                .set(Some(self.canonicalize_url(providers_url.as_bstr())?));
+            self.has_providers.set(true);
         }
 
         if let Some(list) = data
@@ -2360,7 +2391,8 @@ impl ComposerRepository {
             .filter(|s| !s.is_empty())
             .map(BString::from)
         {
-            self.list_url = Some(self.canonicalize_url(list.as_bstr())?);
+            self.list_url
+                .set(Some(self.canonicalize_url(list.as_bstr())?));
         }
 
         let providers_non_empty = data
@@ -2380,7 +2412,7 @@ impl ComposerRepository {
             })
             .unwrap_or(false);
         if providers_non_empty || providers_includes_non_empty {
-            self.has_providers = true;
+            self.has_providers.set(true);
         }
 
         if let Some(providers_api) = data
@@ -2389,10 +2421,11 @@ impl ComposerRepository {
             .filter(|s| !s.is_empty())
             .map(BString::from)
         {
-            self.providers_api_url = Some(self.canonicalize_url(providers_api.as_bstr())?);
+            self.providers_api_url
+                .set(Some(self.canonicalize_url(providers_api.as_bstr())?));
         }
 
-        self.root_data = Some(RootData::Data(data.clone()));
+        self.root_data.set(Some(RootData::Data(data.clone())));
         Ok(RootData::Data(data))
     }
 
@@ -2405,17 +2438,18 @@ impl ComposerRepository {
         }
 
         if url.starts_with(b"/") {
-            if let Some(matches) = preg_match(php_regex!(r"{^[^:]++://[^/]*+}"), &self.url) {
+            if let Some(matches) = preg_match(php_regex!(r"{^[^:]++://[^/]*+}"), &self.url.cloned())
+            {
                 return Ok(bformat!("{}{url}", matches.get(0).unwrap_or_default()));
             }
 
-            return Ok(self.url.clone());
+            return Ok(self.url.cloned());
         }
 
         Ok(BString::from(url))
     }
 
-    fn load_data_from_server(&mut self) -> anyhow::Result<Vec<IndexMap<BString, PhpMixed>>> {
+    fn load_data_from_server(&self) -> anyhow::Result<Vec<IndexMap<BString, PhpMixed>>> {
         let data = self.load_root_server_file(None)?;
         let data = match data {
             RootData::True => {
@@ -2430,35 +2464,36 @@ impl ComposerRepository {
         self.load_includes(&data)
     }
 
-    fn has_partial_packages(&mut self) -> anyhow::Result<bool> {
-        if self.has_partial_packages && self.partial_packages_by_name.is_none() {
+    fn has_partial_packages(&self) -> anyhow::Result<bool> {
+        if self.has_partial_packages.cloned() && self.partial_packages_by_name.cloned().is_none() {
             self.initialize_partial_packages()?;
         }
 
-        Ok(self.has_partial_packages)
+        Ok(self.has_partial_packages.cloned())
     }
 
-    fn load_provider_listings(&mut self, data: &IndexMap<BString, PhpMixed>) -> anyhow::Result<()> {
+    fn load_provider_listings(&self, data: &IndexMap<BString, PhpMixed>) -> anyhow::Result<()> {
         if let Some(providers) = data.get(B("providers")).and_then(|v| v.as_array()) {
-            if self.provider_listing.is_none() {
-                self.provider_listing = Some(IndexMap::new());
-            }
-            let listing = self.provider_listing.as_mut().unwrap();
-            for (k, v) in providers.iter() {
-                if let Some(arr) = v.as_array()
-                    && let Some(sha256) = arr.get(B("sha256")).and_then(|v| v.as_string())
-                {
-                    listing.insert(
-                        k.clone(),
-                        ProviderListingEntry {
-                            sha256: BString::from(sha256),
-                        },
-                    );
+            self.provider_listing.update(|provider_listing| {
+                let listing = std::rc::Rc::make_mut(
+                    provider_listing.get_or_insert_with(|| std::rc::Rc::new(IndexMap::new())),
+                );
+                for (k, v) in providers.iter() {
+                    if let Some(arr) = v.as_array()
+                        && let Some(sha256) = arr.get(B("sha256")).and_then(|v| v.as_string())
+                    {
+                        listing.insert(
+                            k.clone(),
+                            ProviderListingEntry {
+                                sha256: BString::from(sha256),
+                            },
+                        );
+                    }
                 }
-            }
+            });
         }
 
-        if self.providers_url.is_some()
+        if self.providers_url.cloned().is_some()
             && let Some(includes) = data
                 .get(B("provider-includes"))
                 .and_then(|v| v.as_array())
@@ -2477,25 +2512,32 @@ impl ComposerRepository {
                 );
                 let url = bformat!(
                     "{}/{}",
-                    self.base_url,
+                    self.base_url.cloned(),
                     str_replace("%hash%", &sha256, include)
                 );
                 let cache_key = str_replace("$", "", str_replace("%hash%", "", include));
-                let included_data: IndexMap<BString, PhpMixed> =
-                    if self.cache.borrow_mut().sha256(&cache_key).as_ref() == Some(&sha256) {
-                        let raw = self.cache.borrow_mut().read(&cache_key).unwrap_or_default();
-                        match json_decode_assoc(&raw)? {
-                            PhpMixed::Array(a) => a,
-                            _ => IndexMap::new(),
-                        }
-                    } else {
-                        self.fetch_file(
-                            url.as_bstr(),
-                            Some(cache_key.as_bstr()),
-                            Some(sha256.as_bstr()),
-                            false,
-                        )?
-                    };
+                let included_data: IndexMap<BString, PhpMixed> = if self
+                    .cache
+                    .update(|cache| cache.sha256(&cache_key))
+                    .as_ref()
+                    == Some(&sha256)
+                {
+                    let raw = self
+                        .cache
+                        .update(|cache| cache.read(&cache_key))
+                        .unwrap_or_default();
+                    match json_decode_assoc(&raw)? {
+                        PhpMixed::Array(a) => a,
+                        _ => IndexMap::new(),
+                    }
+                } else {
+                    self.fetch_file(
+                        url.as_bstr(),
+                        Some(cache_key.as_bstr()),
+                        Some(sha256.as_bstr()),
+                        false,
+                    )?
+                };
 
                 self.load_provider_listings(&included_data)?;
             }
@@ -2504,7 +2546,7 @@ impl ComposerRepository {
     }
 
     fn load_includes(
-        &mut self,
+        &self,
         data: &IndexMap<BString, PhpMixed>,
     ) -> anyhow::Result<Vec<IndexMap<BString, PhpMixed>>> {
         let mut packages: Vec<IndexMap<BString, PhpMixed>> = Vec::new();
@@ -2553,11 +2595,14 @@ impl ComposerRepository {
                             .and_then(|v| v.as_string())
                             .unwrap_or_default(),
                     );
-                    if !self.displayed_warning_about_non_matching_package_index
+                    if !self
+                        .displayed_warning_about_non_matching_package_index
+                        .cloned()
                         && package_name != strtolower(&meta_name)
                     {
-                        self.displayed_warning_about_non_matching_package_index = true;
-                        self.io.write_error(bformat!("<warning>Warning: the packages key '{package}' doesn't match the name defined in the package metadata '{meta_name}' in repository {}</warning>", self.base_url));
+                        self.displayed_warning_about_non_matching_package_index
+                            .set(true);
+                        self.io.write_error(bformat!("<warning>Warning: the packages key '{package}' doesn't match the name defined in the package metadata '{meta_name}' in repository {}</warning>", self.base_url.cloned()));
                     }
                 }
             }
@@ -2574,8 +2619,11 @@ impl ComposerRepository {
                     .and_then(|v| v.as_string())
                     .map(BString::from);
                 let included_data: IndexMap<BString, PhpMixed> = if let Some(ref sha1) = sha1 {
-                    if self.cache.borrow_mut().sha1(include).as_ref() == Some(sha1) {
-                        let raw = self.cache.borrow_mut().read(include).unwrap_or_default();
+                    if self.cache.update(|cache| cache.sha1(include)).as_ref() == Some(sha1) {
+                        let raw = self
+                            .cache
+                            .update(|cache| cache.read(include))
+                            .unwrap_or_default();
                         match json_decode_assoc(&raw)? {
                             PhpMixed::Array(a) => a,
                             _ => IndexMap::new(),
@@ -2598,7 +2646,7 @@ impl ComposerRepository {
 
     #[tracing::instrument(skip_all)]
     fn create_packages(
-        &mut self,
+        &self,
         packages: Vec<IndexMap<BString, PhpMixed>>,
         source: Option<BString>,
     ) -> anyhow::Result<Vec<BasePackageHandle>> {
@@ -2612,7 +2660,7 @@ impl ComposerRepository {
                 if !data.contains_key(B("notification-url")) {
                     data.insert(
                         "notification-url".into(),
-                        match &self.notify_url {
+                        match &self.notify_url.cloned() {
                             Some(s) => PhpMixed::string(s.clone()),
                             None => PhpMixed::Null,
                         },
@@ -2625,8 +2673,11 @@ impl ComposerRepository {
             let mut results: Vec<BasePackageHandle> = Vec::new();
             for package in package_instances.into_iter() {
                 if let Some(src_type) = package.get_source_type()
-                    && let Some(mirrors) =
-                        self.source_mirrors.as_ref().and_then(|m| m.get(&src_type))
+                    && let Some(mirrors) = self
+                        .source_mirrors
+                        .cloned()
+                        .as_ref()
+                        .and_then(|m| m.get(&src_type))
                 {
                     let converted: Vec<Mirror> = mirrors
                         .iter()
@@ -2637,7 +2688,7 @@ impl ComposerRepository {
                         .collect();
                     package.set_source_mirrors(Some(converted));
                 }
-                if let Some(dist_mirrors) = self.dist_mirrors.as_ref() {
+                if let Some(dist_mirrors) = self.dist_mirrors.cloned().as_ref() {
                     let converted: Vec<Mirror> = dist_mirrors
                         .iter()
                         .map(|m| Mirror {
@@ -2671,7 +2722,7 @@ impl ComposerRepository {
     }
 
     fn fetch_file(
-        &mut self,
+        &self,
         filename: &BStr,
         cache_key: Option<&BStr>,
         sha256: Option<&BStr>,
@@ -2687,7 +2738,7 @@ impl ComposerRepository {
         let (mut filename, cache_key_owned): (BString, Option<BString>) = match cache_key {
             None => {
                 let ck = BString::from(filename);
-                let fn_full = bformat!("{}/{filename}", self.base_url);
+                let fn_full = bformat!("{}/{filename}", self.base_url.cloned());
                 (fn_full, Some(ck))
             }
             Some(ck) => (BString::from(filename), Some(BString::from(ck))),
@@ -2736,9 +2787,14 @@ impl ComposerRepository {
                     && sha256_val != hash("sha256", &json).as_bstr()
                 {
                     // undo downgrade before trying again if http seems to be hijacked or modifying content somehow
-                    if self.allow_ssl_downgrade {
-                        self.url = str_replace("http://", "https://", &self.url);
-                        self.base_url = str_replace("http://", "https://", &self.base_url);
+                    if self.allow_ssl_downgrade.cloned() {
+                        self.url
+                            .set(str_replace("http://", "https://", self.url.cloned()));
+                        self.base_url.set(str_replace(
+                            "http://",
+                            "https://",
+                            self.base_url.cloned(),
+                        ));
                         filename = str_replace("http://", "https://", &filename);
                     }
 
@@ -2773,11 +2829,11 @@ impl ComposerRepository {
                     .as_array()
                     .map(|a| a.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
                     .unwrap_or_default();
-                HttpDownloader::output_warnings(self.io.clone(), &self.url, &data_local);
+                HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), &data_local);
 
                 if let Some(ck) = cache_key_owned.as_ref()
                     && !ck.is_empty()
-                    && !self.cache.borrow().is_read_only()
+                    && !self.cache.update(|cache| cache.is_read_only())
                 {
                     if store_last_modified_time
                         && let Some(last_modified_date) =
@@ -2796,7 +2852,7 @@ impl ComposerRepository {
                             JsonEncodeOptions::none(),
                         )?);
                     }
-                    self.cache.borrow_mut().write(ck, &json);
+                    self.cache.update(|cache| cache.write(ck, &json));
                 }
 
                 response.collect();
@@ -2825,15 +2881,21 @@ impl ComposerRepository {
 
                     if let Some(ck) = cache_key_owned.as_ref()
                         && !ck.is_empty()
-                        && let Some(contents) = self.cache.borrow_mut().read(ck)
+                        && let Some(contents) = self.cache.update(|cache| cache.read(ck))
                     {
-                        if !self.degraded_mode.get() {
-                            self.io.write_error(bformat!("<warning>{} could not be fully loaded ({}), package information was loaded from the local cache and may be out of date</warning>", self.url, error_message(&e)));
+                        if !self.degraded_mode.cloned() {
+                            self.io.write_error(bformat!("<warning>{} could not be fully loaded ({}), package information was loaded from the local cache and may be out of date</warning>", self.url.cloned(), error_message(&e)));
                         }
                         self.degraded_mode.set(true);
                         let parsed = JsonFile::parse_json(
                             Some(&contents),
-                            Some(bformat!("{}{ck}", self.cache.borrow().get_root()).as_ref()),
+                            Some(
+                                bformat!(
+                                    "{}{ck}",
+                                    self.cache.update(|cache| cache.get_root().to_path_buf())
+                                )
+                                .as_ref(),
+                            ),
                         )?;
                         let map: IndexMap<BString, PhpMixed> = parsed
                             .as_array()
@@ -2856,7 +2918,7 @@ impl ComposerRepository {
     }
 
     fn fetch_file_if_last_modified(
-        &mut self,
+        &self,
         filename: &BStr,
         cache_key: &BStr,
         last_modified_time: &BStr,
@@ -2924,7 +2986,7 @@ impl ComposerRepository {
                 .as_array()
                 .map(|a| a.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
                 .unwrap_or_default();
-            HttpDownloader::output_warnings(self.io.clone(), &self.url, &data);
+            HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), &data);
 
             let last_modified_date = response.get_header(BStr::new("last-modified"));
             response.collect();
@@ -2937,8 +2999,8 @@ impl ComposerRepository {
                     JsonEncodeOptions::none(),
                 )?);
             }
-            if !self.cache.borrow().is_read_only() {
-                self.cache.borrow_mut().write(cache_key, &json);
+            if !self.cache.update(|cache| cache.is_read_only()) {
+                self.cache.update(|cache| cache.write(cache_key, &json));
             }
 
             Ok(FetchFileIfLastModifiedResult::Data(data))
@@ -2956,8 +3018,8 @@ impl ComposerRepository {
                     return Err(e);
                 }
 
-                if !self.degraded_mode.get() {
-                    self.io.write_error(bformat!("<warning>{} could not be fully loaded ({}), package information was loaded from the local cache and may be out of date</warning>", self.url, error_message(&e)));
+                if !self.degraded_mode.cloned() {
+                    self.io.write_error(bformat!("<warning>{} could not be fully loaded ({}), package information was loaded from the local cache and may be out of date</warning>", self.url.cloned(), error_message(&e)));
                 }
                 self.degraded_mode.set(true);
 
@@ -2981,7 +3043,7 @@ impl ComposerRepository {
 
         if self
             .packages_not_found_cache
-            .borrow()
+            .cloned()
             .contains_key(filename)
         {
             let mut empty: IndexMap<BString, PhpMixed> = IndexMap::new();
@@ -2989,7 +3051,7 @@ impl ComposerRepository {
             return Ok(PhpMixed::Array(empty.into_iter().collect()));
         }
 
-        if self.fresh_metadata_urls.borrow().contains_key(filename) && last_modified_time.is_some()
+        if self.fresh_metadata_urls.cloned().contains_key(filename) && last_modified_time.is_some()
         {
             // make it look like we got a 304 response
             return Ok(PhpMixed::Bool(true));
@@ -3044,8 +3106,10 @@ impl ComposerRepository {
         // package not found is acceptable for a v2 protocol repository
         if response.get_status_code() == 404 {
             self.packages_not_found_cache
-                .borrow_mut()
-                .insert(BString::from(filename), true);
+                .update(|packages_not_found_cache| {
+                    std::rc::Rc::make_mut(packages_not_found_cache)
+                        .insert(BString::from(filename), true)
+                });
 
             let mut empty: IndexMap<BString, PhpMixed> = IndexMap::new();
             empty.insert("packages".into(), PhpMixed::Array(IndexMap::new()));
@@ -3054,9 +3118,9 @@ impl ComposerRepository {
 
         let mut json = response.get_body().unwrap_or_default().to_vec();
         if json.is_empty() && response.get_status_code() == 304 {
-            self.fresh_metadata_urls
-                .borrow_mut()
-                .insert(BString::from(filename), true);
+            self.fresh_metadata_urls.update(|fresh_metadata_urls| {
+                std::rc::Rc::make_mut(fresh_metadata_urls).insert(BString::from(filename), true)
+            });
 
             return Ok(PhpMixed::Bool(true));
         }
@@ -3082,7 +3146,7 @@ impl ComposerRepository {
             .as_array()
             .map(|a| a.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
             .unwrap_or_default();
-        HttpDownloader::output_warnings(self.io.clone(), &self.url, &data);
+        HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), &data);
 
         let last_modified_date = response.get_header(BStr::new("last-modified"));
         response.collect();
@@ -3099,12 +3163,12 @@ impl ComposerRepository {
             )?
             .into();
         }
-        if !self.cache.borrow().is_read_only() {
-            self.cache.borrow_mut().write(cache_key, &json);
+        if !self.cache.update(|cache| cache.is_read_only()) {
+            self.cache.update(|cache| cache.write(cache_key, &json));
         }
-        self.fresh_metadata_urls
-            .borrow_mut()
-            .insert(BString::from(filename), true);
+        self.fresh_metadata_urls.update(|fresh_metadata_urls| {
+            std::rc::Rc::make_mut(fresh_metadata_urls).insert(BString::from(filename), true)
+        });
 
         Ok(PhpMixed::Array(data.into_iter().collect()))
     }
@@ -3122,20 +3186,22 @@ impl ComposerRepository {
             && te.get_status_code() == Some(404)
         {
             self.packages_not_found_cache
-                .borrow_mut()
-                .insert(BString::from(filename), true);
+                .update(|packages_not_found_cache| {
+                    std::rc::Rc::make_mut(packages_not_found_cache)
+                        .insert(BString::from(filename), true)
+                });
 
             return Ok(PhpMixed::Bool(false));
         }
 
-        if !self.degraded_mode.get() {
-            self.io.write_error(bformat!("<warning>{} could not be fully loaded ({}), package information was loaded from the local cache and may be out of date</warning>", self.url, error_message(&e)));
+        if !self.degraded_mode.cloned() {
+            self.io.write_error(bformat!("<warning>{} could not be fully loaded ({}), package information was loaded from the local cache and may be out of date</warning>", self.url.cloned(), error_message(&e)));
         }
         self.degraded_mode.set(true);
 
         // if the file is in the cache, we fake a 304 Not Modified to allow the process to continue
         if last_modified_time.is_some() {
-            let resp = Response::new(self.url.clone(), Some(304), Vec::new(), Some(Vec::new()));
+            let resp = Response::new(self.url.cloned(), Some(304), Vec::new(), Some(Vec::new()));
             return self.async_fetch_file_accept(resp, filename, cache_key);
         }
 
@@ -3143,7 +3209,7 @@ impl ComposerRepository {
         if let Some(te) = e.catch::<TransportException>()
             && te.get_status_code() == Some(499)
         {
-            let resp = Response::new(self.url.clone(), Some(404), Vec::new(), Some(Vec::new()));
+            let resp = Response::new(self.url.cloned(), Some(404), Vec::new(), Some(Vec::new()));
             return self.async_fetch_file_accept(resp, filename, cache_key);
         }
 
@@ -3153,14 +3219,15 @@ impl ComposerRepository {
     /// This initializes the packages key of a partial packages.json that contain some packages inlined + a providers-lazy-url
     ///
     /// This should only be called once
-    fn initialize_partial_packages(&mut self) -> anyhow::Result<()> {
+    fn initialize_partial_packages(&self) -> anyhow::Result<()> {
         let root_data = self.load_root_server_file(None)?;
         let root_data = match root_data {
             RootData::True => return Ok(()),
             RootData::Data(d) => d,
         };
 
-        self.partial_packages_by_name = Some(IndexMap::new());
+        self.partial_packages_by_name
+            .set(Some(std::rc::Rc::new(IndexMap::new())));
         if let Some(packages) = root_data
             .get(B("packages"))
             .and_then(|v| v.as_array())
@@ -3188,39 +3255,47 @@ impl ComposerRepository {
                         .map(|(k, v)| (k.clone(), v.clone()))
                         .collect();
                     self.partial_packages_by_name
-                        .as_mut()
-                        .unwrap()
-                        .entry(version_package_name.clone())
-                        .or_default()
-                        .push(version_map);
-                    if !self.displayed_warning_about_non_matching_package_index
+                        .update(|partial_packages_by_name| {
+                            std::rc::Rc::make_mut(
+                                partial_packages_by_name
+                                    .as_mut()
+                                    .expect("initialized above"),
+                            )
+                            .entry(version_package_name.clone())
+                            .or_default()
+                            .push(version_map)
+                        });
+                    if !self
+                        .displayed_warning_about_non_matching_package_index
+                        .cloned()
                         && version_package_name != strtolower(package)
                     {
-                        self.io.write_error(bformat!("<warning>Warning: the packages key '{package}' doesn't match the name defined in the package metadata '{name_str}' in repository {}</warning>", self.base_url));
-                        self.displayed_warning_about_non_matching_package_index = true;
+                        self.io.write_error(bformat!("<warning>Warning: the packages key '{package}' doesn't match the name defined in the package metadata '{name_str}' in repository {}</warning>", self.base_url.cloned()));
+                        self.displayed_warning_about_non_matching_package_index
+                            .set(true);
                     }
                 }
             }
         }
 
         // wipe rootData as it is fully consumed at this point and this saves some memory
-        self.root_data = Some(RootData::True);
+        self.root_data.set(Some(RootData::True));
         Ok(())
     }
 
     /// Checks if the package name is present in this lazy providers repo
     fn lazy_providers_repo_contains(&self, name: &BStr) -> anyhow::Result<bool> {
-        if !self.has_available_package_list {
+        if !self.has_available_package_list.cloned() {
             return Err(LogicException::new(BString::from("lazyProvidersRepoContains should not be called unless hasAvailablePackageList is true")).into());
         }
 
-        if let Some(ref available) = self.available_packages
+        if let Some(ref available) = self.available_packages.cloned()
             && available.contains_key(name)
         {
             return Ok(true);
         }
 
-        if let Some(ref patterns) = self.available_package_patterns {
+        if let Some(ref patterns) = self.available_package_patterns.cloned() {
             for provider_regex in patterns.iter() {
                 if preg_is_match(provider_regex, name) {
                     return Ok(true);
@@ -3253,7 +3328,7 @@ impl RepositoryInterface for ComposerRepository {
     // PHP's ArrayRepository::count()/hasPackage() call $this->initialize(), which
     // virtual-dispatches to ComposerRepository::initialize(); the guard restores that
     // (same guard as in get_packages()).
-    fn count(&mut self) -> anyhow::Result<usize> {
+    fn count(&self) -> anyhow::Result<usize> {
         if !self.inner.is_initialized() {
             self.initialize()?;
         }
@@ -3263,26 +3338,25 @@ impl RepositoryInterface for ComposerRepository {
     // PHP's ArrayRepository::hasPackage() builds its packageMap from the late-bound
     // $this->getPackages(), which resolves to ComposerRepository::getPackages() — throwing a
     // LogicException on lazy/provider repos and loading everything on available-packages repos.
-    fn has_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
-        if self.inner.package_map.borrow().is_none() {
-            let mut map: IndexMap<BString, BasePackageHandle> = IndexMap::new();
-            for repo_package in ComposerRepository::get_packages(self)? {
-                map.insert(repo_package.get_unique_name(), repo_package);
+    fn has_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+        let package_map = match self.inner.package_map.cloned() {
+            Some(package_map) => package_map,
+            None => {
+                let mut map: IndexMap<BString, BasePackageHandle> = IndexMap::new();
+                for repo_package in ComposerRepository::get_packages(self)? {
+                    map.insert(repo_package.get_unique_name(), repo_package);
+                }
+                let map = std::rc::Rc::new(map);
+                self.inner.package_map.set(Some(map.clone()));
+                map
             }
-            *self.inner.package_map.borrow_mut() = Some(map);
-        }
+        };
 
-        Ok(self
-            .inner
-            .package_map
-            .borrow()
-            .as_ref()
-            .unwrap()
-            .contains_key(&package.get_unique_name()))
+        Ok(package_map.contains_key(&package.get_unique_name()))
     }
 
     fn find_package(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: FindPackageConstraint,
     ) -> anyhow::Result<Option<BasePackageHandle>> {
@@ -3295,10 +3369,11 @@ impl RepositoryInterface for ComposerRepository {
             FindPackageConstraint::Constraint(c) => c,
         };
 
-        if self.lazy_providers_url.is_some() {
+        if self.lazy_providers_url.cloned().is_some() {
             if self.has_partial_packages()?
                 && self
                     .partial_packages_by_name
+                    .cloned()
                     .as_ref()
                     .is_some_and(|m| m.contains_key(&name))
             {
@@ -3312,7 +3387,7 @@ impl RepositoryInterface for ComposerRepository {
                 );
             }
 
-            if self.has_available_package_list
+            if self.has_available_package_list.cloned()
                 && !self.lazy_providers_repo_contains(name.as_bstr())?
             {
                 return Ok(None);
@@ -3360,7 +3435,7 @@ impl RepositoryInterface for ComposerRepository {
     }
 
     fn find_packages(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: Option<FindPackageConstraint>,
     ) -> anyhow::Result<Vec<BasePackageHandle>> {
@@ -3376,10 +3451,11 @@ impl RepositoryInterface for ComposerRepository {
             Some(FindPackageConstraint::Constraint(c)) => Some(c),
         };
 
-        if self.lazy_providers_url.is_some() {
+        if self.lazy_providers_url.cloned().is_some() {
             if self.has_partial_packages()?
                 && self
                     .partial_packages_by_name
+                    .cloned()
                     .as_ref()
                     .is_some_and(|m| m.contains_key(&name))
             {
@@ -3393,7 +3469,7 @@ impl RepositoryInterface for ComposerRepository {
                 );
             }
 
-            if self.has_available_package_list
+            if self.has_available_package_list.cloned()
                 && !self.lazy_providers_repo_contains(name.as_bstr())?
             {
                 return Ok(vec![]);
@@ -3436,12 +3512,12 @@ impl RepositoryInterface for ComposerRepository {
         )
     }
 
-    fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         ComposerRepository::get_packages(self)
     }
 
     fn load_packages(
-        &mut self,
+        &self,
         package_name_map: IndexMap<BString, Option<shirabe_semver::constraint::AnyConstraint>>,
         acceptable_stabilities: IndexMap<BString, i64>,
         stability_flags: IndexMap<BString, i64>,
@@ -3457,7 +3533,7 @@ impl RepositoryInterface for ComposerRepository {
     }
 
     fn search(
-        &mut self,
+        &self,
         query: BString,
         mode: i64,
         r#type: Option<BString>,
@@ -3490,7 +3566,7 @@ impl RepositoryInterface for ComposerRepository {
     }
 
     fn get_providers(
-        &mut self,
+        &self,
         package_name: BString,
     ) -> anyhow::Result<IndexMap<BString, ProviderInfo>> {
         let raw = ComposerRepository::get_providers(self, package_name.as_bstr())?;
@@ -3528,10 +3604,6 @@ impl RepositoryInterface for ComposerRepository {
         Some(self)
     }
 
-    fn as_advisory_provider_mut(&mut self) -> Option<&mut dyn AdvisoryProviderInterface> {
-        Some(self)
-    }
-
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
@@ -3542,12 +3614,12 @@ impl RepositoryInterface for ComposerRepository {
 }
 
 impl AdvisoryProviderInterface for ComposerRepository {
-    fn has_security_advisories(&mut self) -> anyhow::Result<bool> {
+    fn has_security_advisories(&self) -> anyhow::Result<bool> {
         ComposerRepository::has_security_advisories(self)
     }
 
     fn get_security_advisories(
-        &mut self,
+        &self,
         package_constraint_map: IndexMap<BString, shirabe_semver::constraint::AnyConstraint>,
         allow_partial_advisories: bool,
     ) -> anyhow::Result<SecurityAdvisoryResult> {

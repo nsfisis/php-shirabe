@@ -72,7 +72,7 @@ impl InstalledRepositoryInterface for InstalledFilesystemRepository {
 
 impl WritableRepositoryInterface for InstalledFilesystemRepository {
     fn write(
-        &mut self,
+        &self,
         dev_mode: bool,
         installation_manager: &InstallationManager,
     ) -> anyhow::Result<()> {
@@ -83,19 +83,19 @@ impl WritableRepositoryInterface for InstalledFilesystemRepository {
         self.inner.write(dev_mode, installation_manager)
     }
 
-    fn add_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
+    fn add_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
         self.inner.add_package(package)
     }
 
-    fn remove_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
+    fn remove_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
         self.inner.remove_package(package)
     }
 
-    fn get_canonical_packages(&mut self) -> anyhow::Result<Vec<PackageInterfaceHandle>> {
+    fn get_canonical_packages(&self) -> anyhow::Result<Vec<PackageInterfaceHandle>> {
         self.inner.get_canonical_packages()
     }
 
-    fn reload(&mut self) -> anyhow::Result<()> {
+    fn reload(&self) -> anyhow::Result<()> {
         // For testing only (ref InstalledFilesystemRepositoryMock::reload is a noop).
         if self.mock {
             return Ok(());
@@ -103,7 +103,7 @@ impl WritableRepositoryInterface for InstalledFilesystemRepository {
         self.inner.reload()
     }
 
-    fn set_dev_package_names(&mut self, dev_package_names: Vec<BString>) -> anyhow::Result<()> {
+    fn set_dev_package_names(&self, dev_package_names: Vec<BString>) -> anyhow::Result<()> {
         self.inner.set_dev_package_names(dev_package_names);
         Ok(())
     }
@@ -120,32 +120,32 @@ impl RepositoryInterface for InstalledFilesystemRepository {
         ))
     }
 
-    fn count(&mut self) -> anyhow::Result<usize> {
+    fn count(&self) -> anyhow::Result<usize> {
         self.inner.count()
     }
 
-    fn has_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+    fn has_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
         self.inner.has_package(package)
     }
     fn find_package(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: FindPackageConstraint,
     ) -> anyhow::Result<Option<BasePackageHandle>> {
         self.inner.find_package(name, constraint)
     }
     fn find_packages(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: Option<FindPackageConstraint>,
     ) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.inner.find_packages(name, constraint)
     }
-    fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.inner.get_packages()
     }
     fn load_packages(
-        &mut self,
+        &self,
         package_name_map: IndexMap<BString, Option<AnyConstraint>>,
         acceptable_stabilities: IndexMap<BString, i64>,
         stability_flags: IndexMap<BString, i64>,
@@ -159,7 +159,7 @@ impl RepositoryInterface for InstalledFilesystemRepository {
         )
     }
     fn search(
-        &mut self,
+        &self,
         query: BString,
         mode: i64,
         r#type: Option<BString>,
@@ -167,7 +167,7 @@ impl RepositoryInterface for InstalledFilesystemRepository {
         self.inner.search(query, mode, r#type)
     }
     fn get_providers(
-        &mut self,
+        &self,
         package_name: BString,
     ) -> anyhow::Result<IndexMap<BString, ProviderInfo>> {
         self.inner.get_providers(package_name)
@@ -183,14 +183,7 @@ impl RepositoryInterface for InstalledFilesystemRepository {
     ) -> Option<&(dyn InstalledRepositoryInterface + 'static)> {
         Some(self)
     }
-    fn as_installed_repository_interface_mut(
-        &mut self,
-    ) -> Option<&mut (dyn InstalledRepositoryInterface + 'static)> {
-        Some(self)
-    }
-    fn as_writable_repository_interface_mut(
-        &mut self,
-    ) -> Option<&mut dyn WritableRepositoryInterface> {
+    fn as_writable_repository_interface(&self) -> Option<&dyn WritableRepositoryInterface> {
         Some(self)
     }
     fn as_any(&self) -> &dyn std::any::Any {

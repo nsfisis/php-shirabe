@@ -22,7 +22,7 @@ use shirabe_php_shim::{
 /// concrete `VersionGuesser`.
 pub trait VersionGuesserInterface: std::fmt::Debug {
     fn guess_version(
-        &mut self,
+        &self,
         package_config: &IndexMap<BString, PhpMixed>,
         path: &std::path::Path,
     ) -> anyhow::Result<Option<VersionData>>;
@@ -86,7 +86,7 @@ impl VersionGuesser {
     }
 
     pub fn guess_version(
-        &mut self,
+        &self,
         package_config: &IndexMap<BString, PhpMixed>,
         path: &std::path::Path,
     ) -> anyhow::Result<Option<VersionData>> {
@@ -197,7 +197,7 @@ impl VersionGuesser {
     }
 
     fn guess_git_version(
-        &mut self,
+        &self,
         package_config: &IndexMap<BString, PhpMixed>,
         path: &std::path::Path,
     ) -> anyhow::Result<VersionData> {
@@ -329,7 +329,7 @@ impl VersionGuesser {
     }
 
     fn version_from_git_tags(
-        &mut self,
+        &self,
         path: &std::path::Path,
     ) -> anyhow::Result<Option<(BString, BString)>> {
         // try to fetch current version from git tags
@@ -351,7 +351,7 @@ impl VersionGuesser {
     }
 
     fn guess_hg_version(
-        &mut self,
+        &self,
         package_config: &IndexMap<BString, PhpMixed>,
         path: &std::path::Path,
     ) -> anyhow::Result<Option<VersionData>> {
@@ -437,7 +437,7 @@ impl VersionGuesser {
     }
 
     fn guess_feature_version(
-        &mut self,
+        &self,
         package_config: &IndexMap<BString, PhpMixed>,
         version: Option<BString>,
         mut branches: Vec<BString>,
@@ -583,7 +583,7 @@ impl VersionGuesser {
         )
     }
 
-    fn guess_fossil_version(&mut self, path: &std::path::Path) -> anyhow::Result<VersionData> {
+    fn guess_fossil_version(&self, path: &std::path::Path) -> anyhow::Result<VersionData> {
         let mut version: Option<BString> = None;
         let mut pretty_version: Option<BString> = None;
 
@@ -623,7 +623,7 @@ impl VersionGuesser {
     }
 
     fn guess_svn_version(
-        &mut self,
+        &self,
         package_config: &IndexMap<BString, PhpMixed>,
         path: &std::path::Path,
     ) -> anyhow::Result<Option<VersionData>> {
@@ -718,7 +718,7 @@ impl VersionGuesser {
 
 impl VersionGuesserInterface for VersionGuesser {
     fn guess_version(
-        &mut self,
+        &self,
         package_config: &IndexMap<BString, PhpMixed>,
         path: &std::path::Path,
     ) -> anyhow::Result<Option<VersionData>> {

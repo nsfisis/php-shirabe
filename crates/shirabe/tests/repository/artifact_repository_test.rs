@@ -48,7 +48,7 @@ fn test_extracts_configs_from_zip_archives() {
         // artifacts and do not get detected.
     ];
 
-    let mut repo = create_repo(path_to_bytes(&artifacts_dir()));
+    let repo = create_repo(path_to_bytes(&artifacts_dir()));
 
     let mut found_packages: Vec<bstr::BString> = repo
         .__get_packages()
@@ -89,7 +89,7 @@ fn test_absolute_repo_url_creates_absolute_url_packages() {
     }
 
     let absolute_path = artifacts_dir();
-    let mut repo = create_repo(path_to_bytes(&absolute_path));
+    let repo = create_repo(path_to_bytes(&absolute_path));
 
     for package in repo.__get_packages().unwrap() {
         assert_eq!(
@@ -111,7 +111,7 @@ fn test_relative_repo_url_creates_relative_url_packages() {
     }
 
     let relative_path = "tests/Composer/Test/Repository/Fixtures/artifacts";
-    let mut repo = create_repo(relative_path);
+    let repo = create_repo(relative_path);
 
     for package in repo.__get_packages().unwrap() {
         assert_eq!(

@@ -417,9 +417,7 @@ pub trait PackageDiscoveryTrait: BaseCommand {
         // find the latest version allowed in this repo set
         let repo_set = self.get_repository_set(input.clone(), None);
         let mut version_selector = match platform_repo {
-            Some(handle) => {
-                VersionSelector::new(repo_set.clone(), Some(&mut *handle.borrow_mut()))?
-            }
+            Some(handle) => VersionSelector::new(repo_set.clone(), Some(&**handle))?,
             None => VersionSelector::new(repo_set.clone(), None)?,
         };
         let effective_minimum_stability = self.get_minimum_stability(input.clone());
@@ -697,7 +695,6 @@ pub trait PackageDiscoveryTrait: BaseCommand {
             None => return Ok(BString::default()),
             Some(p) => p,
         };
-        let mut platform_repo = platform_repo.borrow_mut();
 
         for link in candidate.get_requires().values() {
             if !PlatformRepository::is_platform_package(link.get_target()) {

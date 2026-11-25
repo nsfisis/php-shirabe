@@ -350,7 +350,7 @@ impl ShowCommand {
         &self,
         package: CompletePackageInterfaceHandle,
         versions: &IndexMap<BString, BString>,
-        installed_repo: &mut dyn RepositoryInterface,
+        installed_repo: &dyn RepositoryInterface,
         latest_package: Option<PackageInterfaceHandle>,
     ) -> anyhow::Result<()> {
         self.print_meta(package.clone(), versions, installed_repo, latest_package)?;
@@ -380,7 +380,7 @@ impl ShowCommand {
         &self,
         package: CompletePackageInterfaceHandle,
         versions: &IndexMap<BString, BString>,
-        installed_repo: &mut dyn RepositoryInterface,
+        installed_repo: &dyn RepositoryInterface,
         latest_package: Option<PackageInterfaceHandle>,
     ) -> anyhow::Result<()> {
         let is_installed_package = !PlatformRepository::is_platform_package(package.get_name())
@@ -533,7 +533,7 @@ impl ShowCommand {
         &self,
         package: CompletePackageInterfaceHandle,
         versions: &IndexMap<BString, BString>,
-        installed_repo: &mut dyn RepositoryInterface,
+        installed_repo: &dyn RepositoryInterface,
     ) -> anyhow::Result<()> {
         let mut versions_keys: Vec<BString> = versions.keys().cloned().collect();
         versions_keys = Semver::rsort(versions_keys)?;
@@ -623,7 +623,7 @@ impl ShowCommand {
         &self,
         package: CompletePackageInterfaceHandle,
         versions: &IndexMap<BString, BString>,
-        installed_repo: &mut dyn RepositoryInterface,
+        installed_repo: &dyn RepositoryInterface,
         latest_package: Option<PackageInterfaceHandle>,
     ) -> anyhow::Result<()> {
         let mut json = PackageInfoJson {
@@ -1142,8 +1142,7 @@ impl ShowCommand {
         let name = package.get_name();
         let repo_set = self.get_repository_set(composer)?;
         let composer_ref = composer_full(composer);
-        let mut version_selector =
-            VersionSelector::new(repo_set, Some(&mut *platform_repo.borrow_mut()))?;
+        let mut version_selector = VersionSelector::new(repo_set, Some(&**platform_repo))?;
         let mut stability = composer_ref.get_package().get_minimum_stability();
         let flags = composer_ref.get_package().get_stability_flags();
         if let Some(flag_value) = flags.get(bstr::B(&name)) {
@@ -1615,7 +1614,7 @@ impl Command for ShowCommand {
                 platform_repo.clone().into(),
             ]));
         } else if input.borrow().get_option("available")?.as_bool() == Some(true) {
-            let mut ir = InstalledRepository::new(vec![platform_repo.clone().into()]);
+            let ir = InstalledRepository::new(vec![platform_repo.clone().into()]);
             if let Some(ref composer) = composer {
                 let composer = composer_full(composer);
                 repos = RepositoryInterfaceHandle::new(CompositeRepository::new(
@@ -1955,14 +1954,14 @@ impl Command for ShowCommand {
                 self.print_package_info_as_json(
                     package.clone(),
                     &versions_map,
-                    &mut *installed_repo.borrow_mut(),
+                    &*installed_repo,
                     latest_package,
                 )?;
             } else {
                 self.print_package_info(
                     package.clone(),
                     &versions_map,
-                    &mut *installed_repo.borrow_mut(),
+                    &*installed_repo,
                     latest_package,
                 )?;
             }
@@ -2039,7 +2038,6 @@ impl Command for ShowCommand {
                 "locked"
             } else if Self::same_repository(&repo, &installed_repo)
                 || installed_repo
-                    .borrow()
                     .as_any()
                     .downcast_ref::<InstalledRepository>()
                     .is_some_and(|ir| ir.get_repositories().iter().any(|r| r.ptr_eq(&repo)))
@@ -2050,9 +2048,7 @@ impl Command for ShowCommand {
             };
             let type_owned = BString::from(r#type);
             if let Some(cr_rc) = repo.downcast_rc::<ComposerRepository>() {
-                let names = cr_rc
-                    .borrow_mut()
-                    .get_package_names(package_filter.as_ref().map(BStr::new))?;
+                let names = cr_rc.get_package_names(package_filter.as_ref().map(BStr::new))?;
                 for name in names {
                     packages
                         .entry(type_owned.clone())
@@ -2103,7 +2099,7 @@ impl Command for ShowCommand {
                     }
                 }
                 if Self::same_repository(&repo, &platform_repo) {
-                    for (name, p) in platform_repo.borrow().get_disabled_packages() {
+                    for (name, p) in platform_repo.get_disabled_packages().iter() {
                         packages
                             .entry(type_owned.clone())
                             .or_default()

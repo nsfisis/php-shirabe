@@ -7,20 +7,20 @@ use bstr::BString;
 
 pub trait WritableRepositoryInterface: RepositoryInterface {
     fn write(
-        &mut self,
+        &self,
         dev_mode: bool,
         installation_manager: &InstallationManager,
     ) -> anyhow::Result<()>;
 
-    fn add_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<()>;
+    fn add_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<()>;
 
-    fn remove_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<()>;
+    fn remove_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<()>;
 
-    fn get_canonical_packages(&mut self) -> anyhow::Result<Vec<PackageInterfaceHandle>>;
+    fn get_canonical_packages(&self) -> anyhow::Result<Vec<PackageInterfaceHandle>>;
 
-    fn reload(&mut self) -> anyhow::Result<()>;
+    fn reload(&self) -> anyhow::Result<()>;
 
-    fn set_dev_package_names(&mut self, dev_package_names: Vec<BString>) -> anyhow::Result<()>;
+    fn set_dev_package_names(&self, dev_package_names: Vec<BString>) -> anyhow::Result<()>;
 
     fn get_dev_package_names(&self) -> anyhow::Result<Vec<BString>>;
 }

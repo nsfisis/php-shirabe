@@ -167,8 +167,7 @@ impl Request {
         let mut present_map: IndexMap<BString, BasePackageHandle> = IndexMap::new();
 
         if let Some(ref locked_repository) = self.locked_repository {
-            for package in RepositoryInterface::get_packages(&mut *locked_repository.borrow_mut())?
-            {
+            for package in locked_repository.get_packages()? {
                 let key = if package_ids {
                     package.get_id().to_php_string()
                 } else {

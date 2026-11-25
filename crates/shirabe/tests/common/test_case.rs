@@ -267,7 +267,7 @@ pub fn create_installed_json(
 ) {
     std::fs::create_dir_all("vendor/composer").unwrap();
     let json_file = JsonFile::new("vendor/composer/installed.json", None, None).unwrap();
-    let mut repo = InstalledFilesystemRepository::new(json_file, false, None, None).unwrap();
+    let repo = InstalledFilesystemRepository::new(json_file, false, None, None).unwrap();
     repo.set_dev_package_names(
         dev_packages
             .iter()

@@ -223,7 +223,7 @@ fn test_output_skip_installed_packages() {
     let package1 = get_package("x", "1.0.0");
     let package2 = get_package("b", "1.0.0");
     let installed = LockArrayRepository::new(vec![package1, package2]).unwrap();
-    let mut repository = InstalledRepository::new(vec![RepositoryInterfaceHandle::new(installed)]);
+    let repository = InstalledRepository::new(vec![RepositoryInterfaceHandle::new(installed)]);
 
     reporter.add_package(BString::from("a"), BString::from("b"), BString::from("c"));
     reporter.add_package(
@@ -245,7 +245,7 @@ fn test_output_skip_installed_packages() {
     reporter
         .output(
             SuggestedPackagesReporter::MODE_BY_PACKAGE,
-            Some(&mut repository),
+            Some(&repository),
             None,
         )
         .unwrap();
@@ -258,12 +258,12 @@ fn test_output_not_getting_installed_packages_when_no_suggestions() {
     // PHP asserts getPackages() is called exactly 0 times. With no suggestions queued,
     // get_filtered_suggestions short-circuits before touching the repository.
     let installed = LockArrayRepository::new(vec![]).unwrap();
-    let mut repository = InstalledRepository::new(vec![RepositoryInterfaceHandle::new(installed)]);
+    let repository = InstalledRepository::new(vec![RepositoryInterfaceHandle::new(installed)]);
 
     reporter
         .output(
             SuggestedPackagesReporter::MODE_BY_PACKAGE,
-            Some(&mut repository),
+            Some(&repository),
             None,
         )
         .unwrap();

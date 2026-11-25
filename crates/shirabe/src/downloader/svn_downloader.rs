@@ -158,13 +158,12 @@ impl VcsDownloader for SvnDownloader {
 
         {
             let repo = package.get_repository();
-            if let Some(repo) = repo {
-                let repo_ref = repo.borrow();
-                if let Some(vcs_repo) = repo_ref.as_any().downcast_ref::<VcsRepository>() {
-                    let repo_config = vcs_repo.get_repo_config();
-                    if let Some(val) = repo_config.get(B("svn-cache-credentials")) {
-                        self.cache_credentials.set(val.to_bool());
-                    }
+            if let Some(repo) = repo
+                && let Some(vcs_repo) = repo.as_any().downcast_ref::<VcsRepository>()
+            {
+                let repo_config = vcs_repo.get_repo_config();
+                if let Some(val) = repo_config.get(B("svn-cache-credentials")) {
+                    self.cache_credentials.set(val.to_bool());
                 }
             }
         }

@@ -133,7 +133,7 @@ impl FilterRepository {
 }
 
 impl RepositoryInterface for FilterRepository {
-    fn count(&mut self) -> anyhow::Result<usize> {
+    fn count(&self) -> anyhow::Result<usize> {
         if self.repo.count()? > 0 {
             Ok(self
                 .repo
@@ -146,12 +146,12 @@ impl RepositoryInterface for FilterRepository {
         }
     }
 
-    fn has_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+    fn has_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
         self.repo.has_package(package)
     }
 
     fn find_package(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: FindPackageConstraint,
     ) -> anyhow::Result<Option<BasePackageHandle>> {
@@ -163,7 +163,7 @@ impl RepositoryInterface for FilterRepository {
     }
 
     fn find_packages(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: Option<FindPackageConstraint>,
     ) -> anyhow::Result<Vec<BasePackageHandle>> {
@@ -175,7 +175,7 @@ impl RepositoryInterface for FilterRepository {
     }
 
     fn load_packages(
-        &mut self,
+        &self,
         mut package_name_map: IndexMap<BString, Option<AnyConstraint>>,
         acceptable_stabilities: IndexMap<BString, i64>,
         stability_flags: IndexMap<BString, i64>,
@@ -204,7 +204,7 @@ impl RepositoryInterface for FilterRepository {
     }
 
     fn search(
-        &mut self,
+        &self,
         query: BString,
         mode: i64,
         r#type: Option<BString>,
@@ -220,7 +220,7 @@ impl RepositoryInterface for FilterRepository {
         Ok(result)
     }
 
-    fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         let mut result = Vec::new();
         for package in self.repo.get_packages()? {
             if self.is_allowed(bstr::BStr::new(&package.get_name())) {
@@ -232,7 +232,7 @@ impl RepositoryInterface for FilterRepository {
     }
 
     fn get_providers(
-        &mut self,
+        &self,
         package_name: BString,
     ) -> anyhow::Result<IndexMap<BString, ProviderInfo>> {
         let mut result = IndexMap::new();
@@ -252,15 +252,7 @@ impl RepositoryInterface for FilterRepository {
     fn as_advisory_provider(&self) -> Option<&dyn AdvisoryProviderInterface> {
         // FilterRepository is itself an advisory provider (it filters), but only meaningfully so
         // when the wrapped repository provides advisories.
-        if self.repo.borrow().as_advisory_provider().is_some() {
-            Some(self)
-        } else {
-            None
-        }
-    }
-
-    fn as_advisory_provider_mut(&mut self) -> Option<&mut dyn AdvisoryProviderInterface> {
-        if self.repo.borrow().as_advisory_provider().is_some() {
+        if self.repo.as_advisory_provider().is_some() {
             Some(self)
         } else {
             None
@@ -273,9 +265,8 @@ impl RepositoryInterface for FilterRepository {
 }
 
 impl AdvisoryProviderInterface for FilterRepository {
-    fn has_security_advisories(&mut self) -> anyhow::Result<bool> {
-        let mut repo = self.repo.borrow_mut();
-        if let Some(advisory_repo) = repo.as_advisory_provider_mut() {
+    fn has_security_advisories(&self) -> anyhow::Result<bool> {
+        if let Some(advisory_repo) = self.repo.as_advisory_provider() {
             advisory_repo.has_security_advisories()
         } else {
             Ok(false)
@@ -283,13 +274,12 @@ impl AdvisoryProviderInterface for FilterRepository {
     }
 
     fn get_security_advisories(
-        &mut self,
+        &self,
         mut package_constraint_map: IndexMap<BString, AnyConstraint>,
         allow_partial_advisories: bool,
     ) -> anyhow::Result<SecurityAdvisoryResult> {
         package_constraint_map.retain(|name, _| self.is_allowed(name.as_bstr()));
-        let mut repo = self.repo.borrow_mut();
-        if let Some(advisory_repo) = repo.as_advisory_provider_mut() {
+        if let Some(advisory_repo) = self.repo.as_advisory_provider() {
             advisory_repo.get_security_advisories(package_constraint_map, allow_partial_advisories)
         } else {
             Ok(SecurityAdvisoryResult {

@@ -123,7 +123,7 @@ pub trait BaseDependencyCommand: BaseCommand {
             )?));
         }
 
-        let mut installed_repo = InstalledRepository::new(repos);
+        let installed_repo = InstalledRepository::new(repos);
 
         let needle = BString::from(
             input
@@ -160,7 +160,7 @@ pub trait BaseDependencyCommand: BaseCommand {
         match &matched_package {
             None => {
                 let rm = composer.get_repository_manager();
-                let mut default_repos = CompositeRepository::new(
+                let default_repos = CompositeRepository::new(
                     RepositoryFactory::default_repos(
                         Some(self.get_io()),
                         Some(composer.get_config()),

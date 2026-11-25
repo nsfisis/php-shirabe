@@ -130,15 +130,11 @@ impl RepositorySet {
             .into());
         }
 
-        let repos: Vec<RepositoryInterfaceHandle> = {
-            let repo_ref = repo.borrow();
-            if let Some(composite) = repo_ref.as_any().downcast_ref::<CompositeRepository>() {
-                composite.get_repositories().clone()
-            } else {
-                drop(repo_ref);
-                vec![repo]
-            }
-        };
+        let repos: Vec<RepositoryInterfaceHandle> =
+            match repo.as_any().downcast_ref::<CompositeRepository>() {
+                Some(composite) => composite.get_repositories().to_vec(),
+                None => vec![repo.clone()],
+            };
 
         for repo in repos {
             self.repositories.push(repo);
@@ -322,8 +318,7 @@ impl RepositorySet {
             vec![];
         for repository in &self.repositories {
             let attempt: anyhow::Result<()> = (|| -> anyhow::Result<()> {
-                let mut repo_ref = repository.borrow_mut();
-                let Some(advisory_repo) = repo_ref.as_advisory_provider_mut() else {
+                let Some(advisory_repo) = repository.as_advisory_provider() else {
                     return Ok(());
                 };
                 if !advisory_repo.has_security_advisories()? {
@@ -442,9 +437,8 @@ impl RepositorySet {
 
         for repo in &self.repositories {
             let is_installed = {
-                let repo_ref = repo.borrow();
-                repo_ref.as_installed_repository_interface().is_some()
-                    || repo_ref.as_any().is::<InstalledRepository>()
+                repo.as_installed_repository_interface().is_some()
+                    || repo.as_any().is::<InstalledRepository>()
             };
             if is_installed && !self.allow_installed_repositories {
                 return Err(LogicException::new(BString::from(
@@ -463,9 +457,8 @@ impl RepositorySet {
     pub fn create_pool_with_all_packages(&mut self) -> anyhow::Result<Pool> {
         for repo in &self.repositories {
             let is_installed = {
-                let repo_ref = repo.borrow();
-                repo_ref.as_installed_repository_interface().is_some()
-                    || repo_ref.as_any().is::<InstalledRepository>()
+                repo.as_installed_repository_interface().is_some()
+                    || repo.as_any().is::<InstalledRepository>()
             };
             if is_installed && !self.allow_installed_repositories {
                 return Err(LogicException::new(BString::from(

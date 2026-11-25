@@ -52,11 +52,11 @@ impl SuggestedPackagesReporter {
     pub fn output(
         &self,
         mode: i64,
-        mut installed_repo: Option<&mut InstalledRepository>,
+        installed_repo: Option<&InstalledRepository>,
         only_dependents_of: Option<PackageInterfaceHandle>,
     ) -> anyhow::Result<()> {
-        let suggested_packages = self
-            .get_filtered_suggestions(installed_repo.as_deref_mut(), only_dependents_of.clone())?;
+        let suggested_packages =
+            self.get_filtered_suggestions(installed_repo, only_dependents_of.clone())?;
 
         let mut suggesters: IndexMap<BString, IndexMap<BString, BString>> = IndexMap::new();
         let mut suggested: IndexMap<BString, IndexMap<BString, BString>> = IndexMap::new();
@@ -145,7 +145,7 @@ impl SuggestedPackagesReporter {
 
     pub fn output_minimalistic(
         &self,
-        installed_repo: Option<&mut InstalledRepository>,
+        installed_repo: Option<&InstalledRepository>,
         only_dependents_of: Option<PackageInterfaceHandle>,
     ) -> anyhow::Result<()> {
         let suggested_packages =
@@ -159,7 +159,7 @@ impl SuggestedPackagesReporter {
 
     fn get_filtered_suggestions(
         &self,
-        installed_repo: Option<&mut InstalledRepository>,
+        installed_repo: Option<&InstalledRepository>,
         only_dependents_of: Option<PackageInterfaceHandle>,
     ) -> anyhow::Result<Vec<IndexMap<BString, BString>>> {
         let suggested_packages = self.get_packages();

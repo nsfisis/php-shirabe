@@ -139,7 +139,7 @@ fn test_latest_version_is_returned_that_matches_php_requirements() {
 
     let mut overrides: IndexMap<BString, PhpMixed> = IndexMap::new();
     overrides.insert("php".into(), PhpMixed::string(BString::from("5.5.0")));
-    let mut platform = PlatformRepository::new(vec![], overrides, None, None).unwrap();
+    let platform = PlatformRepository::new(vec![], overrides, None, None).unwrap();
 
     let package0 = get_package("foo/bar", "0.9.0");
     package0.__set_requires(
@@ -186,7 +186,7 @@ fn test_latest_version_is_returned_that_matches_php_requirements() {
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
     let mut version_selector =
-        VersionSelector::new(into_seam(repository_set), Some(&mut platform)).unwrap();
+        VersionSelector::new(into_seam(repository_set), Some(&platform)).unwrap();
 
     let io = std::rc::Rc::new(
         BufferIO::new(BString::default(), output_interface::VERBOSITY_NORMAL, None).unwrap(),
@@ -257,7 +257,7 @@ fn test_latest_version_is_returned_that_matches_ext_requirements() {
 
     let mut overrides: IndexMap<BString, PhpMixed> = IndexMap::new();
     overrides.insert("ext-zip".into(), PhpMixed::string(BString::from("5.3.0")));
-    let mut platform = PlatformRepository::new(vec![], overrides, None, None).unwrap();
+    let platform = PlatformRepository::new(vec![], overrides, None, None).unwrap();
 
     let package1 = get_package("foo/bar", "1.0.0");
     package1.__set_requires(
@@ -286,7 +286,7 @@ fn test_latest_version_is_returned_that_matches_ext_requirements() {
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
     let mut version_selector =
-        VersionSelector::new(into_seam(repository_set), Some(&mut platform)).unwrap();
+        VersionSelector::new(into_seam(repository_set), Some(&platform)).unwrap();
 
     let best = find_best(
         &mut version_selector,
@@ -319,7 +319,7 @@ fn test_latest_version_is_returned_that_matches_platform_ext() {
     shirabe::php_worker::install();
     let package_name = BStr::new("foo/bar");
 
-    let mut platform = PlatformRepository::new(vec![], IndexMap::new(), None, None).unwrap();
+    let platform = PlatformRepository::new(vec![], IndexMap::new(), None, None).unwrap();
 
     let package1 = get_package("foo/bar", "1.0.0");
     let package2 = get_package("foo/bar", "2.0.0");
@@ -340,7 +340,7 @@ fn test_latest_version_is_returned_that_matches_platform_ext() {
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
     let mut version_selector =
-        VersionSelector::new(into_seam(repository_set), Some(&mut platform)).unwrap();
+        VersionSelector::new(into_seam(repository_set), Some(&platform)).unwrap();
 
     let best = find_best(
         &mut version_selector,
@@ -378,7 +378,7 @@ fn test_latest_version_is_returned_that_matches_composer_requirements() {
         "composer-runtime-api".into(),
         PhpMixed::string(BString::from("1.0.0")),
     );
-    let mut platform = PlatformRepository::new(vec![], overrides, None, None).unwrap();
+    let platform = PlatformRepository::new(vec![], overrides, None, None).unwrap();
 
     let package1 = get_package("foo/bar", "1.0.0");
     package1.__set_requires(
@@ -415,7 +415,7 @@ fn test_latest_version_is_returned_that_matches_composer_requirements() {
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
     let mut version_selector =
-        VersionSelector::new(into_seam(repository_set), Some(&mut platform)).unwrap();
+        VersionSelector::new(into_seam(repository_set), Some(&platform)).unwrap();
 
     let best = find_best(
         &mut version_selector,

@@ -12,10 +12,10 @@ pub struct SecurityAdvisoryResult {
 }
 
 pub trait AdvisoryProviderInterface {
-    fn has_security_advisories(&mut self) -> anyhow::Result<bool>;
+    fn has_security_advisories(&self) -> anyhow::Result<bool>;
 
     fn get_security_advisories(
-        &mut self,
+        &self,
         package_constraint_map: IndexMap<BString, AnyConstraint>,
         allow_partial_advisories: bool,
     ) -> anyhow::Result<SecurityAdvisoryResult>;

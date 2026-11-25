@@ -59,9 +59,7 @@ impl PerforceDownloader {
 
         let repository = package.get_repository();
         let repo_config: Option<IndexMap<BString, PhpMixed>> = if let Some(repo) = repository {
-            let repo_ref = repo.borrow();
-            repo_ref
-                .as_any()
+            repo.as_any()
                 .downcast_ref::<VcsRepository>()
                 .map(|vcs_repo| self.get_repo_config(vcs_repo))
         } else {

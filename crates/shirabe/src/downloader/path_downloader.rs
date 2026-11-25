@@ -61,7 +61,7 @@ impl PathDownloader {
     ) -> anyhow::Result<Option<bstr::BString>> {
         let path = Filesystem::trim_trailing_slash(path);
         let parser = VersionParser::new();
-        let mut guesser = VersionGuesser::new(
+        let guesser = VersionGuesser::new(
             self.inner.config.clone(),
             self.inner.process.clone(),
             parser,

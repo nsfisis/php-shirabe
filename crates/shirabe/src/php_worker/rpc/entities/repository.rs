@@ -19,7 +19,7 @@ php_entity! {
     type_error: "a repository",
     identity: |repository| RcIdentity::of(repository.as_rc()),
     class_of: |repository| {
-        repository.borrow().php_class().map(|class| &**class).ok_or_else(|| {
+        repository.php_class().map(|class| &**class).ok_or_else(|| {
             // TODO(plugin): the remaining repository classes get stubs on demand.
             PhpThrow::runtime("no proxy stub class is available for this repository over RPC yet")
         })
@@ -82,11 +82,10 @@ fn find_package_constraint(
 fn with_writable<T>(
     repository: &RepositoryInterfaceHandle,
     call: &Call<'_>,
-    f: impl FnOnce(&mut dyn WritableRepositoryInterface) -> T,
+    f: impl FnOnce(&dyn WritableRepositoryInterface) -> T,
 ) -> Result<T, PhpThrow> {
-    let mut borrowed = repository.borrow_mut();
-    let writable = borrowed
-        .as_writable_repository_interface_mut()
+    let writable = repository
+        .as_writable_repository_interface()
         .ok_or_else(|| {
             PhpThrow::runtime(bformat!(
                 "the repository behind this handle is not writable, so `{}` cannot be called on it",
@@ -131,10 +130,7 @@ fn get_packages(
     repository: &RepositoryInterfaceHandle,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
-    let packages = repository
-        .borrow_mut()
-        .get_packages()
-        .map_err(call.failed())?;
+    let packages = repository.get_packages().map_err(call.failed())?;
     Ok(RpcValue::List(
         packages
             .iter()
@@ -155,7 +151,6 @@ fn find_package(
         )
     })?;
     let package = repository
-        .borrow_mut()
         .find_package(name.as_bstr(), constraint)
         .map_err(call.failed())?;
     match package {
@@ -171,7 +166,6 @@ fn find_packages(
     let name = call.arg::<BString>(0)?;
     let constraint = find_package_constraint(call, 1)?;
     let packages = repository
-        .borrow_mut()
         .find_packages(name.as_bstr(), constraint)
         .map_err(call.failed())?;
     Ok(RpcValue::List(
@@ -186,9 +180,8 @@ fn get_canonical_packages(
     repository: &RepositoryInterfaceHandle,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
-    let mut borrowed = repository.borrow_mut();
-    let packages = borrowed
-        .as_writable_repository_interface_mut()
+    let packages = repository
+        .as_writable_repository_interface()
         .expect("only a writable repository crosses as a WritableArrayRepository")
         .get_canonical_packages()
         .map_err(call.failed())?;
@@ -199,9 +192,8 @@ fn get_dev_package_names(
     repository: &RepositoryInterfaceHandle,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
-    let mut borrowed = repository.borrow_mut();
-    Ok(borrowed
-        .as_writable_repository_interface_mut()
+    Ok(repository
+        .as_writable_repository_interface()
         .expect("only a writable repository crosses as a WritableArrayRepository")
         .get_dev_package_names()
         .map_err(call.failed())?

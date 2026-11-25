@@ -128,8 +128,7 @@ impl Command for FundCommand {
 
         let repository_manager = composer.get_repository_manager().clone();
         let repo = repository_manager.get_local_repository();
-        let mut remote_repos =
-            CompositeRepository::new(repository_manager.get_repositories().to_vec());
+        let remote_repos = CompositeRepository::new(repository_manager.get_repositories().to_vec());
         let mut fundings: IndexMap<BString, IndexMap<BString, Vec<BString>>> = IndexMap::new();
 
         let mut packages_to_load: IndexMap<BString, Option<AnyConstraint>> = IndexMap::new();

@@ -20,7 +20,7 @@ impl InstallerInterface for NoopInstaller {
         repo: &InstalledRepositoryInterfaceHandle,
         package: PackageInterfaceHandle,
     ) -> anyhow::Result<bool> {
-        repo.borrow_mut().has_package(package)
+        repo.has_package(package)
     }
 
     async fn download(
@@ -54,7 +54,6 @@ impl InstallerInterface for NoopInstaller {
         repo: &InstalledRepositoryInterfaceHandle,
         package: PackageInterfaceHandle,
     ) -> anyhow::Result<Option<PhpMixed>> {
-        let mut repo = repo.borrow_mut();
         if !repo.has_package(package.clone())? {
             repo.add_package(PackageInterfaceHandle::dup(&package));
         }
@@ -68,7 +67,6 @@ impl InstallerInterface for NoopInstaller {
         initial: PackageInterfaceHandle,
         target: PackageInterfaceHandle,
     ) -> anyhow::Result<Option<PhpMixed>> {
-        let mut repo = repo.borrow_mut();
         if !repo.has_package(initial.clone())? {
             return Err(InvalidArgumentException::new(bformat!(
                 "Package is not installed: {}",
@@ -90,7 +88,6 @@ impl InstallerInterface for NoopInstaller {
         repo: &InstalledRepositoryInterfaceHandle,
         package: PackageInterfaceHandle,
     ) -> anyhow::Result<Option<PhpMixed>> {
-        let mut repo = repo.borrow_mut();
         if !repo.has_package(package.clone())? {
             return Err(InvalidArgumentException::new(bformat!(
                 "Package is not installed: {}",

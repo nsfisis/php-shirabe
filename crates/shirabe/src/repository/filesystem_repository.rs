@@ -15,8 +15,8 @@ use crate::util::{Filesystem, Platform};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    AnyThrowable, InvalidArgumentException, LogicException, PhpClass as _, PhpMixed, ToPhpString,
-    UnexpectedValueException, array_flip, bformat, bwrite, canonical_int_key, dirname,
+    AnyThrowable, InvalidArgumentException, LogicException, PhpClass as _, PhpMixed, PhpProp,
+    ToPhpString, UnexpectedValueException, array_flip, bformat, bwrite, canonical_int_key, dirname,
     error_message, get_debug_type, in_array_strict, is_array, is_null, is_string, ksort,
     path_from_bytes, path_to_bytes, realpath, str_repeat, strcmp, strnatcmp, usort, var_export,
 };
@@ -30,7 +30,7 @@ pub struct FilesystemRepository {
     dump_versions: bool,
     root_package: Option<RootPackageInterfaceHandle>,
     filesystem: std::rc::Rc<Filesystem>,
-    dev_mode: std::cell::Cell<Option<bool>>,
+    dev_mode: PhpProp<Option<bool>>,
 }
 
 impl FilesystemRepository {
@@ -54,12 +54,12 @@ impl FilesystemRepository {
             dump_versions,
             root_package,
             filesystem,
-            dev_mode: std::cell::Cell::new(None),
+            dev_mode: PhpProp::new(None),
         })
     }
 
     pub fn get_dev_mode(&self) -> Option<bool> {
-        self.dev_mode.get()
+        self.dev_mode.cloned()
     }
 
     pub fn set_self_handle(&self, weak: RepositoryInterfaceWeakHandle) {
@@ -164,12 +164,12 @@ impl FilesystemRepository {
         Ok(())
     }
 
-    pub fn reload(&mut self) -> anyhow::Result<()> {
+    pub fn reload(&self) -> anyhow::Result<()> {
         self.inner.reset_packages();
         self.initialize()
     }
 
-    pub fn add_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
+    pub fn add_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
         // PHP: ArrayRepository::addPackage() calls the late-bound $this->initialize(), which must
         // resolve to FilesystemRepository::initialize (reading the file). Without this guard the
         // inner ArrayRepository would self-initialize to an empty array and the file would never
@@ -178,19 +178,19 @@ impl FilesystemRepository {
         self.inner.add_package(package)
     }
 
-    pub fn remove_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
+    pub fn remove_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
         // PHP: ArrayRepository::removePackage() iterates the late-bound $this->getPackages(),
         // which initializes through FilesystemRepository::initialize first.
         self.ensure_initialized()?;
         self.inner.remove_package(package)
     }
 
-    pub fn get_canonical_packages(&mut self) -> anyhow::Result<Vec<PackageInterfaceHandle>> {
+    pub fn get_canonical_packages(&self) -> anyhow::Result<Vec<PackageInterfaceHandle>> {
         self.ensure_initialized()?;
         Ok(self.inner.get_canonical_packages())
     }
 
-    pub fn set_dev_package_names(&mut self, dev_package_names: Vec<BString>) {
+    pub fn set_dev_package_names(&self, dev_package_names: Vec<BString>) {
         self.inner.set_dev_package_names(dev_package_names);
     }
 
@@ -201,7 +201,7 @@ impl FilesystemRepository {
     /// Writes writable repository.
     #[tracing::instrument(skip_all)]
     pub fn write(
-        &mut self,
+        &self,
         dev_mode: bool,
         installation_manager: &dyn InstallationManagerInterface,
     ) -> anyhow::Result<()> {
@@ -273,8 +273,7 @@ impl FilesystemRepository {
                 BString::from(&package.get_name()[..]),
                 &self
                     .inner
-                    .dev_package_names
-                    .borrow()
+                    .get_dev_package_names()
                     .iter()
                     .map(|s| PhpMixed::string(s.clone()))
                     .collect::<Vec<_>>(),
@@ -423,7 +422,7 @@ impl FilesystemRepository {
     }
 
     fn generate_installed_versions(
-        &mut self,
+        &self,
         installation_manager: &dyn InstallationManagerInterface,
         install_paths: &IndexMap<BString, Option<BString>>,
         dev_mode: bool,
@@ -431,8 +430,7 @@ impl FilesystemRepository {
     ) -> anyhow::Result<IndexMap<BString, PhpMixed>> {
         let dev_packages = array_flip(&PhpMixed::List(
             self.inner
-                .dev_package_names
-                .borrow()
+                .get_dev_package_names()
                 .iter()
                 .map(|s| PhpMixed::string(s.clone()))
                 .collect(),
@@ -718,18 +716,18 @@ impl FilesystemRepository {
 impl RepositoryInterface for FilesystemRepository {
     // PHP's ArrayRepository::count()/hasPackage() call $this->initialize(), which
     // virtual-dispatches to FilesystemRepository::initialize(); the guard restores that.
-    fn count(&mut self) -> anyhow::Result<usize> {
+    fn count(&self) -> anyhow::Result<usize> {
         self.ensure_initialized()?;
         self.inner.count()
     }
 
-    fn has_package(&mut self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+    fn has_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
         self.ensure_initialized()?;
         self.inner.has_package(package)
     }
 
     fn find_package(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: FindPackageConstraint,
     ) -> anyhow::Result<Option<BasePackageHandle>> {
@@ -738,7 +736,7 @@ impl RepositoryInterface for FilesystemRepository {
     }
 
     fn find_packages(
-        &mut self,
+        &self,
         name: &BStr,
         constraint: Option<FindPackageConstraint>,
     ) -> anyhow::Result<Vec<BasePackageHandle>> {
@@ -746,13 +744,13 @@ impl RepositoryInterface for FilesystemRepository {
         self.inner.find_packages(name, constraint)
     }
 
-    fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         self.ensure_initialized()?;
         self.inner.get_packages()
     }
 
     fn load_packages(
-        &mut self,
+        &self,
         package_name_map: IndexMap<BString, Option<AnyConstraint>>,
         acceptable_stabilities: IndexMap<BString, i64>,
         stability_flags: IndexMap<BString, i64>,
@@ -768,7 +766,7 @@ impl RepositoryInterface for FilesystemRepository {
     }
 
     fn search(
-        &mut self,
+        &self,
         query: BString,
         mode: i64,
         r#type: Option<BString>,
@@ -778,7 +776,7 @@ impl RepositoryInterface for FilesystemRepository {
     }
 
     fn get_providers(
-        &mut self,
+        &self,
         package_name: BString,
     ) -> anyhow::Result<IndexMap<BString, ProviderInfo>> {
         self.ensure_initialized()?;

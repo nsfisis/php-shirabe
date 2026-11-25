@@ -32,7 +32,7 @@ impl InstallerInterface for MetapackageInstaller {
         repo: &InstalledRepositoryInterfaceHandle,
         package: PackageInterfaceHandle,
     ) -> anyhow::Result<bool> {
-        repo.borrow_mut().has_package(package)
+        repo.has_package(package)
     }
 
     async fn download(
@@ -71,8 +71,7 @@ impl InstallerInterface for MetapackageInstaller {
             InstallOperation::format(package.clone(), false)
         ));
 
-        repo.borrow_mut()
-            .add_package(PackageInterfaceHandle::dup(&package));
+        repo.add_package(PackageInterfaceHandle::dup(&package));
 
         Ok(None)
     }
@@ -83,7 +82,7 @@ impl InstallerInterface for MetapackageInstaller {
         initial: PackageInterfaceHandle,
         target: PackageInterfaceHandle,
     ) -> anyhow::Result<Option<PhpMixed>> {
-        if !repo.borrow_mut().has_package(initial.clone())? {
+        if !repo.has_package(initial.clone())? {
             return Err(InvalidArgumentException::new(bformat!(
                 "Package is not installed: {}",
                 initial.to_php_string()
@@ -96,7 +95,6 @@ impl InstallerInterface for MetapackageInstaller {
             UpdateOperation::format(initial.clone(), target.clone(), false)
         ));
 
-        let mut repo = repo.borrow_mut();
         repo.remove_package(initial);
         repo.add_package(PackageInterfaceHandle::dup(&target));
 
@@ -108,7 +106,7 @@ impl InstallerInterface for MetapackageInstaller {
         repo: &InstalledRepositoryInterfaceHandle,
         package: PackageInterfaceHandle,
     ) -> anyhow::Result<Option<PhpMixed>> {
-        if !repo.borrow_mut().has_package(package.clone())? {
+        if !repo.has_package(package.clone())? {
             return Err(InvalidArgumentException::new(bformat!(
                 "Package is not installed: {}",
                 package.to_php_string()
@@ -121,7 +119,7 @@ impl InstallerInterface for MetapackageInstaller {
             UninstallOperation::format(package.clone(), false)
         ));
 
-        repo.borrow_mut().remove_package(package);
+        repo.remove_package(package);
 
         Ok(None)
     }

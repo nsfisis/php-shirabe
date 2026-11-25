@@ -41,11 +41,7 @@ fn test_alias_packages_cross_the_plugin_boundary() {
         BString::from("2.0.0"),
     )
     .unwrap();
-    set_up
-        .repository
-        .borrow_mut()
-        .add_package(alias.clone().into())
-        .unwrap();
+    set_up.repository.add_package(alias.clone().into()).unwrap();
 
     let real_root = RootPackageHandle::new(
         BString::from("dummy/root"),

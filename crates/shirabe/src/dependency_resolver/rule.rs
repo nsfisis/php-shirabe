@@ -195,7 +195,6 @@ impl Rule {
             }
             if let Some(locked_repo) = request.get_locked_repository() {
                 let packages = locked_repo
-                    .borrow_mut()
                     .get_packages()
                     .expect("LockArrayRepository::get_packages() never fails");
                 for package in packages {
@@ -231,7 +230,6 @@ impl Rule {
             }
             if let Some(locked_repo) = request.get_locked_repository() {
                 let packages = locked_repo
-                    .borrow_mut()
                     .get_packages()
                     .expect("LockArrayRepository::get_packages() never fails");
                 for package in packages {

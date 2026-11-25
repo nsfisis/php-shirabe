@@ -14,7 +14,7 @@ fn array_repo(packages: Vec<PackageInterfaceHandle>) -> RepositoryInterfaceHandl
 
 #[test]
 fn test_has_package() {
-    let mut repo = CompositeRepository::new(vec![
+    let repo = CompositeRepository::new(vec![
         array_repo(vec![get_package("foo", "1")]),
         array_repo(vec![get_package("bar", "1")]),
     ]);
@@ -28,7 +28,7 @@ fn test_has_package() {
 
 #[test]
 fn test_find_package() {
-    let mut repo = CompositeRepository::new(vec![
+    let repo = CompositeRepository::new(vec![
         array_repo(vec![get_package("foo", "1")]),
         array_repo(vec![get_package("bar", "1")]),
     ]);
@@ -65,7 +65,7 @@ fn test_find_package() {
 
 #[test]
 fn test_find_packages() {
-    let mut repo = CompositeRepository::new(vec![
+    let repo = CompositeRepository::new(vec![
         array_repo(vec![
             get_package("foo", "1"),
             get_package("foo", "2"),
@@ -93,7 +93,7 @@ fn test_find_packages() {
 
 #[test]
 fn test_get_packages() {
-    let mut repo = CompositeRepository::new(vec![
+    let repo = CompositeRepository::new(vec![
         array_repo(vec![get_package("foo", "1")]),
         array_repo(vec![get_package("bar", "1")]),
     ]);
@@ -108,7 +108,7 @@ fn test_get_packages() {
 
 #[test]
 fn test_add_repository() {
-    let mut repo = CompositeRepository::new(vec![array_repo(vec![get_package("foo", "1")])]);
+    let repo = CompositeRepository::new(vec![array_repo(vec![get_package("foo", "1")])]);
 
     assert_eq!(1, repo.count().unwrap());
     repo.add_repository(array_repo(vec![
@@ -121,7 +121,7 @@ fn test_add_repository() {
 
 #[test]
 fn test_count() {
-    let mut repo = CompositeRepository::new(vec![
+    let repo = CompositeRepository::new(vec![
         array_repo(vec![get_package("foo", "1")]),
         array_repo(vec![get_package("bar", "1")]),
     ]);
@@ -131,7 +131,7 @@ fn test_count() {
 
 #[test]
 fn test_no_repositories() {
-    let mut repo = CompositeRepository::new(vec![]);
+    let repo = CompositeRepository::new(vec![]);
 
     assert!(
         repo.find_packages(bstr::BStr::new("foo"), None)

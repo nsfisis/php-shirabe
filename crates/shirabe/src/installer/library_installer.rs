@@ -211,7 +211,7 @@ impl InstallerInterface for LibraryInstaller {
         repo: &InstalledRepositoryInterfaceHandle,
         package: PackageInterfaceHandle,
     ) -> anyhow::Result<bool> {
-        if !repo.borrow_mut().has_package(package.clone())? {
+        if !repo.has_package(package.clone())? {
             return Ok(false);
         }
 
@@ -286,9 +286,7 @@ impl InstallerInterface for LibraryInstaller {
         let download_path = self.get_install_path(package.clone())?.unwrap();
 
         // remove the binaries if it appears the package files are missing
-        if !Filesystem::is_readable(&download_path)
-            && repo.borrow_mut().has_package(package.clone())?
-        {
+        if !Filesystem::is_readable(&download_path) && repo.has_package(package.clone())? {
             self.binary_installer
                 .borrow_mut()
                 .remove_binaries(package.clone());
@@ -302,7 +300,6 @@ impl InstallerInterface for LibraryInstaller {
             &install_path,
             true,
         )?;
-        let mut repo = repo.borrow_mut();
         if !repo.has_package(package.clone())? {
             repo.add_package(PackageInterfaceHandle::dup(&package));
         }
@@ -316,7 +313,7 @@ impl InstallerInterface for LibraryInstaller {
         initial: PackageInterfaceHandle,
         target: PackageInterfaceHandle,
     ) -> anyhow::Result<Option<PhpMixed>> {
-        if !repo.borrow_mut().has_package(initial.clone())? {
+        if !repo.has_package(initial.clone())? {
             return Err(InvalidArgumentException::new(bformat!(
                 "Package is not installed: {}",
                 initial.to_php_string()
@@ -335,7 +332,6 @@ impl InstallerInterface for LibraryInstaller {
         self.binary_installer
             .borrow_mut()
             .install_binaries(target.clone(), &install_path, true)?;
-        let mut repo = repo.borrow_mut();
         repo.remove_package(initial.clone());
         if !repo.has_package(target.clone())? {
             repo.add_package(PackageInterfaceHandle::dup(&target));
@@ -349,7 +345,7 @@ impl InstallerInterface for LibraryInstaller {
         repo: &InstalledRepositoryInterfaceHandle,
         package: PackageInterfaceHandle,
     ) -> anyhow::Result<Option<PhpMixed>> {
-        if !repo.borrow_mut().has_package(package.clone())? {
+        if !repo.has_package(package.clone())? {
             return Err(InvalidArgumentException::new(bformat!(
                 "Package is not installed: {}",
                 package.to_php_string()
@@ -363,7 +359,7 @@ impl InstallerInterface for LibraryInstaller {
         self.binary_installer
             .borrow_mut()
             .remove_binaries(package.clone());
-        repo.borrow_mut().remove_package(package.clone());
+        repo.remove_package(package.clone());
 
         if strpos(package.get_name(), "/").is_some_and(|pos| pos != 0) {
             let package_vendor_dir = dirname(path_to_bytes(&download_path));

@@ -1224,10 +1224,10 @@ impl Factory {
         repo: &InstalledRepositoryInterfaceHandle,
         im: &InstallationManager,
     ) -> anyhow::Result<()> {
-        let packages = repo.borrow_mut().get_packages()?;
+        let packages = repo.get_packages()?;
         for package in packages {
             if !im.is_package_installed(repo, package.clone())? {
-                repo.borrow_mut().remove_package(package)?;
+                repo.remove_package(package)?;
             }
         }
         Ok(())

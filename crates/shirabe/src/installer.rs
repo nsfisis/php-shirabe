@@ -292,7 +292,7 @@ impl Installer {
         if self.update {
             let locked_repository_handle: RepositoryInterfaceHandle =
                 self.locker.get_locked_repository(self.dev_mode)?.into();
-            let mut installed_repo = InstalledRepository::new(vec![
+            let installed_repo = InstalledRepository::new(vec![
                 locked_repository_handle,
                 self.create_platform_repo(false)?.into(),
                 RepositoryInterfaceHandle::new(RootPackageRepository::new(
@@ -306,12 +306,12 @@ impl Installer {
             }
             self.suggested_packages_reporter
                 .borrow()
-                .output_minimalistic(Some(&mut installed_repo), None)?;
+                .output_minimalistic(Some(&installed_repo), None)?;
         }
 
         // Find abandoned packages and warn user
         let locked_repository = self.locker.get_locked_repository(true)?;
-        let packages = locked_repository.borrow_mut().get_canonical_packages()?;
+        let packages = locked_repository.get_canonical_packages()?;
         for package in packages {
             let complete = match package.as_complete_package() {
                 Some(p) if p.is_abandoned() => p,
@@ -422,10 +422,7 @@ impl Installer {
 
         if audit_config.audit {
             let (packages, target) = if self.update && !self.install {
-                (
-                    locked_repository.borrow_mut().get_canonical_packages()?,
-                    "locked",
-                )
+                (locked_repository.get_canonical_packages()?, "locked")
             } else {
                 (
                     self.repository_manager
@@ -929,14 +926,8 @@ impl Installer {
             // creating repository set
             let policy = self.create_policy(false, None)?;
             // use aliases from lock file only, so empty root aliases here
-            let mut locked_repo_borrow = locked_repository.borrow_mut();
-            let mut repository_set = self.create_repository_set(
-                false,
-                &platform_repo,
-                &[],
-                Some(&mut *locked_repo_borrow),
-            )?;
-            drop(locked_repo_borrow);
+            let mut repository_set =
+                self.create_repository_set(false, &platform_repo, &[], Some(&*locked_repository))?;
             repository_set.add_repository(locked_repository.clone().into())?;
 
             // creating requirements request
@@ -961,8 +952,7 @@ impl Installer {
                 }
             }
 
-            for package in RepositoryInterface::get_packages(&mut *locked_repository.borrow_mut())?
-            {
+            for package in locked_repository.get_packages()? {
                 request.fix_locked_package(package.clone());
             }
 
@@ -1049,18 +1039,12 @@ impl Installer {
         }
 
         // TODO in how far do we need to do anything here to ensure dev packages being updated to latest in lock without version change are treated correctly?
-        let local_repo_transaction = {
-            let mut local_repo_ref = local_repo.borrow_mut();
-            let mut locked_repo_ref = locked_repository.borrow_mut();
-            std::rc::Rc::new(AnyTransaction::LocalRepoTransaction(
-                LocalRepoTransaction::new(
-                    &mut *locked_repo_ref,
-                    local_repo_ref
-                        .as_installed_repository_interface_mut()
-                        .unwrap(),
-                )?,
-            ))
-        };
+        let local_repo_transaction = std::rc::Rc::new(AnyTransaction::LocalRepoTransaction(
+            LocalRepoTransaction::new(
+                &*locked_repository,
+                local_repo.as_installed_repository_interface().unwrap(),
+            )?,
+        ));
         self.event_dispatcher.dispatch_installer_event(
             InstallerEvents::PRE_OPERATIONS_EXEC,
             self.dev_mode,
@@ -1189,7 +1173,7 @@ impl Installer {
         for_update: bool,
         platform_repo: &PlatformRepositoryHandle,
         root_aliases: &[IndexMap<BString, BString>],
-        locked_repository: Option<&mut dyn RepositoryInterface>,
+        locked_repository: Option<&dyn RepositoryInterface>,
     ) -> anyhow::Result<RepositorySet> {
         let minimum_stability: BString;
         let mut stability_flags: IndexMap<BString, i64>;
@@ -1290,15 +1274,14 @@ impl Installer {
         if let Some(ref additional_fixed_repository) = self.additional_fixed_repository {
             // allow using installed repos if needed to avoid warnings about installed repositories being used in the RepositorySet
             // see https://github.com/composer/composer/pull/9574
-            let additional_fixed_repositories: Vec<RepositoryInterfaceHandle> = {
-                let repo_ref = additional_fixed_repository.borrow();
-                if let Some(composite) = repo_ref.as_any().downcast_ref::<CompositeRepository>() {
-                    composite.get_repositories().clone()
-                } else {
-                    drop(repo_ref);
-                    vec![additional_fixed_repository.clone()]
-                }
-            };
+            let additional_fixed_repositories: Vec<RepositoryInterfaceHandle> =
+                match additional_fixed_repository
+                    .as_any()
+                    .downcast_ref::<CompositeRepository>()
+                {
+                    Some(composite) => composite.get_repositories().to_vec(),
+                    None => vec![additional_fixed_repository.clone()],
+                };
             for additional_fixed_repository in &additional_fixed_repositories {
                 if additional_fixed_repository.is::<InstalledRepository>() {
                     repository_set.allow_installed_repositories(true);
@@ -1338,7 +1321,7 @@ impl Installer {
             && let Some(locked_repo) = locked_repo
         {
             let mut versions: IndexMap<BString, BString> = IndexMap::new();
-            let pkgs = locked_repo.borrow_mut().get_canonical_packages()?;
+            let pkgs = locked_repo.get_canonical_packages()?;
             for pkg in pkgs {
                 if pkg.as_alias().is_some()
                     || (self.update_allow_list.is_some()
@@ -1380,7 +1363,7 @@ impl Installer {
             request.fix_package(alias.get_alias_of().into());
         }
 
-        let mut fixed_packages = platform_repo.borrow_mut().get_packages()?;
+        let mut fixed_packages = platform_repo.get_packages()?;
         if let Some(ref additional_fixed_repository) = self.additional_fixed_repository {
             fixed_packages.extend(additional_fixed_repository.get_packages()?);
         }
@@ -1425,11 +1408,7 @@ impl Installer {
                 indexmap::IndexSet::new()
             };
 
-            for locked_package in locked_repository
-                .unwrap()
-                .borrow_mut()
-                .get_canonical_packages()?
-            {
+            for locked_package in locked_repository.unwrap().get_canonical_packages()? {
                 // exclude alias packages here as for root aliases, both alias and aliased are
                 // present in the lock repo and we only want to require the aliased version
                 if locked_package.as_alias().is_none()

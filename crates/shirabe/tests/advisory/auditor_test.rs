@@ -90,12 +90,12 @@ struct MockAdvisoryRepository {
 }
 
 impl AdvisoryProviderInterface for MockAdvisoryRepository {
-    fn has_security_advisories(&mut self) -> anyhow::Result<bool> {
+    fn has_security_advisories(&self) -> anyhow::Result<bool> {
         Ok(true)
     }
 
     fn get_security_advisories(
-        &mut self,
+        &self,
         package_constraint_map: IndexMap<BString, AnyConstraint>,
         _allow_partial_advisories: bool,
     ) -> anyhow::Result<SecurityAdvisoryResult> {
@@ -132,31 +132,31 @@ impl AdvisoryProviderInterface for MockAdvisoryRepository {
 }
 
 impl RepositoryInterface for MockAdvisoryRepository {
-    fn count(&mut self) -> anyhow::Result<usize> {
+    fn count(&self) -> anyhow::Result<usize> {
         unimplemented!("not used by Auditor")
     }
-    fn has_package(&mut self, _package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+    fn has_package(&self, _package: PackageInterfaceHandle) -> anyhow::Result<bool> {
         unimplemented!("not used by Auditor")
     }
     fn find_package(
-        &mut self,
+        &self,
         _name: &BStr,
         _constraint: FindPackageConstraint,
     ) -> anyhow::Result<Option<BasePackageHandle>> {
         unimplemented!("not used by Auditor")
     }
     fn find_packages(
-        &mut self,
+        &self,
         _name: &BStr,
         _constraint: Option<FindPackageConstraint>,
     ) -> anyhow::Result<Vec<BasePackageHandle>> {
         unimplemented!("not used by Auditor")
     }
-    fn get_packages(&mut self) -> anyhow::Result<Vec<BasePackageHandle>> {
+    fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
         unimplemented!("not used by Auditor")
     }
     fn load_packages(
-        &mut self,
+        &self,
         _package_name_map: IndexMap<BString, Option<AnyConstraint>>,
         _acceptable_stabilities: IndexMap<BString, i64>,
         _stability_flags: IndexMap<BString, i64>,
@@ -165,7 +165,7 @@ impl RepositoryInterface for MockAdvisoryRepository {
         unimplemented!("not used by Auditor")
     }
     fn search(
-        &mut self,
+        &self,
         _query: BString,
         _mode: i64,
         _type: Option<BString>,
@@ -173,7 +173,7 @@ impl RepositoryInterface for MockAdvisoryRepository {
         unimplemented!("not used by Auditor")
     }
     fn get_providers(
-        &mut self,
+        &self,
         _package_name: BString,
     ) -> anyhow::Result<IndexMap<BString, ProviderInfo>> {
         unimplemented!("not used by Auditor")
@@ -181,7 +181,7 @@ impl RepositoryInterface for MockAdvisoryRepository {
     fn get_repo_name(&self) -> anyhow::Result<BString> {
         Ok("mock advisory repo".into())
     }
-    fn as_advisory_provider_mut(&mut self) -> Option<&mut dyn AdvisoryProviderInterface> {
+    fn as_advisory_provider(&self) -> Option<&dyn AdvisoryProviderInterface> {
         Some(self)
     }
     fn as_any(&self) -> &dyn std::any::Any {

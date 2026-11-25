@@ -245,8 +245,7 @@ impl SetUp {
     fn set_canonical_packages(&mut self, packages: Vec<PackageInterfaceHandle>) {
         for p in packages {
             self.repository
-                .borrow_mut()
-                .as_writable_repository_interface_mut()
+                .as_writable_repository_interface()
                 .expect("the test repository is writable")
                 .add_package(p)
                 .unwrap();

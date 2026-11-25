@@ -95,7 +95,7 @@ fn test_hg_guess_version_returns_data() {
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(&IndexMap::new(), std::path::Path::new("dummy/path"))
         .unwrap()
@@ -136,7 +136,7 @@ fn test_guess_version_returns_data() {
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(&IndexMap::new(), std::path::Path::new("dummy/path"))
         .unwrap()
@@ -172,7 +172,7 @@ fn test_guess_version_does_not_see_custom_default_branch_as_non_feature_branch()
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(
             &package_config(&[(
@@ -216,7 +216,7 @@ fn test_guess_version_reads_and_respects_non_feature_branches_configuration_for_
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(
             &package_config(&[
@@ -279,7 +279,7 @@ fn test_guess_version_reads_and_respects_non_feature_branches_configuration_for_
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(
             &package_config(&[
@@ -336,7 +336,7 @@ fn test_guess_version_reads_and_respects_non_feature_branches_configuration_for_
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(
             &package_config(&[
@@ -380,7 +380,7 @@ fn test_detached_head_becomes_dev_hash() {
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(&IndexMap::new(), std::path::Path::new("dummy/path"))
         .unwrap()
@@ -409,7 +409,7 @@ fn test_detached_fetch_head_becomes_dev_hash_git2() {
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(&IndexMap::new(), std::path::Path::new("dummy/path"))
         .unwrap()
@@ -438,7 +438,7 @@ fn test_detached_commit_head_becomes_dev_hash_git2() {
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(&IndexMap::new(), std::path::Path::new("dummy/path"))
         .unwrap()
@@ -471,7 +471,7 @@ fn test_tag_becomes_version() {
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(&IndexMap::new(), std::path::Path::new("dummy/path"))
         .unwrap()
@@ -504,7 +504,7 @@ fn test_tag_becomes_pretty_version() {
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(&IndexMap::new(), std::path::Path::new("dummy/path"))
         .unwrap()
@@ -532,7 +532,7 @@ fn test_invalid_tag_becomes_version() {
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(&IndexMap::new(), std::path::Path::new("dummy/path"))
         .unwrap()
@@ -559,7 +559,7 @@ fn test_numeric_branches_show_nicely() {
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(&IndexMap::new(), std::path::Path::new("dummy/path"))
         .unwrap()
@@ -594,7 +594,7 @@ fn test_remote_branches_are_selected() {
     let (process, _guard) = get_process_executor_mock(expectations, true, MockHandler::default());
 
     let config = make_config();
-    let mut guesser = make_guesser(config, process);
+    let guesser = make_guesser(config, process);
     let version_data = guesser
         .guess_version(
             &package_config(&[(

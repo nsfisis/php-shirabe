@@ -315,8 +315,7 @@ impl PluginManager {
 
         let root_package_repo =
             RepositoryInterfaceHandle::new(RootPackageRepository::new(root_package.clone()));
-        let mut installed_repo =
-            InstalledRepository::new(vec![local_repo.clone(), root_package_repo]);
+        let installed_repo = InstalledRepository::new(vec![local_repo.clone(), root_package_repo]);
         if let Some(global_repo) = &global_repo {
             installed_repo.add_repository(global_repo.clone());
         }
@@ -338,7 +337,7 @@ impl PluginManager {
             }
 
             let is_global_package = match &global_repo {
-                Some(gr) => gr.borrow_mut().has_package(autoload_package.clone())?,
+                Some(gr) => gr.has_package(autoload_package.clone())?,
                 None => false,
             };
             let install_path =

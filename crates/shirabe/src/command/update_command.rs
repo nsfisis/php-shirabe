@@ -95,7 +95,7 @@ impl UpdateCommand {
         let installed_packages: Vec<PackageInterfaceHandle> =
             if composer_ref.get_locker().is_locked() {
                 let locked_repo = composer_ref.get_locker().get_locked_repository(true)?;
-                locked_repo.borrow_mut().get_canonical_packages()?
+                locked_repo.get_canonical_packages()?
             } else {
                 composer_ref
                     .get_repository_manager()
@@ -401,7 +401,6 @@ impl Command for UpdateCommand {
             for package in composer
                 .get_locker()
                 .get_locked_repository(true)?
-                .borrow_mut()
                 .get_canonical_packages()?
             {
                 if package.is_dev() {

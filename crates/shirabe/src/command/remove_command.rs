@@ -230,7 +230,7 @@ impl Command for RemoveCommand {
             }
 
             let locked_repo = composer.get_locker().get_locked_repository(true)?;
-            let locked_packages = locked_repo.borrow_mut().get_packages()?;
+            let locked_packages = locked_repo.get_packages()?;
 
             let mut required: IndexMap<BString, bool> = IndexMap::new();
             for link in composer

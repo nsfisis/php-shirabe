@@ -11,8 +11,8 @@ pub struct LocalRepoTransaction {
 
 impl LocalRepoTransaction {
     pub fn new(
-        locked_repository: &mut dyn RepositoryInterface,
-        local_repository: &mut dyn InstalledRepositoryInterface,
+        locked_repository: &dyn RepositoryInterface,
+        local_repository: &dyn InstalledRepositoryInterface,
     ) -> anyhow::Result<Self> {
         Ok(Self {
             inner: Transaction::new(

@@ -66,12 +66,12 @@ impl AuditCommand {
                     .as_bool()
                     .unwrap_or(false),
             )?;
-            return locked_repo.borrow_mut().get_packages();
+            return locked_repo.get_packages();
         }
 
         let root_pkg = composer.get_package();
         let local_repo = composer.get_repository_manager().get_local_repository();
-        let mut installed_repo = InstalledRepository::new(vec![local_repo]);
+        let installed_repo = InstalledRepository::new(vec![local_repo]);
 
         if input
             .borrow()
