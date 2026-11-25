@@ -140,7 +140,7 @@ impl ArchiveManager {
 
         let filesystem = Filesystem::new(None);
 
-        let is_root = package.as_rc().borrow().is_root();
+        let is_root = package.as_rc().is_root();
         let source_path: std::path::PathBuf;
 
         if is_root {

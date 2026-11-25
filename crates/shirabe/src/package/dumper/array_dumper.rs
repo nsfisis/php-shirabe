@@ -56,7 +56,9 @@ impl ArrayDumper {
             if let Some(reference) = package.get_source_reference() {
                 source.insert("reference".into(), PhpMixed::string(reference));
             }
-            if let Some(mirrors) = package.get_source_mirrors()
+            if let Some(mirrors) = package
+                .get_source_mirrors()
+                .map(std::rc::Rc::unwrap_or_clone)
                 && !mirrors.is_empty()
             {
                 source.insert(
@@ -80,7 +82,7 @@ impl ArrayDumper {
             if let Some(shasum) = package.get_dist_sha1_checksum() {
                 dist.insert("shasum".into(), PhpMixed::string(shasum));
             }
-            if let Some(mirrors) = package.get_dist_mirrors()
+            if let Some(mirrors) = package.get_dist_mirrors().map(std::rc::Rc::unwrap_or_clone)
                 && !mirrors.is_empty()
             {
                 dist.insert(
@@ -107,7 +109,7 @@ impl ArrayDumper {
             data.insert(BString::from(*type_name), PhpMixed::Array(link_map));
         }
 
-        let suggests = package.get_suggests();
+        let suggests = std::rc::Rc::unwrap_or_clone(package.get_suggests());
         if !suggests.is_empty() {
             let mut sorted_suggests = suggests;
             sorted_suggests.sort_keys();
@@ -134,7 +136,7 @@ impl ArrayDumper {
         }
 
         // dumpValues for base package keys (corresponds to dynamic PHP dispatch)
-        let binaries = package.get_binaries();
+        let binaries = std::rc::Rc::unwrap_or_clone(package.get_binaries());
         if !binaries.is_empty() {
             data.insert(
                 "bin".into(),
@@ -145,7 +147,7 @@ impl ArrayDumper {
         if !pkg_type.is_empty() {
             data.insert("type".into(), PhpMixed::string(pkg_type));
         }
-        let extra = package.get_extra();
+        let extra = std::rc::Rc::unwrap_or_clone(package.get_extra());
         if !extra.is_empty() {
             data.insert("extra".into(), PhpMixed::Array(extra.into_iter().collect()));
         }
@@ -155,14 +157,14 @@ impl ArrayDumper {
                 PhpMixed::string(installation_source),
             );
         }
-        let autoload = package.get_autoload();
+        let autoload = std::rc::Rc::unwrap_or_clone(package.get_autoload());
         if !autoload.is_empty() {
             data.insert(
                 "autoload".into(),
                 PhpMixed::Array(autoload.into_iter().collect()),
             );
         }
-        let dev_autoload = package.get_dev_autoload();
+        let dev_autoload = std::rc::Rc::unwrap_or_clone(package.get_dev_autoload());
         if !dev_autoload.is_empty() {
             data.insert(
                 "autoload-dev".into(),
@@ -175,14 +177,14 @@ impl ArrayDumper {
                 PhpMixed::string(notification_url),
             );
         }
-        let include_paths = package.get_include_paths();
+        let include_paths = std::rc::Rc::unwrap_or_clone(package.get_include_paths());
         if !include_paths.is_empty() {
             data.insert(
                 "include-path".into(),
                 PhpMixed::List(include_paths.into_iter().map(PhpMixed::string).collect()),
             );
         }
-        let php_ext = package.get_php_ext();
+        let php_ext = package.get_php_ext().map(std::rc::Rc::unwrap_or_clone);
         if let Some(php_ext) = php_ext.as_ref().filter(|m| !m.is_empty()) {
             data.insert(
                 "php-ext".into(),
@@ -204,7 +206,8 @@ impl ArrayDumper {
                     archive.insert("name".into(), PhpMixed::string(archive_name));
                 }
             }
-            let archive_excludes = complete_pkg.get_archive_excludes();
+            let archive_excludes =
+                std::rc::Rc::unwrap_or_clone(complete_pkg.get_archive_excludes());
             if !archive_excludes.is_empty() {
                 let entry = data
                     .entry("archive".into())
@@ -220,7 +223,7 @@ impl ArrayDumper {
             }
 
             // dumpValues for complete package keys
-            let scripts = complete_pkg.get_scripts();
+            let scripts = std::rc::Rc::unwrap_or_clone(complete_pkg.get_scripts());
             if !scripts.is_empty() {
                 data.insert(
                     "scripts".into(),
@@ -237,14 +240,14 @@ impl ArrayDumper {
                     ),
                 );
             }
-            let license = complete_pkg.get_license();
+            let license = std::rc::Rc::unwrap_or_clone(complete_pkg.get_license());
             if !license.is_empty() {
                 data.insert(
                     "license".into(),
                     PhpMixed::List(license.into_iter().map(PhpMixed::string).collect()),
                 );
             }
-            let authors = complete_pkg.get_authors();
+            let authors = std::rc::Rc::unwrap_or_clone(complete_pkg.get_authors());
             if !authors.is_empty() {
                 data.insert(
                     "authors".into(),
@@ -268,7 +271,7 @@ impl ArrayDumper {
             if let Some(homepage) = complete_pkg.get_homepage() {
                 data.insert("homepage".into(), PhpMixed::string(homepage));
             }
-            let mut keywords = complete_pkg.get_keywords();
+            let mut keywords = std::rc::Rc::unwrap_or_clone(complete_pkg.get_keywords());
             if !keywords.is_empty() {
                 keywords.sort();
                 data.insert(
@@ -276,14 +279,14 @@ impl ArrayDumper {
                     PhpMixed::List(keywords.into_iter().map(PhpMixed::string).collect()),
                 );
             }
-            let repositories = complete_pkg.get_repositories();
+            let repositories = std::rc::Rc::unwrap_or_clone(complete_pkg.get_repositories());
             if !repositories.is_empty() {
                 data.insert(
                     "repositories".into(),
                     PhpMixed::Array(repositories.into_iter().collect()),
                 );
             }
-            let support = complete_pkg.get_support();
+            let support = std::rc::Rc::unwrap_or_clone(complete_pkg.get_support());
             if !support.is_empty() {
                 data.insert(
                     "support".into(),
@@ -295,7 +298,7 @@ impl ArrayDumper {
                     ),
                 );
             }
-            let funding = complete_pkg.get_funding();
+            let funding = std::rc::Rc::unwrap_or_clone(complete_pkg.get_funding());
             if !funding.is_empty() {
                 data.insert(
                     "funding".into(),
@@ -327,7 +330,7 @@ impl ArrayDumper {
             }
         }
 
-        let transport_options = package.get_transport_options();
+        let transport_options = std::rc::Rc::unwrap_or_clone(package.get_transport_options());
         if !transport_options.is_empty() {
             data.insert(
                 "transport-options".into(),

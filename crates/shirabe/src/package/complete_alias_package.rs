@@ -33,7 +33,7 @@ impl CompleteAliasPackage {
         self.alias_of.clone()
     }
 
-    pub fn set_root_package_alias(&mut self, value: bool) {
+    pub fn set_root_package_alias(&self, value: bool) {
         self.inner.set_root_package_alias(value);
     }
 
@@ -49,35 +49,35 @@ impl CompleteAliasPackage {
 delegate_package_interface_to_inner!(CompleteAliasPackage, inner);
 
 impl CompletePackageInterface for CompleteAliasPackage {
-    fn get_scripts(&self) -> IndexMap<BString, Vec<BString>> {
+    fn get_scripts(&self) -> std::rc::Rc<IndexMap<BString, Vec<BString>>> {
         self.alias_of.get_scripts()
     }
 
-    fn set_scripts(&mut self, scripts: IndexMap<BString, Vec<BString>>) {
+    fn set_scripts(&self, scripts: IndexMap<BString, Vec<BString>>) {
         self.alias_of.set_scripts(scripts);
     }
 
-    fn get_repositories(&self) -> IndexMap<BString, PhpMixed> {
+    fn get_repositories(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>> {
         self.alias_of.get_repositories()
     }
 
-    fn set_repositories(&mut self, repositories: IndexMap<BString, PhpMixed>) {
+    fn set_repositories(&self, repositories: IndexMap<BString, PhpMixed>) {
         self.alias_of.set_repositories(repositories);
     }
 
-    fn get_license(&self) -> Vec<BString> {
+    fn get_license(&self) -> std::rc::Rc<Vec<BString>> {
         self.alias_of.get_license()
     }
 
-    fn set_license(&mut self, license: Vec<BString>) {
+    fn set_license(&self, license: Vec<BString>) {
         self.alias_of.set_license(license);
     }
 
-    fn get_keywords(&self) -> Vec<BString> {
+    fn get_keywords(&self) -> std::rc::Rc<Vec<BString>> {
         self.alias_of.get_keywords()
     }
 
-    fn set_keywords(&mut self, keywords: Vec<BString>) {
+    fn set_keywords(&self, keywords: Vec<BString>) {
         self.alias_of.set_keywords(keywords);
     }
 
@@ -85,7 +85,7 @@ impl CompletePackageInterface for CompleteAliasPackage {
         self.alias_of.get_description()
     }
 
-    fn set_description(&mut self, description: BString) {
+    fn set_description(&self, description: BString) {
         self.alias_of.set_description(description);
     }
 
@@ -93,31 +93,31 @@ impl CompletePackageInterface for CompleteAliasPackage {
         self.alias_of.get_homepage()
     }
 
-    fn set_homepage(&mut self, homepage: BString) {
+    fn set_homepage(&self, homepage: BString) {
         self.alias_of.set_homepage(homepage);
     }
 
-    fn get_authors(&self) -> Vec<IndexMap<BString, BString>> {
+    fn get_authors(&self) -> std::rc::Rc<Vec<IndexMap<BString, BString>>> {
         self.alias_of.get_authors()
     }
 
-    fn set_authors(&mut self, authors: Vec<IndexMap<BString, BString>>) {
+    fn set_authors(&self, authors: Vec<IndexMap<BString, BString>>) {
         self.alias_of.set_authors(authors);
     }
 
-    fn get_support(&self) -> IndexMap<BString, BString> {
+    fn get_support(&self) -> std::rc::Rc<IndexMap<BString, BString>> {
         self.alias_of.get_support()
     }
 
-    fn set_support(&mut self, support: IndexMap<BString, BString>) {
+    fn set_support(&self, support: IndexMap<BString, BString>) {
         self.alias_of.set_support(support);
     }
 
-    fn get_funding(&self) -> Vec<IndexMap<BString, PhpMixed>> {
+    fn get_funding(&self) -> std::rc::Rc<Vec<IndexMap<BString, PhpMixed>>> {
         self.alias_of.get_funding()
     }
 
-    fn set_funding(&mut self, funding: Vec<IndexMap<BString, PhpMixed>>) {
+    fn set_funding(&self, funding: Vec<IndexMap<BString, PhpMixed>>) {
         self.alias_of.set_funding(funding);
     }
 
@@ -129,7 +129,7 @@ impl CompletePackageInterface for CompleteAliasPackage {
         self.alias_of.get_replacement_package()
     }
 
-    fn set_abandoned(&mut self, abandoned: PhpMixed) {
+    fn set_abandoned(&self, abandoned: PhpMixed) {
         self.alias_of.set_abandoned(abandoned);
     }
 
@@ -137,15 +137,15 @@ impl CompletePackageInterface for CompleteAliasPackage {
         self.alias_of.get_archive_name()
     }
 
-    fn set_archive_name(&mut self, name: BString) {
+    fn set_archive_name(&self, name: BString) {
         self.alias_of.set_archive_name(name);
     }
 
-    fn get_archive_excludes(&self) -> Vec<BString> {
+    fn get_archive_excludes(&self) -> std::rc::Rc<Vec<BString>> {
         self.alias_of.get_archive_excludes()
     }
 
-    fn set_archive_excludes(&mut self, excludes: Vec<BString>) {
+    fn set_archive_excludes(&self, excludes: Vec<BString>) {
         self.alias_of.set_archive_excludes(excludes);
     }
 

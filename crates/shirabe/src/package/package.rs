@@ -8,8 +8,8 @@ use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::{IndexMap, IndexSet};
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
-    E_USER_NOTICE, LogicException, PhpDisplay, PhpMixed, PregMatches, bformat, ltrim_chars,
-    php_regex, preg_is_match, preg_replace, preg_replace_callback, strpos, strtolower,
+    E_USER_NOTICE, LogicException, PhpDisplay, PhpMixed, PhpProp, PregMatches, bformat,
+    ltrim_chars, php_regex, preg_is_match, preg_replace, preg_replace_callback, strpos, strtolower,
     trigger_error,
 };
 
@@ -23,47 +23,47 @@ pub struct Mirror {
 /// Core package definitions that are needed to resolve dependencies and install packages
 #[derive(Debug, Clone)]
 pub struct Package {
-    id: i64,
+    id: PhpProp<i64>,
     name: BString,
     pretty_name: BString,
     /// Back-reference to the owning repository. `Weak` breaks the repository -> packages cycle.
-    repository: Option<RepositoryInterfaceWeakHandle>,
+    repository: PhpProp<Option<RepositoryInterfaceWeakHandle>>,
 
-    r#type: Option<BString>,
-    target_dir: Option<BString>,
+    r#type: PhpProp<Option<BString>>,
+    target_dir: PhpProp<Option<BString>>,
     /// `'source'` | `'dist'` | `null`
-    installation_source: Option<BString>,
-    source_type: Option<BString>,
-    source_url: Option<BString>,
-    source_reference: Option<BString>,
-    source_mirrors: Option<Vec<Mirror>>,
-    dist_type: Option<BString>,
-    dist_url: Option<BString>,
-    dist_reference: Option<BString>,
-    dist_sha1_checksum: Option<BString>,
-    dist_mirrors: Option<Vec<Mirror>>,
-    version: BString,
-    pretty_version: BString,
-    release_date: Option<chrono::DateTime<chrono::FixedOffset>>,
-    extra: IndexMap<BString, PhpMixed>,
-    binaries: Vec<BString>,
-    dev: bool,
+    installation_source: PhpProp<Option<BString>>,
+    source_type: PhpProp<Option<BString>>,
+    source_url: PhpProp<Option<BString>>,
+    source_reference: PhpProp<Option<BString>>,
+    source_mirrors: PhpProp<Option<std::rc::Rc<Vec<Mirror>>>>,
+    dist_type: PhpProp<Option<BString>>,
+    dist_url: PhpProp<Option<BString>>,
+    dist_reference: PhpProp<Option<BString>>,
+    dist_sha1_checksum: PhpProp<Option<BString>>,
+    dist_mirrors: PhpProp<Option<std::rc::Rc<Vec<Mirror>>>>,
+    version: PhpProp<BString>,
+    pretty_version: PhpProp<BString>,
+    release_date: PhpProp<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    extra: PhpProp<std::rc::Rc<IndexMap<BString, PhpMixed>>>,
+    binaries: PhpProp<std::rc::Rc<Vec<BString>>>,
+    dev: PhpProp<bool>,
     /// `'stable'` | `'RC'` | `'beta'` | `'alpha'` | `'dev'`
-    stability: BString,
-    notification_url: Option<BString>,
+    stability: PhpProp<BString>,
+    notification_url: PhpProp<Option<BString>>,
 
-    requires: std::rc::Rc<IndexMap<BString, Link>>,
-    conflicts: std::rc::Rc<IndexMap<BString, Link>>,
-    provides: std::rc::Rc<IndexMap<BString, Link>>,
-    replaces: std::rc::Rc<IndexMap<BString, Link>>,
-    dev_requires: std::rc::Rc<IndexMap<BString, Link>>,
-    suggests: IndexMap<BString, BString>,
-    autoload: IndexMap<BString, PhpMixed>,
-    dev_autoload: IndexMap<BString, PhpMixed>,
-    include_paths: Vec<BString>,
-    is_default_branch: bool,
-    transport_options: IndexMap<BString, PhpMixed>,
-    php_ext: Option<IndexMap<BString, PhpMixed>>,
+    requires: PhpProp<std::rc::Rc<IndexMap<BString, Link>>>,
+    conflicts: PhpProp<std::rc::Rc<IndexMap<BString, Link>>>,
+    provides: PhpProp<std::rc::Rc<IndexMap<BString, Link>>>,
+    replaces: PhpProp<std::rc::Rc<IndexMap<BString, Link>>>,
+    dev_requires: PhpProp<std::rc::Rc<IndexMap<BString, Link>>>,
+    suggests: PhpProp<std::rc::Rc<IndexMap<BString, BString>>>,
+    autoload: PhpProp<std::rc::Rc<IndexMap<BString, PhpMixed>>>,
+    dev_autoload: PhpProp<std::rc::Rc<IndexMap<BString, PhpMixed>>>,
+    include_paths: PhpProp<std::rc::Rc<Vec<BString>>>,
+    is_default_branch: PhpProp<bool>,
+    transport_options: PhpProp<std::rc::Rc<IndexMap<BString, PhpMixed>>>,
+    php_ext: PhpProp<Option<std::rc::Rc<IndexMap<BString, PhpMixed>>>>,
 }
 
 #[php_binding(r"Composer\Package\Package", members = (instance, constructor))]
@@ -74,340 +74,340 @@ impl Package {
         let stability = VersionParser::parse_stability(&version);
         let dev = stability == "dev";
         Self {
-            id: -1,
+            id: PhpProp::new(-1),
             name: strtolower(&name),
             pretty_name: name,
-            repository: None,
-            r#type: None,
-            target_dir: None,
-            installation_source: None,
-            source_type: None,
-            source_url: None,
-            source_reference: None,
-            source_mirrors: None,
-            dist_type: None,
-            dist_url: None,
-            dist_reference: None,
-            dist_sha1_checksum: None,
-            dist_mirrors: None,
-            version,
-            pretty_version,
-            release_date: None,
-            extra: IndexMap::new(),
-            binaries: Vec::new(),
-            dev,
-            stability,
-            notification_url: None,
-            requires: std::rc::Rc::new(IndexMap::new()),
-            conflicts: std::rc::Rc::new(IndexMap::new()),
-            provides: std::rc::Rc::new(IndexMap::new()),
-            replaces: std::rc::Rc::new(IndexMap::new()),
-            dev_requires: std::rc::Rc::new(IndexMap::new()),
-            suggests: IndexMap::new(),
-            autoload: IndexMap::new(),
-            dev_autoload: IndexMap::new(),
-            include_paths: Vec::new(),
-            is_default_branch: false,
-            transport_options: IndexMap::new(),
-            php_ext: None,
+            repository: PhpProp::new(None),
+            r#type: PhpProp::new(None),
+            target_dir: PhpProp::new(None),
+            installation_source: PhpProp::new(None),
+            source_type: PhpProp::new(None),
+            source_url: PhpProp::new(None),
+            source_reference: PhpProp::new(None),
+            source_mirrors: PhpProp::new(None),
+            dist_type: PhpProp::new(None),
+            dist_url: PhpProp::new(None),
+            dist_reference: PhpProp::new(None),
+            dist_sha1_checksum: PhpProp::new(None),
+            dist_mirrors: PhpProp::new(None),
+            version: PhpProp::new(version),
+            pretty_version: PhpProp::new(pretty_version),
+            release_date: PhpProp::new(None),
+            extra: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            binaries: PhpProp::new(std::rc::Rc::new(Vec::new())),
+            dev: PhpProp::new(dev),
+            stability: PhpProp::new(stability),
+            notification_url: PhpProp::new(None),
+            requires: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            conflicts: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            provides: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            replaces: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            dev_requires: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            suggests: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            autoload: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            dev_autoload: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            include_paths: PhpProp::new(std::rc::Rc::new(Vec::new())),
+            is_default_branch: PhpProp::new(false),
+            transport_options: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            php_ext: PhpProp::new(None),
         }
     }
 
     pub fn is_dev(&self) -> bool {
-        self.dev
+        self.dev.cloned()
     }
 
-    pub fn set_type(&mut self, r#type: BString) {
-        self.r#type = Some(r#type);
+    pub fn set_type(&self, r#type: BString) {
+        self.r#type.set(Some(r#type));
     }
 
     pub fn get_type(&self) -> BString {
         self.r#type
-            .clone()
+            .cloned()
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "library".into())
     }
 
-    pub fn get_stability(&self) -> &BStr {
-        self.stability.as_bstr()
+    pub fn get_stability(&self) -> BString {
+        self.stability.cloned()
     }
 
-    pub fn set_target_dir(&mut self, target_dir: Option<BString>) {
-        self.target_dir = target_dir;
+    pub fn set_target_dir(&self, target_dir: Option<BString>) {
+        self.target_dir.set(target_dir);
     }
 
     pub fn get_target_dir(&self) -> Option<BString> {
-        let target_dir = self.target_dir.as_ref()?;
+        let target_dir = self.target_dir.cloned()?;
 
         let replaced = preg_replace(
             php_regex!("{ (?:^|[\\\\/]+) \\.\\.? (?:[\\\\/]+|$) (?:\\.\\.? (?:[\\\\/]+|$) )*}x"),
             "/",
-            target_dir,
+            &target_dir,
         );
         Some(ltrim_chars(&replaced, "/"))
     }
 
-    pub fn set_extra(&mut self, extra: IndexMap<BString, PhpMixed>) {
-        self.extra = extra;
+    pub fn set_extra(&self, extra: IndexMap<BString, PhpMixed>) {
+        self.extra.set(std::rc::Rc::new(extra));
     }
 
-    pub fn get_extra(&self) -> &IndexMap<BString, PhpMixed> {
-        &self.extra
+    pub fn get_extra(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>> {
+        self.extra.cloned()
     }
 
-    pub fn set_binaries(&mut self, binaries: Vec<BString>) {
-        self.binaries = binaries;
+    pub fn set_binaries(&self, binaries: Vec<BString>) {
+        self.binaries.set(std::rc::Rc::new(binaries));
     }
 
-    pub fn get_binaries(&self) -> &Vec<BString> {
-        &self.binaries
+    pub fn get_binaries(&self) -> std::rc::Rc<Vec<BString>> {
+        self.binaries.cloned()
     }
 
-    pub fn set_installation_source(&mut self, r#type: Option<BString>) {
-        self.installation_source = r#type;
+    pub fn set_installation_source(&self, r#type: Option<BString>) {
+        self.installation_source.set(r#type);
     }
 
     pub fn get_installation_source(&self) -> Option<BString> {
-        self.installation_source.clone()
+        self.installation_source.cloned()
     }
 
-    pub fn set_source_type(&mut self, r#type: Option<BString>) {
-        self.source_type = r#type;
+    pub fn set_source_type(&self, r#type: Option<BString>) {
+        self.source_type.set(r#type);
     }
 
     pub fn get_source_type(&self) -> Option<BString> {
-        self.source_type.clone()
+        self.source_type.cloned()
     }
 
-    pub fn set_source_url(&mut self, url: Option<BString>) {
-        self.source_url = url;
+    pub fn set_source_url(&self, url: Option<BString>) {
+        self.source_url.set(url);
     }
 
     pub fn get_source_url(&self) -> Option<BString> {
-        self.source_url.clone()
+        self.source_url.cloned()
     }
 
-    pub fn set_source_reference(&mut self, reference: Option<BString>) {
-        self.source_reference = reference;
+    pub fn set_source_reference(&self, reference: Option<BString>) {
+        self.source_reference.set(reference);
     }
 
     pub fn get_source_reference(&self) -> Option<BString> {
-        self.source_reference.clone()
+        self.source_reference.cloned()
     }
 
-    pub fn set_source_mirrors(&mut self, mirrors: Option<Vec<Mirror>>) {
-        self.source_mirrors = mirrors;
+    pub fn set_source_mirrors(&self, mirrors: Option<Vec<Mirror>>) {
+        self.source_mirrors.set(mirrors.map(std::rc::Rc::new));
     }
 
-    pub fn get_source_mirrors(&self) -> Option<&Vec<Mirror>> {
-        self.source_mirrors.as_ref()
+    pub fn get_source_mirrors(&self) -> Option<std::rc::Rc<Vec<Mirror>>> {
+        self.source_mirrors.cloned()
     }
 
     pub fn get_source_urls(&self) -> Vec<BString> {
         self.get_urls(
-            self.source_url.as_ref().map(|s| s.as_bstr()),
-            self.source_mirrors.as_ref(),
-            self.source_reference.as_ref().map(|s| s.as_bstr()),
-            self.source_type.as_ref().map(|s| s.as_bstr()),
+            self.source_url.cloned().as_deref().map(|s| s.as_bstr()),
+            self.source_mirrors.cloned().as_deref(),
+            self.source_reference
+                .cloned()
+                .as_deref()
+                .map(|s| s.as_bstr()),
+            self.source_type.cloned().as_deref().map(|s| s.as_bstr()),
             BStr::new("source"),
         )
     }
 
-    pub fn set_dist_type(&mut self, r#type: Option<BString>) {
-        self.dist_type = r#type.filter(|t| !t.is_empty());
+    pub fn set_dist_type(&self, r#type: Option<BString>) {
+        self.dist_type.set(r#type.filter(|t| !t.is_empty()));
     }
 
     pub fn get_dist_type(&self) -> Option<BString> {
-        self.dist_type.clone()
+        self.dist_type.cloned()
     }
 
-    pub fn set_dist_url(&mut self, url: Option<BString>) {
-        self.dist_url = url.filter(|u| !u.is_empty());
+    pub fn set_dist_url(&self, url: Option<BString>) {
+        self.dist_url.set(url.filter(|u| !u.is_empty()));
     }
 
     pub fn get_dist_url(&self) -> Option<BString> {
-        self.dist_url.clone()
+        self.dist_url.cloned()
     }
 
-    pub fn set_dist_reference(&mut self, reference: Option<BString>) {
-        self.dist_reference = reference;
+    pub fn set_dist_reference(&self, reference: Option<BString>) {
+        self.dist_reference.set(reference);
     }
 
     pub fn get_dist_reference(&self) -> Option<BString> {
-        self.dist_reference.clone()
+        self.dist_reference.cloned()
     }
 
-    pub fn set_dist_sha1_checksum(&mut self, sha1checksum: Option<BString>) {
-        self.dist_sha1_checksum = sha1checksum;
+    pub fn set_dist_sha1_checksum(&self, sha1checksum: Option<BString>) {
+        self.dist_sha1_checksum.set(sha1checksum);
     }
 
     pub fn get_dist_sha1_checksum(&self) -> Option<BString> {
-        self.dist_sha1_checksum.clone()
+        self.dist_sha1_checksum.cloned()
     }
 
-    pub fn set_dist_mirrors(&mut self, mirrors: Option<Vec<Mirror>>) {
-        self.dist_mirrors = mirrors;
+    pub fn set_dist_mirrors(&self, mirrors: Option<Vec<Mirror>>) {
+        self.dist_mirrors.set(mirrors.map(std::rc::Rc::new));
     }
 
-    pub fn get_dist_mirrors(&self) -> Option<&Vec<Mirror>> {
-        self.dist_mirrors.as_ref()
+    pub fn get_dist_mirrors(&self) -> Option<std::rc::Rc<Vec<Mirror>>> {
+        self.dist_mirrors.cloned()
     }
 
     pub fn get_dist_urls(&self) -> Vec<BString> {
         self.get_urls(
-            self.dist_url.as_ref().map(|s| s.as_bstr()),
-            self.dist_mirrors.as_ref(),
-            self.dist_reference.as_ref().map(|s| s.as_bstr()),
-            self.dist_type.as_ref().map(|s| s.as_bstr()),
+            self.dist_url.cloned().as_deref().map(|s| s.as_bstr()),
+            self.dist_mirrors.cloned().as_deref(),
+            self.dist_reference.cloned().as_deref().map(|s| s.as_bstr()),
+            self.dist_type.cloned().as_deref().map(|s| s.as_bstr()),
             BStr::new("dist"),
         )
     }
 
-    pub fn get_transport_options(&self) -> &IndexMap<BString, PhpMixed> {
-        &self.transport_options
+    pub fn get_transport_options(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>> {
+        self.transport_options.cloned()
     }
 
-    pub fn set_transport_options(&mut self, options: IndexMap<BString, PhpMixed>) {
-        self.transport_options = options;
+    pub fn set_transport_options(&self, options: IndexMap<BString, PhpMixed>) {
+        self.transport_options.set(std::rc::Rc::new(options));
     }
 
-    pub fn get_version(&self) -> &BStr {
-        self.version.as_bstr()
+    pub fn get_version(&self) -> BString {
+        self.version.cloned()
     }
 
-    pub fn get_pretty_version(&self) -> &BStr {
-        self.pretty_version.as_bstr()
+    pub fn get_pretty_version(&self) -> BString {
+        self.pretty_version.cloned()
     }
 
-    pub fn set_release_date(
-        &mut self,
-        release_date: Option<chrono::DateTime<chrono::FixedOffset>>,
-    ) {
-        self.release_date = release_date;
+    pub fn set_release_date(&self, release_date: Option<chrono::DateTime<chrono::FixedOffset>>) {
+        self.release_date.set(release_date);
     }
 
-    pub fn get_release_date(&self) -> Option<&chrono::DateTime<chrono::FixedOffset>> {
-        self.release_date.as_ref()
+    pub fn get_release_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+        self.release_date.cloned()
     }
 
     /// Set the required packages
-    pub fn set_requires(&mut self, mut requires: IndexMap<BString, Link>) {
+    pub fn set_requires(&self, mut requires: IndexMap<BString, Link>) {
         if requires.contains_key(b"0".as_slice()) {
             requires = self.convert_links_to_map(requires, BStr::new("setRequires"));
         }
 
-        self.requires = std::rc::Rc::new(requires);
+        self.requires.set(std::rc::Rc::new(requires));
     }
 
-    pub fn get_requires(&self) -> &IndexMap<BString, Link> {
-        &self.requires
+    pub fn get_requires(&self) -> std::rc::Rc<IndexMap<BString, Link>> {
+        self.requires.cloned()
     }
 
-    pub fn set_conflicts(&mut self, mut conflicts: IndexMap<BString, Link>) {
+    pub fn set_conflicts(&self, mut conflicts: IndexMap<BString, Link>) {
         if conflicts.contains_key(b"0".as_slice()) {
             conflicts = self.convert_links_to_map(conflicts, BStr::new("setConflicts"));
         }
 
-        self.conflicts = std::rc::Rc::new(conflicts);
+        self.conflicts.set(std::rc::Rc::new(conflicts));
     }
 
-    pub fn get_conflicts(&self) -> &IndexMap<BString, Link> {
-        &self.conflicts
+    pub fn get_conflicts(&self) -> std::rc::Rc<IndexMap<BString, Link>> {
+        self.conflicts.cloned()
     }
 
-    pub fn set_provides(&mut self, mut provides: IndexMap<BString, Link>) {
+    pub fn set_provides(&self, mut provides: IndexMap<BString, Link>) {
         if provides.contains_key(b"0".as_slice()) {
             provides = self.convert_links_to_map(provides, BStr::new("setProvides"));
         }
 
-        self.provides = std::rc::Rc::new(provides);
+        self.provides.set(std::rc::Rc::new(provides));
     }
 
-    pub fn get_provides(&self) -> &IndexMap<BString, Link> {
-        &self.provides
+    pub fn get_provides(&self) -> std::rc::Rc<IndexMap<BString, Link>> {
+        self.provides.cloned()
     }
 
-    pub fn set_replaces(&mut self, mut replaces: IndexMap<BString, Link>) {
+    pub fn set_replaces(&self, mut replaces: IndexMap<BString, Link>) {
         if replaces.contains_key(b"0".as_slice()) {
             replaces = self.convert_links_to_map(replaces, BStr::new("setReplaces"));
         }
 
-        self.replaces = std::rc::Rc::new(replaces);
+        self.replaces.set(std::rc::Rc::new(replaces));
     }
 
-    pub fn get_replaces(&self) -> &IndexMap<BString, Link> {
-        &self.replaces
+    pub fn get_replaces(&self) -> std::rc::Rc<IndexMap<BString, Link>> {
+        self.replaces.cloned()
     }
 
-    pub fn set_dev_requires(&mut self, mut dev_requires: IndexMap<BString, Link>) {
+    pub fn set_dev_requires(&self, mut dev_requires: IndexMap<BString, Link>) {
         if dev_requires.contains_key(b"0".as_slice()) {
             dev_requires = self.convert_links_to_map(dev_requires, BStr::new("setDevRequires"));
         }
 
-        self.dev_requires = std::rc::Rc::new(dev_requires);
+        self.dev_requires.set(std::rc::Rc::new(dev_requires));
     }
 
-    pub fn get_dev_requires(&self) -> &IndexMap<BString, Link> {
-        &self.dev_requires
+    pub fn get_dev_requires(&self) -> std::rc::Rc<IndexMap<BString, Link>> {
+        self.dev_requires.cloned()
     }
 
-    pub fn set_suggests(&mut self, suggests: IndexMap<BString, BString>) {
-        self.suggests = suggests;
+    pub fn set_suggests(&self, suggests: IndexMap<BString, BString>) {
+        self.suggests.set(std::rc::Rc::new(suggests));
     }
 
-    pub fn get_suggests(&self) -> &IndexMap<BString, BString> {
-        &self.suggests
+    pub fn get_suggests(&self) -> std::rc::Rc<IndexMap<BString, BString>> {
+        self.suggests.cloned()
     }
 
-    pub fn set_autoload(&mut self, autoload: IndexMap<BString, PhpMixed>) {
-        self.autoload = autoload;
+    pub fn set_autoload(&self, autoload: IndexMap<BString, PhpMixed>) {
+        self.autoload.set(std::rc::Rc::new(autoload));
     }
 
-    pub fn get_autoload(&self) -> &IndexMap<BString, PhpMixed> {
-        &self.autoload
+    pub fn get_autoload(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>> {
+        self.autoload.cloned()
     }
 
-    pub fn set_dev_autoload(&mut self, dev_autoload: IndexMap<BString, PhpMixed>) {
-        self.dev_autoload = dev_autoload;
+    pub fn set_dev_autoload(&self, dev_autoload: IndexMap<BString, PhpMixed>) {
+        self.dev_autoload.set(std::rc::Rc::new(dev_autoload));
     }
 
-    pub fn get_dev_autoload(&self) -> &IndexMap<BString, PhpMixed> {
-        &self.dev_autoload
+    pub fn get_dev_autoload(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>> {
+        self.dev_autoload.cloned()
     }
 
-    pub fn set_include_paths(&mut self, include_paths: Vec<BString>) {
-        self.include_paths = include_paths;
+    pub fn set_include_paths(&self, include_paths: Vec<BString>) {
+        self.include_paths.set(std::rc::Rc::new(include_paths));
     }
 
-    pub fn get_include_paths(&self) -> &Vec<BString> {
-        &self.include_paths
+    pub fn get_include_paths(&self) -> std::rc::Rc<Vec<BString>> {
+        self.include_paths.cloned()
     }
 
-    pub fn set_php_ext(&mut self, php_ext: Option<IndexMap<BString, PhpMixed>>) {
-        self.php_ext = php_ext;
+    pub fn set_php_ext(&self, php_ext: Option<IndexMap<BString, PhpMixed>>) {
+        self.php_ext.set(php_ext.map(std::rc::Rc::new));
     }
 
-    pub fn get_php_ext(&self) -> Option<&IndexMap<BString, PhpMixed>> {
-        self.php_ext.as_ref()
+    pub fn get_php_ext(&self) -> Option<std::rc::Rc<IndexMap<BString, PhpMixed>>> {
+        self.php_ext.cloned()
     }
 
-    pub fn set_notification_url(&mut self, notification_url: BString) {
-        self.notification_url = Some(notification_url);
+    pub fn set_notification_url(&self, notification_url: BString) {
+        self.notification_url.set(Some(notification_url));
     }
 
     pub fn get_notification_url(&self) -> Option<BString> {
-        self.notification_url.clone()
+        self.notification_url.cloned()
     }
 
-    pub fn set_is_default_branch(&mut self, default_branch: bool) {
-        self.is_default_branch = default_branch;
+    pub fn set_is_default_branch(&self, default_branch: bool) {
+        self.is_default_branch.set(default_branch);
     }
 
     pub fn is_default_branch(&self) -> bool {
-        self.is_default_branch
+        self.is_default_branch.cloned()
     }
 
-    pub fn set_source_dist_references(&mut self, reference: BString) {
+    pub fn set_source_dist_references(&self, reference: BString) {
         self.set_source_reference(Some(reference.clone()));
 
         // only bitbucket, github and gitlab have auto generated dist URLs that easily allow replacing the reference in the dist URL
@@ -450,12 +450,13 @@ impl Package {
 
     /// Replaces current version and pretty version with passed values.
     /// It also sets stability.
-    pub fn replace_version(&mut self, version: BString, pretty_version: BString) {
-        self.version = version;
-        self.pretty_version = pretty_version;
+    pub fn replace_version(&self, version: BString, pretty_version: BString) {
+        let stability = VersionParser::parse_stability(&version);
+        self.version.set(version);
+        self.pretty_version.set(pretty_version);
 
-        self.stability = VersionParser::parse_stability(&self.version);
-        self.dev = self.stability == "dev";
+        self.dev.set(stability == "dev");
+        self.stability.set(stability);
     }
 
     fn get_urls(
@@ -470,15 +471,17 @@ impl Package {
             Some(u) if !u.is_empty() => u,
             _ => return Vec::new(),
         };
+        let version = self.version.cloned();
+        let pretty_version = self.pretty_version.cloned();
 
         let url = if url_type == "dist" && strpos(url, "%").is_some() {
             ComposerMirror::process_url(
                 url,
                 self.name.as_bstr(),
-                self.version.as_bstr(),
+                version.as_bstr(),
                 r#ref,
                 r#type,
-                Some(self.pretty_version.as_bstr()),
+                Some(pretty_version.as_bstr()),
             )
         } else {
             BString::from(url)
@@ -491,10 +494,10 @@ impl Package {
                     ComposerMirror::process_url(
                         mirror.url.as_bstr(),
                         self.name.as_bstr(),
-                        self.version.as_bstr(),
+                        version.as_bstr(),
                         r#ref,
                         r#type,
-                        Some(self.pretty_version.as_bstr()),
+                        Some(pretty_version.as_bstr()),
                     )
                 } else if url_type == "source" && r#type.is_some_and(|t| t == "git") {
                     ComposerMirror::process_git_url(
@@ -548,41 +551,25 @@ impl Package {
 
 impl BasePackage for Package {
     fn id(&self) -> i64 {
-        self.id
-    }
-
-    fn id_mut(&mut self) -> &mut i64 {
-        &mut self.id
+        self.id.cloned()
     }
 
     fn name(&self) -> &BStr {
         self.name.as_bstr()
     }
 
-    fn name_mut(&mut self) -> &mut BString {
-        &mut self.name
-    }
-
     fn pretty_name(&self) -> &BStr {
         self.pretty_name.as_bstr()
     }
 
-    fn pretty_name_mut(&mut self) -> &mut BString {
-        &mut self.pretty_name
-    }
-
     fn repository_opt(&self) -> Option<RepositoryInterfaceHandle> {
         self.repository
-            .as_ref()
+            .cloned()
             .and_then(|w| w.upgrade())
             .map(RepositoryInterfaceHandle::from_rc)
     }
 
-    fn set_repository_box(&mut self, repository: RepositoryInterfaceHandle) {
-        self.repository = Some(repository.downgrade());
-    }
-
-    fn take_repository(&mut self) -> Option<RepositoryInterfaceHandle> {
+    fn take_repository(&self) -> Option<RepositoryInterfaceHandle> {
         self.repository
             .take()
             .and_then(|w| w.upgrade())
@@ -613,14 +600,14 @@ impl PackageInterface for Package {
 
         names.into_iter().collect()
     }
-    fn set_id(&mut self, id: i64) {
-        self.id = id;
+    fn set_id(&self, id: i64) {
+        self.id.set(id);
     }
     fn get_id(&self) -> i64 {
-        self.id
+        self.id.cloned()
     }
     fn is_dev(&self) -> bool {
-        self.dev
+        Package::is_dev(self)
     }
     fn get_type(&self) -> BString {
         Package::get_type(self)
@@ -628,101 +615,101 @@ impl PackageInterface for Package {
     fn get_target_dir(&self) -> Option<BString> {
         Package::get_target_dir(self)
     }
-    fn get_extra(&self) -> IndexMap<BString, PhpMixed> {
-        self.extra.clone()
+    fn get_extra(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>> {
+        Package::get_extra(self)
     }
-    fn set_installation_source(&mut self, r#type: Option<BString>) {
-        self.installation_source = r#type;
+    fn set_installation_source(&self, r#type: Option<BString>) {
+        Package::set_installation_source(self, r#type);
     }
     fn get_installation_source(&self) -> Option<BString> {
-        self.installation_source.clone()
+        Package::get_installation_source(self)
     }
     fn get_source_type(&self) -> Option<BString> {
-        self.source_type.clone()
+        Package::get_source_type(self)
     }
     fn get_source_url(&self) -> Option<BString> {
-        self.source_url.clone()
+        Package::get_source_url(self)
     }
     fn get_source_urls(&self) -> Vec<BString> {
         Package::get_source_urls(self)
     }
     fn get_source_reference(&self) -> Option<BString> {
-        self.source_reference.clone()
+        Package::get_source_reference(self)
     }
-    fn get_source_mirrors(&self) -> Option<Vec<Mirror>> {
-        self.source_mirrors.clone()
+    fn get_source_mirrors(&self) -> Option<std::rc::Rc<Vec<Mirror>>> {
+        Package::get_source_mirrors(self)
     }
-    fn set_source_mirrors(&mut self, mirrors: Option<Vec<Mirror>>) {
-        self.source_mirrors = mirrors;
+    fn set_source_mirrors(&self, mirrors: Option<Vec<Mirror>>) {
+        Package::set_source_mirrors(self, mirrors);
     }
     fn get_dist_type(&self) -> Option<BString> {
-        self.dist_type.clone()
+        Package::get_dist_type(self)
     }
     fn get_dist_url(&self) -> Option<BString> {
-        self.dist_url.clone()
+        Package::get_dist_url(self)
     }
     fn get_dist_urls(&self) -> Vec<BString> {
         Package::get_dist_urls(self)
     }
     fn get_dist_reference(&self) -> Option<BString> {
-        self.dist_reference.clone()
+        Package::get_dist_reference(self)
     }
     fn get_dist_sha1_checksum(&self) -> Option<BString> {
-        self.dist_sha1_checksum.clone()
+        Package::get_dist_sha1_checksum(self)
     }
-    fn get_dist_mirrors(&self) -> Option<Vec<Mirror>> {
-        self.dist_mirrors.clone()
+    fn get_dist_mirrors(&self) -> Option<std::rc::Rc<Vec<Mirror>>> {
+        Package::get_dist_mirrors(self)
     }
-    fn set_dist_mirrors(&mut self, mirrors: Option<Vec<Mirror>>) {
-        self.dist_mirrors = mirrors;
+    fn set_dist_mirrors(&self, mirrors: Option<Vec<Mirror>>) {
+        Package::set_dist_mirrors(self, mirrors);
     }
-    fn get_version(&self) -> &BStr {
-        self.version.as_bstr()
+    fn get_version(&self) -> BString {
+        Package::get_version(self)
     }
-    fn get_pretty_version(&self) -> &BStr {
-        self.pretty_version.as_bstr()
+    fn get_pretty_version(&self) -> BString {
+        Package::get_pretty_version(self)
     }
     fn get_full_pretty_version(&self, truncate: bool, display_mode: DisplayMode) -> BString {
         BasePackage::get_full_pretty_version(self, truncate, display_mode)
     }
     fn get_release_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
-        self.release_date
+        Package::get_release_date(self)
     }
-    fn get_stability(&self) -> &BStr {
-        self.stability.as_bstr()
+    fn get_stability(&self) -> BString {
+        Package::get_stability(self)
     }
     fn get_requires(&self) -> std::rc::Rc<IndexMap<BString, Link>> {
-        std::rc::Rc::clone(&self.requires)
+        Package::get_requires(self)
     }
     fn get_conflicts(&self) -> std::rc::Rc<IndexMap<BString, Link>> {
-        std::rc::Rc::clone(&self.conflicts)
+        Package::get_conflicts(self)
     }
     fn get_provides(&self) -> std::rc::Rc<IndexMap<BString, Link>> {
-        std::rc::Rc::clone(&self.provides)
+        Package::get_provides(self)
     }
     fn get_replaces(&self) -> std::rc::Rc<IndexMap<BString, Link>> {
-        std::rc::Rc::clone(&self.replaces)
+        Package::get_replaces(self)
     }
     fn get_dev_requires(&self) -> std::rc::Rc<IndexMap<BString, Link>> {
-        std::rc::Rc::clone(&self.dev_requires)
+        Package::get_dev_requires(self)
     }
-    fn get_suggests(&self) -> IndexMap<BString, BString> {
-        self.suggests.clone()
+    fn get_suggests(&self) -> std::rc::Rc<IndexMap<BString, BString>> {
+        Package::get_suggests(self)
     }
-    fn get_autoload(&self) -> IndexMap<BString, PhpMixed> {
-        self.autoload.clone()
+    fn get_autoload(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>> {
+        Package::get_autoload(self)
     }
-    fn get_dev_autoload(&self) -> IndexMap<BString, PhpMixed> {
-        self.dev_autoload.clone()
+    fn get_dev_autoload(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>> {
+        Package::get_dev_autoload(self)
     }
-    fn get_include_paths(&self) -> Vec<BString> {
-        self.include_paths.clone()
+    fn get_include_paths(&self) -> std::rc::Rc<Vec<BString>> {
+        Package::get_include_paths(self)
     }
-    fn get_php_ext(&self) -> Option<IndexMap<BString, PhpMixed>> {
-        self.php_ext.clone()
+    fn get_php_ext(&self) -> Option<std::rc::Rc<IndexMap<BString, PhpMixed>>> {
+        Package::get_php_ext(self)
     }
-    fn set_repository(&mut self, repository: RepositoryInterfaceHandle) -> anyhow::Result<()> {
-        if let Some(existing) = self.repository.as_ref().and_then(|w| w.upgrade())
+    fn set_repository(&self, repository: RepositoryInterfaceHandle) -> anyhow::Result<()> {
+        if let Some(existing) = self.repository.cloned().and_then(|w| w.upgrade())
             && !std::rc::Rc::ptr_eq(&existing, repository.as_rc())
         {
             return Err(LogicException::new(BString::from(
@@ -730,52 +717,53 @@ impl PackageInterface for Package {
             ))
             .into());
         }
-        self.repository = Some(repository.downgrade());
+        self.repository.set(Some(repository.downgrade()));
         Ok(())
     }
     fn get_repository(&self) -> Option<RepositoryInterfaceHandle> {
-        self.repository
-            .as_ref()
-            .and_then(|w| w.upgrade())
-            .map(RepositoryInterfaceHandle::from_rc)
+        self.repository_opt()
     }
-    fn get_binaries(&self) -> Vec<BString> {
-        self.binaries.clone()
+    fn get_binaries(&self) -> std::rc::Rc<Vec<BString>> {
+        Package::get_binaries(self)
     }
     fn get_unique_name(&self) -> BString {
-        bformat!("{}-{}", self.get_name(), self.get_version())
+        bformat!("{}-{}", self.get_name(), self.version.cloned())
     }
     fn get_notification_url(&self) -> Option<BString> {
-        self.notification_url.clone()
+        Package::get_notification_url(self)
     }
     fn get_pretty_string(&self) -> BString {
-        bformat!("{} {}", self.get_pretty_name(), self.get_pretty_version())
+        bformat!(
+            "{} {}",
+            self.get_pretty_name(),
+            self.pretty_version.cloned()
+        )
     }
     fn is_default_branch(&self) -> bool {
-        self.is_default_branch
+        Package::is_default_branch(self)
     }
-    fn get_transport_options(&self) -> IndexMap<BString, PhpMixed> {
-        self.transport_options.clone()
+    fn get_transport_options(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>> {
+        Package::get_transport_options(self)
     }
-    fn set_transport_options(&mut self, options: IndexMap<BString, PhpMixed>) {
-        self.transport_options = options;
+    fn set_transport_options(&self, options: IndexMap<BString, PhpMixed>) {
+        Package::set_transport_options(self, options);
     }
-    fn set_source_reference(&mut self, reference: Option<BString>) {
-        self.source_reference = reference;
+    fn set_source_reference(&self, reference: Option<BString>) {
+        Package::set_source_reference(self, reference);
     }
-    fn set_source_url(&mut self, url: Option<BString>) {
-        self.source_url = url;
+    fn set_source_url(&self, url: Option<BString>) {
+        Package::set_source_url(self, url);
     }
-    fn set_dist_url(&mut self, url: Option<BString>) {
-        self.dist_url = url.filter(|u| !u.is_empty());
+    fn set_dist_url(&self, url: Option<BString>) {
+        Package::set_dist_url(self, url);
     }
-    fn set_dist_type(&mut self, r#type: Option<BString>) {
-        self.dist_type = r#type.filter(|t| !t.is_empty());
+    fn set_dist_type(&self, r#type: Option<BString>) {
+        Package::set_dist_type(self, r#type);
     }
-    fn set_dist_reference(&mut self, reference: Option<BString>) {
-        self.dist_reference = reference;
+    fn set_dist_reference(&self, reference: Option<BString>) {
+        Package::set_dist_reference(self, reference);
     }
-    fn set_source_dist_references(&mut self, reference: BString) {
+    fn set_source_dist_references(&self, reference: BString) {
         Package::set_source_dist_references(self, reference);
     }
 }

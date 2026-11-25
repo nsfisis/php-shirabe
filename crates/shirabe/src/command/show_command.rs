@@ -629,7 +629,7 @@ impl ShowCommand {
         let mut json = PackageInfoJson {
             name: package.get_pretty_name(),
             description: package.get_description(),
-            keywords: package.get_keywords(),
+            keywords: std::rc::Rc::unwrap_or_clone(package.get_keywords()),
             r#type: package.get_type(),
             homepage: package.get_homepage(),
             names: package.get_names(true),
@@ -707,17 +707,17 @@ impl ShowCommand {
         }
 
         if !package.get_suggests().is_empty() {
-            json.suggests = Some(package.get_suggests());
+            json.suggests = Some(std::rc::Rc::unwrap_or_clone(package.get_suggests()));
         }
 
         if !package.get_support().is_empty() {
-            json.support = Some(package.get_support());
+            json.support = Some(std::rc::Rc::unwrap_or_clone(package.get_support()));
         }
 
         Self::append_autoload(&mut json, package.clone());
 
         if !package.get_include_paths().is_empty() {
-            json.include_path = Some(package.get_include_paths());
+            json.include_path = Some(std::rc::Rc::unwrap_or_clone(package.get_include_paths()));
         }
 
         Self::append_links(&mut json, package)?;
@@ -752,7 +752,8 @@ impl ShowCommand {
 
             json.licenses = Some(
                 licenses
-                    .into_iter()
+                    .iter()
+                    .cloned()
                     .map(|license_id| {
                         let license = spdx_licenses.get_license_by_identifier(&license_id);
                         match license {
@@ -1252,7 +1253,7 @@ impl ShowCommand {
         if self.repository_set.borrow().is_none() {
             let mut rs = RepositorySet::new(
                 composer.get_package().get_minimum_stability(),
-                composer.get_package().get_stability_flags(),
+                std::rc::Rc::unwrap_or_clone(composer.get_package().get_stability_flags()),
                 Vec::new(),
                 IndexMap::new(),
                 IndexMap::new(),

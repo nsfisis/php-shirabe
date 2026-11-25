@@ -90,7 +90,7 @@ impl RunScriptCommand {
         }
 
         let mut result: Vec<(BString, BString)> = vec![];
-        for (name, _script) in scripts {
+        for (name, _script) in scripts.iter() {
             let mut description = BString::default();
             if let Some(application) = self.get_application() {
                 match application.borrow_mut().find(name.as_ref()) {
@@ -101,7 +101,7 @@ impl RunScriptCommand {
                     Err(e) => return Err(e),
                 }
             }
-            result.push((name, description));
+            result.push((name.clone(), description));
         }
 
         Ok(result)

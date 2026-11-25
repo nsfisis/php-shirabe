@@ -195,7 +195,7 @@ fn test_stability_flags_parsing() {
     expected.insert(BString::from("multi/lowest-wins"), STABILITY_DEV);
     expected.insert(BString::from("or/op-without-flags"), STABILITY_DEV);
     expected.insert(BString::from("or/op-without-flags2"), STABILITY_ALPHA);
-    assert_eq!(expected, package.get_stability_flags());
+    assert_eq!(expected, *package.get_stability_flags());
 }
 
 #[test]

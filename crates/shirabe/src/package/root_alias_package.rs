@@ -1,8 +1,9 @@
 //! ref: composer/src/Composer/Package/RootAliasPackage.php sha1:4ce3293acb03778811142181959f6b2fe0c1d4c7
 
 use crate::package::{
-    CompleteAliasPackage, CompletePackageHandle, CompletePackageInterface, Link, PackageInterface,
-    RootPackageHandle, RootPackageInterface, delegate_package_interface_to_inner,
+    CompleteAliasPackage, CompletePackageHandle, Link, PackageInterface, RootPackageHandle,
+    RootPackageInterface, delegate_complete_package_interface_to_inner,
+    delegate_package_interface_to_inner,
 };
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -33,7 +34,7 @@ impl RootAliasPackage {
         self.alias_of.clone()
     }
 
-    pub fn set_root_package_alias(&mut self, value: bool) {
+    pub fn set_root_package_alias(&self, value: bool) {
         self.inner.set_root_package_alias(value);
     }
 
@@ -49,7 +50,7 @@ impl RootAliasPackage {
 delegate_package_interface_to_inner!(RootAliasPackage, inner);
 
 impl RootPackageInterface for RootAliasPackage {
-    fn get_aliases(&self) -> Vec<IndexMap<BString, BString>> {
+    fn get_aliases(&self) -> std::rc::Rc<Vec<IndexMap<BString, BString>>> {
         self.alias_of.get_aliases()
     }
 
@@ -57,11 +58,11 @@ impl RootPackageInterface for RootAliasPackage {
         self.alias_of.get_minimum_stability()
     }
 
-    fn get_stability_flags(&self) -> IndexMap<BString, i64> {
+    fn get_stability_flags(&self) -> std::rc::Rc<IndexMap<BString, i64>> {
         self.alias_of.get_stability_flags()
     }
 
-    fn get_references(&self) -> IndexMap<BString, BString> {
+    fn get_references(&self) -> std::rc::Rc<IndexMap<BString, BString>> {
         self.alias_of.get_references()
     }
 
@@ -69,94 +70,94 @@ impl RootPackageInterface for RootAliasPackage {
         self.alias_of.get_prefer_stable()
     }
 
-    fn get_config(&self) -> IndexMap<BString, PhpMixed> {
+    fn get_config(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>> {
         self.alias_of.get_config()
     }
 
-    fn set_requires(&mut self, requires: IndexMap<BString, Link>) -> anyhow::Result<()> {
-        self.inner.inner.requires = std::rc::Rc::new(
+    fn set_requires(&self, requires: IndexMap<BString, Link>) -> anyhow::Result<()> {
+        self.inner.inner.requires.set(std::rc::Rc::new(
             self.inner
                 .inner
                 .replace_self_version_dependencies(requires.clone(), Link::TYPE_REQUIRE)?,
-        );
+        ));
 
         self.alias_of.set_requires(requires)
     }
 
-    fn set_dev_requires(&mut self, dev_requires: IndexMap<BString, Link>) -> anyhow::Result<()> {
-        self.inner.inner.dev_requires = std::rc::Rc::new(
+    fn set_dev_requires(&self, dev_requires: IndexMap<BString, Link>) -> anyhow::Result<()> {
+        self.inner.inner.dev_requires.set(std::rc::Rc::new(
             self.inner
                 .inner
                 .replace_self_version_dependencies(dev_requires.clone(), Link::TYPE_DEV_REQUIRE)?,
-        );
+        ));
 
         self.alias_of.set_dev_requires(dev_requires)
     }
 
-    fn set_conflicts(&mut self, conflicts: IndexMap<BString, Link>) -> anyhow::Result<()> {
-        self.inner.inner.conflicts = std::rc::Rc::new(
+    fn set_conflicts(&self, conflicts: IndexMap<BString, Link>) -> anyhow::Result<()> {
+        self.inner.inner.conflicts.set(std::rc::Rc::new(
             self.inner
                 .inner
                 .replace_self_version_dependencies(conflicts.clone(), Link::TYPE_CONFLICT)?,
-        );
+        ));
         self.alias_of.set_conflicts(conflicts)
     }
 
-    fn set_provides(&mut self, provides: IndexMap<BString, Link>) -> anyhow::Result<()> {
-        self.inner.inner.provides = std::rc::Rc::new(
+    fn set_provides(&self, provides: IndexMap<BString, Link>) -> anyhow::Result<()> {
+        self.inner.inner.provides.set(std::rc::Rc::new(
             self.inner
                 .inner
                 .replace_self_version_dependencies(provides.clone(), Link::TYPE_PROVIDE)?,
-        );
+        ));
         self.alias_of.set_provides(provides)
     }
 
-    fn set_replaces(&mut self, replaces: IndexMap<BString, Link>) -> anyhow::Result<()> {
-        self.inner.inner.replaces = std::rc::Rc::new(
+    fn set_replaces(&self, replaces: IndexMap<BString, Link>) -> anyhow::Result<()> {
+        self.inner.inner.replaces.set(std::rc::Rc::new(
             self.inner
                 .inner
                 .replace_self_version_dependencies(replaces.clone(), Link::TYPE_REPLACE)?,
-        );
+        ));
         self.alias_of.set_replaces(replaces)
     }
 
-    fn set_autoload(&mut self, autoload: IndexMap<BString, PhpMixed>) {
+    fn set_autoload(&self, autoload: IndexMap<BString, PhpMixed>) {
         self.alias_of.set_autoload(autoload);
     }
 
-    fn set_dev_autoload(&mut self, dev_autoload: IndexMap<BString, PhpMixed>) {
+    fn set_dev_autoload(&self, dev_autoload: IndexMap<BString, PhpMixed>) {
         self.alias_of.set_dev_autoload(dev_autoload);
     }
 
-    fn set_stability_flags(&mut self, stability_flags: IndexMap<BString, i64>) {
+    fn set_stability_flags(&self, stability_flags: IndexMap<BString, i64>) {
         self.alias_of.set_stability_flags(stability_flags);
     }
 
-    fn set_minimum_stability(&mut self, minimum_stability: BString) {
+    fn set_minimum_stability(&self, minimum_stability: BString) {
         self.alias_of.set_minimum_stability(minimum_stability);
     }
 
-    fn set_prefer_stable(&mut self, prefer_stable: bool) {
+    fn set_prefer_stable(&self, prefer_stable: bool) {
         self.alias_of.set_prefer_stable(prefer_stable);
     }
 
-    fn set_config(&mut self, config: IndexMap<BString, PhpMixed>) {
+    fn set_config(&self, config: IndexMap<BString, PhpMixed>) {
         self.alias_of.set_config(config);
     }
 
-    fn set_references(&mut self, references: IndexMap<BString, BString>) {
+    fn set_references(&self, references: IndexMap<BString, BString>) {
         self.alias_of.set_references(references);
     }
 
-    fn set_aliases(&mut self, aliases: Vec<IndexMap<BString, BString>>) {
+    fn set_aliases(&self, aliases: Vec<IndexMap<BString, BString>>) {
         self.alias_of.set_aliases(aliases);
     }
 
-    fn set_suggests(&mut self, suggests: IndexMap<BString, BString>) {
+    fn set_suggests(&self, suggests: IndexMap<BString, BString>) {
         self.alias_of.set_suggests(suggests);
     }
 
-    fn set_extra(&mut self, extra: IndexMap<BString, PhpMixed>) {
+    fn set_extra(&self, extra: IndexMap<BString, PhpMixed>) {
         self.alias_of.set_extra(extra);
     }
 
@@ -165,108 +166,4 @@ impl RootPackageInterface for RootAliasPackage {
     }
 }
 
-impl CompletePackageInterface for RootAliasPackage {
-    fn get_scripts(&self) -> IndexMap<BString, Vec<BString>> {
-        self.inner.get_scripts()
-    }
-
-    fn set_scripts(&mut self, scripts: IndexMap<BString, Vec<BString>>) {
-        self.inner.set_scripts(scripts);
-    }
-
-    fn get_repositories(&self) -> IndexMap<BString, PhpMixed> {
-        self.inner.get_repositories()
-    }
-
-    fn set_repositories(&mut self, repositories: IndexMap<BString, PhpMixed>) {
-        self.inner.set_repositories(repositories);
-    }
-
-    fn get_license(&self) -> Vec<BString> {
-        self.inner.get_license()
-    }
-
-    fn set_license(&mut self, license: Vec<BString>) {
-        self.inner.set_license(license);
-    }
-
-    fn get_keywords(&self) -> Vec<BString> {
-        self.inner.get_keywords()
-    }
-
-    fn set_keywords(&mut self, keywords: Vec<BString>) {
-        self.inner.set_keywords(keywords);
-    }
-
-    fn get_description(&self) -> Option<BString> {
-        self.inner.get_description()
-    }
-
-    fn set_description(&mut self, description: BString) {
-        self.inner.set_description(description);
-    }
-
-    fn get_homepage(&self) -> Option<BString> {
-        self.inner.get_homepage()
-    }
-
-    fn set_homepage(&mut self, homepage: BString) {
-        self.inner.set_homepage(homepage);
-    }
-
-    fn get_authors(&self) -> Vec<IndexMap<BString, BString>> {
-        self.inner.get_authors()
-    }
-
-    fn set_authors(&mut self, authors: Vec<IndexMap<BString, BString>>) {
-        self.inner.set_authors(authors);
-    }
-
-    fn get_support(&self) -> IndexMap<BString, BString> {
-        self.inner.get_support()
-    }
-
-    fn set_support(&mut self, support: IndexMap<BString, BString>) {
-        self.inner.set_support(support);
-    }
-
-    fn get_funding(&self) -> Vec<IndexMap<BString, PhpMixed>> {
-        self.inner.get_funding()
-    }
-
-    fn set_funding(&mut self, funding: Vec<IndexMap<BString, PhpMixed>>) {
-        self.inner.set_funding(funding);
-    }
-
-    fn is_abandoned(&self) -> bool {
-        self.inner.is_abandoned()
-    }
-
-    fn get_replacement_package(&self) -> Option<BString> {
-        self.inner.get_replacement_package()
-    }
-
-    fn set_abandoned(&mut self, abandoned: PhpMixed) {
-        self.inner.set_abandoned(abandoned);
-    }
-
-    fn get_archive_name(&self) -> Option<BString> {
-        self.inner.get_archive_name()
-    }
-
-    fn set_archive_name(&mut self, name: BString) {
-        self.inner.set_archive_name(name);
-    }
-
-    fn get_archive_excludes(&self) -> Vec<BString> {
-        self.inner.get_archive_excludes()
-    }
-
-    fn set_archive_excludes(&mut self, excludes: Vec<BString>) {
-        self.inner.set_archive_excludes(excludes);
-    }
-
-    fn as_package_interface(&self) -> &dyn PackageInterface {
-        self
-    }
-}
+delegate_complete_package_interface_to_inner!(RootAliasPackage, inner);

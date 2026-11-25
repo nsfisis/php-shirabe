@@ -796,7 +796,7 @@ impl Installer {
             platform_dev_reqs,
             aliases_php_mixed,
             self.package.get_minimum_stability().as_ref(),
-            self.package.get_stability_flags(),
+            std::rc::Rc::unwrap_or_clone(self.package.get_stability_flags()),
             self.prefer_stable || self.package.get_prefer_stable(),
             self.prefer_lowest,
             platform_overrides,
@@ -1181,7 +1181,7 @@ impl Installer {
         let requires: IndexMap<BString, AnyConstraint>;
         if for_update {
             minimum_stability = self.package.get_minimum_stability();
-            stability_flags = self.package.get_stability_flags();
+            stability_flags = std::rc::Rc::unwrap_or_clone(self.package.get_stability_flags());
 
             // Convert Link map merge into ConstraintInterface map for use later
             let mut req_links: IndexMap<BString, Link> = IndexMap::new();
@@ -1263,7 +1263,7 @@ impl Installer {
             &minimum_stability,
             stability_flags,
             root_aliases_input,
-            self.package.get_references(),
+            std::rc::Rc::unwrap_or_clone(self.package.get_references()),
             root_requires,
             self.temporary_constraints.clone(),
         );

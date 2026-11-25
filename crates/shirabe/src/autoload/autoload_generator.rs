@@ -1008,8 +1008,8 @@ impl AutoloadGenerator {
                 install_path = substr(&install_path, 0, Some(-strlen(bformat!("/{target_dir}"))));
             }
 
-            for include_path in package.get_include_paths() {
-                let include_path = trim_chars(&include_path, "/");
+            for include_path in package.get_include_paths().iter() {
+                let include_path = trim_chars(include_path, "/");
                 include_paths.push(if install_path.is_empty() {
                     include_path
                 } else {
@@ -1611,13 +1611,13 @@ if (PHP_INT_SIZE !== 8) {
             let is_root = package.ptr_eq(&root_package.clone().into());
             if self.dev_mode.get().unwrap_or(false) && is_root {
                 let merged = array_merge_recursive(vec![
-                    PhpMixed::Array(autoload.into_iter().collect()),
-                    PhpMixed::Array(root_package.get_dev_autoload().into_iter().collect()),
+                    PhpMixed::Array((*autoload).clone()),
+                    PhpMixed::Array((*root_package.get_dev_autoload()).clone()),
                 ]);
-                autoload = match merged {
-                    PhpMixed::Array(m) => m.into_iter().collect(),
+                autoload = std::rc::Rc::new(match merged {
+                    PhpMixed::Array(m) => m,
                     _ => IndexMap::new(),
-                };
+                });
             }
 
             // skip misconfigured packages

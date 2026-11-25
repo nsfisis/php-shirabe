@@ -53,6 +53,13 @@ impl<T> PhpProp<T> {
     }
 }
 
+/// PHP's shallow `clone`: the copy starts with a snapshot of the value.
+impl<T: Clone> Clone for PhpProp<T> {
+    fn clone(&self) -> Self {
+        Self::new(self.cloned())
+    }
+}
+
 impl<T: std::fmt::Debug> std::fmt::Debug for PhpProp<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.0.try_borrow() {

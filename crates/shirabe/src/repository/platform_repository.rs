@@ -169,7 +169,7 @@ impl PlatformRepository {
                 .expect("initialize sets the version parser")
                 .normalize(&pretty_version, None)?[..],
         );
-        let mut composer = CompletePackage::new(
+        let composer = CompletePackage::new(
             BString::from("composer"),
             version.clone(),
             pretty_version.clone(),
@@ -185,7 +185,7 @@ impl PlatformRepository {
                 .expect("initialize sets the version parser")
                 .normalize(&pretty_version, None)?[..],
         );
-        let mut composer_plugin_api = CompletePackage::new(
+        let composer_plugin_api = CompletePackage::new(
             BString::from("composer-plugin-api"),
             version.clone(),
             pretty_version.clone(),
@@ -201,7 +201,7 @@ impl PlatformRepository {
                 .expect("initialize sets the version parser")
                 .normalize(&pretty_version, None)?[..],
         );
-        let mut composer_runtime_api = CompletePackage::new(
+        let composer_runtime_api = CompletePackage::new(
             BString::from("composer-runtime-api"),
             version.clone(),
             pretty_version.clone(),
@@ -239,7 +239,7 @@ impl PlatformRepository {
             }
         }
 
-        let mut php = CompletePackage::new(
+        let php = CompletePackage::new(
             BString::from("php"),
             version.clone(),
             pretty_version.clone(),
@@ -252,7 +252,7 @@ impl PlatformRepository {
             .as_bool()
             .unwrap_or(false)
         {
-            let mut phpdebug = CompletePackage::new(
+            let phpdebug = CompletePackage::new(
                 BString::from("php-debug"),
                 version.clone(),
                 pretty_version.clone(),
@@ -267,7 +267,7 @@ impl PlatformRepository {
                 .as_bool()
                 .unwrap_or(false)
         {
-            let mut phpzts = CompletePackage::new(
+            let phpzts = CompletePackage::new(
                 BString::from("php-zts"),
                 version.clone(),
                 pretty_version.clone(),
@@ -284,7 +284,7 @@ impl PlatformRepository {
             .map(|v| v == 8)
             .unwrap_or(false)
         {
-            let mut php64 = CompletePackage::new(
+            let php64 = CompletePackage::new(
                 BString::from("php-64bit"),
                 version.clone(),
                 pretty_version.clone(),
@@ -297,8 +297,7 @@ impl PlatformRepository {
         // IPv6 support might still be available.
         let has_inet6 = platform_info.has_constant("AF_INET6", None);
         if has_inet6 || platform_info.inet_pton_ipv6.is_some() {
-            let mut php_ipv6 =
-                CompletePackage::new(BString::from("php-ipv6"), version, pretty_version);
+            let php_ipv6 = CompletePackage::new(BString::from("php-ipv6"), version, pretty_version);
             php_ipv6.set_description(BString::from("The PHP interpreter, with IPv6 support"));
             self.add_package(CompletePackageHandle::from_complete_package(php_ipv6).into())?;
         }
@@ -1337,7 +1336,7 @@ impl PlatformRepository {
                 }
             }
 
-            let mut hhvm = CompletePackage::new(BString::from("hhvm"), version, pretty_version);
+            let hhvm = CompletePackage::new(BString::from("hhvm"), version, pretty_version);
             hhvm.set_description("The HHVM Runtime (64bit)".into());
             self.add_package(CompletePackageHandle::from_complete_package(hhvm).into())?;
         }
@@ -1426,7 +1425,7 @@ impl PlatformRepository {
             .cloned()
             .expect("initialize sets the version parser")
             .normalize(&version_str, None)?;
-        let mut package = CompletePackage::new(
+        let package = CompletePackage::new(
             name.unwrap_or_else(|| r#override.name.clone()),
             version,
             version_str,
@@ -1468,7 +1467,7 @@ impl PlatformRepository {
         // setExtra (PHP defines it on BasePackage), and the handle API does not surface
         // it. Disabled packages are always plain CompletePackage objects, so reach the
         // concrete Package through the shared Rc.
-        match &mut *package.as_rc().borrow_mut() {
+        match &**package.as_rc() {
             AnyPackage::CompletePackage(p) => p.inner.set_extra(extra),
             _ => unreachable!("disabled platform package must be a concrete CompletePackage"),
         }
@@ -1508,7 +1507,7 @@ impl PlatformRepository {
         };
 
         let package_name = self.build_package_name(name);
-        let mut ext = CompletePackage::new(package_name, version.clone(), pretty_version);
+        let ext = CompletePackage::new(package_name, version.clone(), pretty_version);
         ext.set_description(bformat!(
             "The {name} PHP extension{}",
             extra_description.unwrap_or_default()
@@ -1524,7 +1523,7 @@ impl PlatformRepository {
                     "lib-uuid".into(),
                     SimpleConstraint::new("=", version, None).into(),
                     Some(Link::TYPE_REPLACE.into()),
-                    Some(BString::from(ext.get_pretty_version())),
+                    Some(ext.get_pretty_version()),
                 ),
             );
             ext.inner.set_replaces(replaces);
@@ -1572,7 +1571,7 @@ impl PlatformRepository {
             .map(|d| BString::from(d.as_ref()))
             .unwrap_or_else(|| bformat!("The {name} library"));
 
-        let mut lib = CompletePackage::new(
+        let lib = CompletePackage::new(
             bformat!("lib-{name}"),
             version.clone(),
             bstr::BString::from(pretty_version),
@@ -1589,7 +1588,7 @@ impl PlatformRepository {
                     bformat!("lib-{replace_lower}"),
                     SimpleConstraint::new("=", BString::from(&version[..]), None).into(),
                     Some(Link::TYPE_REPLACE.to_owned()),
-                    Some(bstr::BString::from(lib.get_pretty_version())),
+                    Some(lib.get_pretty_version()),
                 ),
             );
         }
@@ -1603,7 +1602,7 @@ impl PlatformRepository {
                     bformat!("lib-{provide_lower}"),
                     SimpleConstraint::new("=", BString::from(&version[..]), None).into(),
                     Some(Link::TYPE_PROVIDE.to_owned()),
-                    Some(bstr::BString::from(lib.get_pretty_version())),
+                    Some(lib.get_pretty_version()),
                 ),
             );
         }

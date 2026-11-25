@@ -309,6 +309,16 @@ impl<T: IntoRpcAnswer + Clone> IntoRpcAnswer for std::rc::Rc<IndexMap<BString, T
     }
 }
 
+/// A list the Rust side shares between readers crosses as a copy.
+impl<T: IntoRpcAnswer + Clone> IntoRpcAnswer for std::rc::Rc<Vec<T>> {
+    fn into_rpc_answer(
+        self,
+        failed: &dyn Fn(anyhow::Error) -> PhpThrow,
+    ) -> Result<RpcValue, PhpThrow> {
+        std::rc::Rc::unwrap_or_clone(self).into_rpc_answer(failed)
+    }
+}
+
 /// Whether the stub of a class declares the parameters an adapter decodes its arguments against
 /// (`checked`, `None` for a hand-written adapter, which decodes whatever arrives): both are lists
 /// of the PHP types `php-decls/` spells.

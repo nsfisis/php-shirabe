@@ -587,7 +587,7 @@ impl ArrayLoader {
         config: &IndexMap<BString, PhpMixed>,
     ) -> anyhow::Result<()> {
         let name = BString::from(package.package().get_name());
-        let pretty_version = BString::from(package.package().get_pretty_version());
+        let pretty_version = package.package().get_pretty_version();
 
         for (r#type, opts) in SUPPORTED_LINK_TYPES.iter() {
             if let Some(entry) = config.get(B(r#type)) {
@@ -942,7 +942,7 @@ impl LoaderInterface for ArrayLoader {
             }
             let links = self.parse_links(
                 package.package().get_name(),
-                package.package().get_pretty_version(),
+                package.package().get_pretty_version().as_bstr(),
                 opts.method,
                 match entry.unwrap() {
                     PhpMixed::Array(arr) => arr.clone(),

@@ -50,11 +50,11 @@ impl ExecCommand {
         let local_bins_raw = composer_ref.get_package().get_binaries();
         let local_bins: Vec<BString> = if for_display {
             local_bins_raw
-                .into_iter()
+                .iter()
                 .map(|e| bformat!("{e} (local)"))
                 .collect()
         } else {
-            local_bins_raw
+            std::rc::Rc::unwrap_or_clone(local_bins_raw)
         };
 
         let mut binaries: Vec<BString> = Vec::new();

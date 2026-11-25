@@ -61,7 +61,7 @@ fn test_package_has_expected_marshalling_semantics() {
 
 #[test]
 fn test_get_target_dir() {
-    let mut package = Package::new(
+    let package = Package::new(
         BString::from("a"),
         BString::from("1.0.0.0"),
         BString::from("1.0"),

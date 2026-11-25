@@ -226,13 +226,15 @@ impl RequireCommand {
             root_package.set_dev_requires(links[B("require-dev")].clone())?;
 
             // extract stability flags & references as they weren't present when loading the unmodified composer.json
-            let references =
-                RootPackageLoader::extract_references(requirements, root_package.get_references());
+            let references = RootPackageLoader::extract_references(
+                requirements,
+                std::rc::Rc::unwrap_or_clone(root_package.get_references()),
+            );
             root_package.set_references(references);
             let stability_flags = RootPackageLoader::extract_stability_flags(
                 requirements,
                 bstr::BStr::new(&root_package.get_minimum_stability()),
-                root_package.get_stability_flags(),
+                std::rc::Rc::unwrap_or_clone(root_package.get_stability_flags()),
             );
             root_package.set_stability_flags(stability_flags);
         }

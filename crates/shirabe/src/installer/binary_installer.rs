@@ -189,7 +189,7 @@ impl BinaryInstaller {
     }
 
     fn get_binaries(&self, package: PackageInterfaceHandle) -> Vec<BString> {
-        package.get_binaries()
+        std::rc::Rc::unwrap_or_clone(package.get_binaries())
     }
 
     fn install_full_binaries(

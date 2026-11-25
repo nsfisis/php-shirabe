@@ -468,7 +468,9 @@ impl DownloaderInterface for FileDownloader {
                     .add_copy(
                         &url.processed,
                         &file_name,
-                        StreamContextOptions::from_array(package.get_transport_options())?,
+                        StreamContextOptions::from_array(std::rc::Rc::unwrap_or_clone(
+                            package.get_transport_options(),
+                        ))?,
                     )
                     .await;
                 match add_copy_result {
@@ -722,7 +724,7 @@ impl DownloaderInterface for FileDownloader {
 
         // Single files can not have a mode set like files in archives
         // so we make sure if the file is a binary that it is executable
-        for bin in package.get_binaries() {
+        for bin in package.get_binaries().iter() {
             let bin_path = std::path::PathBuf::from(path_from_bytes(&bformat!("{path}/{bin}")));
             if file_exists(&bin_path) && !is_executable(&bin_path) {
                 chmod(&bin_path, 0o777 & !umask());

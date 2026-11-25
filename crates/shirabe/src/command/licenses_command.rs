@@ -228,7 +228,7 @@ impl Command for LicensesCommand {
                         package.get_pretty_name()
                     };
                     let pkg_licenses = if let Some(complete_pkg) = package.as_complete_package() {
-                        complete_pkg.get_license()
+                        std::rc::Rc::unwrap_or_clone(complete_pkg.get_license())
                     } else {
                         vec![]
                     };
@@ -255,7 +255,7 @@ impl Command for LicensesCommand {
                     .iter()
                     .map(|package| {
                         let license = if let Some(complete_pkg) = package.as_complete_package() {
-                            complete_pkg.get_license()
+                            std::rc::Rc::unwrap_or_clone(complete_pkg.get_license())
                         } else {
                             vec![]
                         };
@@ -273,7 +273,7 @@ impl Command for LicensesCommand {
                 io.write(&JsonFile::encode(&LicensesJson {
                     name: root.get_pretty_name(),
                     version: root.get_full_pretty_version(true, DisplayMode::SourceRefIfDev),
-                    license: root.get_license(),
+                    license: std::rc::Rc::unwrap_or_clone(root.get_license()),
                     dependencies,
                 })?);
             }
@@ -281,7 +281,7 @@ impl Command for LicensesCommand {
                 let mut used_licenses: IndexMap<BString, i64> = IndexMap::new();
                 for package in &packages {
                     let mut licenses = if let Some(complete_pkg) = package.as_complete_package() {
-                        complete_pkg.get_license()
+                        std::rc::Rc::unwrap_or_clone(complete_pkg.get_license())
                     } else {
                         vec![]
                     };

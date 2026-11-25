@@ -15,7 +15,7 @@ fn test_bump_requirement() {
         let version_bumper = VersionBumper;
         let version_parser = VersionParser;
 
-        let mut package = Package::new(
+        let package = Package::new(
             BString::from("foo/bar"),
             bstr::BString::from(&version_parser.normalize(pretty_version, None).unwrap()[..]),
             pretty_version.to_php_string(),

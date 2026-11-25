@@ -306,10 +306,11 @@ impl PluginManager {
 
         // clear files autoload rules from the root package as the root dependencies are not
         // necessarily all present yet when booting this runtime autoloader
-        let mut root_package_autoloads = root_package.get_autoload();
+        let mut root_package_autoloads = std::rc::Rc::unwrap_or_clone(root_package.get_autoload());
         root_package_autoloads.insert("files".into(), PhpMixed::List(vec![]));
         root_package.set_autoload(root_package_autoloads);
-        let mut root_package_autoloads = root_package.get_dev_autoload();
+        let mut root_package_autoloads =
+            std::rc::Rc::unwrap_or_clone(root_package.get_dev_autoload());
         root_package_autoloads.insert("files".into(), PhpMixed::List(vec![]));
         root_package.set_dev_autoload(root_package_autoloads);
 

@@ -304,7 +304,7 @@ impl DownloaderInterface for PathDownloader {
         }
 
         // Get the transport options with default values
-        let mut transport_options = package.get_transport_options();
+        let mut transport_options = std::rc::Rc::unwrap_or_clone(package.get_transport_options());
         transport_options
             .entry("relative".into())
             .or_insert(PhpMixed::Bool(true));

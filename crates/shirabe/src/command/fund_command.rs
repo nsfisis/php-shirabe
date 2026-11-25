@@ -70,7 +70,7 @@ impl FundCommand {
             None => (b"".as_bstr(), pretty_name.as_bstr()),
         };
 
-        for funding_option in package.get_funding() {
+        for funding_option in package.get_funding().iter() {
             let url_val = funding_option.get(B("url")).and_then(|v| v.as_string());
             if url_val.is_none_or(|s| s.is_empty()) {
                 continue;

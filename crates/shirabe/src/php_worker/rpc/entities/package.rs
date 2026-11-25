@@ -27,7 +27,7 @@ php_entity! {
     handle: PackageInterfaceHandle,
     type_error: "a package",
     identity: |package| RcIdentity::of(package.as_rc()),
-    class_of: |package| Ok(match &*package.as_rc().borrow() {
+    class_of: |package| Ok(match &**package.as_rc() {
         AnyPackage::Package(_) => br"Composer\Package\Package",
         AnyPackage::CompletePackage(_) => br"Composer\Package\CompletePackage",
         AnyPackage::RootPackage(_) => br"Composer\Package\RootPackage",
@@ -66,14 +66,7 @@ php_entity! {
             instance: {
                 adapters: __php_binding_package_interface,
                 target: dyn PackageInterface,
-                borrow: |package| std::cell::Ref::map(
-                    package.as_rc().borrow(),
-                    AnyPackage::as_package_interface,
-                ),
-                borrow_mut: |package| std::cell::RefMut::map(
-                    package.as_rc().borrow_mut(),
-                    AnyPackage::as_package_interface_mut,
-                ),
+                deref: |package| package.as_rc().as_package_interface(),
             },
         },
         r"Composer\Package\CompletePackageInterface": {
@@ -84,24 +77,14 @@ php_entity! {
             instance: {
                 adapters: __php_binding_complete_package_interface,
                 target: dyn CompletePackageInterface,
-                borrow: |package| std::cell::Ref::map(package.as_rc().borrow(), |package| {
-                    package.as_complete_package_interface().expect(COMPLETE)
-                }),
-                borrow_mut: |package| std::cell::RefMut::map(package.as_rc().borrow_mut(), |package| {
-                    package.as_complete_package_interface_mut().expect(COMPLETE)
-                }),
+                deref: |package| package.as_rc().as_complete_package_interface().expect(COMPLETE),
             },
         },
         r"Composer\Package\RootPackageInterface": {
             instance: {
                 adapters: __php_binding_root_package_interface,
                 target: dyn RootPackageInterface,
-                borrow: |package| std::cell::Ref::map(package.as_rc().borrow(), |package| {
-                    package.as_root_package_interface().expect(ROOT)
-                }),
-                borrow_mut: |package| std::cell::RefMut::map(package.as_rc().borrow_mut(), |package| {
-                    package.as_root_package_interface_mut().expect(ROOT)
-                }),
+                deref: |package| package.as_rc().as_root_package_interface().expect(ROOT),
             },
         },
         r"Composer\Package\BasePackage": {
@@ -111,21 +94,14 @@ php_entity! {
             instance: {
                 adapters: __php_binding_package,
                 target: Package,
-                borrow_mut: |package| std::cell::RefMut::map(package.as_rc().borrow_mut(), |package| {
-                    package.as_package_mut().expect(REAL)
-                }),
+                deref: |package| package.as_rc().as_package().expect(REAL),
             },
         },
         r"Composer\Package\AliasPackage": {
             instance: {
                 adapters: __php_binding_alias_package,
                 target: AliasPackage,
-                borrow: |package| std::cell::Ref::map(package.as_rc().borrow(), |package| {
-                    package.as_alias_package().expect(ALIAS)
-                }),
-                borrow_mut: |package| std::cell::RefMut::map(package.as_rc().borrow_mut(), |package| {
-                    package.as_alias_package_mut().expect(ALIAS)
-                }),
+                deref: |package| package.as_rc().as_alias_package().expect(ALIAS),
             },
         },
     },
@@ -138,7 +114,7 @@ php_entity! {
 // `AnyPackage::dup` carries `BasePackage::__clone` (repository reset, id = -1) and the
 // `RootAliasPackage::__clone` override.
 fn clone_package(package: &PackageInterfaceHandle) -> Result<PackageInterfaceHandle, PhpThrow> {
-    let cloned = package.as_rc().borrow().dup();
+    let cloned = package.as_rc().dup();
     Ok(constructed(cloned))
 }
 
@@ -150,18 +126,13 @@ fn package_id(
     match access {
         PropertyAccess::Get { .. } => Ok(package
             .as_rc()
-            .borrow()
             .as_package_interface()
             .get_id()
             .to_rpc_value()),
         PropertyAccess::Isset { .. } => Ok(RpcValue::Bool(true)),
         PropertyAccess::Set { value, .. } => {
             let id = i64::from_rpc_value(value)?;
-            package
-                .as_rc()
-                .borrow_mut()
-                .as_package_interface_mut()
-                .set_id(id);
+            package.as_rc().as_package_interface().set_id(id);
             Ok(RpcValue::Null)
         }
         PropertyAccess::Unset { .. } => Err(PhpThrow::runtime(
@@ -171,9 +142,7 @@ fn package_id(
 }
 
 /// Hands a package to the child.
-pub(crate) fn package_value(
-    package: &std::rc::Rc<std::cell::RefCell<AnyPackage>>,
-) -> Result<RpcValue, PhpThrow> {
+pub(crate) fn package_value(package: &std::rc::Rc<AnyPackage>) -> Result<RpcValue, PhpThrow> {
     entity_value(&PackageInterfaceHandle::from_rc_unchecked(package.clone()))
 }
 
@@ -184,7 +153,7 @@ impl ToRpcValue for PackageInterfaceHandle {
 }
 
 fn constructed(package: AnyPackage) -> PackageInterfaceHandle {
-    PackageInterfaceHandle::from_rc_unchecked(std::rc::Rc::new(std::cell::RefCell::new(package)))
+    PackageInterfaceHandle::from_rc_unchecked(std::rc::Rc::new(package))
 }
 
 /// The members of `BasePackage` the Rust side has no counterpart of, computed from the package,
@@ -205,7 +174,6 @@ mod base_package {
         let provides = call.arg::<PhpMixed>(0)?.is_truthy();
         Ok(package
             .as_rc()
-            .borrow()
             .as_package_interface()
             .get_names(provides)
             .to_rpc_value())
@@ -217,7 +185,6 @@ mod base_package {
     ) -> Result<RpcValue, PhpThrow> {
         Ok(package
             .as_rc()
-            .borrow()
             .as_package_interface()
             .get_unique_name()
             .to_rpc_value())
@@ -231,7 +198,6 @@ mod base_package {
     ) -> Result<RpcValue, PhpThrow> {
         Ok(package
             .as_rc()
-            .borrow()
             .as_package_interface()
             .get_repository()
             .is_some_and(|repository| repository.is::<PlatformRepository>())
@@ -250,15 +216,11 @@ mod base_package {
         package: &PackageInterfaceHandle,
         _: &mut Call<'_>,
     ) -> Result<RpcValue, PhpThrow> {
-        Ok(stability_priority(
-            package
-                .as_rc()
-                .borrow()
-                .as_package_interface()
-                .get_stability(),
+        Ok(
+            stability_priority(package.as_rc().as_package_interface().get_stability())
+                .unwrap_or(STABILITY_STABLE)
+                .to_rpc_value(),
         )
-        .unwrap_or(STABILITY_STABLE)
-        .to_rpc_value())
     }
 }
 
@@ -282,8 +244,7 @@ mod complete_package {
         let value = call.arg::<BString>(0)?;
         package
             .as_rc()
-            .borrow_mut()
-            .as_complete_package_interface_mut()
+            .as_complete_package_interface()
             .expect(COMPLETE)
             .set_description(value);
         Ok(RpcValue::Null)
@@ -298,8 +259,7 @@ mod complete_package {
         let value = call.arg::<BString>(0)?;
         package
             .as_rc()
-            .borrow_mut()
-            .as_complete_package_interface_mut()
+            .as_complete_package_interface()
             .expect(COMPLETE)
             .set_homepage(value);
         Ok(RpcValue::Null)
@@ -314,8 +274,7 @@ mod complete_package {
         let value = call.arg::<BString>(0)?;
         package
             .as_rc()
-            .borrow_mut()
-            .as_complete_package_interface_mut()
+            .as_complete_package_interface()
             .expect(COMPLETE)
             .set_archive_name(value);
         Ok(RpcValue::Null)

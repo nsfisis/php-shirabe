@@ -42,8 +42,8 @@ impl SuggestedPackagesReporter {
 
     pub fn add_suggestions_from_package(&mut self, package: PackageInterfaceHandle) -> &mut Self {
         let source = package.get_pretty_name();
-        for (target, reason) in package.get_suggests() {
-            self.add_package(source.clone(), target, reason);
+        for (target, reason) in package.get_suggests().iter() {
+            self.add_package(source.clone(), target.clone(), reason.clone());
         }
 
         self

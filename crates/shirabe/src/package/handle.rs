@@ -32,17 +32,6 @@ impl AnyPackage {
         }
     }
 
-    pub fn as_package_interface_mut(&mut self) -> &mut (dyn PackageInterface + 'static) {
-        match self {
-            Self::Package(p) => p,
-            Self::CompletePackage(p) => p,
-            Self::RootPackage(p) => p,
-            Self::AliasPackage(p) => p,
-            Self::CompleteAliasPackage(p) => p,
-            Self::RootAliasPackage(p) => p,
-        }
-    }
-
     pub fn as_complete_package_interface(
         &self,
     ) -> Option<&(dyn CompletePackageInterface + 'static)> {
@@ -55,26 +44,14 @@ impl AnyPackage {
         }
     }
 
-    pub fn as_complete_package_interface_mut(
-        &mut self,
-    ) -> Option<&mut (dyn CompletePackageInterface + 'static)> {
-        match self {
-            Self::CompletePackage(p) => Some(p),
-            Self::RootPackage(p) => Some(p),
-            Self::CompleteAliasPackage(p) => Some(p),
-            Self::RootAliasPackage(p) => Some(p),
-            _ => None,
-        }
-    }
-
     /// The base `Package` of a real package variant, for the members `PackageInterface` does not
     /// carry (`Package`'s own setters, which the subclasses inherit). The public `__set_*` test
     /// hatches are built on top of it too.
-    pub(crate) fn as_package_mut(&mut self) -> Option<&mut Package> {
+    pub(crate) fn as_package(&self) -> Option<&Package> {
         match self {
             Self::Package(p) => Some(p),
-            Self::CompletePackage(p) => Some(&mut p.inner),
-            Self::RootPackage(p) => Some(&mut p.inner.inner),
+            Self::CompletePackage(p) => Some(&p.inner),
+            Self::RootPackage(p) => Some(&p.inner.inner),
             _ => None,
         }
     }
@@ -90,26 +67,7 @@ impl AnyPackage {
         }
     }
 
-    pub fn as_alias_package_mut(&mut self) -> Option<&mut AliasPackage> {
-        match self {
-            Self::AliasPackage(p) => Some(p),
-            Self::CompleteAliasPackage(p) => Some(&mut p.inner),
-            Self::RootAliasPackage(p) => Some(&mut p.inner.inner),
-            _ => None,
-        }
-    }
-
     pub fn as_root_package_interface(&self) -> Option<&(dyn RootPackageInterface + 'static)> {
-        match self {
-            Self::RootPackage(p) => Some(p),
-            Self::RootAliasPackage(p) => Some(p),
-            _ => None,
-        }
-    }
-
-    pub fn as_root_package_interface_mut(
-        &mut self,
-    ) -> Option<&mut (dyn RootPackageInterface + 'static)> {
         match self {
             Self::RootPackage(p) => Some(p),
             Self::RootAliasPackage(p) => Some(p),
@@ -178,58 +136,32 @@ impl AnyPackage {
     /// except for RootAliasPackage where PHP's `__clone` hook explicitly
     /// reseats `aliasOf` to a fresh clone. PHP's `BasePackage::__clone()`
     /// additionally resets `repository` to null and `id` to -1 on every
-    /// variant; that reset is inlined below via `take_repository()`/`id_mut()`.
+    /// variant; that reset is inlined below via `take_repository()`/`set_id()`.
     pub fn dup(&self) -> Self {
-        match self {
-            Self::Package(p) => {
-                let mut p = p.clone();
-                p.take_repository();
-                *p.id_mut() = -1;
-                Self::Package(p)
-            }
-            Self::CompletePackage(p) => {
-                let mut p = p.clone();
-                p.inner.take_repository();
-                *p.inner.id_mut() = -1;
-                Self::CompletePackage(p)
-            }
-            Self::RootPackage(p) => {
-                let mut p = p.clone();
-                p.inner.inner.take_repository();
-                *p.inner.inner.id_mut() = -1;
-                Self::RootPackage(p)
-            }
-            Self::AliasPackage(p) => {
-                let mut p = p.clone();
-                p.take_repository();
-                *p.id_mut() = -1;
-                Self::AliasPackage(p)
-            }
-            Self::CompleteAliasPackage(p) => {
-                let mut p = p.clone();
-                p.inner.take_repository();
-                *p.inner.id_mut() = -1;
-                Self::CompleteAliasPackage(p)
-            }
+        let cloned = match self {
             Self::RootAliasPackage(p) => {
                 // PHP's RootAliasPackage overrides `__clone()`:
                 //   parent::__clone();
                 //   $this->aliasOf = clone $this->aliasOf;
-                let new_alias_of_inner = p.alias_of.0.borrow().dup();
-                let new_alias_of_rc = std::rc::Rc::new(std::cell::RefCell::new(new_alias_of_inner));
-                let new_root = RootPackageHandle(new_alias_of_rc.clone());
-                let new_complete = CompletePackageHandle(new_alias_of_rc.clone());
-                let new_pkg = PackageHandle(new_alias_of_rc);
-
+                let new_alias_of_rc = std::rc::Rc::new(p.alias_of.0.dup());
                 let mut cloned = p.clone();
-                cloned.alias_of = new_root;
-                cloned.inner.alias_of = new_complete;
-                cloned.inner.inner.alias_of = new_pkg;
-                cloned.inner.inner.take_repository();
-                *cloned.inner.inner.id_mut() = -1;
+                cloned.alias_of = RootPackageHandle(new_alias_of_rc.clone());
+                cloned.inner.alias_of = CompletePackageHandle(new_alias_of_rc.clone());
+                cloned.inner.inner.alias_of = PackageHandle(new_alias_of_rc);
                 Self::RootAliasPackage(cloned)
             }
-        }
+            _ => self.clone(),
+        };
+        match &cloned {
+            Self::Package(p) => p.take_repository(),
+            Self::CompletePackage(p) => p.inner.take_repository(),
+            Self::RootPackage(p) => p.inner.inner.take_repository(),
+            Self::AliasPackage(p) => p.take_repository(),
+            Self::CompleteAliasPackage(p) => p.inner.take_repository(),
+            Self::RootAliasPackage(p) => p.inner.inner.take_repository(),
+        };
+        cloned.as_package_interface().set_id(-1);
+        cloned
     }
 }
 
@@ -245,7 +177,7 @@ macro_rules! delegate_package_interface_to_inner {
             fn get_names(&self, provides: bool) -> Vec<BString> {
                 self.$field.get_names(provides)
             }
-            fn set_id(&mut self, id: i64) {
+            fn set_id(&self, id: i64) {
                 self.$field.set_id(id);
             }
             fn get_id(&self) -> i64 {
@@ -260,10 +192,12 @@ macro_rules! delegate_package_interface_to_inner {
             fn get_target_dir(&self) -> Option<BString> {
                 self.$field.get_target_dir()
             }
-            fn get_extra(&self) -> indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed> {
+            fn get_extra(
+                &self,
+            ) -> std::rc::Rc<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>> {
                 self.$field.get_extra()
             }
-            fn set_installation_source(&mut self, r#type: Option<BString>) {
+            fn set_installation_source(&self, r#type: Option<BString>) {
                 self.$field.set_installation_source(r#type);
             }
             fn get_installation_source(&self) -> Option<BString> {
@@ -281,10 +215,10 @@ macro_rules! delegate_package_interface_to_inner {
             fn get_source_reference(&self) -> Option<BString> {
                 self.$field.get_source_reference()
             }
-            fn get_source_mirrors(&self) -> Option<Vec<crate::package::Mirror>> {
+            fn get_source_mirrors(&self) -> Option<std::rc::Rc<Vec<crate::package::Mirror>>> {
                 self.$field.get_source_mirrors()
             }
-            fn set_source_mirrors(&mut self, mirrors: Option<Vec<crate::package::Mirror>>) {
+            fn set_source_mirrors(&self, mirrors: Option<Vec<crate::package::Mirror>>) {
                 self.$field.set_source_mirrors(mirrors);
             }
             fn get_dist_type(&self) -> Option<BString> {
@@ -302,16 +236,16 @@ macro_rules! delegate_package_interface_to_inner {
             fn get_dist_sha1_checksum(&self) -> Option<BString> {
                 self.$field.get_dist_sha1_checksum()
             }
-            fn get_dist_mirrors(&self) -> Option<Vec<crate::package::Mirror>> {
+            fn get_dist_mirrors(&self) -> Option<std::rc::Rc<Vec<crate::package::Mirror>>> {
                 self.$field.get_dist_mirrors()
             }
-            fn set_dist_mirrors(&mut self, mirrors: Option<Vec<crate::package::Mirror>>) {
+            fn set_dist_mirrors(&self, mirrors: Option<Vec<crate::package::Mirror>>) {
                 self.$field.set_dist_mirrors(mirrors);
             }
-            fn get_version(&self) -> &BStr {
+            fn get_version(&self) -> BString {
                 self.$field.get_version()
             }
-            fn get_pretty_version(&self) -> &BStr {
+            fn get_pretty_version(&self) -> BString {
                 self.$field.get_pretty_version()
             }
             fn get_full_pretty_version(
@@ -324,7 +258,7 @@ macro_rules! delegate_package_interface_to_inner {
             fn get_release_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
                 self.$field.get_release_date()
             }
-            fn get_stability(&self) -> &BStr {
+            fn get_stability(&self) -> BString {
                 self.$field.get_stability()
             }
             fn get_requires(
@@ -352,29 +286,30 @@ macro_rules! delegate_package_interface_to_inner {
             ) -> std::rc::Rc<indexmap::IndexMap<BString, crate::package::Link>> {
                 self.$field.get_dev_requires()
             }
-            fn get_suggests(&self) -> indexmap::IndexMap<BString, BString> {
+            fn get_suggests(&self) -> std::rc::Rc<indexmap::IndexMap<BString, BString>> {
                 self.$field.get_suggests()
             }
             fn get_autoload(
                 &self,
-            ) -> indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed> {
+            ) -> std::rc::Rc<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>> {
                 self.$field.get_autoload()
             }
             fn get_dev_autoload(
                 &self,
-            ) -> indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed> {
+            ) -> std::rc::Rc<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>> {
                 self.$field.get_dev_autoload()
             }
-            fn get_include_paths(&self) -> Vec<BString> {
+            fn get_include_paths(&self) -> std::rc::Rc<Vec<BString>> {
                 self.$field.get_include_paths()
             }
             fn get_php_ext(
                 &self,
-            ) -> Option<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>> {
+            ) -> Option<std::rc::Rc<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>>>
+            {
                 self.$field.get_php_ext()
             }
             fn set_repository(
-                &mut self,
+                &self,
                 repository: crate::repository::RepositoryInterfaceHandle,
             ) -> anyhow::Result<()> {
                 self.$field.set_repository(repository)
@@ -382,7 +317,7 @@ macro_rules! delegate_package_interface_to_inner {
             fn get_repository(&self) -> Option<crate::repository::RepositoryInterfaceHandle> {
                 self.$field.get_repository()
             }
-            fn get_binaries(&self) -> Vec<BString> {
+            fn get_binaries(&self) -> std::rc::Rc<Vec<BString>> {
                 self.$field.get_binaries()
             }
             fn get_unique_name(&self) -> BString {
@@ -399,31 +334,31 @@ macro_rules! delegate_package_interface_to_inner {
             }
             fn get_transport_options(
                 &self,
-            ) -> indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed> {
+            ) -> std::rc::Rc<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>> {
                 self.$field.get_transport_options()
             }
             fn set_transport_options(
-                &mut self,
+                &self,
                 options: indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>,
             ) {
                 self.$field.set_transport_options(options);
             }
-            fn set_source_reference(&mut self, reference: Option<BString>) {
+            fn set_source_reference(&self, reference: Option<BString>) {
                 self.$field.set_source_reference(reference);
             }
-            fn set_source_url(&mut self, url: Option<BString>) {
+            fn set_source_url(&self, url: Option<BString>) {
                 self.$field.set_source_url(url);
             }
-            fn set_dist_url(&mut self, url: Option<BString>) {
+            fn set_dist_url(&self, url: Option<BString>) {
                 self.$field.set_dist_url(url);
             }
-            fn set_dist_type(&mut self, r#type: Option<BString>) {
+            fn set_dist_type(&self, r#type: Option<BString>) {
                 self.$field.set_dist_type(r#type);
             }
-            fn set_dist_reference(&mut self, reference: Option<BString>) {
+            fn set_dist_reference(&self, reference: Option<BString>) {
                 self.$field.set_dist_reference(reference);
             }
-            fn set_source_dist_references(&mut self, reference: BString) {
+            fn set_source_dist_references(&self, reference: BString) {
                 self.$field.set_source_dist_references(reference);
             }
         }
@@ -437,144 +372,241 @@ macro_rules! delegate_package_interface_to_inner {
 }
 pub(crate) use delegate_package_interface_to_inner;
 
+macro_rules! delegate_complete_package_interface_to_inner {
+    ($Type:ty, $field:ident) => {
+        impl crate::package::CompletePackageInterface for $Type {
+            fn get_scripts(&self) -> std::rc::Rc<indexmap::IndexMap<BString, Vec<BString>>> {
+                self.$field.get_scripts()
+            }
+
+            fn set_scripts(&self, scripts: indexmap::IndexMap<BString, Vec<BString>>) {
+                self.$field.set_scripts(scripts)
+            }
+
+            fn get_repositories(
+                &self,
+            ) -> std::rc::Rc<indexmap::IndexMap<BString, shirabe_php_shim::PhpMixed>> {
+                self.$field.get_repositories()
+            }
+
+            fn set_repositories(
+                &self,
+                repositories: indexmap::IndexMap<BString, shirabe_php_shim::PhpMixed>,
+            ) {
+                self.$field.set_repositories(repositories)
+            }
+
+            fn get_license(&self) -> std::rc::Rc<Vec<BString>> {
+                self.$field.get_license()
+            }
+
+            fn set_license(&self, license: Vec<BString>) {
+                self.$field.set_license(license)
+            }
+
+            fn get_keywords(&self) -> std::rc::Rc<Vec<BString>> {
+                self.$field.get_keywords()
+            }
+
+            fn set_keywords(&self, keywords: Vec<BString>) {
+                self.$field.set_keywords(keywords)
+            }
+
+            fn get_description(&self) -> Option<BString> {
+                self.$field.get_description()
+            }
+
+            fn set_description(&self, description: BString) {
+                self.$field.set_description(description)
+            }
+
+            fn get_homepage(&self) -> Option<BString> {
+                self.$field.get_homepage()
+            }
+
+            fn set_homepage(&self, homepage: BString) {
+                self.$field.set_homepage(homepage)
+            }
+
+            fn get_authors(&self) -> std::rc::Rc<Vec<indexmap::IndexMap<BString, BString>>> {
+                self.$field.get_authors()
+            }
+
+            fn set_authors(&self, authors: Vec<indexmap::IndexMap<BString, BString>>) {
+                self.$field.set_authors(authors)
+            }
+
+            fn get_support(&self) -> std::rc::Rc<indexmap::IndexMap<BString, BString>> {
+                self.$field.get_support()
+            }
+
+            fn set_support(&self, support: indexmap::IndexMap<BString, BString>) {
+                self.$field.set_support(support)
+            }
+
+            fn get_funding(
+                &self,
+            ) -> std::rc::Rc<Vec<indexmap::IndexMap<BString, shirabe_php_shim::PhpMixed>>> {
+                self.$field.get_funding()
+            }
+
+            fn set_funding(
+                &self,
+                funding: Vec<indexmap::IndexMap<BString, shirabe_php_shim::PhpMixed>>,
+            ) {
+                self.$field.set_funding(funding)
+            }
+
+            fn is_abandoned(&self) -> bool {
+                self.$field.is_abandoned()
+            }
+
+            fn get_replacement_package(&self) -> Option<BString> {
+                self.$field.get_replacement_package()
+            }
+
+            fn set_abandoned(&self, abandoned: shirabe_php_shim::PhpMixed) {
+                self.$field.set_abandoned(abandoned)
+            }
+
+            fn get_archive_name(&self) -> Option<BString> {
+                self.$field.get_archive_name()
+            }
+
+            fn set_archive_name(&self, name: BString) {
+                self.$field.set_archive_name(name)
+            }
+
+            fn get_archive_excludes(&self) -> std::rc::Rc<Vec<BString>> {
+                self.$field.get_archive_excludes()
+            }
+
+            fn set_archive_excludes(&self, excludes: Vec<BString>) {
+                self.$field.set_archive_excludes(excludes)
+            }
+
+            fn as_package_interface(&self) -> &dyn crate::package::PackageInterface {
+                self
+            }
+        }
+    };
+}
+pub(crate) use delegate_complete_package_interface_to_inner;
+
 macro_rules! impl_package_interface_handle {
     ($Handle:ty) => {
         impl $Handle {
             pub fn get_name(&self) -> BString {
-                self.0.borrow().as_package_interface().get_name().into()
+                self.0.as_package_interface().get_name().into()
             }
 
             pub fn get_pretty_name(&self) -> BString {
-                self.0
-                    .borrow()
-                    .as_package_interface()
-                    .get_pretty_name()
-                    .into()
+                self.0.as_package_interface().get_pretty_name().into()
             }
 
             pub fn get_names(&self, provides: bool) -> Vec<BString> {
-                self.0.borrow().as_package_interface().get_names(provides)
+                self.0.as_package_interface().get_names(provides)
             }
 
             pub fn set_id(&self, id: i64) {
-                self.0.borrow_mut().as_package_interface_mut().set_id(id);
+                self.0.as_package_interface().set_id(id);
             }
 
             pub fn get_id(&self) -> i64 {
-                self.0.borrow().as_package_interface().get_id()
+                self.0.as_package_interface().get_id()
             }
 
             /// PHP `BasePackage::$id` accessor; alias of [`get_id`](Self::get_id).
             pub fn id(&self) -> i64 {
-                self.0.borrow().as_package_interface().get_id()
+                self.0.as_package_interface().get_id()
             }
 
             pub fn is_dev(&self) -> bool {
-                self.0.borrow().as_package_interface().is_dev()
+                self.0.as_package_interface().is_dev()
             }
 
             pub fn get_type(&self) -> BString {
-                self.0.borrow().as_package_interface().get_type()
+                self.0.as_package_interface().get_type()
             }
 
             pub fn get_target_dir(&self) -> Option<BString> {
-                self.0.borrow().as_package_interface().get_target_dir()
+                self.0.as_package_interface().get_target_dir()
             }
 
             pub fn get_extra(
                 &self,
-            ) -> indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed> {
-                self.0.borrow().as_package_interface().get_extra()
+            ) -> std::rc::Rc<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>> {
+                self.0.as_package_interface().get_extra()
             }
 
             pub fn set_installation_source(&self, r#type: Option<BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_package_interface_mut()
+                    .as_package_interface()
                     .set_installation_source(r#type);
             }
 
             pub fn get_installation_source(&self) -> Option<BString> {
-                self.0
-                    .borrow()
-                    .as_package_interface()
-                    .get_installation_source()
+                self.0.as_package_interface().get_installation_source()
             }
 
             pub fn get_source_type(&self) -> Option<BString> {
-                self.0.borrow().as_package_interface().get_source_type()
+                self.0.as_package_interface().get_source_type()
             }
 
             pub fn get_source_url(&self) -> Option<BString> {
-                self.0.borrow().as_package_interface().get_source_url()
+                self.0.as_package_interface().get_source_url()
             }
 
             pub fn get_source_urls(&self) -> Vec<BString> {
-                self.0.borrow().as_package_interface().get_source_urls()
+                self.0.as_package_interface().get_source_urls()
             }
 
             pub fn get_source_reference(&self) -> Option<BString> {
-                self.0
-                    .borrow()
-                    .as_package_interface()
-                    .get_source_reference()
+                self.0.as_package_interface().get_source_reference()
             }
 
-            pub fn get_source_mirrors(&self) -> Option<Vec<crate::package::Mirror>> {
-                self.0.borrow().as_package_interface().get_source_mirrors()
+            pub fn get_source_mirrors(&self) -> Option<std::rc::Rc<Vec<crate::package::Mirror>>> {
+                self.0.as_package_interface().get_source_mirrors()
             }
 
             pub fn set_source_mirrors(&self, mirrors: Option<Vec<crate::package::Mirror>>) {
-                self.0
-                    .borrow_mut()
-                    .as_package_interface_mut()
-                    .set_source_mirrors(mirrors);
+                self.0.as_package_interface().set_source_mirrors(mirrors);
             }
 
             pub fn get_dist_type(&self) -> Option<BString> {
-                self.0.borrow().as_package_interface().get_dist_type()
+                self.0.as_package_interface().get_dist_type()
             }
 
             pub fn get_dist_url(&self) -> Option<BString> {
-                self.0.borrow().as_package_interface().get_dist_url()
+                self.0.as_package_interface().get_dist_url()
             }
 
             pub fn get_dist_urls(&self) -> Vec<BString> {
-                self.0.borrow().as_package_interface().get_dist_urls()
+                self.0.as_package_interface().get_dist_urls()
             }
 
             pub fn get_dist_reference(&self) -> Option<BString> {
-                self.0.borrow().as_package_interface().get_dist_reference()
+                self.0.as_package_interface().get_dist_reference()
             }
 
             pub fn get_dist_sha1_checksum(&self) -> Option<BString> {
-                self.0
-                    .borrow()
-                    .as_package_interface()
-                    .get_dist_sha1_checksum()
+                self.0.as_package_interface().get_dist_sha1_checksum()
             }
 
-            pub fn get_dist_mirrors(&self) -> Option<Vec<crate::package::Mirror>> {
-                self.0.borrow().as_package_interface().get_dist_mirrors()
+            pub fn get_dist_mirrors(&self) -> Option<std::rc::Rc<Vec<crate::package::Mirror>>> {
+                self.0.as_package_interface().get_dist_mirrors()
             }
 
             pub fn set_dist_mirrors(&self, mirrors: Option<Vec<crate::package::Mirror>>) {
-                self.0
-                    .borrow_mut()
-                    .as_package_interface_mut()
-                    .set_dist_mirrors(mirrors);
+                self.0.as_package_interface().set_dist_mirrors(mirrors);
             }
 
             pub fn get_version(&self) -> BString {
-                self.0.borrow().as_package_interface().get_version().into()
+                self.0.as_package_interface().get_version().into()
             }
 
             pub fn get_pretty_version(&self) -> BString {
-                self.0
-                    .borrow()
-                    .as_package_interface()
-                    .get_pretty_version()
-                    .into()
+                self.0.as_package_interface().get_pretty_version().into()
             }
 
             pub fn get_full_pretty_version(
@@ -583,191 +615,158 @@ macro_rules! impl_package_interface_handle {
                 display_mode: crate::package::DisplayMode,
             ) -> BString {
                 self.0
-                    .borrow()
                     .as_package_interface()
                     .get_full_pretty_version(truncate, display_mode)
             }
 
             pub fn get_release_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
-                self.0.borrow().as_package_interface().get_release_date()
+                self.0.as_package_interface().get_release_date()
             }
 
             pub fn get_stability(&self) -> BString {
-                self.0
-                    .borrow()
-                    .as_package_interface()
-                    .get_stability()
-                    .into()
+                self.0.as_package_interface().get_stability().into()
             }
 
             pub fn get_requires(
                 &self,
             ) -> std::rc::Rc<indexmap::IndexMap<BString, crate::package::Link>> {
-                self.0.borrow().as_package_interface().get_requires()
+                self.0.as_package_interface().get_requires()
             }
 
             pub fn get_conflicts(
                 &self,
             ) -> std::rc::Rc<indexmap::IndexMap<BString, crate::package::Link>> {
-                self.0.borrow().as_package_interface().get_conflicts()
+                self.0.as_package_interface().get_conflicts()
             }
 
             pub fn get_provides(
                 &self,
             ) -> std::rc::Rc<indexmap::IndexMap<BString, crate::package::Link>> {
-                self.0.borrow().as_package_interface().get_provides()
+                self.0.as_package_interface().get_provides()
             }
 
             pub fn get_replaces(
                 &self,
             ) -> std::rc::Rc<indexmap::IndexMap<BString, crate::package::Link>> {
-                self.0.borrow().as_package_interface().get_replaces()
+                self.0.as_package_interface().get_replaces()
             }
 
             pub fn get_dev_requires(
                 &self,
             ) -> std::rc::Rc<indexmap::IndexMap<BString, crate::package::Link>> {
-                self.0.borrow().as_package_interface().get_dev_requires()
+                self.0.as_package_interface().get_dev_requires()
             }
 
-            pub fn get_suggests(&self) -> indexmap::IndexMap<BString, BString> {
-                self.0.borrow().as_package_interface().get_suggests()
+            pub fn get_suggests(&self) -> std::rc::Rc<indexmap::IndexMap<BString, BString>> {
+                self.0.as_package_interface().get_suggests()
             }
 
             pub fn get_links_for_type(
                 &self,
                 link_type: &bstr::BStr,
             ) -> std::rc::Rc<indexmap::IndexMap<BString, crate::package::Link>> {
-                self.0
-                    .borrow()
-                    .as_package_interface()
-                    .get_links_for_type(link_type)
+                self.0.as_package_interface().get_links_for_type(link_type)
             }
 
             pub fn get_autoload(
                 &self,
-            ) -> indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed> {
-                self.0.borrow().as_package_interface().get_autoload()
+            ) -> std::rc::Rc<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>> {
+                self.0.as_package_interface().get_autoload()
             }
 
             pub fn get_dev_autoload(
                 &self,
-            ) -> indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed> {
-                self.0.borrow().as_package_interface().get_dev_autoload()
+            ) -> std::rc::Rc<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>> {
+                self.0.as_package_interface().get_dev_autoload()
             }
 
-            pub fn get_include_paths(&self) -> Vec<BString> {
-                self.0.borrow().as_package_interface().get_include_paths()
+            pub fn get_include_paths(&self) -> std::rc::Rc<Vec<BString>> {
+                self.0.as_package_interface().get_include_paths()
             }
 
             pub fn get_php_ext(
                 &self,
-            ) -> Option<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>> {
-                self.0.borrow().as_package_interface().get_php_ext()
+            ) -> Option<std::rc::Rc<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>>>
+            {
+                self.0.as_package_interface().get_php_ext()
             }
 
             pub fn set_repository(
                 &self,
                 repository: crate::repository::RepositoryInterfaceHandle,
             ) -> anyhow::Result<()> {
-                self.0
-                    .borrow_mut()
-                    .as_package_interface_mut()
-                    .set_repository(repository)
+                self.0.as_package_interface().set_repository(repository)
             }
 
             pub fn get_repository(&self) -> Option<crate::repository::RepositoryInterfaceHandle> {
-                self.0.borrow().as_package_interface().get_repository()
+                self.0.as_package_interface().get_repository()
             }
 
-            pub fn get_binaries(&self) -> Vec<BString> {
-                self.0.borrow().as_package_interface().get_binaries()
+            pub fn get_binaries(&self) -> std::rc::Rc<Vec<BString>> {
+                self.0.as_package_interface().get_binaries()
             }
 
             pub fn get_unique_name(&self) -> BString {
-                self.0.borrow().as_package_interface().get_unique_name()
+                self.0.as_package_interface().get_unique_name()
             }
 
             pub fn get_notification_url(&self) -> Option<BString> {
-                self.0
-                    .borrow()
-                    .as_package_interface()
-                    .get_notification_url()
+                self.0.as_package_interface().get_notification_url()
             }
 
             pub fn get_pretty_string(&self) -> BString {
-                self.0.borrow().as_package_interface().get_pretty_string()
+                self.0.as_package_interface().get_pretty_string()
             }
 
             pub fn is_default_branch(&self) -> bool {
-                self.0.borrow().as_package_interface().is_default_branch()
+                self.0.as_package_interface().is_default_branch()
             }
 
             pub fn get_transport_options(
                 &self,
-            ) -> indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed> {
-                self.0
-                    .borrow()
-                    .as_package_interface()
-                    .get_transport_options()
+            ) -> std::rc::Rc<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>> {
+                self.0.as_package_interface().get_transport_options()
             }
 
             pub fn set_transport_options(
                 &self,
                 options: indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>,
             ) {
-                self.0
-                    .borrow_mut()
-                    .as_package_interface_mut()
-                    .set_transport_options(options);
+                self.0.as_package_interface().set_transport_options(options);
             }
 
             pub fn set_source_reference(&self, reference: Option<BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_package_interface_mut()
+                    .as_package_interface()
                     .set_source_reference(reference);
             }
 
             pub fn set_source_url(&self, url: Option<BString>) {
-                self.0
-                    .borrow_mut()
-                    .as_package_interface_mut()
-                    .set_source_url(url);
+                self.0.as_package_interface().set_source_url(url);
             }
 
             pub fn set_dist_url(&self, url: Option<BString>) {
-                self.0
-                    .borrow_mut()
-                    .as_package_interface_mut()
-                    .set_dist_url(url);
+                self.0.as_package_interface().set_dist_url(url);
             }
 
             pub fn set_dist_type(&self, r#type: Option<BString>) {
-                self.0
-                    .borrow_mut()
-                    .as_package_interface_mut()
-                    .set_dist_type(r#type);
+                self.0.as_package_interface().set_dist_type(r#type);
             }
 
             pub fn set_dist_reference(&self, reference: Option<BString>) {
-                self.0
-                    .borrow_mut()
-                    .as_package_interface_mut()
-                    .set_dist_reference(reference);
+                self.0.as_package_interface().set_dist_reference(reference);
             }
 
             pub fn set_source_dist_references(&self, reference: BString) {
                 self.0
-                    .borrow_mut()
-                    .as_package_interface_mut()
+                    .as_package_interface()
                     .set_source_dist_references(reference);
             }
         }
 
         impl shirabe_php_shim::PhpDisplay for $Handle {
             fn fmt(&self, out: &mut BString) {
-                shirabe_php_shim::PhpDisplay::fmt(self.0.borrow().as_package_interface(), out);
+                shirabe_php_shim::PhpDisplay::fmt(self.0.as_package_interface(), out);
             }
         }
     };
@@ -776,9 +775,8 @@ macro_rules! impl_package_interface_handle {
 macro_rules! impl_complete_package_interface_handle {
     ($Handle:ty) => {
         impl $Handle {
-            pub fn get_scripts(&self) -> indexmap::IndexMap<BString, Vec<BString>> {
+            pub fn get_scripts(&self) -> std::rc::Rc<indexmap::IndexMap<BString, Vec<BString>>> {
                 self.0
-                    .borrow()
                     .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .get_scripts()
@@ -786,17 +784,15 @@ macro_rules! impl_complete_package_interface_handle {
 
             pub fn set_scripts(&self, scripts: indexmap::IndexMap<BString, Vec<BString>>) {
                 self.0
-                    .borrow_mut()
-                    .as_complete_package_interface_mut()
+                    .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .set_scripts(scripts);
             }
 
             pub fn get_repositories(
                 &self,
-            ) -> indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed> {
+            ) -> std::rc::Rc<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>> {
                 self.0
-                    .borrow()
                     .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .get_repositories()
@@ -807,15 +803,13 @@ macro_rules! impl_complete_package_interface_handle {
                 repositories: indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_complete_package_interface_mut()
+                    .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .set_repositories(repositories);
             }
 
-            pub fn get_license(&self) -> Vec<BString> {
+            pub fn get_license(&self) -> std::rc::Rc<Vec<BString>> {
                 self.0
-                    .borrow()
                     .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .get_license()
@@ -823,15 +817,13 @@ macro_rules! impl_complete_package_interface_handle {
 
             pub fn set_license(&self, license: Vec<BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_complete_package_interface_mut()
+                    .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .set_license(license);
             }
 
-            pub fn get_keywords(&self) -> Vec<BString> {
+            pub fn get_keywords(&self) -> std::rc::Rc<Vec<BString>> {
                 self.0
-                    .borrow()
                     .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .get_keywords()
@@ -839,15 +831,13 @@ macro_rules! impl_complete_package_interface_handle {
 
             pub fn set_keywords(&self, keywords: Vec<BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_complete_package_interface_mut()
+                    .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .set_keywords(keywords);
             }
 
             pub fn get_description(&self) -> Option<BString> {
                 self.0
-                    .borrow()
                     .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .get_description()
@@ -855,15 +845,13 @@ macro_rules! impl_complete_package_interface_handle {
 
             pub fn set_description(&self, description: BString) {
                 self.0
-                    .borrow_mut()
-                    .as_complete_package_interface_mut()
+                    .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .set_description(description);
             }
 
             pub fn get_homepage(&self) -> Option<BString> {
                 self.0
-                    .borrow()
                     .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .get_homepage()
@@ -871,15 +859,13 @@ macro_rules! impl_complete_package_interface_handle {
 
             pub fn set_homepage(&self, homepage: BString) {
                 self.0
-                    .borrow_mut()
-                    .as_complete_package_interface_mut()
+                    .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .set_homepage(homepage);
             }
 
-            pub fn get_authors(&self) -> Vec<indexmap::IndexMap<BString, BString>> {
+            pub fn get_authors(&self) -> std::rc::Rc<Vec<indexmap::IndexMap<BString, BString>>> {
                 self.0
-                    .borrow()
                     .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .get_authors()
@@ -887,15 +873,13 @@ macro_rules! impl_complete_package_interface_handle {
 
             pub fn set_authors(&self, authors: Vec<indexmap::IndexMap<BString, BString>>) {
                 self.0
-                    .borrow_mut()
-                    .as_complete_package_interface_mut()
+                    .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .set_authors(authors);
             }
 
-            pub fn get_support(&self) -> indexmap::IndexMap<BString, BString> {
+            pub fn get_support(&self) -> std::rc::Rc<indexmap::IndexMap<BString, BString>> {
                 self.0
-                    .borrow()
                     .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .get_support()
@@ -903,17 +887,16 @@ macro_rules! impl_complete_package_interface_handle {
 
             pub fn set_support(&self, support: indexmap::IndexMap<BString, BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_complete_package_interface_mut()
+                    .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .set_support(support);
             }
 
             pub fn get_funding(
                 &self,
-            ) -> Vec<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>> {
+            ) -> std::rc::Rc<Vec<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>>>
+            {
                 self.0
-                    .borrow()
                     .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .get_funding()
@@ -924,15 +907,13 @@ macro_rules! impl_complete_package_interface_handle {
                 funding: Vec<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_complete_package_interface_mut()
+                    .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .set_funding(funding);
             }
 
             pub fn is_abandoned(&self) -> bool {
                 self.0
-                    .borrow()
                     .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .is_abandoned()
@@ -940,7 +921,6 @@ macro_rules! impl_complete_package_interface_handle {
 
             pub fn get_replacement_package(&self) -> Option<BString> {
                 self.0
-                    .borrow()
                     .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .get_replacement_package()
@@ -948,15 +928,13 @@ macro_rules! impl_complete_package_interface_handle {
 
             pub fn set_abandoned(&self, abandoned: shirabe_php_shim::PhpMixed) {
                 self.0
-                    .borrow_mut()
-                    .as_complete_package_interface_mut()
+                    .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .set_abandoned(abandoned);
             }
 
             pub fn get_archive_name(&self) -> Option<BString> {
                 self.0
-                    .borrow()
                     .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .get_archive_name()
@@ -964,15 +942,13 @@ macro_rules! impl_complete_package_interface_handle {
 
             pub fn set_archive_name(&self, name: BString) {
                 self.0
-                    .borrow_mut()
-                    .as_complete_package_interface_mut()
+                    .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .set_archive_name(name);
             }
 
-            pub fn get_archive_excludes(&self) -> Vec<BString> {
+            pub fn get_archive_excludes(&self) -> std::rc::Rc<Vec<BString>> {
                 self.0
-                    .borrow()
                     .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .get_archive_excludes()
@@ -980,8 +956,7 @@ macro_rules! impl_complete_package_interface_handle {
 
             pub fn set_archive_excludes(&self, excludes: Vec<BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_complete_package_interface_mut()
+                    .as_complete_package_interface()
                     .expect("CompletePackage handle invariant")
                     .set_archive_excludes(excludes);
             }
@@ -992,9 +967,8 @@ macro_rules! impl_complete_package_interface_handle {
 macro_rules! impl_root_package_interface_handle {
     ($Handle:ty) => {
         impl $Handle {
-            pub fn get_aliases(&self) -> Vec<indexmap::IndexMap<BString, BString>> {
+            pub fn get_aliases(&self) -> std::rc::Rc<Vec<indexmap::IndexMap<BString, BString>>> {
                 self.0
-                    .borrow()
                     .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .get_aliases()
@@ -1002,23 +976,20 @@ macro_rules! impl_root_package_interface_handle {
 
             pub fn get_minimum_stability(&self) -> BString {
                 self.0
-                    .borrow()
                     .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .get_minimum_stability()
             }
 
-            pub fn get_stability_flags(&self) -> indexmap::IndexMap<BString, i64> {
+            pub fn get_stability_flags(&self) -> std::rc::Rc<indexmap::IndexMap<BString, i64>> {
                 self.0
-                    .borrow()
                     .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .get_stability_flags()
             }
 
-            pub fn get_references(&self) -> indexmap::IndexMap<BString, BString> {
+            pub fn get_references(&self) -> std::rc::Rc<indexmap::IndexMap<BString, BString>> {
                 self.0
-                    .borrow()
                     .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .get_references()
@@ -1026,7 +997,6 @@ macro_rules! impl_root_package_interface_handle {
 
             pub fn get_prefer_stable(&self) -> bool {
                 self.0
-                    .borrow()
                     .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .get_prefer_stable()
@@ -1034,9 +1004,8 @@ macro_rules! impl_root_package_interface_handle {
 
             pub fn get_config(
                 &self,
-            ) -> indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed> {
+            ) -> std::rc::Rc<indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>> {
                 self.0
-                    .borrow()
                     .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .get_config()
@@ -1047,8 +1016,7 @@ macro_rules! impl_root_package_interface_handle {
                 requires: indexmap::IndexMap<BString, crate::package::Link>,
             ) -> anyhow::Result<()> {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_requires(requires)
             }
@@ -1058,8 +1026,7 @@ macro_rules! impl_root_package_interface_handle {
                 dev_requires: indexmap::IndexMap<BString, crate::package::Link>,
             ) -> anyhow::Result<()> {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_dev_requires(dev_requires)
             }
@@ -1069,8 +1036,7 @@ macro_rules! impl_root_package_interface_handle {
                 conflicts: indexmap::IndexMap<BString, crate::package::Link>,
             ) -> anyhow::Result<()> {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_conflicts(conflicts)
             }
@@ -1080,8 +1046,7 @@ macro_rules! impl_root_package_interface_handle {
                 provides: indexmap::IndexMap<BString, crate::package::Link>,
             ) -> anyhow::Result<()> {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_provides(provides)
             }
@@ -1091,8 +1056,7 @@ macro_rules! impl_root_package_interface_handle {
                 replaces: indexmap::IndexMap<BString, crate::package::Link>,
             ) -> anyhow::Result<()> {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_replaces(replaces)
             }
@@ -1102,8 +1066,7 @@ macro_rules! impl_root_package_interface_handle {
                 autoload: indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_autoload(autoload);
             }
@@ -1113,32 +1076,28 @@ macro_rules! impl_root_package_interface_handle {
                 dev_autoload: indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_dev_autoload(dev_autoload);
             }
 
             pub fn set_stability_flags(&self, stability_flags: indexmap::IndexMap<BString, i64>) {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_stability_flags(stability_flags);
             }
 
             pub fn set_minimum_stability(&self, minimum_stability: BString) {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_minimum_stability(minimum_stability);
             }
 
             pub fn set_prefer_stable(&self, prefer_stable: bool) {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_prefer_stable(prefer_stable);
             }
@@ -1148,32 +1107,28 @@ macro_rules! impl_root_package_interface_handle {
                 config: indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_config(config);
             }
 
             pub fn set_references(&self, references: indexmap::IndexMap<BString, BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_references(references);
             }
 
             pub fn set_aliases(&self, aliases: Vec<indexmap::IndexMap<BString, BString>>) {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_aliases(aliases);
             }
 
             pub fn set_suggests(&self, suggests: indexmap::IndexMap<BString, BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_suggests(suggests);
             }
@@ -1183,8 +1138,7 @@ macro_rules! impl_root_package_interface_handle {
                 extra: indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_root_package_interface_mut()
+                    .as_root_package_interface()
                     .expect("RootPackage handle invariant")
                     .set_extra(extra);
             }
@@ -1201,8 +1155,7 @@ macro_rules! impl_real_package_test_setters {
                 requires: indexmap::IndexMap<BString, crate::package::Link>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_requires(requires);
             }
@@ -1213,8 +1166,7 @@ macro_rules! impl_real_package_test_setters {
                 dev_requires: indexmap::IndexMap<BString, crate::package::Link>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_dev_requires(dev_requires);
             }
@@ -1225,8 +1177,7 @@ macro_rules! impl_real_package_test_setters {
                 conflicts: indexmap::IndexMap<BString, crate::package::Link>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_conflicts(conflicts);
             }
@@ -1237,8 +1188,7 @@ macro_rules! impl_real_package_test_setters {
                 provides: indexmap::IndexMap<BString, crate::package::Link>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_provides(provides);
             }
@@ -1249,8 +1199,7 @@ macro_rules! impl_real_package_test_setters {
                 replaces: indexmap::IndexMap<BString, crate::package::Link>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_replaces(replaces);
             }
@@ -1261,8 +1210,7 @@ macro_rules! impl_real_package_test_setters {
                 extra: indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_extra(extra);
             }
@@ -1270,8 +1218,7 @@ macro_rules! impl_real_package_test_setters {
             /// For testing only: mirrors PHP `Package::setSuggests`.
             pub fn __set_suggests(&self, suggests: indexmap::IndexMap<BString, BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_suggests(suggests);
             }
@@ -1279,8 +1226,7 @@ macro_rules! impl_real_package_test_setters {
             /// For testing only: mirrors PHP `Package::setType`.
             pub fn __set_type(&self, r#type: BString) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_type(r#type);
             }
@@ -1288,8 +1234,7 @@ macro_rules! impl_real_package_test_setters {
             /// For testing only: mirrors PHP `Package::setBinaries`.
             pub fn __set_binaries(&self, binaries: Vec<BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_binaries(binaries);
             }
@@ -1297,8 +1242,7 @@ macro_rules! impl_real_package_test_setters {
             /// For testing only: mirrors PHP `Package::setSourceType`.
             pub fn __set_source_type(&self, r#type: Option<BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_source_type(r#type);
             }
@@ -1306,8 +1250,7 @@ macro_rules! impl_real_package_test_setters {
             /// For testing only: mirrors PHP `Package::setDistSha1Checksum`.
             pub fn __set_dist_sha1_checksum(&self, sha1checksum: Option<BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_dist_sha1_checksum(sha1checksum);
             }
@@ -1315,8 +1258,7 @@ macro_rules! impl_real_package_test_setters {
             /// For testing only: mirrors PHP `Package::setTargetDir`.
             pub fn __set_target_dir(&self, target_dir: Option<BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_target_dir(target_dir);
             }
@@ -1327,8 +1269,7 @@ macro_rules! impl_real_package_test_setters {
                 autoload: indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_autoload(autoload);
             }
@@ -1339,8 +1280,7 @@ macro_rules! impl_real_package_test_setters {
                 dev_autoload: indexmap::IndexMap<bstr::BString, shirabe_php_shim::PhpMixed>,
             ) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_dev_autoload(dev_autoload);
             }
@@ -1348,8 +1288,7 @@ macro_rules! impl_real_package_test_setters {
             /// For testing only: mirrors PHP `Package::setIncludePaths`.
             pub fn __set_include_paths(&self, include_paths: Vec<BString>) {
                 self.0
-                    .borrow_mut()
-                    .as_package_mut()
+                    .as_package()
                     .expect("real package handle invariant")
                     .set_include_paths(include_paths);
             }
@@ -1365,11 +1304,11 @@ impl_real_package_test_setters!(RootPackageHandle);
 macro_rules! impl_handle_common {
     ($Handle:ty) => {
         impl $Handle {
-            pub fn as_rc(&self) -> &std::rc::Rc<std::cell::RefCell<AnyPackage>> {
+            pub fn as_rc(&self) -> &std::rc::Rc<AnyPackage> {
                 &self.0
             }
 
-            pub fn from_rc_unchecked(rc: std::rc::Rc<std::cell::RefCell<AnyPackage>>) -> Self {
+            pub fn from_rc_unchecked(rc: std::rc::Rc<AnyPackage>) -> Self {
                 Self(rc)
             }
 
@@ -1387,9 +1326,7 @@ macro_rules! impl_handle_common {
             /// for the per-variant semantics (including the RootAliasPackage
             /// `__clone` hook).
             pub fn dup(other: &Self) -> Self {
-                Self(std::rc::Rc::new(std::cell::RefCell::new(
-                    other.0.borrow().dup(),
-                )))
+                Self(std::rc::Rc::new(other.0.dup()))
             }
         }
 
@@ -1421,7 +1358,7 @@ macro_rules! impl_handle_upcast {
 
 /// Shared reference to any package. Corresponds to PHP `PackageInterface`.
 #[derive(Debug, Clone)]
-pub struct PackageInterfaceHandle(std::rc::Rc<std::cell::RefCell<AnyPackage>>);
+pub struct PackageInterfaceHandle(std::rc::Rc<AnyPackage>);
 
 /// Shared reference to any package. Corresponds to PHP `BasePackage`.
 /// It is exactly the same as `PackageInterface` in Shirabe. It is only for mirroing PHP type
@@ -1430,35 +1367,35 @@ pub type BasePackageHandle = PackageInterfaceHandle;
 
 /// Shared reference to a complete package. Corresponds to PHP `CompletePackageInterface`.
 #[derive(Debug, Clone)]
-pub struct CompletePackageInterfaceHandle(std::rc::Rc<std::cell::RefCell<AnyPackage>>);
+pub struct CompletePackageInterfaceHandle(std::rc::Rc<AnyPackage>);
 
 /// Shared reference to a root package. Corresponds to PHP `RootPackageInterface`.
 #[derive(Debug, Clone)]
-pub struct RootPackageInterfaceHandle(std::rc::Rc<std::cell::RefCell<AnyPackage>>);
+pub struct RootPackageInterfaceHandle(std::rc::Rc<AnyPackage>);
 
 /// Shared reference to a real (non-alias) package. Corresponds to PHP `Package`.
 #[derive(Debug, Clone)]
-pub struct PackageHandle(std::rc::Rc<std::cell::RefCell<AnyPackage>>);
+pub struct PackageHandle(std::rc::Rc<AnyPackage>);
 
 /// Shared reference to a real complete package. Corresponds to PHP `CompletePackage`.
 #[derive(Debug, Clone)]
-pub struct CompletePackageHandle(std::rc::Rc<std::cell::RefCell<AnyPackage>>);
+pub struct CompletePackageHandle(std::rc::Rc<AnyPackage>);
 
 /// Shared reference to a real root package. Corresponds to PHP `RootPackage`.
 #[derive(Debug, Clone)]
-pub struct RootPackageHandle(std::rc::Rc<std::cell::RefCell<AnyPackage>>);
+pub struct RootPackageHandle(std::rc::Rc<AnyPackage>);
 
 /// Shared reference to an alias package. Corresponds to PHP `AliasPackage`.
 #[derive(Debug, Clone)]
-pub struct AliasPackageHandle(std::rc::Rc<std::cell::RefCell<AnyPackage>>);
+pub struct AliasPackageHandle(std::rc::Rc<AnyPackage>);
 
 /// Shared reference to a complete alias package. Corresponds to PHP `CompleteAliasPackage`.
 #[derive(Debug, Clone)]
-pub struct CompleteAliasPackageHandle(std::rc::Rc<std::cell::RefCell<AnyPackage>>);
+pub struct CompleteAliasPackageHandle(std::rc::Rc<AnyPackage>);
 
 /// Shared reference to a root alias package. Corresponds to PHP `RootAliasPackage`.
 #[derive(Debug, Clone)]
-pub struct RootAliasPackageHandle(std::rc::Rc<std::cell::RefCell<AnyPackage>>);
+pub struct RootAliasPackageHandle(std::rc::Rc<AnyPackage>);
 
 impl_handle_common!(PackageInterfaceHandle);
 impl_handle_common!(CompletePackageInterfaceHandle);
@@ -1526,7 +1463,6 @@ macro_rules! impl_handle_downcasts {
             /// PHP `$p instanceof AliasPackage`.
             pub fn as_alias(&self) -> Option<AliasPackageHandle> {
                 self.0
-                    .borrow()
                     .is_alias()
                     .then(|| AliasPackageHandle(self.0.clone()))
             }
@@ -1534,7 +1470,6 @@ macro_rules! impl_handle_downcasts {
             /// PHP `$p instanceof CompletePackageInterface`.
             pub fn as_complete(&self) -> Option<CompletePackageInterfaceHandle> {
                 self.0
-                    .borrow()
                     .is_complete()
                     .then(|| CompletePackageInterfaceHandle(self.0.clone()))
             }
@@ -1542,23 +1477,18 @@ macro_rules! impl_handle_downcasts {
             /// PHP `$p instanceof RootPackageInterface`.
             pub fn as_root(&self) -> Option<RootPackageInterfaceHandle> {
                 self.0
-                    .borrow()
                     .is_root()
                     .then(|| RootPackageInterfaceHandle(self.0.clone()))
             }
 
             /// PHP `$p instanceof Package` (real, non-alias).
             pub fn as_package(&self) -> Option<PackageHandle> {
-                self.0
-                    .borrow()
-                    .is_real()
-                    .then(|| PackageHandle(self.0.clone()))
+                self.0.is_real().then(|| PackageHandle(self.0.clone()))
             }
 
             /// PHP `$p instanceof CompletePackage` (real).
             pub fn as_complete_package(&self) -> Option<CompletePackageHandle> {
                 self.0
-                    .borrow()
                     .is_complete_real()
                     .then(|| CompletePackageHandle(self.0.clone()))
             }
@@ -1566,7 +1496,6 @@ macro_rules! impl_handle_downcasts {
             /// PHP `$p instanceof RootPackage` (real).
             pub fn as_root_package(&self) -> Option<RootPackageHandle> {
                 self.0
-                    .borrow()
                     .is_root_real()
                     .then(|| RootPackageHandle(self.0.clone()))
             }
@@ -1574,7 +1503,6 @@ macro_rules! impl_handle_downcasts {
             /// PHP `$p instanceof CompleteAliasPackage`.
             pub fn as_complete_alias_package(&self) -> Option<CompleteAliasPackageHandle> {
                 self.0
-                    .borrow()
                     .is_complete_alias()
                     .then(|| CompleteAliasPackageHandle(self.0.clone()))
             }
@@ -1582,13 +1510,12 @@ macro_rules! impl_handle_downcasts {
             /// PHP `$p instanceof RootAliasPackage`.
             pub fn as_root_alias_package(&self) -> Option<RootAliasPackageHandle> {
                 self.0
-                    .borrow()
                     .is_root_alias()
                     .then(|| RootAliasPackageHandle(self.0.clone()))
             }
 
             pub fn is_alias(&self) -> bool {
-                self.0.borrow().is_alias()
+                self.0.is_alias()
             }
         }
     };
@@ -1612,9 +1539,7 @@ impl PackageInterfaceHandle {
 
 impl PackageHandle {
     pub fn from_package(package: Package) -> Self {
-        Self(std::rc::Rc::new(std::cell::RefCell::new(
-            AnyPackage::Package(package),
-        )))
+        Self(std::rc::Rc::new(AnyPackage::Package(package)))
     }
 
     pub fn new(name: BString, version: BString, pretty_version: BString) -> Self {
@@ -1624,9 +1549,7 @@ impl PackageHandle {
 
 impl CompletePackageHandle {
     pub fn from_complete_package(package: CompletePackage) -> Self {
-        Self(std::rc::Rc::new(std::cell::RefCell::new(
-            AnyPackage::CompletePackage(package),
-        )))
+        Self(std::rc::Rc::new(AnyPackage::CompletePackage(package)))
     }
 
     pub fn new(name: BString, version: BString, pretty_version: BString) -> Self {
@@ -1634,7 +1557,7 @@ impl CompletePackageHandle {
     }
 
     pub fn set_release_date(&self, release_date: Option<chrono::DateTime<chrono::FixedOffset>>) {
-        match &mut *self.0.borrow_mut() {
+        match &*self.0 {
             AnyPackage::CompletePackage(p) => p.set_release_date(release_date),
             _ => unreachable!("CompletePackageHandle invariant"),
         }
@@ -1643,9 +1566,7 @@ impl CompletePackageHandle {
 
 impl RootPackageHandle {
     pub fn from_root_package(package: RootPackage) -> Self {
-        Self(std::rc::Rc::new(std::cell::RefCell::new(
-            AnyPackage::RootPackage(package),
-        )))
+        Self(std::rc::Rc::new(AnyPackage::RootPackage(package)))
     }
 
     pub fn new(name: BString, version: BString, pretty_version: BString) -> Self {
@@ -1653,14 +1574,14 @@ impl RootPackageHandle {
     }
 
     pub fn replace_version(&self, version: BString, pretty_version: BString) {
-        match &mut *self.0.borrow_mut() {
+        match &*self.0 {
             AnyPackage::RootPackage(p) => p.replace_version(version, pretty_version),
             _ => unreachable!("RootPackageHandle invariant"),
         }
     }
 
     pub fn set_release_date(&self, release_date: Option<chrono::DateTime<chrono::FixedOffset>>) {
-        match &mut *self.0.borrow_mut() {
+        match &*self.0 {
             AnyPackage::RootPackage(p) => p.set_release_date(release_date),
             _ => unreachable!("RootPackageHandle invariant"),
         }
@@ -1669,9 +1590,7 @@ impl RootPackageHandle {
 
 impl AliasPackageHandle {
     pub fn from_alias_package(package: AliasPackage) -> Self {
-        Self(std::rc::Rc::new(std::cell::RefCell::new(
-            AnyPackage::AliasPackage(package),
-        )))
+        Self(std::rc::Rc::new(AnyPackage::AliasPackage(package)))
     }
 
     pub fn new(
@@ -1688,7 +1607,7 @@ impl AliasPackageHandle {
 
     /// PHP `getAliasOf()`. The aliased package is always real.
     pub fn get_alias_of(&self) -> PackageHandle {
-        match &*self.0.borrow() {
+        match &*self.0 {
             AnyPackage::AliasPackage(p) => p.alias_of.clone(),
             AnyPackage::CompleteAliasPackage(p) => PackageHandle::from(p.alias_of.clone()),
             AnyPackage::RootAliasPackage(p) => PackageHandle::from(p.alias_of.clone()),
@@ -1697,7 +1616,7 @@ impl AliasPackageHandle {
     }
 
     pub fn set_root_package_alias(&self, value: bool) {
-        match &mut *self.0.borrow_mut() {
+        match &*self.0 {
             AnyPackage::AliasPackage(p) => p.set_root_package_alias(value),
             AnyPackage::CompleteAliasPackage(p) => p.set_root_package_alias(value),
             AnyPackage::RootAliasPackage(p) => p.set_root_package_alias(value),
@@ -1706,7 +1625,7 @@ impl AliasPackageHandle {
     }
 
     pub fn is_root_package_alias(&self) -> bool {
-        match &*self.0.borrow() {
+        match &*self.0 {
             AnyPackage::AliasPackage(p) => p.is_root_package_alias(),
             AnyPackage::CompleteAliasPackage(p) => p.is_root_package_alias(),
             AnyPackage::RootAliasPackage(p) => p.is_root_package_alias(),
@@ -1715,7 +1634,7 @@ impl AliasPackageHandle {
     }
 
     pub fn has_self_version_requires(&self) -> bool {
-        match &*self.0.borrow() {
+        match &*self.0 {
             AnyPackage::AliasPackage(p) => p.has_self_version_requires(),
             AnyPackage::CompleteAliasPackage(p) => p.has_self_version_requires(),
             AnyPackage::RootAliasPackage(p) => p.has_self_version_requires(),
@@ -1726,9 +1645,7 @@ impl AliasPackageHandle {
 
 impl CompleteAliasPackageHandle {
     pub fn from_complete_alias_package(package: CompleteAliasPackage) -> Self {
-        Self(std::rc::Rc::new(std::cell::RefCell::new(
-            AnyPackage::CompleteAliasPackage(package),
-        )))
+        Self(std::rc::Rc::new(AnyPackage::CompleteAliasPackage(package)))
     }
 
     pub fn new(
@@ -1743,7 +1660,7 @@ impl CompleteAliasPackageHandle {
 
     /// PHP `getAliasOf()` narrowed to `CompletePackage`.
     pub fn get_alias_of(&self) -> CompletePackageHandle {
-        match &*self.0.borrow() {
+        match &*self.0 {
             AnyPackage::CompleteAliasPackage(p) => p.alias_of.clone(),
             AnyPackage::RootAliasPackage(p) => CompletePackageHandle::from(p.alias_of.clone()),
             _ => unreachable!("CompleteAliasPackageHandle invariant violated"),
@@ -1751,7 +1668,7 @@ impl CompleteAliasPackageHandle {
     }
 
     pub fn set_root_package_alias(&self, value: bool) {
-        match &mut *self.0.borrow_mut() {
+        match &*self.0 {
             AnyPackage::CompleteAliasPackage(p) => p.set_root_package_alias(value),
             AnyPackage::RootAliasPackage(p) => p.set_root_package_alias(value),
             _ => unreachable!("CompleteAliasPackageHandle invariant violated"),
@@ -1761,9 +1678,7 @@ impl CompleteAliasPackageHandle {
 
 impl RootAliasPackageHandle {
     pub fn from_root_alias_package(package: RootAliasPackage) -> Self {
-        Self(std::rc::Rc::new(std::cell::RefCell::new(
-            AnyPackage::RootAliasPackage(package),
-        )))
+        Self(std::rc::Rc::new(AnyPackage::RootAliasPackage(package)))
     }
 
     pub fn new(
@@ -1780,7 +1695,7 @@ impl RootAliasPackageHandle {
 
     /// PHP `getAliasOf()` narrowed to `RootPackage`.
     pub fn get_alias_of(&self) -> RootPackageHandle {
-        match &*self.0.borrow() {
+        match &*self.0 {
             AnyPackage::RootAliasPackage(p) => p.alias_of.clone(),
             _ => unreachable!("RootAliasPackageHandle invariant violated"),
         }

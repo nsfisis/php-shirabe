@@ -159,7 +159,11 @@ impl LockTransaction {
 
             if present_package.as_package().is_some() {
                 present_package.set_source_url(package.get_source_url());
-                present_package.set_source_mirrors(package.get_source_mirrors());
+                present_package.set_source_mirrors(
+                    package
+                        .get_source_mirrors()
+                        .map(std::rc::Rc::unwrap_or_clone),
+                );
             }
 
             if present_package.get_dist_type() != package.get_dist_type() {
@@ -198,7 +202,8 @@ impl LockTransaction {
                 );
                 present_package.set_dist_url(Some(new_dist_url));
             }
-            present_package.set_dist_mirrors(package.get_dist_mirrors());
+            present_package
+                .set_dist_mirrors(package.get_dist_mirrors().map(std::rc::Rc::unwrap_or_clone));
 
             return present_package.clone();
         }

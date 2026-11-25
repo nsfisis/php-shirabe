@@ -1,6 +1,6 @@
 //! ref: composer/src/Composer/Package/BasePackage.php sha1:a9d85c796bc6f6bddfda2d83848bee03e9a97f1c
 
-use crate::package::{AliasPackage, DisplayMode, Link, PackageInterface};
+use crate::package::{DisplayMode, Link, PackageInterface};
 use crate::repository::{PlatformRepository, RepositoryInterfaceHandle};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -77,18 +77,10 @@ pub const STABILITY_DEV: i64 = 20;
 
 pub trait BasePackage: PackageInterface {
     fn id(&self) -> i64;
-    fn id_mut(&mut self) -> &mut i64;
     fn name(&self) -> &BStr;
-    fn name_mut(&mut self) -> &mut BString;
     fn pretty_name(&self) -> &BStr;
-    fn pretty_name_mut(&mut self) -> &mut BString;
     fn repository_opt(&self) -> Option<RepositoryInterfaceHandle>;
-    fn set_repository_box(&mut self, repository: RepositoryInterfaceHandle);
-    fn take_repository(&mut self) -> Option<RepositoryInterfaceHandle>;
-
-    fn as_alias_package_mut(&mut self) -> Option<&mut AliasPackage> {
-        None
-    }
+    fn take_repository(&self) -> Option<RepositoryInterfaceHandle>;
 
     fn is_platform(&self) -> bool {
         self.repository_opt()
@@ -104,7 +96,7 @@ pub trait BasePackage: PackageInterface {
                     && (self.get_source_type().unwrap_or_default() != ""
                         || self.get_dist_reference().unwrap_or_default() == "")))
         {
-            return BString::from(self.get_pretty_version());
+            return self.get_pretty_version();
         }
 
         let reference: Option<BString> = match display_mode {
@@ -120,7 +112,7 @@ pub trait BasePackage: PackageInterface {
         };
 
         let reference = match reference {
-            None => return BString::from(self.get_pretty_version()),
+            None => return self.get_pretty_version(),
             Some(r) => r,
         };
 

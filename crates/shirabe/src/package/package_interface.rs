@@ -37,7 +37,7 @@ pub trait PackageInterface: std::fmt::Debug + PhpDisplay {
     fn get_names(&self, provides: bool) -> Vec<BString>;
 
     /// Allows the solver to set an id for this package to refer to it.
-    fn set_id(&mut self, id: i64);
+    fn set_id(&self, id: i64);
 
     /// Retrieves the package's id set through setId
     fn get_id(&self) -> i64;
@@ -52,10 +52,10 @@ pub trait PackageInterface: std::fmt::Debug + PhpDisplay {
     fn get_target_dir(&self) -> Option<BString>;
 
     /// Returns the package extra data
-    fn get_extra(&self) -> IndexMap<BString, PhpMixed>;
+    fn get_extra(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>>;
 
     /// Sets source from which this package was installed (source/dist).
-    fn set_installation_source(&mut self, r#type: Option<BString>);
+    fn set_installation_source(&self, r#type: Option<BString>);
 
     /// Returns source from which this package was installed (source/dist).
     fn get_installation_source(&self) -> Option<BString>;
@@ -73,9 +73,9 @@ pub trait PackageInterface: std::fmt::Debug + PhpDisplay {
     fn get_source_reference(&self) -> Option<BString>;
 
     /// Returns the source mirrors of this package
-    fn get_source_mirrors(&self) -> Option<Vec<Mirror>>;
+    fn get_source_mirrors(&self) -> Option<std::rc::Rc<Vec<Mirror>>>;
 
-    fn set_source_mirrors(&mut self, mirrors: Option<Vec<Mirror>>);
+    fn set_source_mirrors(&self, mirrors: Option<Vec<Mirror>>);
 
     /// Returns the type of the distribution archive of this version, e.g. zip, tarball
     fn get_dist_type(&self) -> Option<BString>;
@@ -95,15 +95,15 @@ pub trait PackageInterface: std::fmt::Debug + PhpDisplay {
     fn get_dist_sha1_checksum(&self) -> Option<BString>;
 
     /// Returns the dist mirrors of this package
-    fn get_dist_mirrors(&self) -> Option<Vec<Mirror>>;
+    fn get_dist_mirrors(&self) -> Option<std::rc::Rc<Vec<Mirror>>>;
 
-    fn set_dist_mirrors(&mut self, mirrors: Option<Vec<Mirror>>);
+    fn set_dist_mirrors(&self, mirrors: Option<Vec<Mirror>>);
 
     /// Returns the version of this package
-    fn get_version(&self) -> &BStr;
+    fn get_version(&self) -> BString;
 
     /// Returns the pretty (i.e. non-normalized) version string of this package
-    fn get_pretty_version(&self) -> &BStr;
+    fn get_pretty_version(&self) -> BString;
 
     /// Returns the pretty version string plus a git or hg commit hash of this package
     fn get_full_pretty_version(&self, truncate: bool, display_mode: DisplayMode) -> BString;
@@ -112,7 +112,7 @@ pub trait PackageInterface: std::fmt::Debug + PhpDisplay {
     fn get_release_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>>;
 
     /// Returns the stability of this package: one of (dev, alpha, beta, RC, stable)
-    fn get_stability(&self) -> &BStr;
+    fn get_stability(&self) -> BString;
 
     /// Returns a set of links to packages which need to be installed before
     /// this package can be installed
@@ -136,7 +136,7 @@ pub trait PackageInterface: std::fmt::Debug + PhpDisplay {
 
     /// Returns a set of package names and reasons why they are useful in
     /// combination with this package.
-    fn get_suggests(&self) -> IndexMap<BString, BString>;
+    fn get_suggests(&self) -> std::rc::Rc<IndexMap<BString, BString>>;
 
     /// Stands in for PHP's `$package->{'get'.ucfirst($linkType)}()`, so `link_type` is one of the
     /// `Link::TYPE_*` values.
@@ -162,7 +162,7 @@ pub trait PackageInterface: std::fmt::Debug + PhpDisplay {
     ///
     /// Type is either "psr-4", "psr-0", "classmap" or "files". Namespaces are mapped to
     /// directories for autoloading using the type specified.
-    fn get_autoload(&self) -> IndexMap<BString, PhpMixed>;
+    fn get_autoload(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>>;
 
     /// Returns an associative array of dev autoloading rules
     ///
@@ -170,23 +170,23 @@ pub trait PackageInterface: std::fmt::Debug + PhpDisplay {
     ///
     /// Type is either "psr-4", "psr-0", "classmap" or "files". Namespaces are mapped to
     /// directories for autoloading using the type specified.
-    fn get_dev_autoload(&self) -> IndexMap<BString, PhpMixed>;
+    fn get_dev_autoload(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>>;
 
     /// Returns a list of directories which should get added to PHP's
     /// include path.
-    fn get_include_paths(&self) -> Vec<BString>;
+    fn get_include_paths(&self) -> std::rc::Rc<Vec<BString>>;
 
     /// Returns the settings for php extension packages
-    fn get_php_ext(&self) -> Option<IndexMap<BString, PhpMixed>>;
+    fn get_php_ext(&self) -> Option<std::rc::Rc<IndexMap<BString, PhpMixed>>>;
 
     /// Stores a reference to the repository that owns the package
-    fn set_repository(&mut self, repository: RepositoryInterfaceHandle) -> anyhow::Result<()>;
+    fn set_repository(&self, repository: RepositoryInterfaceHandle) -> anyhow::Result<()>;
 
     /// Returns a reference to the repository that owns the package
     fn get_repository(&self) -> Option<RepositoryInterfaceHandle>;
 
     /// Returns the package binaries
-    fn get_binaries(&self) -> Vec<BString>;
+    fn get_binaries(&self) -> std::rc::Rc<Vec<BString>>;
 
     /// Returns package unique name, constructed from name and version.
     fn get_unique_name(&self) -> BString;
@@ -200,23 +200,23 @@ pub trait PackageInterface: std::fmt::Debug + PhpDisplay {
     fn is_default_branch(&self) -> bool;
 
     /// Returns a list of options to download package dist files
-    fn get_transport_options(&self) -> IndexMap<BString, PhpMixed>;
+    fn get_transport_options(&self) -> std::rc::Rc<IndexMap<BString, PhpMixed>>;
 
     /// Configures the list of options to download package dist files
-    fn set_transport_options(&mut self, options: IndexMap<BString, PhpMixed>);
+    fn set_transport_options(&self, options: IndexMap<BString, PhpMixed>);
 
-    fn set_source_reference(&mut self, reference: Option<BString>);
+    fn set_source_reference(&self, reference: Option<BString>);
 
-    fn set_source_url(&mut self, url: Option<BString>);
+    fn set_source_url(&self, url: Option<BString>);
 
-    fn set_dist_url(&mut self, url: Option<BString>);
+    fn set_dist_url(&self, url: Option<BString>);
 
-    fn set_dist_type(&mut self, r#type: Option<BString>);
+    fn set_dist_type(&self, r#type: Option<BString>);
 
-    fn set_dist_reference(&mut self, reference: Option<BString>);
+    fn set_dist_reference(&self, reference: Option<BString>);
 
     /// Set dist and source references and update dist URL for ones that contain a reference
-    fn set_source_dist_references(&mut self, reference: BString);
+    fn set_source_dist_references(&self, reference: BString);
 
     fn as_alias_package(&self) -> Option<&AliasPackage> {
         None

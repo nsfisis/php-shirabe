@@ -669,7 +669,7 @@ impl EventDispatcher {
                             .get_package()
                             .get_binaries();
                         if !possible_local_binaries.is_empty() {
-                            for local_exec in &possible_local_binaries {
+                            for local_exec in possible_local_binaries.iter() {
                                 if preg_is_match(
                                     bformat!("{{\\b{}$}}", preg_quote(&callable_str, None)),
                                     local_exec,
