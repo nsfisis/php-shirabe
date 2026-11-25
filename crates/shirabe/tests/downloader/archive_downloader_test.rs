@@ -40,7 +40,7 @@ fn get_archive_downloader(vendor_dir: Option<&BStr>) -> FileDownloader {
     }
     let config = std::rc::Rc::new(config);
 
-    let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(
+    let http_downloader = std::rc::Rc::new(
         HttpDownloader::new(
             io.clone(),
             config.clone(),
@@ -48,7 +48,7 @@ fn get_archive_downloader(vendor_dir: Option<&BStr>) -> FileDownloader {
             false,
         )
         .unwrap(),
-    ));
+    );
 
     FileDownloader::new(io, config, http_downloader, None, None, None, None).unwrap()
 }

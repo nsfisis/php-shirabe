@@ -64,7 +64,7 @@ enum GithubRateLimit {
 pub struct DiagnoseCommand {
     base_command_data: BaseCommandData,
 
-    http_downloader: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>>,
+    http_downloader: std::cell::RefCell<Option<std::rc::Rc<HttpDownloader>>>,
     process: std::cell::RefCell<Option<std::rc::Rc<ProcessExecutor>>>,
     exit_code: std::cell::Cell<i64>,
 }
@@ -200,16 +200,10 @@ impl DiagnoseCommand {
             ));
         }
 
-        match self
-            .http_downloader
-            .borrow()
-            .as_ref()
-            .unwrap()
-            .borrow_mut()
-            .get(
-                bformat!("{proto}://repo.packagist.org/packages.json"),
-                StreamContextOptions::new(),
-            ) {
+        match self.http_downloader.borrow().as_ref().unwrap().get(
+            bformat!("{proto}://repo.packagist.org/packages.json"),
+            StreamContextOptions::new(),
+        ) {
             Ok(_) => {}
             Err(e) => {
                 if let Some(te) = e.catch::<TransportException>() {
@@ -267,7 +261,6 @@ impl DiagnoseCommand {
             .borrow()
             .as_ref()
             .unwrap()
-            .borrow_mut()
             .get(url, StreamContextOptions::new())
         {
             Ok(_) => {}
@@ -328,7 +321,6 @@ impl DiagnoseCommand {
                 .borrow()
                 .as_ref()
                 .unwrap()
-                .borrow_mut()
                 .get(
                     bformat!("{protocol}://repo.packagist.org/packages.json"),
                     StreamContextOptions::new(),
@@ -358,16 +350,10 @@ impl DiagnoseCommand {
                         .map(|key| key.as_slice())
                         .unwrap_or_default(),
                 );
-                let response = self
-                    .http_downloader
-                    .borrow()
-                    .as_ref()
-                    .unwrap()
-                    .borrow_mut()
-                    .get(
-                        bformat!("{protocol}://repo.packagist.org/{path}"),
-                        StreamContextOptions::new(),
-                    )?;
+                let response = self.http_downloader.borrow().as_ref().unwrap().get(
+                    bformat!("{protocol}://repo.packagist.org/{path}"),
+                    StreamContextOptions::new(),
+                )?;
                 let provider = response.get_body().unwrap_or_default().to_vec();
 
                 if hash("sha256", &provider) != hash_val.as_string().unwrap_or_default() {
@@ -412,7 +398,6 @@ impl DiagnoseCommand {
             .borrow()
             .as_ref()
             .unwrap()
-            .borrow_mut()
             .get(&url, opts)
         {
             Ok(response) => {
@@ -473,7 +458,6 @@ impl DiagnoseCommand {
             .borrow()
             .as_ref()
             .unwrap()
-            .borrow_mut()
             .get(&url, opts)?
             .decode_json()?;
 
@@ -1162,9 +1146,9 @@ impl Command for DiagnoseCommand {
             &IndexMap::new(),
         );
 
-        *self.http_downloader.borrow_mut() = Some(std::rc::Rc::new(std::cell::RefCell::new(
+        *self.http_downloader.borrow_mut() = Some(std::rc::Rc::new(
             Factory::create_http_downloader(io.clone(), &config, StreamContextOptions::new())?,
-        )));
+        ));
 
         // TODO(distribution): PHP tests `__FILE__`, which starts with `phar:` when Composer runs
         // from its phar. Shirabe ships as a native binary, so this never matches and the pubkey

@@ -24,7 +24,7 @@ struct SetUp {
     test_dir: tempfile::TempDir,
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
     package: PackageInterfaceHandle,
     filename: std::path::PathBuf,
 }
@@ -41,10 +41,7 @@ fn set_up() -> SetUp {
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(IOStub::new());
     let config = std::rc::Rc::new(Config::new(false, None));
     let dl_config = std::rc::Rc::new(Config::new(false, None));
-    let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(HttpDownloader::__new_mock(
-        io.clone(),
-        dl_config,
-    )));
+    let http_downloader = std::rc::Rc::new(HttpDownloader::__new_mock(io.clone(), dl_config));
 
     let norm_version = VersionParser.normalize("1.0.0", None).unwrap();
     let package: PackageInterfaceHandle = CompletePackageHandle::new(
@@ -134,7 +131,7 @@ fn test_error_messages() {
 
     // new HttpDownloader($this->io, $dlConfig): a real downloader (not the extract-path mock).
     let dl_config = std::rc::Rc::new(Config::new(false, None));
-    let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(
+    let http_downloader = std::rc::Rc::new(
         HttpDownloader::new(
             io.clone(),
             dl_config,
@@ -142,7 +139,7 @@ fn test_error_messages() {
             false,
         )
         .unwrap(),
-    ));
+    );
 
     // $distUrl = 'file://'.__FILE__: an existing, non-zip file referenced by a file:// URL.
     let dist_url = bformat!("file://{}/Cargo.toml", env!("CARGO_MANIFEST_DIR"));

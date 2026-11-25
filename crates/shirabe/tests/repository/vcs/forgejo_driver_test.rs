@@ -66,7 +66,7 @@ impl Drop for TearDown {
 fn initialize_driver(
     set_up: &SetUp,
     repo_url: &BStr,
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
 ) -> (ForgejoDriver, ProcessExecutorMockGuard) {
     let (process, process_guard) = get_process_executor_mock(vec![], false, MockHandler::default());
 
@@ -86,10 +86,7 @@ fn initialize_driver(
 
 fn http_mock(
     expectations: Vec<shirabe::util::http_downloader::HttpDownloaderMockExpectation>,
-) -> (
-    std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-    HttpDownloaderMockGuard,
-) {
+) -> (std::rc::Rc<HttpDownloader>, HttpDownloaderMockGuard) {
     get_http_downloader_mock(expectations, true, HttpDownloaderMockHandler::default())
 }
 

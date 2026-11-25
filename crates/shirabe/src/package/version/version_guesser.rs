@@ -390,12 +390,12 @@ impl VersionGuesser {
             repo_config.insert("url".into(), PhpMixed::string(path_to_bytes(path)));
             let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
             let http_io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
-            let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(HttpDownloader::new(
+            let http_downloader = std::rc::Rc::new(HttpDownloader::new(
                 http_io,
                 self.config.clone(),
                 StreamContextOptions::new(),
                 false,
-            )?));
+            )?);
             let mut driver = HgDriver::new(
                 repo_config,
                 io,

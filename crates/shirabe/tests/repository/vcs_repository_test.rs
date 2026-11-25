@@ -234,7 +234,7 @@ fn test_load_versions() {
     let config = std::rc::Rc::new(config);
 
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
-    let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(
+    let http_downloader = std::rc::Rc::new(
         HttpDownloader::new(
             io.clone(),
             config.clone(),
@@ -242,7 +242,7 @@ fn test_load_versions() {
             false,
         )
         .unwrap(),
-    ));
+    );
     let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
     // VcsRepository's git driver / VersionGuesser run async git processes; constructing a Loop
     // enables async on the shared ProcessExecutor.

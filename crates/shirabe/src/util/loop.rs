@@ -8,7 +8,7 @@ use shirabe_symfony_console::helper::ProgressBar;
 
 #[derive(Debug)]
 pub struct Loop {
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
     process_executor: Option<std::rc::Rc<ProcessExecutor>>,
     /// The services whose jobs a wait waits for.
     job_owners: Vec<JobOwner>,
@@ -16,10 +16,10 @@ pub struct Loop {
 
 impl Loop {
     pub fn new(
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+        http_downloader: std::rc::Rc<HttpDownloader>,
         process_executor: Option<std::rc::Rc<ProcessExecutor>>,
     ) -> Self {
-        http_downloader.borrow_mut().enable_async();
+        http_downloader.enable_async();
 
         let process_executor = process_executor.inspect(|pe| {
             pe.enable_async();
@@ -36,7 +36,7 @@ impl Loop {
         }
     }
 
-    pub fn get_http_downloader(&self) -> &std::rc::Rc<std::cell::RefCell<HttpDownloader>> {
+    pub fn get_http_downloader(&self) -> &std::rc::Rc<HttpDownloader> {
         &self.http_downloader
     }
 
@@ -171,9 +171,9 @@ mod tests {
     fn wait_advances_progress_over_active_jobs() {
         let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
         let config = std::rc::Rc::new(Config::new(false, None));
-        let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(
+        let http_downloader = std::rc::Rc::new(
             HttpDownloader::new(io, config, StreamContextOptions::new(), true).unwrap(),
-        ));
+        );
         let process_executor = std::rc::Rc::new(ProcessExecutor::new(None));
         let r#loop = Loop::new(http_downloader, Some(process_executor.clone()));
 

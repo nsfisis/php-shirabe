@@ -11,7 +11,7 @@ use shirabe_php_shim::{
 };
 
 pub struct Versions {
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
     config: std::rc::Rc<Config>,
     channel: Option<BString>,
     versions_data: Option<PhpMixed>,
@@ -35,10 +35,7 @@ impl Versions {
         php_str(b"2.2"),
     ];
 
-    pub fn new(
-        config: std::rc::Rc<Config>,
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-    ) -> Self {
+    pub fn new(config: std::rc::Rc<Config>, http_downloader: std::rc::Rc<HttpDownloader>) -> Self {
         Self {
             http_downloader,
             config,
@@ -153,7 +150,6 @@ impl Versions {
 
             self.versions_data = Some(
                 self.http_downloader
-                    .borrow_mut()
                     .get(
                         bformat!("{protocol}://getcomposer.org/versions"),
                         StreamContextOptions::new(),

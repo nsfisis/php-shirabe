@@ -64,7 +64,7 @@ impl JsonEncodeOptions {
 #[derive(Debug)]
 pub struct JsonFile {
     path: std::path::PathBuf,
-    http_downloader: Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>,
+    http_downloader: Option<std::rc::Rc<HttpDownloader>>,
     io: Option<std::rc::Rc<dyn IOInterface>>,
     indent: std::cell::RefCell<BString>,
 }
@@ -95,7 +95,7 @@ impl JsonFile {
     /// Initializes json file reader/parser.
     pub fn new(
         path: impl AsRef<std::path::Path>,
-        http_downloader: Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>,
+        http_downloader: Option<std::rc::Rc<HttpDownloader>>,
         io: Option<std::rc::Rc<dyn IOInterface>>,
     ) -> anyhow::Result<Self> {
         let path = path.as_ref().to_path_buf();
@@ -129,7 +129,6 @@ impl JsonFile {
         let json: Option<Vec<u8>> = match (|| -> anyhow::Result<Option<Vec<u8>>> {
             if let Some(http_downloader) = &self.http_downloader {
                 Ok(http_downloader
-                    .borrow_mut()
                     .get(path_to_bytes(&self.path), StreamContextOptions::new())?
                     .get_body()
                     .map(<[u8]>::to_vec))

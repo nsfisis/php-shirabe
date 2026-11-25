@@ -68,7 +68,7 @@ fn get_driver(
     url: &BStr,
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
 ) -> anyhow::Result<GitBitbucketDriver> {
     let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
     repo_config.insert("url".into(), PhpMixed::string(url.to_php_string()));

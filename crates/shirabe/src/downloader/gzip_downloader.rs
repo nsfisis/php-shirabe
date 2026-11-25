@@ -29,7 +29,7 @@ impl GzipDownloader {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+        http_downloader: std::rc::Rc<HttpDownloader>,
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
         cache: Option<std::rc::Rc<std::cell::RefCell<Cache>>>,
         filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,

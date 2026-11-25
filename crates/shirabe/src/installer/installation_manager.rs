@@ -842,7 +842,6 @@ impl InstallationManager {
 
         let result: anyhow::Result<()> = async {
             let http_downloader = self.loop_.borrow().get_http_downloader().clone();
-            let http_downloader = http_downloader.borrow();
             let mut promises: Vec<
                 std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + '_>>,
             > = vec![];

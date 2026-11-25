@@ -85,15 +85,11 @@ fn repository(
     ];
 
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
-    let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(HttpDownloader::__new_mock(
+    let http_downloader = std::rc::Rc::new(HttpDownloader::__new_mock(
         io.clone(),
         std::rc::Rc::new(Config::new(false, None)),
-    )));
-    http_downloader.borrow_mut().__expects(
-        expectations,
-        true,
-        HttpDownloaderMockHandler::default(),
-    );
+    ));
+    http_downloader.__expects(expectations, true, HttpDownloaderMockHandler::default());
 
     let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
     repo_config.insert("url".into(), PhpMixed::string(REPOSITORY_URL));

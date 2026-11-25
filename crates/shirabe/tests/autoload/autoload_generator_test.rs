@@ -154,10 +154,10 @@ fn make_installation_manager(
     io: std::rc::Rc<dyn IOInterface>,
 ) -> InstallationManager {
     let config_for_downloader = std::rc::Rc::new(Config::new(false, None));
-    let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(HttpDownloader::__new_mock(
+    let http_downloader = std::rc::Rc::new(HttpDownloader::__new_mock(
         io.clone(),
         config_for_downloader,
-    )));
+    ));
     let loop_ = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(http_downloader, None)));
 
     let im = InstallationManager::new(loop_, io, None);

@@ -37,13 +37,11 @@ impl RepositoryFactory {
         if pathinfo(repository, PATHINFO_EXTENSION) == "json" {
             let json = JsonFile::new(
                 path_from_bytes(repository),
-                Some(std::rc::Rc::new(std::cell::RefCell::new(
-                    Factory::create_http_downloader(
-                        io.clone(),
-                        config,
-                        StreamContextOptions::new(),
-                    )?,
-                ))),
+                Some(std::rc::Rc::new(Factory::create_http_downloader(
+                    io.clone(),
+                    config,
+                    StreamContextOptions::new(),
+                )?)),
                 Some(io.clone()),
             )?;
             let data = json.read()?;
@@ -158,9 +156,11 @@ impl RepositoryFactory {
             owned_rm = Self::manager(
                 io.clone(),
                 &config,
-                Some(std::rc::Rc::new(std::cell::RefCell::new(
-                    Factory::create_http_downloader(io, &config, StreamContextOptions::new())?,
-                ))),
+                Some(std::rc::Rc::new(Factory::create_http_downloader(
+                    io,
+                    &config,
+                    StreamContextOptions::new(),
+                )?)),
                 None,
                 None,
             )?;
@@ -175,17 +175,17 @@ impl RepositoryFactory {
     pub fn manager(
         io: std::rc::Rc<dyn IOInterface>,
         config: &std::rc::Rc<Config>,
-        http_downloader: Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>,
+        http_downloader: Option<std::rc::Rc<HttpDownloader>>,
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
         process: Option<std::rc::Rc<ProcessExecutor>>,
     ) -> anyhow::Result<RepositoryManager> {
         let http_downloader = match http_downloader {
             Some(h) => h,
-            None => std::rc::Rc::new(std::cell::RefCell::new(Factory::create_http_downloader(
+            None => std::rc::Rc::new(Factory::create_http_downloader(
                 io.clone(),
                 config,
                 StreamContextOptions::new(),
-            )?)),
+            )?),
         };
         let process = match process {
             Some(p) => p,

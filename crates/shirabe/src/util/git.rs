@@ -23,7 +23,7 @@ pub struct Git {
     config: std::rc::Rc<Config>,
     process: std::rc::Rc<ProcessExecutor>,
     filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
-    http_downloader: Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>,
+    http_downloader: Option<std::rc::Rc<HttpDownloader>>,
 }
 
 static VERSION: std::sync::Mutex<Option<Option<BString>>> = std::sync::Mutex::new(None);
@@ -65,10 +65,7 @@ impl Git {
         Ok(())
     }
 
-    pub fn set_http_downloader(
-        &mut self,
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-    ) {
+    pub fn set_http_downloader(&mut self, http_downloader: std::rc::Rc<HttpDownloader>) {
         self.http_downloader = Some(http_downloader);
     }
 

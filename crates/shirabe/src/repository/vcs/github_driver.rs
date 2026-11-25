@@ -40,7 +40,7 @@ impl GitHubDriver {
         repo_config: IndexMap<BString, PhpMixed>,
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+        http_downloader: std::rc::Rc<HttpDownloader>,
         process: std::rc::Rc<ProcessExecutor>,
     ) -> Self {
         Self {
@@ -406,11 +406,7 @@ impl GitHubDriver {
         ] {
             let mut options = StreamContextOptions::new();
             options.set_retry_auth_failure(false);
-            let response = self
-                .inner
-                .http_downloader
-                .borrow_mut()
-                .get(file_url, options);
+            let response = self.inner.http_downloader.get(file_url, options);
             let response = match response {
                 Ok(r) => r,
                 Err(_) => continue,

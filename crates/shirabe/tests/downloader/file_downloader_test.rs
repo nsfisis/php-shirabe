@@ -45,7 +45,7 @@ fn get_downloader(
     config: Option<std::rc::Rc<Config>>,
 ) -> (
     FileDownloader,
-    std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    std::rc::Rc<HttpDownloader>,
     HttpDownloaderMockGuard,
 ) {
     let io = io.unwrap_or_else(|| std::rc::Rc::new(NullIO::new()));

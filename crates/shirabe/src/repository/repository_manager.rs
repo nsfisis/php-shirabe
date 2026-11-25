@@ -25,7 +25,7 @@ pub struct RepositoryManager {
     repository_classes: PhpProp<std::rc::Rc<IndexMap<BString, BString>>>,
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
     event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
     process: std::rc::Rc<ProcessExecutor>,
 }
@@ -34,7 +34,7 @@ impl RepositoryManager {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+        http_downloader: std::rc::Rc<HttpDownloader>,
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
         process: Option<std::rc::Rc<ProcessExecutor>>,
     ) -> Self {

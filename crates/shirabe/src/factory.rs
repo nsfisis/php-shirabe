@@ -575,12 +575,11 @@ impl Factory {
                         }
                     }
 
-                    let http_downloader =
-                        std::rc::Rc::new(std::cell::RefCell::new(Self::create_http_downloader(
-                            io.clone(),
-                            &config,
-                            StreamContextOptions::new(),
-                        )?));
+                    let http_downloader = std::rc::Rc::new(Self::create_http_downloader(
+                        io.clone(),
+                        &config,
+                        StreamContextOptions::new(),
+                    )?);
                     let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
                     let r#loop = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(
                         http_downloader.clone(),
@@ -933,7 +932,7 @@ impl Factory {
         &self,
         io: std::rc::Rc<dyn IOInterface>,
         config: &std::rc::Rc<Config>,
-        http_downloader: &std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+        http_downloader: &std::rc::Rc<HttpDownloader>,
         process: &std::rc::Rc<ProcessExecutor>,
         event_dispatcher: Option<&std::rc::Rc<EventDispatcher>>,
     ) -> anyhow::Result<std::rc::Rc<DownloadManager>> {

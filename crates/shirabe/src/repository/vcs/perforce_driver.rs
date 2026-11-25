@@ -26,7 +26,7 @@ impl PerforceDriver {
         repo_config: IndexMap<BString, PhpMixed>,
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+        http_downloader: std::rc::Rc<HttpDownloader>,
         process: std::rc::Rc<ProcessExecutor>,
     ) -> Self {
         Self {

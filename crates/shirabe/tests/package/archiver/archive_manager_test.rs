@@ -31,10 +31,10 @@ impl TestCase {
         let factory = Factory::default();
         let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
         let config = std::rc::Rc::new(Factory::__create_config_mock(None).unwrap());
-        let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(
+        let http_downloader = std::rc::Rc::new(
             Factory::create_http_downloader(io.clone(), &config, StreamContextOptions::new())
                 .unwrap(),
-        ));
+        );
         let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
         let dm = factory
             .create_download_manager(io, &config, &http_downloader, &process, None)

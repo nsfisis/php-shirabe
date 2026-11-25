@@ -37,7 +37,7 @@ pub fn expect_full(
     }
 }
 
-pub struct HttpDownloaderMockGuard(std::rc::Rc<std::cell::RefCell<HttpDownloader>>);
+pub struct HttpDownloaderMockGuard(std::rc::Rc<HttpDownloader>);
 
 impl Drop for HttpDownloaderMockGuard {
     fn drop(&mut self) {
@@ -45,7 +45,7 @@ impl Drop for HttpDownloaderMockGuard {
         if std::thread::panicking() {
             return;
         }
-        self.0.borrow().__assert_complete();
+        self.0.__assert_complete();
     }
 }
 
@@ -56,17 +56,10 @@ pub fn get_http_downloader_mock(
     expectations: Vec<HttpDownloaderMockExpectation>,
     strict: bool,
     default_handler: HttpDownloaderMockHandler,
-) -> (
-    std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-    HttpDownloaderMockGuard,
-) {
+) -> (std::rc::Rc<HttpDownloader>, HttpDownloaderMockGuard) {
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
     let config = std::rc::Rc::new(Config::new(false, None));
-    let downloader = std::rc::Rc::new(std::cell::RefCell::new(HttpDownloader::__new_mock(
-        io, config,
-    )));
-    downloader
-        .borrow_mut()
-        .__expects(expectations, strict, default_handler);
+    let downloader = std::rc::Rc::new(HttpDownloader::__new_mock(io, config));
+    downloader.__expects(expectations, strict, default_handler);
     (downloader.clone(), HttpDownloaderMockGuard(downloader))
 }

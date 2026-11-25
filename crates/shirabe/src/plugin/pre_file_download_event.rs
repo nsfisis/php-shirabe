@@ -21,7 +21,7 @@ pub enum FileDownloadContext {
 #[derive(Debug)]
 pub struct PreFileDownloadEvent {
     inner: Event,
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
     processed_url: BString,
     custom_cache_key: Option<BString>,
     r#type: BString,
@@ -33,7 +33,7 @@ pub struct PreFileDownloadEvent {
 impl PreFileDownloadEvent {
     pub fn new(
         name: impl Into<BString>,
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+        http_downloader: std::rc::Rc<HttpDownloader>,
         processed_url: BString,
         r#type: BString,
         context: Option<FileDownloadContext>,
@@ -53,7 +53,7 @@ impl PreFileDownloadEvent {
         self.inner.get_name()
     }
 
-    pub fn get_http_downloader(&self) -> &std::rc::Rc<std::cell::RefCell<HttpDownloader>> {
+    pub fn get_http_downloader(&self) -> &std::rc::Rc<HttpDownloader> {
         &self.http_downloader
     }
 

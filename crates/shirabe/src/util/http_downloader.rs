@@ -16,8 +16,8 @@ use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
-    Catch as _, InvalidArgumentException, LogicException, PHP_EOL, PhpJson, PhpMixed, bformat,
-    boolval, empty, extension_loaded, implode, intval, is_numeric, path_to_bytes,
+    Catch as _, InvalidArgumentException, LogicException, PHP_EOL, PhpJson, PhpMixed, PhpProp,
+    bformat, boolval, empty, extension_loaded, implode, intval, is_numeric, path_to_bytes,
     pcre_check_utf8_subject, php_regex, preg_is_match, preg_match, preg_replace, rawurldecode,
     stripos, strpos, substr, ucfirst, utf8_text,
 };
@@ -27,7 +27,7 @@ use shirabe_semver::constraint::SimpleConstraint;
 pub struct HttpDownloader {
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
-    options: StreamContextOptions,
+    options: PhpProp<StreamContextOptions>,
     /// Replaces PHP's `$runningJobs`/`$maxJobs` counters: a permit is held for the duration of
     /// each in-flight request and released when it settles.
     semaphore: std::rc::Rc<tokio::sync::Semaphore>,
@@ -40,13 +40,13 @@ pub struct HttpDownloader {
     /// Takes whatever neither of the above does. Composer's `RemoteFilesystem`, in the worker.
     rfs: RemoteFilesystem,
     disabled: bool,
-    allow_async: bool,
+    allow_async: PhpProp<bool>,
     /// Test-only internal hook. `None` in production. When `Some`, the request methods
     /// (`get`/`copy`/`add`/`add_copy`) short-circuit to canned responses from the
     /// expectation queue instead of performing real I/O. See ADR 0005 for the rationale
     /// (the same internal-hook pattern used for `ProcessExecutor`). Mirrors
     /// composer/tests/Composer/Test/Mock/HttpDownloaderMock.php.
-    mock: Option<std::rc::Rc<std::cell::RefCell<HttpDownloaderMockState>>>,
+    mock: PhpProp<Option<HttpDownloaderMockState>>,
 }
 
 /// What `HttpDownloader::add_job` hands back: a request that already ran, or the future of one
@@ -143,15 +143,15 @@ impl HttpDownloader {
         Ok(Self {
             io,
             config,
-            options: self_options,
+            options: PhpProp::new(self_options),
             semaphore: std::rc::Rc::new(tokio::sync::Semaphore::new(max_jobs as usize)),
             job_owner: JobOwner::new(),
             native,
             local,
             rfs,
             disabled,
-            allow_async: false,
-            mock: None,
+            allow_async: PhpProp::new(false),
+            mock: PhpProp::new(None),
         })
     }
 
@@ -211,7 +211,7 @@ impl HttpDownloader {
         copy_to: Option<&std::path::Path>,
         sync: bool,
     ) -> anyhow::Result<Response> {
-        if self.mock.is_some() {
+        if self.mock.update(|mock| mock.is_some()) {
             return self.mock_get(url, &options);
         }
         if url.is_empty() {
@@ -220,7 +220,7 @@ impl HttpDownloader {
             ))
             .into());
         }
-        if !sync && !self.allow_async {
+        if !sync && !self.allow_async.cloned() {
             return Err(LogicException::new(BString::from("You must use the HttpDownloader instance which is part of a Composer\\Loop instance to be able to run async http requests"))
             .into());
         }
@@ -275,7 +275,7 @@ impl HttpDownloader {
         url: &BStr,
         options: StreamContextOptions,
     ) -> anyhow::Result<(StreamContextOptions, BString)> {
-        let options = self.options.clone().replace_recursive(options);
+        let options = self.options.cloned().replace_recursive(options);
         let origin = Url::get_origin(&self.config, url)?;
 
         // capture username/password from URL if there is one
@@ -302,7 +302,7 @@ impl HttpDownloader {
         options: StreamContextOptions,
         started: std::rc::Rc<std::cell::Cell<bool>>,
     ) -> anyhow::Result<HttpDownloaderJob> {
-        if self.mock.is_some() {
+        if self.mock.update(|mock| mock.is_some()) {
             // `HttpDownloaderMock::add()` answers with a promise resolved by its own `get()`.
             return Ok(HttpDownloaderJob::Settled(
                 Ok(self.mock_get(url, &options)?),
@@ -314,7 +314,7 @@ impl HttpDownloader {
             ))
             .into());
         }
-        if !self.allow_async {
+        if !self.allow_async.cloned() {
             return Err(LogicException::new(BString::from("You must use the HttpDownloader instance which is part of a Composer\\Loop instance to be able to run async http requests"))
             .into());
         }
@@ -452,17 +452,18 @@ impl HttpDownloader {
     }
 
     /// Retrieve the options set in the constructor
-    pub fn get_options(&self) -> &StreamContextOptions {
-        &self.options
+    pub fn get_options(&self) -> StreamContextOptions {
+        self.options.cloned()
     }
 
     /// Merges new options
-    pub fn set_options(&mut self, options: StreamContextOptions) {
-        self.options = self.options.clone().replace_recursive(options);
+    pub fn set_options(&self, options: StreamContextOptions) {
+        self.options
+            .set(self.options.cloned().replace_recursive(options));
     }
 
-    pub fn enable_async(&mut self) {
-        self.allow_async = true;
+    pub fn enable_async(&self) {
+        self.allow_async.set(true);
     }
 
     pub fn output_warnings(
@@ -639,41 +640,43 @@ impl HttpDownloader {
             ),
             io,
             config,
-            options: StreamContextOptions::new(),
+            options: PhpProp::new(StreamContextOptions::new()),
             semaphore: std::rc::Rc::new(tokio::sync::Semaphore::new(12)),
             job_owner: JobOwner::new(),
             native: None,
             disabled: false,
-            allow_async: false,
-            mock: None,
+            allow_async: PhpProp::new(false),
+            mock: PhpProp::new(None),
         }
     }
 
     /// For testing only. Mirrors HttpDownloaderMock::expects: installs the expectation queue,
     /// strict flag and default handler used by the mock request path.
     pub fn __expects(
-        &mut self,
+        &self,
         expectations: Vec<HttpDownloaderMockExpectation>,
         strict: bool,
         default_handler: HttpDownloaderMockHandler,
     ) {
-        self.mock = Some(std::rc::Rc::new(std::cell::RefCell::new(
-            HttpDownloaderMockState {
-                expectations: Some(expectations),
-                strict,
-                default_handler,
-                log: Vec::new(),
-            },
-        )));
+        self.mock.set(Some(HttpDownloaderMockState {
+            expectations: Some(expectations),
+            strict,
+            default_handler,
+            log: Vec::new(),
+        }));
     }
 
     /// For testing only. Mirrors HttpDownloaderMock::assertComplete: panics if any expected
     /// HTTP requests remain unconsumed.
     pub fn __assert_complete(&self) {
-        let Some(mock) = &self.mock else {
-            return;
-        };
-        let mock = mock.borrow();
+        self.mock.update(|mock| {
+            if let Some(mock) = mock {
+                Self::assert_mock_complete(mock);
+            }
+        });
+    }
+
+    fn assert_mock_complete(mock: &HttpDownloaderMockState) {
         // this was not configured to expect anything, so no need to react here
         let Some(expectations) = &mock.expectations else {
             return;
@@ -704,12 +707,17 @@ impl HttpDownloader {
             return Err(LogicException::new(BString::from("url cannot be an empty string")).into());
         }
 
-        let mock = self
-            .mock
-            .as_ref()
-            .expect("mock_get called without a mock")
-            .clone();
-        let mut mock = mock.borrow_mut();
+        self.mock.update(|mock| {
+            let mock = mock.as_mut().expect("mock_get called without a mock");
+            Self::mock_get_state(mock, file_url, options)
+        })
+    }
+
+    fn mock_get_state(
+        mock: &mut HttpDownloaderMockState,
+        file_url: &BStr,
+        options: &StreamContextOptions,
+    ) -> anyhow::Result<Response> {
         mock.log.push(file_url.to_owned());
 
         let matches_first = mock

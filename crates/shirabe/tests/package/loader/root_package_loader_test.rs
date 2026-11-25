@@ -28,8 +28,8 @@ fn null_io() -> std::rc::Rc<dyn IOInterface> {
 fn http_downloader(
     io: &std::rc::Rc<dyn IOInterface>,
     config: &std::rc::Rc<Config>,
-) -> std::rc::Rc<std::cell::RefCell<HttpDownloader>> {
-    std::rc::Rc::new(std::cell::RefCell::new(
+) -> std::rc::Rc<HttpDownloader> {
+    std::rc::Rc::new(
         HttpDownloader::new(
             io.clone(),
             config.clone(),
@@ -37,7 +37,7 @@ fn http_downloader(
             true,
         )
         .unwrap(),
-    ))
+    )
 }
 
 // `$config = new Config; $config->merge(['repositories' => ['packagist' => false]]);`

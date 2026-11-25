@@ -23,7 +23,7 @@ pub struct VcsDriverBase {
     pub io: std::rc::Rc<dyn IOInterface>,
     pub config: std::rc::Rc<Config>,
     pub process: std::rc::Rc<ProcessExecutor>,
-    pub http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    pub http_downloader: std::rc::Rc<HttpDownloader>,
     pub info_cache: IndexMap<BString, Option<IndexMap<BString, PhpMixed>>>,
     pub cache: Option<Cache>,
 }
@@ -33,7 +33,7 @@ impl VcsDriverBase {
         repo_config: IndexMap<BString, PhpMixed>,
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+        http_downloader: std::rc::Rc<HttpDownloader>,
         process: std::rc::Rc<ProcessExecutor>,
     ) -> Self {
         let url = BString::from(
@@ -78,7 +78,7 @@ impl VcsDriverBase {
                 .cloned()
                 .unwrap_or(PhpMixed::Array(IndexMap::new())),
         )?;
-        match self.http_downloader.borrow_mut().get(url, options) {
+        match self.http_downloader.get(url, options) {
             Ok(response) => Ok(Ok(response)),
             Err(e) => match e.catch::<TransportException>() {
                 Some(te) => Ok(Err(Box::new(te.clone()))),
@@ -194,7 +194,7 @@ pub trait VcsDriver: VcsDriverInterface {
     fn config_mut(&mut self) -> &mut Config;
     fn process(&self) -> &ProcessExecutor;
     fn process_mut(&mut self) -> &mut ProcessExecutor;
-    fn http_downloader(&self) -> &std::rc::Rc<std::cell::RefCell<HttpDownloader>>;
+    fn http_downloader(&self) -> &std::rc::Rc<HttpDownloader>;
     fn info_cache(&self) -> &IndexMap<BString, Option<IndexMap<BString, PhpMixed>>>;
     fn info_cache_mut(&mut self) -> &mut IndexMap<BString, Option<IndexMap<BString, PhpMixed>>>;
     fn cache(&self) -> Option<&Cache>;
@@ -313,7 +313,7 @@ pub trait VcsDriver: VcsDriverInterface {
                 .cloned()
                 .unwrap_or(PhpMixed::Array(IndexMap::new())),
         )?;
-        match self.http_downloader().borrow_mut().get(url, options) {
+        match self.http_downloader().get(url, options) {
             Ok(response) => Ok(Ok(response)),
             Err(e) => match e.catch::<TransportException>() {
                 Some(te) => Ok(Err(Box::new(te.clone()))),

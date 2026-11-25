@@ -69,7 +69,7 @@ fn placeholder_auth_config_source() -> std::rc::Rc<MockConfigSource> {
 struct Fixture {
     io: std::rc::Rc<IOMock>,
     config: std::rc::Rc<Config>,
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
     time: i64,
     bitbucket: Bitbucket,
     _io_guard: IOMockGuard,

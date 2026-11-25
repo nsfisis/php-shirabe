@@ -404,9 +404,8 @@ fn test_installer() {
         let download_manager: std::rc::Rc<dyn DownloadManagerInterface> =
             std::rc::Rc::new(StubDownloadManager);
 
-        let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(
-            HttpDownloader::__new_mock(io.clone(), config.clone()),
-        ));
+        let http_downloader =
+            std::rc::Rc::new(HttpDownloader::__new_mock(io.clone(), config.clone()));
 
         let repository_manager = RepositoryManager::new(
             io.clone(),

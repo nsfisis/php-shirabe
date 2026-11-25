@@ -42,7 +42,7 @@ impl PathRepository {
         repo_config: IndexMap<BString, PhpMixed>,
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        http_downloader: Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>,
+        http_downloader: Option<std::rc::Rc<HttpDownloader>>,
         dispatcher: Option<std::rc::Rc<EventDispatcher>>,
         process: Option<std::rc::Rc<ProcessExecutor>>,
     ) -> anyhow::Result<Self> {

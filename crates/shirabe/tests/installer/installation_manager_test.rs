@@ -27,10 +27,7 @@ fn set_up() -> SetUp {
     let config = std::rc::Rc::new(shirabe::config::Config::new(false, None));
     // The PHP loop mock has its constructor disabled and is never exercised by these tests, so a
     // mock HttpDownloader (no real curl backend) stands in.
-    let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(HttpDownloader::__new_mock(
-        io.clone(),
-        config,
-    )));
+    let http_downloader = std::rc::Rc::new(HttpDownloader::__new_mock(io.clone(), config));
     let loop_ = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(http_downloader, None)));
     SetUp { loop_, io }
 }

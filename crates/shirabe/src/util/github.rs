@@ -17,7 +17,7 @@ pub struct GitHub {
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
     process: std::rc::Rc<ProcessExecutor>,
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
 }
 
 impl GitHub {
@@ -28,17 +28,17 @@ impl GitHub {
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
         process: Option<std::rc::Rc<ProcessExecutor>>,
-        http_downloader: Option<std::rc::Rc<std::cell::RefCell<HttpDownloader>>>,
+        http_downloader: Option<std::rc::Rc<HttpDownloader>>,
     ) -> anyhow::Result<Self> {
         let process =
             process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
         let http_downloader = match http_downloader {
             Some(h) => h,
-            None => std::rc::Rc::new(std::cell::RefCell::new(Factory::create_http_downloader(
+            None => std::rc::Rc::new(Factory::create_http_downloader(
                 io.clone(),
                 &config,
                 StreamContextOptions::new(),
-            )?)),
+            )?),
         };
         Ok(Self {
             io,
@@ -218,7 +218,6 @@ impl GitHub {
 
         match self
             .http_downloader
-            .borrow_mut()
             .get(bformat!("https://{api_url}"), http_options)
         {
             Ok(_) => {}

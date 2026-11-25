@@ -42,7 +42,7 @@ pub static RESPONSE_HEADERS: std::sync::LazyLock<
 pub struct FileDownloader {
     pub(crate) io: std::cell::RefCell<std::rc::Rc<dyn IOInterface>>,
     pub(crate) config: std::rc::Rc<Config>,
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
     pub(crate) filesystem: std::rc::Rc<std::cell::RefCell<Filesystem>>,
     cache: Option<std::rc::Rc<std::cell::RefCell<Cache>>>,
     event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
@@ -66,7 +66,7 @@ impl FileDownloader {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+        http_downloader: std::rc::Rc<HttpDownloader>,
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
         cache: Option<std::rc::Rc<std::cell::RefCell<Cache>>>,
         filesystem: Option<std::rc::Rc<std::cell::RefCell<Filesystem>>>,
@@ -475,7 +475,6 @@ impl DownloaderInterface for FileDownloader {
 
                 let add_copy_result = self
                     .http_downloader
-                    .borrow()
                     .add_copy(
                         &url.processed,
                         &file_name,

@@ -12,14 +12,14 @@ use shirabe_symfony_console::input::InputValue;
 pub struct Forgejo {
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
 }
 
 impl Forgejo {
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+        http_downloader: std::rc::Rc<HttpDownloader>,
     ) -> Self {
         Self {
             io,
@@ -93,14 +93,13 @@ impl Forgejo {
         self.io
             .set_authentication(origin_url.into(), username.clone(), Some(token.clone()));
 
-        match self.http_downloader.borrow_mut().get(
-            bformat!("https://{origin_url}/api/v1/version"),
-            {
+        match self
+            .http_downloader
+            .get(bformat!("https://{origin_url}/api/v1/version"), {
                 let mut options = StreamContextOptions::new();
                 options.set_retry_auth_failure(false);
                 options
-            },
-        ) {
+            }) {
             Ok(_) => {}
             Err(e) => {
                 let code = e

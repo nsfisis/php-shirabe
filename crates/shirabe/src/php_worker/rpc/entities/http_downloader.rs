@@ -23,13 +23,13 @@ use shirabe_php_shim::{bformat, path_from_bytes};
 // the graph is the IO it collects authentication into and the config it reads, both of which it
 // receives as the proxies the plugin already holds.
 php_entity! {
-    handle: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    handle: std::rc::Rc<HttpDownloader>,
     type_error: "an HttpDownloader",
     classes: {
         r"Composer\Util\HttpDownloader": {
             constructor: {
                 adapters: __php_binding_http_downloader,
-                into: |downloader| std::rc::Rc::new(std::cell::RefCell::new(downloader)),
+                into: |downloader| std::rc::Rc::new(downloader),
             },
         },
     },
@@ -39,8 +39,7 @@ php_entity! {
             instance: {
                 adapters: __php_binding_http_downloader,
                 target: HttpDownloader,
-                borrow: |downloader| downloader.borrow(),
-                borrow_mut: |downloader| downloader.borrow_mut(),
+                deref: |downloader| &**downloader,
             },
         },
     },
@@ -48,7 +47,7 @@ php_entity! {
 
 /// `add()` and `addCopy()`: `to` is the target of the copy, and the options follow it.
 fn add_job(
-    downloader: &std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    downloader: &std::rc::Rc<HttpDownloader>,
     call: &Call<'_>,
     to: Option<BString>,
     options_position: usize,
@@ -60,7 +59,6 @@ fn add_job(
     // PHP raises the empty-url check and the async gate out of `add()`/`addCopy()` itself,
     // before the promise exists; only a failed request becomes a rejection.
     let job = downloader
-        .borrow()
         .add_job(
             url.as_bstr(),
             to.as_ref().map(path_from_bytes),
@@ -92,14 +90,14 @@ fn add_job(
 }
 
 fn add(
-    downloader: &std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    downloader: &std::rc::Rc<HttpDownloader>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     add_job(downloader, call, None, 1)
 }
 
 fn add_copy(
-    downloader: &std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    downloader: &std::rc::Rc<HttpDownloader>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     let to = call.arg::<BString>(1)?;
@@ -107,7 +105,7 @@ fn add_copy(
 }
 
 fn wait(
-    downloader: &std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    downloader: &std::rc::Rc<HttpDownloader>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     dispatch_tick_method(
@@ -119,7 +117,7 @@ fn wait(
 }
 
 fn count_active_jobs(
-    downloader: &std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    downloader: &std::rc::Rc<HttpDownloader>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     dispatch_tick_method(

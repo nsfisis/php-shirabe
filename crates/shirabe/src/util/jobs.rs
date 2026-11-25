@@ -21,10 +21,8 @@ impl JobOwner {
         Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 
-    pub(crate) fn http_downloader(
-        downloader: &std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-    ) -> Self {
-        downloader.borrow().job_owner()
+    pub(crate) fn http_downloader(downloader: &std::rc::Rc<HttpDownloader>) -> Self {
+        downloader.job_owner()
     }
 
     pub(crate) fn process_executor(process: &std::rc::Rc<ProcessExecutor>) -> Self {

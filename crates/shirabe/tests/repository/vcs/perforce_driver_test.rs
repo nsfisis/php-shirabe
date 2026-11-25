@@ -94,7 +94,7 @@ fn make_driver(
 ) -> (PerforceDriver, ProcessExecutorMockGuard) {
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
     let config = std::rc::Rc::new(config);
-    let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(
+    let http_downloader = std::rc::Rc::new(
         HttpDownloader::new(
             io.clone(),
             config.clone(),
@@ -102,7 +102,7 @@ fn make_driver(
             false,
         )
         .unwrap(),
-    ));
+    );
     let (process, guard) = get_process_executor_mock(vec![], false, MockHandler::default());
     let driver = PerforceDriver::new(repo_config.clone(), io, config, http_downloader, process);
 

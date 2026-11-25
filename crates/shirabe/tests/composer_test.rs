@@ -16,11 +16,9 @@ fn null_io() -> std::rc::Rc<dyn IOInterface> {
     std::rc::Rc::new(NullIO::new())
 }
 
-fn http_downloader(
-    io: &std::rc::Rc<dyn IOInterface>,
-) -> std::rc::Rc<std::cell::RefCell<HttpDownloader>> {
+fn http_downloader(io: &std::rc::Rc<dyn IOInterface>) -> std::rc::Rc<HttpDownloader> {
     let config = std::rc::Rc::new(Config::new(false, None));
-    std::rc::Rc::new(std::cell::RefCell::new(
+    std::rc::Rc::new(
         HttpDownloader::new(
             io.clone(),
             config,
@@ -28,7 +26,7 @@ fn http_downloader(
             true,
         )
         .unwrap(),
-    ))
+    )
 }
 
 fn installation_manager(io: &std::rc::Rc<dyn IOInterface>) -> std::rc::Rc<InstallationManager> {

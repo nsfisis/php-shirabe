@@ -44,7 +44,7 @@ impl GitLabDriver {
         repo_config: IndexMap<BString, PhpMixed>,
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+        http_downloader: std::rc::Rc<HttpDownloader>,
         process: std::rc::Rc<ProcessExecutor>,
     ) -> Self {
         Self {
@@ -175,10 +175,7 @@ impl GitLabDriver {
 
     /// Updates the HttpDownloader instance.
     /// Mainly useful for tests.
-    pub fn set_http_downloader(
-        &mut self,
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-    ) {
+    pub fn set_http_downloader(&mut self, http_downloader: std::rc::Rc<HttpDownloader>) {
         self.inner.http_downloader = http_downloader;
     }
 

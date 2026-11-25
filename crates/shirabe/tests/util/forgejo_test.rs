@@ -72,7 +72,7 @@ fn get_conf_json_mock(origin: &BStr) -> std::rc::Rc<MockConfigSource> {
 fn build_forgejo(
     io_mock: &std::rc::Rc<IOMock>,
     config: std::rc::Rc<Config>,
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
 ) -> Forgejo {
     let io: std::rc::Rc<dyn IOInterface> = io_mock.clone();
     Forgejo::new(io, config, http_downloader)

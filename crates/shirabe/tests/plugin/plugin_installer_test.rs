@@ -214,7 +214,7 @@ fn locker_installation_manager(
     io: &std::rc::Rc<dyn IOInterface>,
 ) -> std::rc::Rc<InstallationManager> {
     let config = std::rc::Rc::new(Config::new(false, None));
-    let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(
+    let http_downloader = std::rc::Rc::new(
         HttpDownloader::new(
             io.clone(),
             config,
@@ -222,7 +222,7 @@ fn locker_installation_manager(
             true,
         )
         .unwrap(),
-    ));
+    );
     let r#loop = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(http_downloader, None)));
     std::rc::Rc::new(InstallationManager::new(r#loop, io.clone(), None))
 }

@@ -71,7 +71,7 @@ fn get_conf_json_mock(origin: &BStr) -> std::rc::Rc<MockConfigSource> {
 fn build_github(
     io_mock: &std::rc::Rc<IOMock>,
     config: std::rc::Rc<Config>,
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
 ) -> GitHub {
     let io: std::rc::Rc<dyn IOInterface> = io_mock.clone();
     GitHub::new(io, config, None, Some(http_downloader)).unwrap()

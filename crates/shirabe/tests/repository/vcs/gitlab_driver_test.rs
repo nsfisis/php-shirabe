@@ -62,10 +62,7 @@ fn fixtures() -> Fixtures {
 fn http_mock_with_body(
     url: &BStr,
     body: &BStr,
-) -> (
-    std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
-    HttpDownloaderMockGuard,
-) {
+) -> (std::rc::Rc<HttpDownloader>, HttpDownloaderMockGuard) {
     get_http_downloader_mock(
         vec![expect_full(url, None, 200, body, vec![BString::default()])],
         true,

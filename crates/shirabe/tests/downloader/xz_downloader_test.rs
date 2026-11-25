@@ -77,7 +77,7 @@ fn test_error_messages() {
         PhpMixed::string(path_to_bytes(&test_dir)),
     );
     let config = std::rc::Rc::new(get_config(config_options, false));
-    let http_downloader = std::rc::Rc::new(std::cell::RefCell::new(
+    let http_downloader = std::rc::Rc::new(
         HttpDownloader::new(
             io.clone(),
             config.clone(),
@@ -85,7 +85,7 @@ fn test_error_messages() {
             false,
         )
         .unwrap(),
-    ));
+    );
     let filesystem = std::rc::Rc::new(std::cell::RefCell::new(Filesystem::new(None)));
     let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
     let downloader = XzDownloader::new(

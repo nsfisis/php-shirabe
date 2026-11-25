@@ -80,7 +80,7 @@ pub struct ComposerRepository {
     /// non-empty-string
     base_url: BString,
     io: std::rc::Rc<dyn IOInterface>,
-    http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
     r#loop: std::rc::Rc<std::cell::RefCell<Loop>>,
     cache: std::cell::RefCell<Cache>,
     notify_url: Option<BString>,
@@ -216,7 +216,7 @@ impl ComposerRepository {
         mut repo_config: IndexMap<BString, PhpMixed>,
         io: std::rc::Rc<dyn IOInterface>,
         config: &Config,
-        http_downloader: std::rc::Rc<std::cell::RefCell<HttpDownloader>>,
+        http_downloader: std::rc::Rc<HttpDownloader>,
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
     ) -> anyhow::Result<Self> {
         // parent::__construct();
@@ -573,7 +573,6 @@ impl ComposerRepository {
             let url = bformat!("{url}?filter={}", urlencode(filter));
             let result = self
                 .http_downloader
-                .borrow_mut()
                 .get(&url, self.options.clone())?
                 .decode_json()?;
             let package_names: Vec<BString> = result
@@ -601,7 +600,6 @@ impl ComposerRepository {
 
         let result = self
             .http_downloader
-            .borrow_mut()
             .get(&url, self.options.clone())?
             .decode_json()?;
         let package_names: Vec<BString> = result
@@ -767,7 +765,6 @@ impl ComposerRepository {
 
             let search = self
                 .http_downloader
-                .borrow_mut()
                 .get(&url, self.options.clone())?
                 .decode_json()?;
 
@@ -833,7 +830,6 @@ impl ComposerRepository {
                 );
                 let result = self
                     .http_downloader
-                    .borrow_mut()
                     .get(&url, self.options.clone())?
                     .decode_json()?;
 
@@ -1069,7 +1065,7 @@ impl ComposerRepository {
                 http.set_content(body);
             }
 
-            let response = self.http_downloader.borrow_mut().get(&api_url, options)?;
+            let response = self.http_downloader.get(&api_url, options)?;
             let mut warned = false;
             let decoded = response.decode_json()?;
             let advisories_response = decoded
@@ -1129,7 +1125,7 @@ impl ComposerRepository {
         let mut result: IndexMap<BString, IndexMap<BString, PhpMixed>> = IndexMap::new();
 
         if let Some(providers_api_url) = self.providers_api_url.clone() {
-            let api_result = match self.http_downloader.borrow_mut().get(
+            let api_result = match self.http_downloader.get(
                 str_replace("%package%", package_name, &providers_api_url),
                 self.options.clone(),
             ) {
@@ -2736,7 +2732,7 @@ impl ComposerRepository {
                     options = pre_file_download_event.get_transport_options().clone();
                 }
 
-                let mut response = self.http_downloader.borrow_mut().get(&filename, options)?;
+                let mut response = self.http_downloader.get(&filename, options)?;
                 let mut json = response.get_body().unwrap_or_default().to_vec();
                 if let Some(sha256_val) = sha256
                     && sha256_val != hash("sha256", &json).as_bstr()
@@ -2907,10 +2903,7 @@ impl ComposerRepository {
                 "If-Modified-Since: {last_modified_time}"
             )))?;
 
-            let mut response = self
-                .http_downloader
-                .borrow_mut()
-                .get(&filename, options.clone())?;
+            let mut response = self.http_downloader.get(&filename, options.clone())?;
             let mut json = response.get_body().unwrap_or_default().to_vec();
             if json.is_empty() && response.get_status_code() == 304 {
                 return Ok(FetchFileIfLastModifiedResult::NotModified);
@@ -3041,7 +3034,7 @@ impl ComposerRepository {
             )))?;
         }
 
-        let response_result = self.http_downloader.borrow().add(&filename, options).await;
+        let response_result = self.http_downloader.add(&filename, options).await;
         match response_result {
             Ok(response) => self.async_fetch_file_accept(response, filename.as_bstr(), cache_key),
             Err(e) => {
