@@ -1,6 +1,25 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = [
+    "crates/shirabe",
+    "crates/shirabe-ca-bundle",
+    "crates/shirabe-class-map-generator",
+    "crates/shirabe-metadata-minifier",
+    "crates/shirabe-php-binding-macros",
+    "crates/shirabe-php-rpc",
+    "crates/shirabe-php-shim",
+    "crates/shirabe-php-shim-macros",
+    "crates/shirabe-php-src",
+    "crates/shirabe-seld-json-lint",
+    "crates/shirabe-semver",
+    "crates/shirabe-spdx-licenses",
+    "crates/shirabe-symfony-console",
+    "crates/shirabe-symfony-deprecation-contracts",
+    "crates/shirabe-symfony-filesystem",
+    "crates/shirabe-symfony-finder",
+    "crates/shirabe-symfony-process",
+    "crates/shirabe-symfony-string",
+]
 
 [workspace.package]
 version = "0.2.0"
