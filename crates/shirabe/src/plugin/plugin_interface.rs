@@ -15,7 +15,7 @@ pub const PLUGIN_API_VERSION: &BStr = php_str(b"2.9.0");
     r"Composer\Plugin\PluginInterface",
     proxy = PhpPluginProxy
 )]
-pub trait PluginInterface: std::fmt::Debug {
+pub trait PluginInterface: std::any::Any + std::fmt::Debug {
     // The PHP methods return void but may throw; the owned `ComposerHandle` follows the shared
     // handle policy — plugins typically store `$composer` beyond the call.
     fn activate(
@@ -50,13 +50,6 @@ pub trait PluginInterface: std::fmt::Debug {
 
     #[php(rust_only)]
     fn as_capable(&self) -> Option<&dyn Capable> {
-        None
-    }
-
-    /// For testing only: recovers the PHP-backed proxy so tests can read plugin properties the
-    /// way PHPUnit asserts `$plugins[0]->version`.
-    #[php(rust_only)]
-    fn __as_php_plugin_proxy(&self) -> Option<&PhpPluginProxy> {
         None
     }
 }

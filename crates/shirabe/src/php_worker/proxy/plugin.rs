@@ -1,9 +1,12 @@
 //! `PluginInterface` adapter for a plugin entity living in the PHP child process.
 
-use crate::event_dispatcher::{EventSubscriberInterface, SubscribedEventEntry};
+use crate::event_dispatcher::{CallableObject, EventSubscriberInterface, SubscribedEventEntry};
 use crate::php_worker::call::PhpCall;
+use crate::php_worker::callable::PhpCallableObject;
 use crate::php_worker::proxy::PhpProxy;
-use crate::plugin::Capable;
+use crate::php_worker::rpc::entity::entity_value;
+use crate::php_worker::throwable::throw_into_error;
+use crate::plugin::{Capable, PluginInterface};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_rpc::codec::DecodeError;
@@ -64,12 +67,25 @@ impl PhpPluginProxy {
         }
     }
 
-    pub(crate) fn __as_php_plugin_proxy(&self) -> Option<&PhpPluginProxy> {
-        Some(self)
+    pub(crate) fn as_callable_object(&self) -> std::rc::Rc<dyn CallableObject> {
+        std::rc::Rc::new(PhpCallableObject::new(self.handle.clone()))
     }
+}
 
-    pub(crate) fn subscriber_handle(&self) -> PhpEntityHandle {
-        self.handle.clone()
+/// For testing only: recovers the PHP-backed proxy behind a plugin so tests can read plugin
+/// properties the way PHPUnit asserts `$plugins[0]->version`.
+pub fn __as_php_plugin_proxy(plugin: &dyn PluginInterface) -> Option<&PhpPluginProxy> {
+    (plugin as &dyn std::any::Any).downcast_ref::<PhpPluginProxy>()
+}
+
+/// A plugin as the value PHP receives: the plugin object itself for a PHP-implemented plugin, a
+/// Rust entity handle otherwise.
+pub(crate) fn plugin_value(
+    plugin: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
+) -> anyhow::Result<RpcValue> {
+    match __as_php_plugin_proxy(&*plugin.borrow()) {
+        Some(proxy) => Ok(RpcValue::PhpEntityHandle(proxy.handle.clone())),
+        None => entity_value(plugin).map_err(throw_into_error),
     }
 }
 

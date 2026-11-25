@@ -115,7 +115,7 @@ mod mock_event_dispatcher {
                 &self,
                 subscriber: &'a dyn shirabe::event_dispatcher::EventSubscriberInterface,
             ) -> anyhow::Result<()>;
-            fn remove_listener<'a>(&self, listener: &'a shirabe_php_rpc::PhpEntityHandle);
+            fn remove_listener<'a>(&self, listener: &'a dyn shirabe::event_dispatcher::CallableObject);
             fn has_event_listeners(&self, event: &dyn EventInterface) -> bool;
         }
     }

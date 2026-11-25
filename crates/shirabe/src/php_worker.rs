@@ -5,7 +5,7 @@
 pub mod bundle;
 mod by_value;
 pub mod call;
-pub(crate) mod callable;
+pub mod callable;
 pub mod codec;
 pub(crate) mod console;
 pub mod diagnostics;

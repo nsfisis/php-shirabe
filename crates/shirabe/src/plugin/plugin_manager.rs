@@ -26,7 +26,6 @@ use crate::repository::{
 use crate::util::PackageSorter;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe_php_rpc::RpcValue;
 use shirabe_php_shim::{
     CmpOp, E_USER_DEPRECATED, E_WARNING, ErrorException, PhpMixed, RuntimeException, TypeError,
     UnexpectedValueException, bformat, boolval, dirname, display_to_bytes, empty,
@@ -36,6 +35,15 @@ use shirabe_php_shim::{
 };
 use shirabe_semver::constraint::SimpleConstraint;
 use shirabe_symfony_console::input::InputValue;
+
+/// A value of the `$ctorArgs` array `getPluginCapability()` hands to a capability's constructor.
+/// Composer passes its `Composer` and `IOInterface` instances; any other value is plain data.
+#[derive(Debug, Clone)]
+pub enum CapabilityArgument {
+    Composer(ComposerHandle),
+    IO(std::rc::Rc<dyn IOInterface>),
+    Value(PhpMixed),
+}
 
 #[derive(Debug)]
 pub struct PluginManager {
@@ -690,18 +698,17 @@ impl PluginManager {
             .borrow_mut()
             .deactivate(self.composer_full(), self.io.clone())?;
 
-        // PHP passes the plugin object itself; its cross-RPC identity (the PHP entity handle) is
-        // carried by the subscriber accessor, and `addSubscriber` is the only source of
-        // listeners capturing a plugin object today.
+        // PHP passes the plugin object itself, which the subscriber accessor stands for:
+        // `addSubscriber` is the only source of listeners capturing a plugin object today.
         // TODO(plugin): a plugin registering `[$this, 'method']` listeners directly through an
         // EventDispatcher proxy would have no removal path here; no such RPC surface exists yet.
-        let subscriber_handle = removed
+        let subscriber = removed
             .borrow()
             .as_event_subscriber()
-            .map(|s| s.subscriber_handle());
-        if let Some(handle) = subscriber_handle {
+            .map(|s| s.as_callable_object());
+        if let Some(subscriber) = subscriber {
             let event_dispatcher = self.composer_full().get_event_dispatcher();
-            event_dispatcher.remove_listener(&handle);
+            event_dispatcher.remove_listener(&*subscriber);
         }
         Ok(())
     }
@@ -909,7 +916,7 @@ impl PluginManager {
         &self,
         plugin: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
         capability_class_name: &BStr,
-        ctor_args: IndexMap<BString, RpcValue>,
+        ctor_args: IndexMap<BString, CapabilityArgument>,
     ) -> anyhow::Result<Option<Box<dyn Capability>>> {
         let capability_class = match self
             .get_capability_implementation_class_name(&*plugin.borrow(), capability_class_name)?
@@ -957,7 +964,7 @@ impl PluginManager {
     pub fn get_plugin_capabilities(
         &self,
         capability_class_name: &BStr,
-        ctor_args: IndexMap<BString, RpcValue>,
+        ctor_args: IndexMap<BString, CapabilityArgument>,
     ) -> anyhow::Result<Vec<Box<dyn Capability>>> {
         let mut capabilities: Vec<Box<dyn Capability>> = vec![];
         for plugin in self.get_plugins() {

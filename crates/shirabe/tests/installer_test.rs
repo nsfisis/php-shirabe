@@ -192,7 +192,7 @@ impl EventDispatcherInterface for StubEventDispatcher {
     ) -> anyhow::Result<()> {
         Ok(())
     }
-    fn remove_listener(&self, _listener: &shirabe_php_rpc::PhpEntityHandle) {}
+    fn remove_listener(&self, _listener: &dyn shirabe::event_dispatcher::CallableObject) {}
     fn has_event_listeners(&self, _event: &dyn EventInterface) -> bool {
         false
     }

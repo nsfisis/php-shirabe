@@ -2,15 +2,15 @@
 
 use crate::command::BaseCommand;
 use crate::php_worker::call::PhpCall;
-use crate::php_worker::proxy::PhpCommandProxy;
+use crate::php_worker::proxy::{PhpCommandProxy, plugin_value};
 use crate::php_worker::rpc::entity::entity_value;
 use crate::php_worker::runtime;
 use crate::php_worker::throwable::throw_into_error;
-use crate::plugin::PluginInterface;
 use crate::plugin::capability::{Capability, CommandProvider};
+use crate::plugin::{CapabilityArgument, PluginInterface};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_rpc::{PhpEntityHandle, RpcValue};
+use shirabe_php_rpc::{PhpEntityHandle, RpcValue, ToRpcValue as _};
 use shirabe_php_shim::{UnexpectedValueException, bformat};
 
 /// `new $capabilityClass($ctorArgs)` with `$ctorArgs['plugin'] = $plugin`: the capability
@@ -19,17 +19,24 @@ use shirabe_php_shim::{UnexpectedValueException, bformat};
 /// to its entity.
 pub(crate) fn new_capability_object(
     capability_class: &BStr,
-    mut ctor_args: IndexMap<BString, RpcValue>,
+    ctor_args: IndexMap<BString, CapabilityArgument>,
     plugin: &std::rc::Rc<std::cell::RefCell<dyn PluginInterface>>,
 ) -> anyhow::Result<PhpEntityHandle> {
-    let rpc_value = match plugin.borrow().__as_php_plugin_proxy() {
-        Some(proxy) => RpcValue::PhpEntityHandle(proxy.handle.clone()),
-        None => entity_value(plugin).map_err(throw_into_error)?,
-    };
-    ctor_args.insert(BString::from("plugin"), rpc_value);
+    let mut args: IndexMap<BString, RpcValue> = IndexMap::new();
+    for (key, value) in ctor_args {
+        let value = match value {
+            CapabilityArgument::Composer(composer) => {
+                entity_value(&composer).map_err(throw_into_error)?
+            }
+            CapabilityArgument::IO(io) => entity_value(&io).map_err(throw_into_error)?,
+            CapabilityArgument::Value(value) => value.to_rpc_value(),
+        };
+        args.insert(key, value);
+    }
+    args.insert(BString::from("plugin"), plugin_value(plugin)?);
     runtime::new_object(
         capability_class,
-        vec![RpcValue::Array(ctor_args.into_iter().collect())],
+        vec![RpcValue::Array(args.into_iter().collect())],
     )
 }
 
@@ -63,10 +70,12 @@ impl PhpCapabilityProxy {
     }
 }
 
-impl Capability for PhpCapabilityProxy {
-    fn __as_php_capability_proxy(&self) -> Option<&PhpCapabilityProxy> {
-        Some(self)
-    }
+impl Capability for PhpCapabilityProxy {}
+
+/// For testing only: recovers the PHP-backed proxy behind a capability so tests can read
+/// capability properties the way PHPUnit asserts `$capability->args`.
+pub fn __as_php_capability_proxy(capability: &dyn Capability) -> Option<&PhpCapabilityProxy> {
+    (capability as &dyn std::any::Any).downcast_ref::<PhpCapabilityProxy>()
 }
 
 /// `CommandProvider` adapter for a capability entity living in the PHP child process.

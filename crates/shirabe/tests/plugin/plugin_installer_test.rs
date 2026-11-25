@@ -22,8 +22,9 @@ use shirabe::package::{
     CompletePackageHandle, Locker, LockerInterface, PackageInterfaceHandle, RootPackageHandle,
 };
 use shirabe::php_worker::call::PhpCall;
+use shirabe::php_worker::proxy::{__as_php_capability_proxy, __as_php_plugin_proxy};
 use shirabe::php_worker::rpc::entity::entity_value;
-use shirabe::plugin::{Capable, PluginInterface, PluginManager};
+use shirabe::plugin::{CapabilityArgument, Capable, PluginInterface, PluginManager};
 use shirabe::repository::{
     InstalledArrayRepository, InstalledRepositoryInterfaceHandle, RepositoryInterfaceHandle,
     RepositoryManagerInterface,
@@ -393,9 +394,7 @@ fn plugin_property(
     name: &BStr,
 ) -> bstr::BString {
     let plugin = plugin.borrow();
-    let proxy = plugin
-        .__as_php_plugin_proxy()
-        .expect("registered plugins are PHP-backed proxies");
+    let proxy = __as_php_plugin_proxy(&*plugin).expect("registered plugins are PHP-backed proxies");
     match proxy.__get_property(BStr::new(name)).unwrap() {
         PhpMixed::String(s) => s,
         other => panic!(
@@ -769,9 +768,12 @@ fn test_command_provider_capability() {
     let mut ctor_args = IndexMap::new();
     ctor_args.insert(
         BString::from("composer"),
-        entity_value(&set_up.composer).unwrap(),
+        CapabilityArgument::Composer(set_up.composer.clone()),
     );
-    ctor_args.insert(BString::from("io"), entity_value(&set_up.io_dyn).unwrap());
+    ctor_args.insert(
+        BString::from("io"),
+        CapabilityArgument::IO(set_up.io_dyn.clone()),
+    );
     let caps = set_up
         .pm
         .borrow()
@@ -883,14 +885,19 @@ fn test_capability_implements_composer_plugin_api_class_and_is_constructed_with_
             &plugin,
             BStr::new(capability_api),
             IndexMap::from([
-                (BString::from("a"), RpcValue::Int(1)),
-                (BString::from("b"), RpcValue::Int(2)),
+                (
+                    BString::from("a"),
+                    CapabilityArgument::Value(PhpMixed::Int(1)),
+                ),
+                (
+                    BString::from("b"),
+                    CapabilityArgument::Value(PhpMixed::Int(2)),
+                ),
             ]),
         )
         .unwrap()
         .expect("the plugin provides an implementation of the queried capability");
-    let capability = capability
-        .__as_php_capability_proxy()
+    let capability = __as_php_capability_proxy(&*capability)
         .expect("a capability built in the child is a PHP-backed proxy");
 
     // PHP: assertInstanceOf($capabilityApi, $capability)

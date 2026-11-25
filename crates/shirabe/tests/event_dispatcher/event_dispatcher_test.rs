@@ -11,13 +11,16 @@ use shirabe::composer::{ComposerHandle, PartialOrFullComposer};
 use shirabe::config::Config;
 use shirabe::dependency_resolver::operation::AnyOperation;
 use shirabe::dependency_resolver::{AnyTransaction, Transaction};
-use shirabe::event_dispatcher::{Callable, EventDispatcher, EventFlags, EventInterface};
+use shirabe::event_dispatcher::{
+    Callable, CallableObject, EventDispatcher, EventFlags, EventInterface,
+};
 use shirabe::filter::platform_requirement_filter::PlatformRequirementFilterInterface;
 use shirabe::installer::{InstallationManagerInterface, InstallerEvents, InstallerInterface};
 use shirabe::io::{BufferIO, IOInterface, io_interface};
 use shirabe::package::{
     LockerInterface, PackageInterfaceHandle, RootPackageHandle, RootPackageInterfaceHandle,
 };
+use shirabe::php_worker::callable::PhpCallableObject;
 use shirabe::repository::{
     InstalledArrayRepository, RepositoryInterfaceHandle, RepositoryManagerInterface,
 };
@@ -668,15 +671,15 @@ fn test_dispatcher_remove_listener() {
     let dispatcher = EventDispatcher::new(composer.upcast().downgrade(), io_dyn, Some(process));
 
     // PHP's `[$this, 'someMethod']` is an array callable whose object half is the test instance.
-    // `Callable::PhpMethod` is the port's shape for an object-half callable: it carries the
-    // cross-RPC identity `remove_listener` compares, and echoes `Class->method` like PHP does.
-    let this =
+    let this: std::rc::Rc<dyn CallableObject> =
         match php_eval("return new \\Composer\\Test\\EventDispatcher\\EventDispatcherTest();") {
-            shirabe_php_rpc::RpcValue::PhpEntityHandle(handle) => handle,
+            shirabe_php_rpc::RpcValue::PhpEntityHandle(handle) => {
+                std::rc::Rc::new(PhpCallableObject::new(handle))
+            }
             other => panic!("the worker returned no object handle for the listener: {other:?}"),
         };
-    let listener = Callable::PhpMethod(this.clone(), "someMethod".into());
-    let listener2 = Callable::PhpMethod(this.clone(), "someMethod2".into());
+    let listener = Callable::ObjectMethod(this.clone(), "someMethod".into());
+    let listener2 = Callable::ObjectMethod(this.clone(), "someMethod2".into());
     let listener3 = Callable::String(BString::from(
         "Composer\\Test\\EventDispatcher\\EventDispatcherTest::someMethod",
     ));
@@ -695,7 +698,7 @@ fn test_dispatcher_remove_listener() {
     );
     assert_eq!(expected, io.get_output());
 
-    dispatcher.remove_listener(&this);
+    dispatcher.remove_listener(&*this);
     dispatcher.dispatch(Some("ev1".into()), None).unwrap();
     dispatcher.dispatch(Some("ev2".into()), None).unwrap();
 

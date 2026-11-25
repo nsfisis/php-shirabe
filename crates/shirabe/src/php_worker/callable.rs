@@ -1,7 +1,7 @@
 //! The PHP callables `EventDispatcher` invokes in the worker: a subscriber's listener method, a
 //! `Class::method` script, and a `scripts` Command class.
 
-use crate::event_dispatcher::EventInterface;
+use crate::event_dispatcher::{CallableObject, EventInterface};
 use crate::php_worker::call::PhpCall;
 use crate::php_worker::rpc::entity::entity_value;
 use crate::php_worker::runtime::{ensure_composer_php_runtime, ensure_script_autoloader};
@@ -25,29 +25,46 @@ fn event_argument(
     })
 }
 
-/// `is_callable([$object, $method])` for a subscriber's listener, with the script autoloader
-/// active.
-pub(crate) fn is_callable_method(
-    handle: &PhpEntityHandle,
-    method_name: &BStr,
-) -> anyhow::Result<bool> {
-    ensure_script_autoloader()?;
-    PhpCall::Function(BStr::new("is_callable")).run(vec![RpcValue::List(vec![
-        RpcValue::PhpEntityHandle(handle.clone()),
-        RpcValue::string(method_name),
-    ])])
+/// The object half of an `[$object, $method]` callable when the object lives in the PHP worker.
+#[derive(Debug)]
+pub struct PhpCallableObject {
+    handle: PhpEntityHandle,
 }
 
-/// `$object->$method($event)` for a subscriber's listener. Answers whether the listener returned
-/// `false`.
-pub(crate) fn call_method_with_event(
-    handle: &PhpEntityHandle,
-    method_name: &BStr,
-    event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
-) -> anyhow::Result<bool> {
-    let argument = event_argument(event, bformat!("{}::{method_name}", handle.class()))?;
-    let value: RpcValue = PhpCall::Method(handle, method_name).run(vec![argument])?;
-    Ok(matches!(value, RpcValue::Bool(false)))
+impl PhpCallableObject {
+    pub fn new(handle: PhpEntityHandle) -> Self {
+        Self { handle }
+    }
+}
+
+impl CallableObject for PhpCallableObject {
+    fn get_class_name(&self) -> BString {
+        self.handle.class().to_owned()
+    }
+
+    fn is_callable_method(&self, method_name: &BStr) -> anyhow::Result<bool> {
+        ensure_script_autoloader()?;
+        PhpCall::Function(BStr::new("is_callable")).run(vec![RpcValue::List(vec![
+            RpcValue::PhpEntityHandle(self.handle.clone()),
+            RpcValue::string(method_name),
+        ])])
+    }
+
+    fn call_method_with_event(
+        &self,
+        method_name: &BStr,
+        event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
+    ) -> anyhow::Result<bool> {
+        let argument = event_argument(event, bformat!("{}::{method_name}", self.handle.class()))?;
+        let value: RpcValue = PhpCall::Method(&self.handle, method_name).run(vec![argument])?;
+        Ok(matches!(value, RpcValue::Bool(false)))
+    }
+
+    fn is_same_object(&self, other: &dyn CallableObject) -> bool {
+        (other as &dyn std::any::Any)
+            .downcast_ref::<Self>()
+            .is_some_and(|other| other.handle == self.handle)
+    }
 }
 
 /// `$className::$methodName($event)` for a `Class::method` script.

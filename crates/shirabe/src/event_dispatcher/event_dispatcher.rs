@@ -33,7 +33,7 @@ pub enum Callable {
     String(BString),
     /// `[$className, $methodName]` array callable naming a static method of a class in the PHP
     /// child process. An array callable whose first element is an object is a
-    /// [`Callable::PhpMethod`].
+    /// [`Callable::ObjectMethod`].
     ArrayCallable(BString, BString),
     /// PHP `\Closure`, invoked with the event exactly like `$callable($event)` in
     /// `EventDispatcher::doDispatch`. Today this is only produced by Composer's own commands
@@ -41,9 +41,29 @@ pub enum Callable {
     /// `dependencyResolutionCompleted` tracker) — Plugin-supplied closures remain out of scope
     /// pending Plugin API.
     Closure(std::rc::Rc<dyn Fn(&dyn EventInterface) -> PhpMixed>),
-    /// `[$subscriber, $methodName]` array callable whose object half is a plugin entity in the
-    /// PHP child process, registered through `addSubscriber`. Invoked over RPC.
-    PhpMethod(shirabe_php_rpc::PhpEntityHandle, BString),
+    /// `[$object, $methodName]` array callable, such as the ones `addSubscriber` registers.
+    ObjectMethod(std::rc::Rc<dyn CallableObject>, BString),
+}
+
+/// The object half of an `[$object, $methodName]` callable. PHP's array callable captures the
+/// object itself, so an implementor stands for one object, whichever side of the PHP worker
+/// boundary owns it.
+pub trait CallableObject: std::any::Any + std::fmt::Debug {
+    /// PHP: `get_class($object)`.
+    fn get_class_name(&self) -> BString;
+
+    /// PHP: `is_callable([$object, $methodName])`.
+    fn is_callable_method(&self, method_name: &BStr) -> anyhow::Result<bool>;
+
+    /// PHP: `$object->$methodName($event)`. Answers whether the method returned `false`.
+    fn call_method_with_event(
+        &self,
+        method_name: &BStr,
+        event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
+    ) -> anyhow::Result<bool>;
+
+    /// PHP: `$object === $other`.
+    fn is_same_object(&self, other: &dyn CallableObject) -> bool;
 }
 
 impl std::fmt::Debug for Callable {
@@ -56,9 +76,9 @@ impl std::fmt::Debug for Callable {
                 .field(method)
                 .finish(),
             Callable::Closure(_) => f.write_str("Closure(..)"),
-            Callable::PhpMethod(handle, method) => f
-                .debug_tuple("PhpMethod")
-                .field(handle)
+            Callable::ObjectMethod(object, method) => f
+                .debug_tuple("ObjectMethod")
+                .field(object)
                 .field(method)
                 .finish(),
         }
@@ -344,56 +364,39 @@ impl EventDispatcher {
                     BString::default()
                 }
             );
-            if let Callable::Closure(ref closure) = callable {
+            if !matches!(callable, Callable::String(_)) {
                 self.make_autoloader(event, &callable)?;
-                // Closures are always callable in PHP (is_callable() returns true for any \Closure),
-                // so the is_callable()/RuntimeException branch below never applies here.
-                r#return = if matches!(closure(&*event.borrow()), PhpMixed::Bool(false)) {
-                    1
-                } else {
-                    0
-                };
-            } else if let Callable::PhpMethod(ref handle, ref method_name) = callable {
-                self.make_autoloader(event, &callable)?;
-                let is_callable = callable::is_callable_method(handle, method_name.as_bstr())?;
-                if !is_callable {
-                    return Err(RuntimeException::new(bformat!("Subscriber {}::{method_name} for event {} is not callable, make sure the function is defined and public", handle.class(), event_name.as_bstr()))
-                    .into());
-                }
-                self.io.write_error_with_verbosity(
-                    bformat!(
-                        "> {formatted_event_name_with_args}: {}->{method_name}",
-                        handle.class()
-                    ),
-                    VERBOSE,
-                );
-                r#return =
-                    if callable::call_method_with_event(handle, method_name.as_bstr(), event)? {
-                        1
-                    } else {
-                        0
+                if !self.is_callable(&callable)? {
+                    let (class_name, method_name) = match &callable {
+                        Callable::ObjectMethod(object, method_name) => {
+                            (object.get_class_name(), method_name.clone())
+                        }
+                        Callable::ArrayCallable(class_name, method_name) => {
+                            (class_name.clone(), method_name.clone())
+                        }
+                        Callable::Closure(_) | Callable::String(_) => {
+                            unreachable!("a closure is always callable")
+                        }
                     };
-            } else if let Callable::ArrayCallable(ref class_name, ref method_name) = callable {
-                self.make_autoloader(event, &callable)?;
-                if !runtime::autoloading::is_callable(
-                    bformat!("{class_name}::{method_name}").as_bstr(),
-                )? {
                     return Err(RuntimeException::new(bformat!("Subscriber {class_name}::{method_name} for event {} is not callable, make sure the function is defined and public", event_name.as_bstr()))
                     .into());
                 }
-                self.io.write_error_with_verbosity(
-                    bformat!("> {formatted_event_name_with_args}: {class_name}->{method_name}"),
-                    VERBOSE,
-                );
-                r#return = if matches!(
-                    callable::call_static_with_event(
-                        class_name.as_bstr(),
-                        method_name.as_bstr(),
-                        event,
-                        || self.cache_dir(),
-                    )?,
-                    PhpMixed::Bool(false)
-                ) {
+                let array_parts = match &callable {
+                    Callable::ObjectMethod(object, method_name) => {
+                        Some((object.get_class_name(), method_name.clone()))
+                    }
+                    Callable::ArrayCallable(class_name, method_name) => {
+                        Some((class_name.clone(), method_name.clone()))
+                    }
+                    Callable::Closure(_) | Callable::String(_) => None,
+                };
+                if let Some((class_name, method_name)) = array_parts {
+                    self.io.write_error_with_verbosity(
+                        bformat!("> {formatted_event_name_with_args}: {class_name}->{method_name}"),
+                        VERBOSE,
+                    );
+                }
+                r#return = if self.call_listener(&callable, event)? {
                     1
                 } else {
                     0
@@ -918,16 +921,15 @@ impl EventDispatcher {
     }
 
     /// PHP's parameter is `callable|object`; every caller in Composer and its test suite
-    /// passes an object, and no `Callable` shape holds a bare object, so the parameter is
-    /// narrowed to the object's cross-RPC identity (its PHP entity handle). Of PHP's two match
-    /// conditions only `$candidate[0] === $listener` can fire for an object listener; it maps
-    /// to handle equality on `Callable::PhpMethod`.
-    pub fn remove_listener(&self, listener: &shirabe_php_rpc::PhpEntityHandle) {
+    /// passes an object, so the parameter is narrowed to the object half of an array callable.
+    /// Of PHP's two match conditions only `$candidate[0] === $listener` can fire for such an
+    /// object.
+    pub fn remove_listener(&self, listener: &dyn CallableObject) {
         self.listeners.update(|all| {
             for priorities in std::rc::Rc::make_mut(all).values_mut() {
                 for listeners in priorities.values_mut() {
                     listeners.retain(|candidate| match candidate {
-                        Callable::PhpMethod(handle, _) => handle != listener,
+                        Callable::ObjectMethod(object, _) => !object.is_same_object(listener),
                         _ => true,
                     });
                 }
@@ -942,14 +944,14 @@ impl EventDispatcher {
                 SubscribedEventEntry::Method(method) => {
                     self.add_listener(
                         event_name.as_ref(),
-                        Callable::PhpMethod(subscriber.subscriber_handle(), method),
+                        Callable::ObjectMethod(subscriber.as_callable_object(), method),
                         0,
                     );
                 }
                 SubscribedEventEntry::MethodWithPriority(method, priority) => {
                     self.add_listener(
                         event_name.as_ref(),
-                        Callable::PhpMethod(subscriber.subscriber_handle(), method),
+                        Callable::ObjectMethod(subscriber.as_callable_object(), method),
                         priority.unwrap_or(0),
                     );
                 }
@@ -957,7 +959,7 @@ impl EventDispatcher {
                     for (method, priority) in listeners {
                         self.add_listener(
                             event_name.as_ref(),
-                            Callable::PhpMethod(subscriber.subscriber_handle(), method),
+                            Callable::ObjectMethod(subscriber.as_callable_object(), method),
                             priority.unwrap_or(0),
                         );
                     }
@@ -1129,8 +1131,8 @@ impl EventDispatcher {
             Callable::String(callable_str) => callable_str.clone(),
             Callable::ArrayCallable(class, method) => bformat!("{class}::{method}"),
             // PHP: get_class($callable[0]).'::'.$callable[1] — the object half's runtime class.
-            Callable::PhpMethod(handle, method) => {
-                bformat!("{}::{method}", handle.class())
+            Callable::ObjectMethod(object, method) => {
+                bformat!("{}::{method}", object.get_class_name())
             }
             Callable::Closure(_) => BString::from("closure"),
         };
@@ -1205,6 +1207,46 @@ impl EventDispatcher {
         Ok(())
     }
 
+    /// PHP: `is_callable($callable)` for a callable that is not a string.
+    fn is_callable(&self, callable: &Callable) -> anyhow::Result<bool> {
+        match callable {
+            Callable::Closure(_) => Ok(true),
+            Callable::ObjectMethod(object, method_name) => {
+                object.is_callable_method(method_name.as_bstr())
+            }
+            Callable::ArrayCallable(class_name, method_name) => {
+                runtime::autoloading::is_callable(bformat!("{class_name}::{method_name}").as_bstr())
+            }
+            Callable::String(_) => unreachable!("string callables are dispatched separately"),
+        }
+    }
+
+    /// PHP: `false === $callable($event)` for a callable that is not a string.
+    fn call_listener(
+        &self,
+        callable: &Callable,
+        event: &std::rc::Rc<std::cell::RefCell<dyn EventInterface>>,
+    ) -> anyhow::Result<bool> {
+        match callable {
+            Callable::Closure(closure) => {
+                Ok(matches!(closure(&*event.borrow()), PhpMixed::Bool(false)))
+            }
+            Callable::ObjectMethod(object, method_name) => {
+                object.call_method_with_event(method_name.as_bstr(), event)
+            }
+            Callable::ArrayCallable(class_name, method_name) => Ok(matches!(
+                callable::call_static_with_event(
+                    class_name.as_bstr(),
+                    method_name.as_bstr(),
+                    event,
+                    || self.cache_dir(),
+                )?,
+                PhpMixed::Bool(false)
+            )),
+            Callable::String(_) => unreachable!("string callables are dispatched separately"),
+        }
+    }
+
     fn cache_dir(&self) -> anyhow::Result<std::path::PathBuf> {
         let cache_dir = self.composer().get_config().get_path("cache-dir")?;
         Ok(path_from_bytes(&cache_dir).to_path_buf())
@@ -1246,7 +1288,7 @@ pub trait EventDispatcherInterface: std::fmt::Debug {
     ) -> anyhow::Result<i64>;
     fn add_listener(&self, event_name: &BStr, listener: Callable, priority: i64);
     fn add_subscriber(&self, subscriber: &dyn EventSubscriberInterface) -> anyhow::Result<()>;
-    fn remove_listener(&self, listener: &shirabe_php_rpc::PhpEntityHandle);
+    fn remove_listener(&self, listener: &dyn CallableObject);
     fn has_event_listeners(&self, event: &dyn EventInterface) -> bool;
 }
 
@@ -1287,7 +1329,7 @@ impl EventDispatcherInterface for EventDispatcher {
         self.add_subscriber(subscriber)
     }
 
-    fn remove_listener(&self, listener: &shirabe_php_rpc::PhpEntityHandle) {
+    fn remove_listener(&self, listener: &dyn CallableObject) {
         self.remove_listener(listener);
     }
 
