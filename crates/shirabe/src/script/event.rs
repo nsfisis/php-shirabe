@@ -78,7 +78,7 @@ impl Event {
     }
 }
 
-delegate_event_interface_to_inner!(Event, inner, "Composer\\Script\\Event");
+delegate_event_interface_to_inner!(Event, inner, "Composer\\Script\\Event", dev_mode);
 
 impl EventInterface for OriginatingEvent {
     fn as_any(&self) -> &dyn std::any::Any {

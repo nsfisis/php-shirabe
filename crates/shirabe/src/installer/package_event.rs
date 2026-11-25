@@ -72,4 +72,9 @@ impl PackageEvent {
     }
 }
 
-delegate_event_interface_to_inner!(PackageEvent, inner, "Composer\\Installer\\PackageEvent");
+delegate_event_interface_to_inner!(
+    PackageEvent,
+    inner,
+    "Composer\\Installer\\PackageEvent",
+    dev_mode
+);

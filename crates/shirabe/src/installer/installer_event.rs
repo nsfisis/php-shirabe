@@ -59,4 +59,9 @@ impl InstallerEvent {
     }
 }
 
-delegate_event_interface_to_inner!(InstallerEvent, inner, "Composer\\Installer\\InstallerEvent");
+delegate_event_interface_to_inner!(
+    InstallerEvent,
+    inner,
+    "Composer\\Installer\\InstallerEvent",
+    dev_mode
+);

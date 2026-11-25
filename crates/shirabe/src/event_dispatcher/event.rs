@@ -96,6 +96,11 @@ pub trait EventInterface: std::fmt::Debug {
     /// The PHP class this event crosses the plugin boundary as, or `None` for an event with no
     /// proxy stub.
     fn php_class(&self) -> Option<&'static BStr>;
+    /// PHP: `$event->isDevMode()` for the event classes that declare it (`Composer\Script\Event`,
+    /// `PackageEvent` and `InstallerEvent`), `None` for the others.
+    fn dev_mode(&self) -> Option<bool> {
+        None
+    }
     fn get_name(&self) -> &BStr;
     fn get_arguments(&self) -> &Vec<BString>;
     fn get_flags(&self) -> &EventFlags;
@@ -138,7 +143,18 @@ impl EventInterface for Event {
 }
 
 macro_rules! delegate_event_interface_to_inner {
+    ($Type:ty, $field:ident, $php_class:literal, dev_mode) => {
+        crate::event_dispatcher::delegate_event_interface_to_inner!(
+            @impl $Type, $field, $php_class,
+            fn dev_mode(&self) -> Option<bool> {
+                Some(self.is_dev_mode())
+            }
+        );
+    };
     ($Type:ty, $field:ident, $php_class:literal) => {
+        crate::event_dispatcher::delegate_event_interface_to_inner!(@impl $Type, $field, $php_class);
+    };
+    (@impl $Type:ty, $field:ident, $php_class:literal $(, $dev_mode:item)?) => {
         impl crate::event_dispatcher::EventInterface for $Type {
             fn as_any(&self) -> &dyn std::any::Any {
                 self
@@ -151,6 +167,8 @@ macro_rules! delegate_event_interface_to_inner {
             fn php_class(&self) -> Option<&'static bstr::BStr> {
                 Some(bstr::BStr::new($php_class))
             }
+
+            $($dev_mode)?
 
             fn get_name(&self) -> &bstr::BStr {
                 self.$field.get_name()

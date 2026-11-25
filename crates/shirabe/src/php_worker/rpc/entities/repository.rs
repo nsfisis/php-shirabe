@@ -5,8 +5,7 @@ use crate::php_worker::codec::constraint_from_rpc_value;
 use crate::php_worker::rpc::entities::package::package_value;
 use crate::php_worker::rpc::entity::Call;
 use crate::repository::{
-    FindPackageConstraint, InstalledArrayRepository, InstalledFilesystemRepository,
-    LockArrayRepository, RepositoryInterfaceHandle, WritableRepositoryInterface,
+    FindPackageConstraint, RepositoryInterfaceHandle, WritableRepositoryInterface,
 };
 use bstr::{BString, ByteSlice as _};
 use shirabe_php_binding_macros::php_entity;
@@ -20,18 +19,10 @@ php_entity! {
     type_error: "a repository",
     identity: |repository| repository.ptr_id() as *const (),
     class_of: |repository| {
-        if repository.is::<InstalledFilesystemRepository>() {
-            Ok(br"Composer\Repository\InstalledFilesystemRepository")
-        } else if repository.is::<InstalledArrayRepository>() {
-            Ok(br"Composer\Repository\InstalledArrayRepository")
-        } else if repository.is::<LockArrayRepository>() {
-            Ok(br"Composer\Repository\LockArrayRepository")
-        } else {
+        repository.borrow().php_class().map(|class| &**class).ok_or_else(|| {
             // TODO(plugin): the remaining repository classes get stubs on demand.
-            Err(PhpThrow::runtime(
-                "no proxy stub class is available for this repository over RPC yet",
-            ))
-        }
+            PhpThrow::runtime("no proxy stub class is available for this repository over RPC yet")
+        })
     },
     classes: {
         r"Composer\Repository\ArrayRepository": { ancestor: true, constructor: unimplemented },

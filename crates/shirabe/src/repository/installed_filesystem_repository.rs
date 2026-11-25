@@ -113,6 +113,12 @@ impl WritableRepositoryInterface for InstalledFilesystemRepository {
 }
 
 impl RepositoryInterface for InstalledFilesystemRepository {
+    fn php_class(&self) -> Option<&'static BStr> {
+        Some(BStr::new(
+            "Composer\\Repository\\InstalledFilesystemRepository",
+        ))
+    }
+
     fn count(&mut self) -> anyhow::Result<usize> {
         self.inner.count()
     }

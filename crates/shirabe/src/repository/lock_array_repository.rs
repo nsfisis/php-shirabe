@@ -29,6 +29,10 @@ impl LockArrayRepository {
 }
 
 impl RepositoryInterface for LockArrayRepository {
+    fn php_class(&self) -> Option<&'static BStr> {
+        Some(BStr::new("Composer\\Repository\\LockArrayRepository"))
+    }
+
     fn count(&mut self) -> anyhow::Result<usize> {
         self.inner.count()
     }

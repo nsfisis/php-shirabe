@@ -130,6 +130,12 @@ pub trait RepositoryInterface: std::fmt::Debug {
 
     fn as_any(&self) -> &dyn std::any::Any;
 
+    /// The PHP class this repository crosses the plugin boundary as, or `None` for a repository
+    /// with no proxy stub.
+    fn php_class(&self) -> Option<&'static BStr> {
+        None
+    }
+
     /// Injects this repository's own weak handle so that `add_package` can wire package ->
     /// repository back-references (PHP `setRepository($this)`). Called once when the repository is
     /// wrapped in a [`RepositoryInterfaceHandle`](crate::repository::RepositoryInterfaceHandle).

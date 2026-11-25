@@ -79,6 +79,10 @@ impl WritableRepositoryInterface for InstalledArrayRepository {
 }
 
 impl RepositoryInterface for InstalledArrayRepository {
+    fn php_class(&self) -> Option<&'static BStr> {
+        Some(BStr::new("Composer\\Repository\\InstalledArrayRepository"))
+    }
+
     fn count(&mut self) -> anyhow::Result<usize> {
         self.inner.count()
     }
