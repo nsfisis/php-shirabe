@@ -7,6 +7,7 @@ use crate::repository::{
 };
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
+use shirabe_php_shim::impl_php_class;
 
 #[derive(Debug)]
 pub struct RootPackageRepository {
@@ -24,6 +25,11 @@ impl RootPackageRepository {
         BString::from("root package repo")
     }
 }
+
+impl_php_class!(
+    RootPackageRepository,
+    r"Composer\Repository\RootPackageRepository"
+);
 
 impl RepositoryInterface for RootPackageRepository {
     fn count(&self) -> anyhow::Result<usize> {

@@ -8,7 +8,7 @@ use crate::repository::{
 };
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::PhpProp;
+use shirabe_php_shim::{PhpProp, impl_php_class};
 use shirabe_semver::constraint::AnyConstraint;
 
 #[derive(Debug)]
@@ -122,6 +122,11 @@ impl WritableArrayRepository {
         RepositoryInterface::get_repo_name(&self.inner)
     }
 }
+
+impl_php_class!(
+    WritableArrayRepository,
+    r"Composer\Repository\WritableArrayRepository"
+);
 
 impl RepositoryInterface for WritableArrayRepository {
     fn count(&self) -> anyhow::Result<usize> {

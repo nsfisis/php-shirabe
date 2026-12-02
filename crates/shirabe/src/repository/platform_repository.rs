@@ -18,9 +18,9 @@ use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     InvalidArgumentException, PhpMixed, PhpProp, ToPhpString, UnexpectedValueException,
-    array_slice_strs, bformat, explode, get_class, get_debug_type, implode, intval, is_string,
-    php_regex, php_str, preg_is_match, preg_match, preg_replace, str_replace, strpos, strtolower,
-    var_export,
+    array_slice_strs, bformat, explode, get_class, get_debug_type, impl_php_class, implode, intval,
+    is_string, php_regex, php_str, preg_is_match, preg_match, preg_replace, str_replace, strpos,
+    strtolower, var_export,
 };
 use shirabe_semver::constraint::SimpleConstraint;
 
@@ -1655,6 +1655,11 @@ impl PlatformRepository {
         package.as_complete().is_some()
     }
 }
+
+impl_php_class!(
+    PlatformRepository,
+    r"Composer\Repository\PlatformRepository"
+);
 
 impl RepositoryInterface for PlatformRepository {
     // PHP's ArrayRepository::count()/hasPackage() call $this->initialize(), which

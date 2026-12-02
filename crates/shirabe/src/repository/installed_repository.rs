@@ -9,7 +9,7 @@ use crate::repository::{
 };
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe_php_shim::{array_merge_map, bformat, implode, strtolower};
+use shirabe_php_shim::{array_merge_map, bformat, impl_php_class, implode, strtolower};
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint, SimpleConstraint};
 
 pub enum NeedleInput {
@@ -380,6 +380,11 @@ impl InstalledRepository {
         self.inner.add_repository(repository);
     }
 }
+
+impl_php_class!(
+    InstalledRepository,
+    r"Composer\Repository\InstalledRepository"
+);
 
 impl RepositoryInterface for InstalledRepository {
     fn count(&self) -> anyhow::Result<usize> {

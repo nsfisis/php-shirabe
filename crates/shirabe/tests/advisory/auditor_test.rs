@@ -13,7 +13,9 @@ use shirabe::repository::{
     RepositoryInterface, RepositoryInterfaceHandle, RepositorySet, SearchResult,
     SecurityAdvisoryResult,
 };
-use shirabe_php_shim::{PhpMixed, ToPhpString, date_create, error_message, str_replace, trim};
+use shirabe_php_shim::{
+    PhpMixed, ToPhpString, date_create, error_message, impl_php_class, str_replace, trim,
+};
 use shirabe_semver::VersionParser;
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
 use shirabe_symfony_console::output::output_interface;
@@ -130,6 +132,12 @@ impl AdvisoryProviderInterface for MockAdvisoryRepository {
         }
     }
 }
+
+// PHP mocks ComposerRepository.
+impl_php_class!(
+    MockAdvisoryRepository,
+    r"Composer\Repository\ComposerRepository"
+);
 
 impl RepositoryInterface for MockAdvisoryRepository {
     fn count(&self) -> anyhow::Result<usize> {

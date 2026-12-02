@@ -1132,7 +1132,13 @@ impl EventDispatcher {
                 .map(|p| bformat!("{}/{}", p.get_name(), p.get_version()))
                 .collect::<Vec<_>>(),
         );
-        let dev_mode = event.dev_mode();
+        let dev_mode = if let Some(event) = event.as_script_event() {
+            Some(event.is_dev_mode())
+        } else if let Some(event) = event.as_package_event() {
+            Some(event.is_dev_mode())
+        } else {
+            event.as_installer_event().map(InstallerEvent::is_dev_mode)
+        };
         if let Some(dev_mode) = dev_mode {
             generator.borrow().set_dev_mode(dev_mode);
             if dev_mode {

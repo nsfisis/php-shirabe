@@ -7,7 +7,7 @@ use crate::repository::{
 };
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{PhpProp, bformat, implode};
+use shirabe_php_shim::{PhpProp, bformat, impl_php_class, implode};
 use shirabe_semver::constraint::AnyConstraint;
 
 #[derive(Debug)]
@@ -54,6 +54,11 @@ impl CompositeRepository {
         }
     }
 }
+
+impl_php_class!(
+    CompositeRepository,
+    r"Composer\Repository\CompositeRepository"
+);
 
 impl RepositoryInterface for CompositeRepository {
     fn count(&self) -> anyhow::Result<usize> {

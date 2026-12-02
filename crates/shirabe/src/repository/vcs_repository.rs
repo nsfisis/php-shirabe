@@ -20,7 +20,7 @@ use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, InvalidArgumentException, PhpClass, PhpMixed, PhpProp, ToPhpString, bformat,
-    error_message, php_regex, preg_is_match, preg_replace, str_replace, strpos,
+    error_message, impl_php_class, php_regex, preg_is_match, preg_replace, str_replace, strpos,
 };
 use shirabe_semver::constraint::SimpleConstraint;
 
@@ -946,6 +946,8 @@ impl VcsRepository {
         matches!(e.get_code(), 401 | 403 | 429) || e.get_code() >= 500
     }
 }
+
+impl_php_class!(VcsRepository, r"Composer\Repository\VcsRepository");
 
 impl RepositoryInterface for VcsRepository {
     // The structural methods are inherited from ArrayRepository in PHP, where the lazy package load

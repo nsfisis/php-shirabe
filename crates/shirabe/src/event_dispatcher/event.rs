@@ -1,5 +1,7 @@
 //! ref: composer/src/Composer/EventDispatcher/Event.php sha1:bba4e2fefb94fd89492284ee0fe42112847e6608
 
+use crate::installer::{InstallerEvent, PackageEvent};
+use crate::script::Event as ScriptEvent;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
@@ -95,9 +97,17 @@ pub trait EventInterface: std::fmt::Debug {
     /// The PHP class this event crosses the plugin boundary as, or `None` for an event with no
     /// proxy stub.
     fn php_class(&self) -> Option<&'static BStr>;
-    /// PHP: `$event->isDevMode()` for the event classes that declare it (`Composer\Script\Event`,
-    /// `PackageEvent` and `InstallerEvent`), `None` for the others.
-    fn dev_mode(&self) -> Option<bool> {
+    // PHP-side `instanceof` checks for the event classes whose own methods the dispatcher calls map
+    // to these downcast accessors.
+    fn as_script_event(&self) -> Option<&ScriptEvent> {
+        None
+    }
+
+    fn as_package_event(&self) -> Option<&PackageEvent> {
+        None
+    }
+
+    fn as_installer_event(&self) -> Option<&InstallerEvent> {
         None
     }
     fn get_name(&self) -> &BStr;
@@ -138,18 +148,7 @@ impl EventInterface for Event {
 }
 
 macro_rules! delegate_event_interface_to_inner {
-    ($Type:ty, $field:ident, $php_class:literal, dev_mode) => {
-        crate::event_dispatcher::delegate_event_interface_to_inner!(
-            @impl $Type, $field, $php_class,
-            fn dev_mode(&self) -> Option<bool> {
-                Some(self.is_dev_mode())
-            }
-        );
-    };
-    ($Type:ty, $field:ident, $php_class:literal) => {
-        crate::event_dispatcher::delegate_event_interface_to_inner!(@impl $Type, $field, $php_class);
-    };
-    (@impl $Type:ty, $field:ident, $php_class:literal $(, $dev_mode:item)?) => {
+    ($Type:ty, $field:ident, $php_class:literal $(, $accessor:item)* $(,)?) => {
         impl crate::event_dispatcher::EventInterface for $Type {
             fn as_any(&self) -> &dyn std::any::Any {
                 self
@@ -159,7 +158,7 @@ macro_rules! delegate_event_interface_to_inner {
                 Some(bstr::BStr::new($php_class))
             }
 
-            $($dev_mode)?
+            $($accessor)*
 
             fn get_name(&self) -> &bstr::BStr {
                 self.$field.get_name()

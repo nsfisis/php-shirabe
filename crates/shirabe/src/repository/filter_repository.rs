@@ -7,7 +7,9 @@ use crate::repository::{
 };
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe_php_shim::{InvalidArgumentException, PhpMixed, bformat, preg_is_match};
+use shirabe_php_shim::{
+    InvalidArgumentException, PhpMixed, bformat, impl_php_class, preg_is_match,
+};
 use shirabe_semver::constraint::AnyConstraint;
 
 #[derive(Debug)]
@@ -131,6 +133,8 @@ impl FilterRepository {
         !preg_is_match(self.exclude.as_ref().unwrap(), name)
     }
 }
+
+impl_php_class!(FilterRepository, r"Composer\Repository\FilterRepository");
 
 impl RepositoryInterface for FilterRepository {
     fn count(&self) -> anyhow::Result<usize> {

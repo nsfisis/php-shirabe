@@ -30,10 +30,10 @@ use shirabe_metadata_minifier::{ExpandedVersion, ExpandedVersions, MetadataMinif
 use shirabe_php_shim::{
     AnyThrowable, Catch as _, CmpOp, InvalidArgumentException, LogicException, PHP_EOL, PhpClass,
     PhpMixed, PhpProp, RuntimeException, ToPhpString, UnexpectedValueException, bformat, empty,
-    error_message, explode, extension_loaded, hash, http_build_query_mixed, implode,
-    json_decode_assoc, parse_url, path_from_bytes, php_regex, preg_grep, preg_is_match, preg_match,
-    preg_replace, preg_split, realpath, rtrim_chars, str_replace, strpos, strtolower, strtr,
-    urlencode, var_export,
+    error_message, explode, extension_loaded, hash, http_build_query_mixed, impl_php_class,
+    implode, json_decode_assoc, parse_url, path_from_bytes, php_regex, preg_grep, preg_is_match,
+    preg_match, preg_replace, preg_split, realpath, rtrim_chars, str_replace, strpos, strtolower,
+    strtr, urlencode, var_export,
 };
 use shirabe_semver::CompilingMatcher;
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint, SimpleConstraint};
@@ -3323,6 +3323,11 @@ impl std::fmt::Display for RetryMarker {
 }
 
 impl std::error::Error for RetryMarker {}
+
+impl_php_class!(
+    ComposerRepository,
+    r"Composer\Repository\ComposerRepository"
+);
 
 impl RepositoryInterface for ComposerRepository {
     // PHP's ArrayRepository::count()/hasPackage() call $this->initialize(), which

@@ -16,8 +16,8 @@ use bstr::{B, BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     GLOB_BRACE, GLOB_MARK, GLOB_ONLYDIR, PhpMixed, RuntimeException, bformat, boolval, dirname,
-    file_exists, file_get_contents, glob_with_flags, hash, is_dir, path_from_bytes, path_to_bytes,
-    php_regex, preg_is_match, realpath, rtrim_chars, serialize, str_replace, trim,
+    file_exists, file_get_contents, glob_with_flags, hash, impl_php_class, is_dir, path_from_bytes,
+    path_to_bytes, php_regex, preg_is_match, realpath, rtrim_chars, serialize, str_replace, trim,
 };
 
 #[derive(Debug)]
@@ -354,6 +354,8 @@ impl PathRepository {
             .collect())
     }
 }
+
+impl_php_class!(PathRepository, r"Composer\Repository\PathRepository");
 
 impl RepositoryInterface for PathRepository {
     // The structural methods are inherited from ArrayRepository in PHP, where the lazy package load

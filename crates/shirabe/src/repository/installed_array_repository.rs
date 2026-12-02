@@ -9,7 +9,7 @@ use crate::repository::{
 };
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::bformat;
+use shirabe_php_shim::{bformat, impl_php_class};
 use shirabe_semver::constraint::AnyConstraint;
 
 #[derive(Debug)]
@@ -79,11 +79,12 @@ impl WritableRepositoryInterface for InstalledArrayRepository {
     }
 }
 
-impl RepositoryInterface for InstalledArrayRepository {
-    fn php_class(&self) -> Option<&'static BStr> {
-        Some(BStr::new("Composer\\Repository\\InstalledArrayRepository"))
-    }
+impl_php_class!(
+    InstalledArrayRepository,
+    r"Composer\Repository\InstalledArrayRepository"
+);
 
+impl RepositoryInterface for InstalledArrayRepository {
     fn count(&self) -> anyhow::Result<usize> {
         self.inner.count()
     }

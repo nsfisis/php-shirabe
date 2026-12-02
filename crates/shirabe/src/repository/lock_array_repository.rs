@@ -7,6 +7,7 @@ use crate::repository::{
 };
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
+use shirabe_php_shim::impl_php_class;
 use shirabe_semver::constraint::AnyConstraint;
 
 #[derive(Debug)]
@@ -28,11 +29,12 @@ impl LockArrayRepository {
     }
 }
 
-impl RepositoryInterface for LockArrayRepository {
-    fn php_class(&self) -> Option<&'static BStr> {
-        Some(BStr::new("Composer\\Repository\\LockArrayRepository"))
-    }
+impl_php_class!(
+    LockArrayRepository,
+    r"Composer\Repository\LockArrayRepository"
+);
 
+impl RepositoryInterface for LockArrayRepository {
     fn count(&self) -> anyhow::Result<usize> {
         self.inner.count()
     }

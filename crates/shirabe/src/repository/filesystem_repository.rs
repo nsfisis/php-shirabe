@@ -17,8 +17,9 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     AnyThrowable, InvalidArgumentException, LogicException, PhpClass as _, PhpMixed, PhpProp,
     ToPhpString, UnexpectedValueException, array_flip, bformat, bwrite, canonical_int_key, dirname,
-    error_message, get_debug_type, in_array_strict, is_array, is_null, is_string, ksort,
-    path_from_bytes, path_to_bytes, realpath, str_repeat, strcmp, strnatcmp, usort, var_export,
+    error_message, get_debug_type, impl_php_class, in_array_strict, is_array, is_null, is_string,
+    ksort, path_from_bytes, path_to_bytes, realpath, str_repeat, strcmp, strnatcmp, usort,
+    var_export,
 };
 use shirabe_semver::constraint::AnyConstraint;
 
@@ -712,6 +713,11 @@ impl FilesystemRepository {
         Ok(result)
     }
 }
+
+impl_php_class!(
+    FilesystemRepository,
+    r"Composer\Repository\FilesystemRepository"
+);
 
 impl RepositoryInterface for FilesystemRepository {
     // PHP's ArrayRepository::count()/hasPackage() call $this->initialize(), which

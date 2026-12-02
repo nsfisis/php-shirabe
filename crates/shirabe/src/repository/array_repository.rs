@@ -13,8 +13,8 @@ use crate::repository::{
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    PhpProp, ToPhpString, bformat, explode_with_limit, implode, php_regex, preg_is_match,
-    preg_quote, preg_split, strtolower,
+    PhpProp, ToPhpString, bformat, explode_with_limit, impl_php_class, implode, php_regex,
+    preg_is_match, preg_quote, preg_split, strtolower,
 };
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
 
@@ -220,6 +220,8 @@ impl ArrayRepository {
         self.packages.cloned().is_some()
     }
 }
+
+impl_php_class!(ArrayRepository, r"Composer\Repository\ArrayRepository");
 
 impl RepositoryInterface for ArrayRepository {
     /// Returns the number of packages in this repository

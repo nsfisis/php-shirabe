@@ -76,5 +76,7 @@ delegate_event_interface_to_inner!(
     PackageEvent,
     inner,
     "Composer\\Installer\\PackageEvent",
-    dev_mode
+    fn as_package_event(&self) -> Option<&PackageEvent> {
+        Some(self)
+    }
 );

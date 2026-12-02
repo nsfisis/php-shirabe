@@ -12,8 +12,8 @@ use crate::repository::{
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    PhpMixed, RuntimeException, bformat, error_message, json_encode, php_regex, preg_replace,
-    var_export,
+    PhpMixed, RuntimeException, bformat, error_message, impl_php_class, json_encode, php_regex,
+    preg_replace, var_export,
 };
 use shirabe_semver::constraint::AnyConstraint;
 
@@ -102,6 +102,8 @@ impl PackageRepository {
         Ok(())
     }
 }
+
+impl_php_class!(PackageRepository, r"Composer\Repository\PackageRepository");
 
 impl RepositoryInterface for PackageRepository {
     // The structural methods are inherited from ArrayRepository in PHP, where the lazy package load

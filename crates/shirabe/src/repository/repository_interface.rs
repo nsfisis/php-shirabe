@@ -7,6 +7,7 @@ use crate::repository::{
 };
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
+use shirabe_php_shim::PhpClass;
 use shirabe_semver::constraint::AnyConstraint;
 
 pub enum FindPackageConstraint {
@@ -54,7 +55,7 @@ pub const SEARCH_FULLTEXT: i64 = 0;
 pub const SEARCH_NAME: i64 = 1;
 pub const SEARCH_VENDOR: i64 = 2;
 
-pub trait RepositoryInterface: std::fmt::Debug {
+pub trait RepositoryInterface: PhpClass + std::fmt::Debug {
     // count/has_package return Result because PHP's ArrayRepository::count()/hasPackage()
     // late-bind $this->initialize() to the concrete repository class, which lazily loads packages
     // and can throw; lazy repositories need the same guard here (see
@@ -117,12 +118,6 @@ pub trait RepositoryInterface: std::fmt::Debug {
     }
 
     fn as_any(&self) -> &dyn std::any::Any;
-
-    /// The PHP class this repository crosses the plugin boundary as, or `None` for a repository
-    /// with no proxy stub.
-    fn php_class(&self) -> Option<&'static BStr> {
-        None
-    }
 
     /// Injects this repository's own weak handle so that `add_package` can wire package ->
     /// repository back-references (PHP `setRepository($this)`). Called once when the repository is

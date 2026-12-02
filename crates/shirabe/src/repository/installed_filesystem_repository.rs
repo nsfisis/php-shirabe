@@ -12,7 +12,7 @@ use crate::repository::{
 use crate::util::Filesystem;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::bformat;
+use shirabe_php_shim::{bformat, impl_php_class};
 use shirabe_semver::constraint::AnyConstraint;
 
 #[derive(Debug)]
@@ -113,13 +113,12 @@ impl WritableRepositoryInterface for InstalledFilesystemRepository {
     }
 }
 
-impl RepositoryInterface for InstalledFilesystemRepository {
-    fn php_class(&self) -> Option<&'static BStr> {
-        Some(BStr::new(
-            "Composer\\Repository\\InstalledFilesystemRepository",
-        ))
-    }
+impl_php_class!(
+    InstalledFilesystemRepository,
+    r"Composer\Repository\InstalledFilesystemRepository"
+);
 
+impl RepositoryInterface for InstalledFilesystemRepository {
     fn count(&self) -> anyhow::Result<usize> {
         self.inner.count()
     }

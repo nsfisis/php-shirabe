@@ -13,8 +13,8 @@ use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     PATHINFO_EXTENSION, PhpMixed, RuntimeException, ToPhpString, UnexpectedValueException,
-    basename, bformat, error_message, extension_loaded, hash_file, path_from_bytes, path_to_bytes,
-    pathinfo, php_regex, preg_is_match, realpath, strtr,
+    basename, bformat, error_message, extension_loaded, hash_file, impl_php_class, path_from_bytes,
+    path_to_bytes, pathinfo, php_regex, preg_is_match, realpath, strtr,
 };
 use shirabe_semver::constraint::AnyConstraint;
 
@@ -221,6 +221,11 @@ impl ConfigurableRepositoryInterface for ArtifactRepository {
         Ok(self.repo_config.clone())
     }
 }
+
+impl_php_class!(
+    ArtifactRepository,
+    r"Composer\Repository\ArtifactRepository"
+);
 
 impl RepositoryInterface for ArtifactRepository {
     // The structural methods are inherited from ArrayRepository in PHP, where the lazy directory
