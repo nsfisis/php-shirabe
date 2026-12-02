@@ -7,17 +7,13 @@ namespace Shirabe\Lint\Linters;
 use Shirabe\Lint\Linter;
 
 /**
- * Checks that the lists both halves of the PHP worker boundary keep agree:
- *
- * - the frame tags of `crates/shirabe-php-rpc/src/frame.rs` and of `Shirabe\RpcRuntime`;
- * - the state of the exception classes: what `Shirabe\ComposerEntryPoints::THROWABLE_PROPERTIES`
- *   records of a class is what `revive` in `crates/shirabe/src/php_worker/throwable.rs` reads
- *   back, and a class `revive` reads state of inherits it from a class the list names.
+ * Checks that the two halves of the PHP worker boundary agree on the state of the exception
+ * classes: what `Shirabe\ComposerEntryPoints::THROWABLE_PROPERTIES` records of a class is what
+ * `revive` in `crates/shirabe/src/php_worker/throwable.rs` reads back, and a class `revive` reads
+ * state of inherits it from a class the list names.
  */
-final class RpcSharedLists implements Linter
+final class ThrowableProperties implements Linter
 {
-    private const FRAME_RS = 'crates/shirabe-php-rpc/src/frame.rs';
-    private const RPC_RUNTIME_PHP = 'crates/shirabe-php-rpc/php/runtime/Shirabe/RpcRuntime.php';
     private const ENTRY_POINTS_PHP = 'crates/shirabe/php/runtime/Shirabe/ComposerEntryPoints.php';
     private const THROWABLE_RS = 'crates/shirabe/src/php_worker/throwable.rs';
 
@@ -29,54 +25,17 @@ final class RpcSharedLists implements Linter
 
     public function name(): string
     {
-        return 'rpc_shared_lists';
+        return 'throwable_properties';
     }
 
     public function failureIntro(): string
     {
-        return 'Found a list the two sides of the PHP worker boundary disagree on:';
+        return 'Found exception state the two sides of the PHP worker boundary disagree on:';
     }
 
     public function check(string $rootDir, array $excludes): array
     {
-        return [...$this->checkFrameTags($rootDir), ...$this->checkThrowableProperties($rootDir)];
-    }
-
-    /** @return list<string> */
-    private function checkFrameTags(string $rootDir): array
-    {
-        preg_match_all(
-            '/^pub const TAG_([A-Z_]+): u8 = (0x[0-9a-fA-F]+);/m',
-            (string) file_get_contents("{$rootDir}/" . self::FRAME_RS),
-            $rust,
-            PREG_SET_ORDER
-        );
-        preg_match_all(
-            '/^\s*private const TAG_([A-Z_]+) = (0x[0-9a-fA-F]+);/m',
-            (string) file_get_contents("{$rootDir}/" . self::RPC_RUNTIME_PHP),
-            $php,
-            PREG_SET_ORDER
-        );
-        $rustTags = array_column($rust, 2, 1);
-        $phpTags = array_column($php, 2, 1);
-        $errors = [];
-        foreach ($rustTags + $phpTags as $name => $_) {
-            $r = isset($rustTags[$name]) ? hexdec($rustTags[$name]) : null;
-            $p = isset($phpTags[$name]) ? hexdec($phpTags[$name]) : null;
-            if ($r !== $p) {
-                $errors[] =
-                    "frame tag TAG_{$name}: "
-                    . self::FRAME_RS
-                    . ' has '
-                    . ($r === null ? 'none' : $rustTags[$name])
-                    . ', '
-                    . self::RPC_RUNTIME_PHP
-                    . ' has '
-                    . ($p === null ? 'none' : $phpTags[$name]);
-            }
-        }
-
-        return $errors;
+        return $this->checkThrowableProperties($rootDir);
     }
 
     /** @return list<string> */

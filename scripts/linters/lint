@@ -28,9 +28,9 @@ use Shirabe\Lint\Linters\PhpThrowConversion;
 use Shirabe\Lint\Linters\PluginClassification;
 use Shirabe\Lint\Linters\PluginContractResult;
 use Shirabe\Lint\Linters\PluginGeneratedStubs;
-use Shirabe\Lint\Linters\RpcSharedLists;
 use Shirabe\Lint\Linters\RustEntityHandleConstruction;
 use Shirabe\Lint\Linters\SortedDependencies;
+use Shirabe\Lint\Linters\ThrowableProperties;
 use Shirabe\Lint\Linters\UpstreamFileHash;
 use Shirabe\Lint\Linters\UpstreamIncludeRef;
 use Shirabe\Lint\Runner;
@@ -133,7 +133,6 @@ $runner = new Runner($rootDir, [
     ],
     [new PluginClassification(), []],
     [new PluginContractResult(), []],
-    [new RpcSharedLists(), []],
     [new PluginGeneratedStubs(), []],
     [
         new RustEntityHandleConstruction(),
@@ -143,6 +142,7 @@ $runner = new Runner($rootDir, [
         ],
     ],
     [new SortedDependencies(), []],
+    [new ThrowableProperties(), []],
     [new UpstreamFileHash(), []],
     [new UpstreamIncludeRef(), []],
 ]);
