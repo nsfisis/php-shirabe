@@ -2,45 +2,28 @@
 
 ## In Composer core
 
-Composer has three routes for handling signals:
+PHP code can handle signals through `Seld\Signal\SignalHandler`, through Symfony Console's
+`SignalRegistry` and `SignalableCommandInterface`, or through PHP built-ins such as
+`pcntl_signal()`. Composer itself only uses `SignalHandler`, and Shirabe ports that use.
 
-* `Seld\Signal\SignalHandler`
-* `Symfony\Component\Console\SignalRegistry\SignalRegistry` and `SignalableCommandInterface`
-* PHP builtins (`pcntl_signal()`, etc.)
-
-Of these, upstream Composer itself only ever uses `SignalHandler`, and Shirabe
-behaves roughly the same way. The difference is when the interruption takes
-effect, as described in [known incompatibilities](../known-incompatibilities.md).
-
-> Composer runs its abort handler almost immediately after the signal arrives.
-> Shirabe, however, runs it at the next checkpoint instead, so stopping a `shirabe`
-> command with `Ctrl+C` may take longer than with Composer.
-
-In PHP, the VM checks for a pending signal at the end of each loop iteration and on each
-function call, so the signal handler runs almost immediately after the
-signal arrives. Rust has no such mechanism, so we place the checkpoints by
-hand; grep for `signals.is_triggered()` to find them. They are not as
-fine-grained as a function call, so more work runs between receiving the signal
-and starting the abort than Composer would let through, and it takes longer.
+The difference lies in when the abort starts. PHP checks for a pending signal on every function
+call and at the end of every loop iteration, so Composer's handler runs almost as soon as the signal
+arrives. Rust has no such mechanism, and Shirabe checks for a signal only at checkpoints placed by
+hand, which are far coarser. More work runs before the abort starts, so stopping a command with
+`Ctrl+C` can take longer than with Composer (see
+[known incompatibilities](../known-incompatibilities.md)).
 
 ## In plugins and scripts
 
-Shirabe treats signal handling in plugins and scripts as undefined behavior,
-for two broad reasons.
+Shirabe treats signal handling in plugins and scripts as undefined behavior, and neither prevents it
+nor handles it specially. There are two reasons.
 
-The first is that Shirabe consists of a Rust core process and a PHP worker
-process that runs the plugins and scripts, which makes faithful reproduction
-difficult.
+First, plugins and scripts run in a PHP worker process separate from Shirabe's Rust process, which
+makes reproducing Composer's behavior hard.
 
-The second is that Composer itself does not fully account for plugins and
-scripts subscribing to signals either. The `SignalHandler` that Composer uses
-to handle signals overwrites an existing signal handler unconditionally. So
-even when a plugin or script installs a handler through Symfony Console or a
-PHP builtin, that handler is lost the moment execution reaches a place where
-Composer uses `SignalHandler`.
+Second, Composer itself does not account for plugins and scripts that handle signals.
+`SignalHandler` replaces any existing handler unconditionally, so a handler that a plugin or script
+installs through Symfony Console or a PHP built-in is lost as soon as Composer reaches code that uses
+`SignalHandler`.
 
-For these two reasons, Shirabe today neither restricts plugins and scripts from
-installing signal handlers nor does anything special about it. What happens
-when they do is not guaranteed.
-
-This stance may be withdrawn if a legitimate use case turns up.
+This may change if a legitimate use case turns up.

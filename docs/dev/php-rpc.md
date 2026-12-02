@@ -1,37 +1,31 @@
 # PHP RPC
 
-Composer checks platform requirements (a specific PHP version or loaded extensions), and its
-plugin and script machinery executes real PHP code. Mimicking this behavior requires a real PHP
-runtime.
-
-The `shirabe-php-rpc` crate spawns the system PHP as a child process and talks to it over a Unix
-domain socket. There is exactly one child process per Shirabe process, shared by every caller.
+Composer checks platform requirements such as the PHP version and the loaded extensions, and runs
+real PHP code for plugins and scripts. Shirabe needs a real PHP runtime for both, so the
+`shirabe-php-rpc` crate runs the system PHP as a child process, the PHP worker, and talks to it
+over a socket. A Shirabe process has exactly one worker, shared by every caller.
 
 ## Locating and spawning PHP
 
-The ported `PhpExecutableFinder` class resolves the PHP binary.
+The PHP binary is found the same way Composer finds it. The worker is started with:
 
-The child is started with the following arguments:
-
-* `-d serialize_precision=-1` for stable float formatting of `serialize()`/`unserialize()`
-* `-d phar.require_hash=0` (see [docs/dev/composer-runtime-bundle.md](./composer-runtime-bundle.md))
-* the `-d` settings and environment variables the embedder registers (see "Sessions" below),
-  asked for at spawn time. The `shirabe` crate registers
-  `-d xdebug.mode=off`, together with `XDEBUG_MODE=off` in its environment, unless
-  `COMPOSER_ALLOW_XDEBUG` is set (see [docs/dev/xdebug.md](./xdebug.md))
+* `-d serialize_precision=-1`, so that a float is written with the shortest representation that
+  reads back as the same value, on both sides;
+* `-d phar.require_hash=0` (see [composer-runtime-bundle.md](./composer-runtime-bundle.md));
+* the `-d` settings and environment variables the embedder registers (see [Sessions](#sessions)).
+  The `shirabe` crate uses this to disable Xdebug (see [xdebug.md](./xdebug.md)).
 
 ## Transport
 
-- A `socketpair(2)` (no Windows support for now). The parent keeps one end and installs the
-  other on file descriptor 3 in the child, from a `pre_exec` hook, so the worker opens it as
-  `php://fd/3` rather than connecting anywhere. A bound path would have to fit in `sun_path`
-  (108 bytes), which a long `TMPDIR` overruns. The pair is connected from the start, so nothing
-  has to wait for an `accept` either: a child that dies before reading surfaces as EOF on the
-  first call.
-- The PHP half of the protocol (`php/worker.php`, which bootstraps
-  `php/runtime/Shirabe/RpcRuntime.php`) and the PHP files the worker loads on top of it (see
-  [docs/dev/php-worker.md](./php-worker.md)) are embedded in the Rust binary and written to a
-  `0700` temp dir at spawn time, so both halves of the protocol are always the same commit.
+The two processes talk over a `socketpair(2)`; the child gets its end as file descriptor 3 and
+opens it as `php://fd/3`. A socket bound to a path would be limited by the 108 bytes of `sun_path`,
+which a long `TMPDIR` exceeds, and since the pair is connected from the start, a child that dies
+before reading shows up as EOF on the first call instead of a wait for `accept`. Windows is not
+supported.
+
+The PHP side of the protocol and the PHP classes the worker loads (see
+[php-worker.md](./php-worker.md)) are embedded in the Rust binary and written to a temporary
+directory with mode `0700` at spawn time, so the two sides always come from the same commit.
 
 ### Frame layout
 
@@ -44,205 +38,168 @@ The child is started with the following arguments:
 
 ### Frame tags
 
-| tag | name | direction | payload fields |
-|---|---|---|---|
-| `0x00` | `CallFunction` | both | `function_name`, `args` |
-| `0x01` | `CallMethod` | both | `entity_id`, `method_name`, `args` |
-| `0x02` | `CallStaticMethod` | both | `pclass`, `method_name`, `args` |
-| `0x03` | `NewObject` | both | `pclass`, `ctor_args` |
-| `0x04` | `Return` | both | `value`, `out_params` |
-| `0x05` | `Throw` | both | the exception's throwable record: `exception_class`, `message`, `code`, `properties`, `file`, `line`, `parents` |
-| `0x06` | `ReleaseHandle` | both | `entity_id` |
+Both sides send every kind of frame:
 
-The Rust side allocates odd correlation ids, the PHP side even ones.
+| tag | name | payload fields |
+|---|---|---|
+| `0x00` | `CallFunction` | `function_name`, `args` |
+| `0x01` | `CallMethod` | `entity_id`, `method_name`, `args` |
+| `0x02` | `CallStaticMethod` | `pclass`, `method_name`, `args` |
+| `0x03` | `NewObject` | `pclass`, `ctor_args` |
+| `0x04` | `Return` | `value`, `out_params` |
+| `0x05` | `Throw` | `exception_class`, `message`, `code`, `properties`, `file`, `line`, `parents` |
+| `0x06` | `ReleaseHandle` | `entity_id` |
 
-`NewObject`, `CallMethod` and `ReleaseHandle` create, call and drop an entity in the receiver's
-table. The `entity_id` of a `CallMethod` or a `ReleaseHandle` always names an entry of the
-receiver's table: a Rust entity id when the PHP side sends it, a PHP entity id when the Rust side
-does.
+The Rust side allocates odd correlation ids and the PHP side even ones.
 
-- `NewObject` from the Rust side instantiates a class in the worker and answers with a
-  `PhpEntityHandle` for the new entry of the PHP entity table.
-- `NewObject` from the PHP side is sent by a proxy stub's constructor: the Rust side builds a fresh
-  entity of `pclass` (the stub's `static::class`) and answers with its Rust entity id as a plain
-  integer rather than a handle, since the stub under construction binds itself to it.
+`NewObject`, `CallMethod` and `ReleaseHandle` create, call and drop an object in the receiver's
+entity table, and their `entity_id` is always an id of the receiver's table.
 
-`CallStaticMethod` from the PHP side is sent by the static methods a proxy stub or a guard forwards
-instead of running them in the worker (see
-[docs/dev/plugin-stub-generation.md](./plugin-stub-generation.md)).
+* `NewObject` from the Rust side instantiates a class in the worker and answers with a PHP entity
+  handle for the new object.
+* `NewObject` from the PHP side is sent by the constructor of a proxy stub. The Rust side creates
+  an object of `pclass` (the stub's `static::class`) and answers with the bare Rust entity id,
+  since the stub being constructed binds itself to it.
+
+`CallStaticMethod` from the PHP side is sent by the static methods of a proxy stub or a guard (see
+[plugin-stub-generation.md](./plugin-stub-generation.md)).
 
 ### Values: `RpcValue` and the codec
 
-Payloads are encoded with a Rust reimplementation of the PHP `serialize()`/`unserialize()`
-grammar, byte-compatible with the PHP core implementation.
-
-The value model is `RpcValue`. Besides the values PHP's `serialize()` itself writes — scalars,
-lists, ordered maps and object records — it has three handle kinds, which stand for something that
-is not sent by value.
+A payload is encoded in the grammar of PHP's `serialize()`, byte for byte as PHP writes it, by a
+Rust reimplementation. The decoded form is `RpcValue`. Besides the values `serialize()` writes, it
+can hold a handle, which stands for something not sent by value.
 
 #### Scalars
 
-`Null`, `Bool`, `Int`, `Float` and `String`. A string is a byte string, as in PHP. The worker runs
-with `serialize_precision=-1`, so a float is written with the shortest representation that reads
-back as the same value, on both sides.
+A string is a byte string, as in PHP. A float is written with the shortest representation that
+reads back as the same value.
 
 #### Lists and ordered maps
 
-An `a:` record decodes as `List` when its keys are exactly `0..N` and as `Array` otherwise.
+An `a:` record decodes as a list when its keys are exactly `0..N`, and as an ordered map otherwise.
 
 #### Handles
 
-Each handle kind is the object record of a class reserved for it:
+Each kind of handle is the object record of a class reserved for it:
 
-- `Shirabe\Rpc\RustEntityHandle {entityId, class}` — an entity that lives on the Rust side
-- `Shirabe\Rpc\PhpEntityHandle {entityId, class, implements}` — an entity that lives on the PHP
-  side
-- `Shirabe\Rpc\PromiseHandle {id}` — a promise. The Rust side allocates odd promise ids, the PHP
-  side even ones. See "Promises" below.
-
-A handle is the whole record; the integer in it is an id (a Rust entity id, a PHP entity id or a
-promise id).
+* `Shirabe\Rpc\RustEntityHandle {entityId, class}`, an object on the Rust side;
+* `Shirabe\Rpc\PhpEntityHandle {entityId, class, implements}`, an object on the PHP side;
+* `Shirabe\Rpc\PromiseHandle {id}`, a promise (see [Promises](#promises)).
 
 #### Object records
 
-Some immutable objects are sent as objects rather than as handles. Such an object is called a
-*by-value object*. Like an object passed to PHP's `serialize()`/`unserialize()`, it is encoded
-and decoded from its class name and the values of its properties. For the list of these classes,
-see "By-value objects" in [docs/dev/php-worker.md](./php-worker.md).
+Some immutable objects are sent by value instead of as handles, as the class name and property
+values that `serialize()` would write. These are listed in
+[php-worker.md](./php-worker.md#by-value-objects).
 
 ### Converting Rust values
 
-Rust code does not handle `RpcValue` directly. It works with ordinary Rust values, which the
-`ToRpcValue` and `FromRpcValue` traits convert to and from `RpcValue`.
+Rust code converts its own values to and from `RpcValue` through the `ToRpcValue` and
+`FromRpcValue` traits.
 
 ## The Rust entity table and the PHP entity table
 
-Each side keeps a table of its own objects that a handle held by the other side points to:
+Each side keeps a table of its own objects that the other side holds a handle to. The Rust entity
+table maps a Rust entity id to a Rust object, and the PHP entity table maps a PHP entity id to a PHP
+object. On both sides the same object is always sent with the same id, so `===` holds for what
+arrives.
 
-- The Rust entity table is on the Rust side and maps a Rust entity id to a Rust object.
-- The PHP entity table is on the PHP side and maps a PHP entity id to a PHP object.
+An entry of the Rust entity table lives as long as the proxy stub standing for it in the worker:
+the stub's destructor sends `ReleaseHandle`.
 
-The Rust entity table holds each entry strongly while the PHP-side object
-standing for it lives: that object's destructor sends `ReleaseHandle`, and the entry is removed.
-The same Rust object is always sent with the same Rust entity id.
-
-The PHP entity table (`Shirabe\PhpEntityTable`) holds each entry strongly until the Rust side sends
-`ReleaseHandle` for it. `Shirabe\RpcRuntime::toRpcValue` turns any object that is not a proxy stub,
-a promise or a by-value object into a `PhpEntityHandle` through `Shirabe\PhpEntityTable::handle`,
-which interns by `spl_object_id`, so the same PHP object is always sent with the same PHP entity id.
-`Shirabe\RpcRuntime::fromRpcValue` resolves a handle back to the live object through
-`Shirabe\PhpEntityTable::get`.
-
-The Rust side holds a PHP entity handle as `PhpEntityHandle`, the only form a PHP entity id takes
-outside the codec. All `PhpEntityHandle`s for one PHP entity id share a single reference-counted
-entry: decoding a handle whose PHP entity id is already held yields another clone of it, however
-many times and inside whichever value the entity arrives. The Rust side therefore holds at most one
-reference to each entry of the PHP entity table, so the worker needs no reference count. When the
-last clone drops, the PHP entity id is queued, and `ReleaseHandle` for every queued id is written
-ahead of the next frame the Rust side sends.
+An entry of the PHP entity table lives until the Rust side sends `ReleaseHandle`. Every object the
+worker sends that is not a proxy stub, a promise or a by-value object is sent as a handle to such an
+entry. On the Rust side, all handles to one PHP entity id share one reference-counted value,
+whichever value they arrive in, so the worker sees at most one reference per entry and needs no
+reference count of its own. When the last one is dropped, the id is queued, and the queued
+`ReleaseHandle`s are written ahead of the next frame the Rust side sends.
 
 ## Calls
 
 ### Entry points
 
-`CallFunction` from the Rust side first consults the worker's dispatch table of named entry
-points, then falls back to calling the named PHP function.
+`CallFunction` from the Rust side names an entry point of the worker, or else a PHP function.
+`CallFunction` from the PHP side names a runtime service of the Rust side, which answers a call
+that has no receiver object.
 
-`CallFunction` from the PHP side names one of the runtime services of the Rust side, which answer
-the calls that have no receiver entity. No handle is reserved for them.
-
-Every name Shirabe defines on either side — an entry point, a runtime service, and a method
-an entity answers beyond its PHP class's own (such as `__shirabe_clone`) — is
-`__shirabe_<snake_case>`.
+Every name Shirabe defines on either side, including the methods an object answers beyond those of
+its PHP class (such as `__shirabe_clone`), has the form `__shirabe_<snake_case>`, so it never
+collides with a PHP name.
 
 ### By-ref parameters
 
-The `Return` answering a `CallMethod` from the PHP side carries `out_params`, a map from the
-positions of the called method's by-ref parameters to the value each one holds afterwards, and the
-calling stub assigns those back into its own variables. The worker's `Return` always carries an empty
-`out_params`.
+The `Return` answering a `CallMethod` from the PHP side carries in `out_params` the final value of
+each by-ref parameter of the called method, keyed by position, and the calling stub assigns them
+back. The worker always answers with an empty `out_params`.
 
 ## Promises
 
 A promise stands for a computation one side started and the other side may wait on. The side that
-started it owns its id and pushes the outcome to the other side once it settles; cancelling a
-Rust-owned promise from the worker asks the Rust side to drop it. The worker's half of the registry
-is `Shirabe\PromiseRegistry`, and how promise handles carry `React\Promise\PromiseInterface` across
-is described in
-[docs/dev/plugin-async.md](./plugin-async.md).
+started it allocates its id (odd on the Rust side, even on the PHP side) and pushes the outcome to
+the other side once it settles. Cancelling a Rust promise from the worker asks the Rust side to drop
+it. How this carries `React\Promise\PromiseInterface` across is described in
+[plugin-async.md](./plugin-async.md).
 
 ## Concurrency and reentrancy
 
-Either side can call the other, and a call can arrive while the receiver is itself waiting for an
-answer. For example, Rust calls a method of a plugin in the worker, and while it runs, the plugin
-calls a method of a Composer object, which is a call back into Rust.
-
-So neither side simply blocks until its answer arrives. After sending a call, a side keeps reading
-frames until the `Return` (or `Throw`) for that call comes. When a frame is a call from the other
-side instead, it handles the call, sends the answer back, and goes on waiting. Handling such a call
-may send further calls, so calls can nest to any depth.
+Either side can call the other while it is itself waiting for an answer: Rust calls a plugin method
+in the worker, and the plugin calls a method of a Composer object, which runs in Rust. So after
+sending a call, a side keeps reading frames until the `Return` or `Throw` for that call arrives, and
+handles any call from the other side in the meantime. Such a call may send further calls, so calls
+nest to any depth.
 
 ## Sessions
 
-A worker belongs to the thread that first calls into it, and ends when that thread ends, running
-its shutdown functions as a PHP process does once its script is done. The handles and ids the two
-sides exchange name state of that one session, so they never cross to another thread.
+A worker belongs to the thread that first calls into it and ends when that thread ends, running its
+shutdown functions as a PHP process does when its script finishes. The ids the two sides exchange
+are valid only in that session and never cross to another thread.
 
-The embedder registers, once per process, what a worker is spawned with and a single handler for
-the requests the worker sends. The requests do not belong to the call in flight: a promise
-settles, a stub is destroyed or a class autoloads whenever PHP code runs.
+The embedder registers, once per process, what a worker is spawned with and one handler for the
+requests the worker sends. These requests do not belong to the call in flight: a promise settles,
+a stub is destroyed or a class is autoloaded whenever PHP code runs.
 
 ## Error handling
 
-A failure on the channel is one of four kinds: a fatal error, an exception, a bug in Shirabe, or a
-hang.
+A failure on the channel is a fatal error, an exception, a bug in Shirabe, or a hang.
 
 ### Fatal errors
 
-On the Rust side, the result of a `CallFunction`, `CallStaticMethod`, `NewObject` or
-`CallMethod` is a nested result. The outer `anyhow::Result` carries the fatal errors: no PHP executable,
-broken framing, oversized frames, and an I/O failure while the worker is still running
-(with its state attached as context).
+On the Rust side, the result of a call is a nested result. The outer `anyhow::Result` carries fatal
+errors: no PHP executable, a malformed or oversized frame, or an I/O failure while the worker is
+still running.
 
-A worker that has ended takes Shirabe down with it: the worker stands in for the PHP process
-Composer runs in, so when a read or a write finds it gone, Shirabe exits with its exit code, or is
-killed by the signal that killed it, as Composer would be by a plugin's `exit()`, a fatal error or
-a signal.
+If the worker has exited, Shirabe exits with its exit code, or is killed by the same signal,
+because the worker stands in for the PHP process Composer runs in, which a plugin's `exit()`, a
+fatal error or a signal also ends.
 
 ### Exceptions
 
-The inner `Result<RpcValue, PhpThrow>` carries the recoverable failures: a PHP exception sent
-as a `Throw` frame.
+The inner `Result` carries a PHP exception sent as a `Throw` frame.
 
-A value of the wrong type is an exception, not a fatal error. When an argument or an answer does
-not have the type the receiving side expects, it is not coerced, much as under
-`declare(strict_types=1)`: the receiving side throws a `TypeError` instead. A value of the wrong
-type that only Shirabe's own code writes is a bug in Shirabe, not an exception.
+An argument or an answer of the wrong type is not coerced, as under `declare(strict_types=1)`: the
+receiver throws a `TypeError`. A value of the wrong type that only Shirabe's own code can write is
+a bug in Shirabe instead.
 
-An exception is sent by value, not as a handle: the sending side writes a throwable record of it
-(its class, message, code, properties, location and superclasses), and the receiving side rebuilds
-an exception from that record. The throwable record is the payload of a `Throw` frame, and the same
-record is used wherever else an exception is sent, such as a promise rejection.
+An exception is sent by value: the sender writes its class, message, code, properties, location and
+superclasses, the same record that a promise rejection carries, and the receiver rebuilds an
+exception from it.
 
-- Rust to PHP: `\Shirabe\ThrowableRecord` rebuilds the exception in the child —
-  `new $class($message, $code)` for a class whose constructor has `\Exception`'s shape, an
-  instance filled in field by field for one whose constructor has another, then the properties
-  and the location by reflection — so a `catch` in the child catches what it would catch if the
-  exception had been thrown there, and reads the same state off it.
-- PHP to Rust: `parents` lists the superclasses of the class, nearest first, and
-  `throw_into_error` rebuilds the ported exception of the class, or of the nearest superclass the
-  port has a type for, answering to the class it was thrown as (`UnportedThrowable`). The state
-  the PHP side records is that of the classes whose state the Rust side ports.
+* In the worker, the exception is rebuilt as an instance of its own class, with its properties and
+  location restored by reflection, so a `catch` in PHP code catches it and reads it as if it had
+  been thrown there.
+* On the Rust side, the exception is rebuilt as the ported type of its class, or of its nearest
+  superclass that has one, still reporting the class it was thrown as. Only the state of ported
+  classes is sent.
 
 ### Timeout
 
-There is no timeout. A plugin that never returns hangs Shirabe exactly as it hangs Composer, which
-runs it in its own process.
+There is no timeout. A plugin that never returns hangs Shirabe exactly as it hangs Composer.
 
 ## Trust model
 
-The worker runs plugin code, which Shirabe trusts exactly as Composer does: there is no sandbox.
-The limits on what a frame may carry, such as the closed list of classes `unserialize()` may
-revive, guard against bugs in Shirabe's own glue code, which is the only code that writes frames, not against an
-attacker. The socket has no name on the filesystem,
-so only the two processes holding its file descriptors can reach it.
+The worker runs plugin code, which Shirabe trusts exactly as Composer does, without a sandbox. The
+limits on what a frame may carry, such as the closed list of classes `unserialize()` may revive,
+guard against bugs in Shirabe's own code, which is the only code that writes frames, not against an
+attacker. The socket has no name on the filesystem, so only the two processes holding it can reach
+it.

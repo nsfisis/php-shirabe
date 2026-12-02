@@ -1,48 +1,34 @@
 # Environment variable porting
 
-PHP exposes three distinct ways to read process environment variables: the `$_ENV` and `$_SERVER`
-superglobals, and `getenv()`/`putenv()`. They look interchangeable but are not, so Shirabe ports
-each to a separate construct in `crates/shirabe-php-shim/src/env.rs`. Choose the porting target by
-matching the exact PHP construct used in Composer; do not substitute one for another.
+PHP reads and writes environment variables in three ways: `getenv()`/`putenv()`, `$_ENV` and
+`$_SERVER`. Shirabe ports each to its own construct, and the port uses the same one as the Composer
+code at each call site.
 
 ## The three are not interchangeable
 
-The three differ in what they observe and when:
-
-* `getenv()`/`putenv()` read and write the real environment variables. `putenv()` mutates the
-  live process environment, so a value set with `putenv()` is inherited by child processes spawned
-  afterwards.
-* `$_ENV` and `$_SERVER` are snapshots taken at startup. They are populated once when the
-  process starts and are not kept in sync afterwards. A later `putenv()` does *not* appear in
-  `$_ENV`/`$_SERVER`, and assigning to `$_ENV`/`$_SERVER` does *not* change the real environment.
-* `$_ENV` and `$_SERVER` are not shared with child processes. Launching an external program via
-  `system()` and friends passes along the real environment (as mutated by `putenv()`), not the
-  `$_ENV`/`$_SERVER` snapshot.
-* Also, `$_ENV` and `$_SERVER` have their own storage; they are not shared.
-
-Because of these differences, porting must preserve which of the three Composer actually used at
-each call site.
+`getenv()` and `putenv()` read and write the real environment of the process, which child processes
+inherit. `$_ENV` and `$_SERVER` are separate copies taken at startup: a later `putenv()` does not
+appear in them, writing to them changes neither the real environment nor the other copy, and child
+processes do not see them.
 
 ## Mapping
 
 | PHP | Shirabe |
 | --- | --- |
 | `getenv()` | `getenv()`/`getenv_all()` |
-| `putenv("K=V")`, `putenv("K")` (unset) | `putenv()` |
+| `putenv("K=V")`, `putenv("K")` | `putenv()` |
 | `$_ENV` | `PHP_ENV` |
 | `$_SERVER` | `PHP_SERVER` |
 
 ## Reaching the PHP runtime
 
-The PHP worker is a separate, long-lived process ([docs/dev/php-rpc.md](./php-rpc.md)): it holds the environment
-it was handed at spawn, so a later write on the Rust side would be invisible to the PHP code
-running in it. Every write to one of the three storages is therefore recorded in an ordered journal
-(`env_mutations_since`), and `shirabe-php-rpc` replays the entries the worker has not seen yet —
-through `__shirabe_sync_env`, which writes each entry to the storage it names — before the next call
-crosses the boundary. Replaying the writes rather than pushing a whole snapshot is what keeps the
-worker's own `$_SERVER` entries (`argv`, `SCRIPT_NAME`, ...) intact.
+The PHP worker ([php-rpc.md](./php-rpc.md)) is a long-lived process that keeps the environment it
+was started with. Shirabe records every write to the three storages in order, and replays the writes
+the worker has not seen yet before the next call crosses to it. Replaying the writes, rather than
+sending a whole copy, leaves intact the `$_SERVER` entries that belong to the worker itself, such as
+`argv` and `SCRIPT_NAME`.
 
 ## TODOs
 
-Writes PHP code makes in the worker — `putenv()` as well as assignments to `$_ENV`/`$_SERVER` — are
-not reflected back into Shirabe. How to handle them is still TBD.
+Writes that PHP code makes in the worker, through `putenv()` or to `$_ENV`/`$_SERVER`, are not
+reflected back into Shirabe.

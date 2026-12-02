@@ -18,7 +18,7 @@
 ## Commit
 
 1. Commit: `feat: bump version to X.Y.Z`
-2. Run `git push origin main`, and wait for the Test workflow (`.github/workflows/test.yaml`) to pass.
+2. Run `git push origin main`, and wait for the Test workflow to pass.
     - `gh run list --branch main --limit 3` → `gh run watch <id>`
 
 ## Tag
@@ -29,7 +29,7 @@
 3. `git push origin X.Y.Z`
 4. `gh run list --workflow release.yaml --limit 1` → `gh run watch <id>`
 5. If it fails:
-    - If the release job fails partway, a draft release may be left behind. Check with `gh release list`, and delete it after fixing the problem, before re-running.
+    - A release job that fails partway may leave a draft release behind. Check with `gh release list`, and delete it before re-running.
     - If the fix requires a commit, either recreate the tag or release X.Y.Z+1 instead.
         - To recreate the tag: commit the fix, then `git tag -f -a X.Y.Z -m "..."` → `git push origin main` → `git push --force origin X.Y.Z`
 

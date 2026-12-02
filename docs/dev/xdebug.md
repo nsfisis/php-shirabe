@@ -1,26 +1,17 @@
 # Xdebug
 
-Composer restarts itself without Xdebug loaded, because Xdebug makes PHP
-several times slower. Shirabe is written in Rust, where Xdebug does not exist,
-but it invokes a PHP command for plugins, scripts and platform queries.
-When Shirabe spawns a PHP worker, Xdebug is disabled as Composer does.
+Composer restarts itself without Xdebug, because Xdebug makes PHP several times slower. Shirabe
+itself does not run on PHP, but the PHP worker it spawns for plugins, scripts and platform queries
+does, and Shirabe disables Xdebug there as Composer does for itself.
 
-The PHP worker is spawned with the `-d xdebug.mode=off` flag and the
-`XDEBUG_MODE=off` environment variable. The way to disable Xdebug in Shirabe is
-different from Composer: Composer restarts its own process with a temporary
-INI file in which the Xdebug extension is disabled. The difference is unlikely
-to matter to users or plugin authors.
-
-Composer also sets `xdebug.show_exception_trace` and `xdebug.scream` to `0`
-when Xdebug is loaded. Shirabe always spawns the PHP worker with
-`-d xdebug.show_exception_trace=0 -d xdebug.scream=0`, even when
-`COMPOSER_ALLOW_XDEBUG` leaves Xdebug enabled. PHP ignores these settings when
-Xdebug is not loaded.
+Instead of restarting with a temporary INI file as Composer does, Shirabe spawns the worker with
+`-d xdebug.mode=off` and `XDEBUG_MODE=off`. Composer also sets `xdebug.show_exception_trace` and
+`xdebug.scream` to `0` when Xdebug is loaded; Shirabe always passes both, even when Xdebug stays
+enabled.
 
 ## Enabling Xdebug in Shirabe's PHP worker
 
-As in Composer, setting `COMPOSER_ALLOW_XDEBUG` to `1` makes Shirabe leave
-Xdebug enabled.
+As in Composer, setting `COMPOSER_ALLOW_XDEBUG` to `1` leaves Xdebug enabled:
 
 ```
 $ COMPOSER_ALLOW_XDEBUG=1 shirabe install
@@ -28,7 +19,5 @@ $ COMPOSER_ALLOW_XDEBUG=1 shirabe install
 
 ## Xdebug 2 support
 
-Shirabe does not try to disable Xdebug version 2 because Xdebug 2 has no
-`xdebug.mode` or `XDEBUG_MODE`, whereas Composer disables Xdebug 2 too. The
-performance penalty is likely small, as Shirabe's CPU-heavy workloads are
-written in Rust.
+Xdebug 2 has neither `xdebug.mode` nor `XDEBUG_MODE`, so Shirabe does not disable it, whereas
+Composer does. The performance penalty is small, since Shirabe's CPU-heavy work runs in Rust.
