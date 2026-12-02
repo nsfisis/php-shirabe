@@ -23,8 +23,8 @@ final class RpcRuntime
     /** Even correlation ids; the Rust side allocates odd ones. */
     private static int $nextCorrId = 2;
     private static bool $shuttingDown = false;
-    /** What promises cross as, installed by the embedder. */
-    public static ?PromiseBinding $promises = null;
+    /** The registry of the promises that cross, installed by the embedder. */
+    public static ?PromiseRegistryInterface $promiseRegistry = null;
 
     public static function fail(string $message): void
     {
@@ -109,8 +109,8 @@ final class RpcRuntime
             // A natively-constructed dual-mode instance falls through to the PHP entity table
             // below.
         }
-        if (is_object($value) && self::$promises !== null) {
-            $promise = self::$promises->handleFor($value);
+        if (is_object($value) && self::$promiseRegistry !== null) {
+            $promise = self::$promiseRegistry->handleFor($value);
             if ($promise !== null) {
                 return $promise;
             }
@@ -146,10 +146,10 @@ final class RpcRuntime
             return PhpEntityTable::get($value->entityId);
         }
         if ($value instanceof Rpc\PromiseHandle) {
-            if (self::$promises === null) {
+            if (self::$promiseRegistry === null) {
                 self::fail("promise {$value->id} arrived, but no promise binding is installed");
             }
-            return self::$promises->promiseFor($value->id);
+            return self::$promiseRegistry->promiseFor($value->id);
         }
         if (is_array($value)) {
             return array_map([self::class, 'fromRpcValue'], $value);

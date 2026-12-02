@@ -33,7 +33,7 @@ final class ComposerEntryPoints
     {
         ByValueObject::$classes = ByValueClasses::CLASSES;
         ThrowableRecord::$properties = self::THROWABLE_PROPERTIES;
-        RpcRuntime::$promises = new PromiseRegistry();
+        RpcRuntime::$promiseRegistry = new PromiseRegistry();
     }
 
     /** @return array<string, callable(array): mixed> */

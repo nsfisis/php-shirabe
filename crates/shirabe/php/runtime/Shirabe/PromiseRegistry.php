@@ -8,7 +8,7 @@ namespace Shirabe;
  * promise object, while one side runs what settles it; only the promise id is sent to the other
  * side. The Rust side allocates odd ids, this side even ones.
  */
-final class PromiseRegistry implements PromiseBinding
+final class PromiseRegistry implements PromiseRegistryInterface
 {
     /**
      * Rust-owned promises that have not settled yet. The entry holds the Deferred strongly: it has
