@@ -15,7 +15,7 @@ use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_rpc::codec::DecodeError;
 use shirabe_php_rpc::{FromRpcValue, PhpThrow, RpcValue, RustEntityHandle, codec};
-use shirabe_php_shim::{RcIdentity, bformat};
+use shirabe_php_shim::bformat;
 
 /// A handle type pointing to a Rust-side entity that crosses the boundary.
 pub trait Entity: Clone + 'static {
@@ -23,7 +23,7 @@ pub trait Entity: Clone + 'static {
     const EXPECTED: &'static [u8];
 
     /// The allocation that is the PHP object's identity (`===`).
-    fn identity(&self) -> RcIdentity;
+    fn address(&self) -> *const ();
 
     /// The class this entity crosses as. An error for a concrete type no forwarding class
     /// stands for.

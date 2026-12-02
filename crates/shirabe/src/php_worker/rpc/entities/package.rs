@@ -11,7 +11,7 @@ use crate::package::{
 use crate::php_worker::rpc::entity::{Call, PropertyAccess, entity_value};
 use shirabe_php_binding_macros::php_entity;
 use shirabe_php_rpc::{FromRpcValue, PhpThrow, RpcValue, ToRpcValue};
-use shirabe_php_shim::{RcIdentity, bformat};
+use shirabe_php_shim::bformat;
 
 #[expect(clippy::disallowed_types, reason = "the message `expect` takes")]
 const REAL: &str = "only a real package crosses as Composer\\Package\\Package or a subclass";
@@ -26,7 +26,7 @@ const ALIAS: &str =
 php_entity! {
     handle: PackageInterfaceHandle,
     type_error: "a package",
-    identity: |package| RcIdentity::of(package.as_rc()),
+    identity: |package| std::rc::Rc::as_ptr(package.as_rc()) as *const (),
     class_of: |package| Ok(match &**package.as_rc() {
         AnyPackage::Package(_) => br"Composer\Package\Package",
         AnyPackage::CompletePackage(_) => br"Composer\Package\CompletePackage",

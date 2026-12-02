@@ -930,7 +930,7 @@ fn expand_input(input: Input) -> syn::Result<proc_macro2::TokenStream> {
 
     let identity = match &input.identity {
         Some(identity) => identity.apply(quote::quote! { self }),
-        None => quote::quote! {{ ::shirabe_php_shim::RcIdentity::of(self) }},
+        None => quote::quote! {{ ::std::rc::Rc::as_ptr(self) as *const () }},
     };
     let class_body = match &input.class_of {
         None => {
@@ -1019,7 +1019,7 @@ fn expand_input(input: Input) -> syn::Result<proc_macro2::TokenStream> {
             impl crate::php_worker::rpc::entity::Entity for #handle {
                 const EXPECTED: &'static [u8] = #type_error;
 
-                fn identity(&self) -> ::shirabe_php_shim::RcIdentity #identity
+                fn address(&self) -> *const () #identity
 
                 fn class(
                     &self,

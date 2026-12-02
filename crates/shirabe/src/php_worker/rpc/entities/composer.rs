@@ -7,14 +7,13 @@ use crate::composer::{
 use crate::php_worker::rpc::entity::{Call, entity_value};
 use shirabe_php_binding_macros::php_entity;
 use shirabe_php_rpc::{PhpThrow, RpcValue};
-use shirabe_php_shim::RcIdentity;
 
 // TODO(plugin): the setters, `isGlobal`/`setGlobal` and the remaining getters of the object
 // graph become reachable over RPC on demand.
 php_entity! {
     handle: ComposerHandle,
     type_error: "a Composer",
-    identity: |composer| RcIdentity::of(composer.as_rc()),
+    identity: |composer| std::rc::Rc::as_ptr(composer.as_rc()) as *const (),
     classes: {
         r"Composer\PartialComposer": { ancestor: true, constructor: unimplemented },
         r"Composer\Composer": { constructor: unimplemented },

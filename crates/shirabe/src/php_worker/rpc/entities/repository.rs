@@ -11,13 +11,13 @@ use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_binding_macros::php_entity;
 use shirabe_php_rpc::codec::DecodeError;
 use shirabe_php_rpc::{PhpThrow, RpcValue, ToRpcValue};
-use shirabe_php_shim::{RcIdentity, bformat};
+use shirabe_php_shim::bformat;
 
 // TODO(plugin): the remaining RepositoryInterface surface is widened on demand.
 php_entity! {
     handle: RepositoryInterfaceHandle,
     type_error: "a repository",
-    identity: |repository| RcIdentity::of(repository.as_rc()),
+    identity: |repository| std::rc::Rc::as_ptr(repository.as_rc()) as *const (),
     class_of: |repository| match repository.php_class_name().as_bytes() {
         br"Composer\Repository\InstalledFilesystemRepository" => {
             Ok(br"Composer\Repository\InstalledFilesystemRepository")
