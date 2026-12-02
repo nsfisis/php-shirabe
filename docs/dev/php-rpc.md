@@ -15,8 +15,8 @@ The child is started with the following arguments:
 
 * `-d serialize_precision=-1` for stable float formatting of `serialize()`/`unserialize()`
 * `-d phar.require_hash=0` (see [docs/dev/composer-runtime-bundle.md](./composer-runtime-bundle.md))
-* the `-d` settings and environment variables of the `WorkerConfig` the embedder's
-  `WorkerHooks` build, asked for at spawn time (see "Sessions" below). The `shirabe` crate registers
+* the `-d` settings and environment variables the embedder registers (see "Sessions" below),
+  asked for at spawn time. The `shirabe` crate registers
   `-d xdebug.mode=off`, together with `XDEBUG_MODE=off` in its environment, unless
   `COMPOSER_ALLOW_XDEBUG` is set (see [docs/dev/xdebug.md](./xdebug.md))
 
@@ -184,27 +184,13 @@ may send further calls, so calls can nest to any depth.
 
 ## Sessions
 
-A worker belongs to one thread. The thread spawns it on its first call and ends it when the thread
-ends: the socket is shut down, which ends the worker's request loop, and the worker runs its
-shutdown functions and exits. Everything that names state inside the worker lives beside it in the
-thread's session (`shirabe_php_rpc::session`): the PHP entity handles and the releases still to
-send, how far the environment journal has been replayed, and the depth of the call in flight. The
-embedder keeps its half of the tables (the Rust entity table, the promise registry) per thread as
-well, so the ids the two sides exchange always name state of the same session, and a thread never
-sees a handle minted by another.
+A worker belongs to the thread that first calls into it, and ends when that thread ends, running
+its shutdown functions as a PHP process does once its script is done. The handles and ids the two
+sides exchange name state of that one session, so they never cross to another thread.
 
-Nested calls re-enter the session the outermost call opened (`SessionGuard`); the environment is
-replayed only when the outermost call starts.
-
-The embedder installs its `WorkerHooks` once per process, before any thread spawns a worker: the
-`WorkerConfig` a worker is spawned with, and the `RustMethodDispatcher` that serves every request
-the worker makes while a call is in flight (`CallMethod`, `CallFunction`, `CallStaticMethod`,
-`NewObject` and `ReleaseHandle`). Requests arrive regardless of which call is in flight, since a
-promise settles, a stub is destroyed or a class autoloads whenever PHP code happens to run, so
-there is one dispatcher for the process rather than one per call. An embedder whose calls never run
-code that calls back installs `RefuseCallbacks`, which answers every request with an error and
-treats a `ReleaseHandle` as a protocol violation. Using the worker before the hooks are installed
-is a bug and panics.
+The embedder registers, once per process, what a worker is spawned with and a single handler for
+the requests the worker sends. The requests do not belong to the call in flight: a promise
+settles, a stub is destroyed or a class autoloads whenever PHP code runs.
 
 ## Error handling
 
@@ -246,9 +232,7 @@ record is used wherever else an exception is sent, such as a promise rejection.
 - PHP to Rust: `parents` lists the superclasses of the class, nearest first, and
   `throw_into_error` rebuilds the ported exception of the class, or of the nearest superclass the
   port has a type for, answering to the class it was thrown as (`UnportedThrowable`). The state
-  the PHP side records is that of the classes whose state the Rust side ports, installed by
-  the embedder in `ThrowableRecord::$properties` (Shirabe's list is
-  `Shirabe\ComposerEntryPoints::THROWABLE_PROPERTIES`).
+  the PHP side records is that of the classes whose state the Rust side ports.
 
 ### Timeout
 

@@ -54,9 +54,9 @@ Notable internal helpers:
   the Rust-side `ClassLoader`s on the autoload stack via the `__shirabe_find_file` runtime
   service.
 
-`php_worker::runtime::PhpRuntime` runs Composer's, a plugin's or a script's PHP code: each of its
-methods loads the Composer PHP runtime with `__shirabe_require` and turns the script autoloader on
-first, once per worker session.
+Running Composer's, a plugin's or a script's PHP code in the worker needs the Composer PHP runtime
+loaded with `__shirabe_require` and the script autoloader on; the Rust side sets both up before
+such a call, once per worker.
 - `__shirabe_composer_require` — the body of `\Composer\Autoload\composerRequire`, sharing
   its `$GLOBALS['__composer_autoload_files']` guard (files-autoload entries of plugin
   packages).
@@ -115,8 +115,7 @@ methods `__shirabe_resolve_promise` / `__shirabe_reject_promise` / `__shirabe_ca
 The two halves of the by-value object codec are the `ToRpcValue` / `FromRpcValue` impls of
 `php_worker::codec` (and, for the PHP built-in `\DateTimeInterface`, the `ToRpcValue` / `FromRpcValue` impls of
 `shirabe-php-rpc`) and `Shirabe\ByValueObject`, whose `$classes` is the closed list of
-classes that may be sent as object records. `Shirabe\ComposerEntryPoints::register()` installs the
-generated `Shirabe\ByValueClasses` there when the worker starts.
+classes that may be sent as object records.
 
 `Composer\Package\Link` travels this way, together with the `composer/semver` constraint it holds
 (a `Link` can be built without a pretty constraint, which no constructor call reproduces), and so
@@ -130,14 +129,6 @@ A constraint is encoded structurally: `shirabe_semver::AnyConstraint` maps to an
 and the conjunctive flag survive.
 
 ## Proxy stubs, runtime classes and guards
-
-Everything that knows a Composer class lives in the `shirabe` crate, under `crates/shirabe/php/`,
-and reaches the worker through `WorkerConfig`: the generated stubs and guards, the runtime classes,
-and the entry points. The protocol's own classes, under `crates/shirabe-php-rpc/php/runtime/`, name
-no Composer class; what their codec needs to know about Composer's classes (the by-value classes,
-the state of the exception classes, how a promise crosses) is installed by
-`Shirabe\ComposerEntryPoints::register()`, which the worker calls on every entry-point class when
-it starts.
 
 `php/stubs/` holds the proxy stub classes for the classes whose treatment is `stub` in the
 classifier report (see [docs/dev/plugin-class-classification.md](./plugin-class-classification.md)),
@@ -184,7 +175,7 @@ others are under `crates/shirabe/php/runtime/`.
 - `Shirabe\RustStubRegistry` (rpc), `Shirabe\PhpEntityTable` (rpc) and `Shirabe\PromiseRegistry` —
   the worker's halves of the Rust entity table, the PHP entity table and the promise registry.
   `Shirabe\PromiseRegistry` maps the protocol's promise handles to react/promise promises, as the
-  `Shirabe\PromiseBinding` (rpc) `Shirabe\RpcRuntime` is given.
+  `Shirabe\PromiseRegistryInterface` (rpc) `Shirabe\RpcRuntime` is given.
 - `Shirabe\RustStub` (rpc) — the marker interface every proxy stub implements;
   `Shirabe\UnsupportedClass` (rpc) — the error the guard classes raise; `Shirabe\PlatformRuntime`
   — the port of `Composer\Platform\Runtime` behind `__shirabe_platform`.
@@ -221,21 +212,14 @@ which is also how long Composer keeps an object a plugin holds on to. An entity 
 entity handle, directly or not, keeps a PHP object alive whose stub keeps the entity alive in turn;
 the cycle spans both processes, so neither side collects it, and it lasts as long as the worker.
 
-The table is part of `php_worker::context::PhpWorkerContext`, the Rust half of the worker session
-(see "Sessions" in [docs/dev/php-rpc.md](./php-rpc.md)), together with the promise registry, the
-adapters of the installers a plugin added, the console application handoff, the
-`ErrorHandler::register()` calls and the `installed.php` waiting for the Composer PHP runtime.
-Like the worker, the context is one per thread.
-
 A kind of entity is a handle type (`Rc<dyn LockerInterface>`, `PackageInterfaceHandle`,
 ...) implementing `Entity`: the allocation that
 is its identity, the PHP class it appears as in the worker, and optionally its clone and property semantics. An
 entity is handed to the child only through `entity_value`, which registers it and builds the Rust
 entity handle from the class `Entity::class` chose, and is read back as `EntityArg<H>`.
 
-The table interns by identity (`Entity::identity`, a `shirabe_php_shim::RcIdentity` holding the
-allocation), so the same shared instance is always sent with the same Rust entity id (`===` in the
-child). The class is fixed when the entity is registered, as the child fixes the class of the stub
+The table interns by identity, so the same shared instance is always sent with the same Rust entity
+id (`===` in the child). The class is fixed when the entity is registered, as the child fixes the class of the stub
 it builds for a Rust entity id.
 
 ### Forwarding classes
