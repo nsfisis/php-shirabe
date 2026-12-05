@@ -100,6 +100,7 @@ mod mock_version_guesser {
 use mock_version_guesser::MockVersionGuesser;
 
 #[test]
+#[serial_test::serial]
 fn test_stability_flags_parsing() {
     let io = null_io();
     let config = std::rc::Rc::new(Config::new(true, None));
