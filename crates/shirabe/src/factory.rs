@@ -261,7 +261,7 @@ impl Factory {
             config.merge(&read_data, path_to_bytes(file.get_path()));
         }
         config.set_config_source(std::rc::Rc::new(JsonConfigSource::new(
-            std::rc::Rc::new(std::cell::RefCell::new(file)),
+            std::rc::Rc::new(file),
             false,
         )));
 
@@ -315,7 +315,7 @@ impl Factory {
             config.merge(&wrapped, path_to_bytes(auth_file.get_path()));
         }
         config.set_auth_config_source(std::rc::Rc::new(JsonConfigSource::new(
-            std::rc::Rc::new(std::cell::RefCell::new(auth_file)),
+            std::rc::Rc::new(auth_file),
             true,
         )));
 
@@ -492,11 +492,11 @@ impl Factory {
                 DEBUG,
             );
             config.set_config_source(std::rc::Rc::new(JsonConfigSource::new(
-                std::rc::Rc::new(std::cell::RefCell::new(JsonFile::new(
+                std::rc::Rc::new(JsonFile::new(
                     realpath(composer_file_path).unwrap_or_default(),
                     None,
                     Some(io.clone()),
-                )?)),
+                )?),
                 false,
             )));
 
@@ -524,7 +524,7 @@ impl Factory {
                 wrapped.insert("config".into(), auth_read);
                 config.merge(&wrapped, path_to_bytes(local_auth_file.get_path()));
                 config.set_local_auth_config_source(std::rc::Rc::new(JsonConfigSource::new(
-                    std::rc::Rc::new(std::cell::RefCell::new(local_auth_file)),
+                    std::rc::Rc::new(local_auth_file),
                     true,
                 )));
             }
@@ -581,10 +581,8 @@ impl Factory {
                         StreamContextOptions::new(),
                     )?);
                     let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
-                    let r#loop = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(
-                        http_downloader.clone(),
-                        Some(process.clone()),
-                    )));
+                    let r#loop =
+                        std::rc::Rc::new(Loop::new(http_downloader.clone(), Some(process.clone())));
                     composer.set_loop(r#loop.clone());
 
                     // initialize event dispatcher with the Composer back-reference
@@ -688,9 +686,7 @@ impl Factory {
 
                         // initialize autoload generator
                         let generator = AutoloadGenerator::new(dispatcher, Some(io.clone()));
-                        composer_full.set_autoload_generator(std::rc::Rc::new(
-                            std::cell::RefCell::new(generator),
-                        ));
+                        composer_full.set_autoload_generator(std::rc::Rc::new(generator));
 
                         // initialize archive manager
                         let am = self.create_archive_manager(&config, &dm, &r#loop)?;
@@ -771,7 +767,7 @@ impl Factory {
         // once Rc::new_cyclic has returned.
         {
             let im = composer.get_installation_manager();
-            let process = composer.get_loop().borrow().get_process_executor().cloned();
+            let process = composer.get_loop().get_process_executor().cloned();
             self.create_default_installers(
                 &im,
                 PartialComposerWeakHandle::from_weak(std::rc::Rc::downgrade(&composer)),
@@ -1126,7 +1122,7 @@ impl Factory {
         &self,
         _config: &Config,
         dm: &std::rc::Rc<DownloadManager>,
-        r#loop: &std::rc::Rc<std::cell::RefCell<Loop>>,
+        r#loop: &std::rc::Rc<Loop>,
     ) -> anyhow::Result<ArchiveManager> {
         let mut am = ArchiveManager::new(dm.clone(), r#loop.clone());
         // Composer registers each archiver only if `class_exists(ZipArchive::class)` /
@@ -1150,7 +1146,7 @@ impl Factory {
 
     pub fn create_installation_manager(
         &self,
-        r#loop: std::rc::Rc<std::cell::RefCell<Loop>>,
+        r#loop: std::rc::Rc<Loop>,
         io: std::rc::Rc<dyn IOInterface>,
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
     ) -> InstallationManager {

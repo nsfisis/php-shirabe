@@ -7,12 +7,12 @@ use crate::util::{Filesystem, HttpDownloader, StreamContextOptions};
 use bstr::{BStr, BString, ByteSlice as _, ByteVec as _};
 use shirabe_php_shim::{
     Catch as _, Error, InvalidArgumentException, JSON_PRETTY_PRINT, JSON_UNESCAPED_SLASHES,
-    JSON_UNESCAPED_UNICODE, PhpJson, PhpMixed, RuntimeException, UnexpectedValueException, bformat,
-    dirname, display_to_bytes, error_message, file_exists, file_get_contents, file_put_contents,
-    is_dir, is_file, json_decode_assoc, json_decode_obj, json_encode_ex, ltrim_chars, mkdir,
-    path_from_bytes, path_to_bytes, php_regex, php_str, preg_is_match, preg_match,
-    preg_replace_with_limit_and_count, rawurldecode, realpath, sprintf, str_replace, strpos,
-    usleep, utf8_text,
+    JSON_UNESCAPED_UNICODE, PhpJson, PhpMixed, PhpProp, RuntimeException, UnexpectedValueException,
+    bformat, dirname, display_to_bytes, error_message, file_exists, file_get_contents,
+    file_put_contents, is_dir, is_file, json_decode_assoc, json_decode_obj, json_encode_ex,
+    ltrim_chars, mkdir, path_from_bytes, path_to_bytes, php_regex, php_str, preg_is_match,
+    preg_match, preg_replace_with_limit_and_count, rawurldecode, realpath, sprintf, str_replace,
+    strpos, usleep, utf8_text,
 };
 use shirabe_seld_json_lint::{ParsingException, ParsingExceptionDetails};
 
@@ -66,7 +66,7 @@ pub struct JsonFile {
     path: std::path::PathBuf,
     http_downloader: Option<std::rc::Rc<HttpDownloader>>,
     io: Option<std::rc::Rc<dyn IOInterface>>,
-    indent: std::cell::RefCell<BString>,
+    indent: PhpProp<BString>,
 }
 
 impl JsonFile {
@@ -111,7 +111,7 @@ impl JsonFile {
             path,
             http_downloader,
             io,
-            indent: std::cell::RefCell::new(BString::from(Self::INDENT_DEFAULT)),
+            indent: PhpProp::new(BString::from(Self::INDENT_DEFAULT)),
         })
     }
 
@@ -185,7 +185,7 @@ impl JsonFile {
             }
         };
 
-        *self.indent.borrow_mut() = Self::detect_indenting(Some(&json));
+        self.indent.set(Self::detect_indenting(Some(&json)));
 
         Self::parse_json(Some(&json), Some(path_to_bytes(&self.path).as_bstr()))
     }
@@ -200,7 +200,7 @@ impl JsonFile {
         options: JsonEncodeOptions,
     ) -> anyhow::Result<()> {
         let options = JsonEncodeOptions {
-            indent: self.indent.borrow().clone(),
+            indent: self.indent.cloned(),
             ..options
         };
 

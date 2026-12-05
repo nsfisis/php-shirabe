@@ -65,7 +65,7 @@ pub fn get_version() -> BString {
 pub struct PartialComposer {
     global: PhpProp<bool>,
     package: PhpProp<Option<RootPackageInterfaceHandle>>,
-    r#loop: PhpProp<Option<std::rc::Rc<std::cell::RefCell<Loop>>>>,
+    r#loop: PhpProp<Option<std::rc::Rc<Loop>>>,
     repository_manager: PhpProp<Option<std::rc::Rc<dyn RepositoryManagerInterface>>>,
     installation_manager: PhpProp<Option<std::rc::Rc<dyn InstallationManagerInterface>>>,
     config: PhpProp<Option<std::rc::Rc<Config>>>,
@@ -91,12 +91,12 @@ impl PartialComposer {
     }
 
     #[php(skip)]
-    pub fn set_loop(&self, r#loop: std::rc::Rc<std::cell::RefCell<Loop>>) {
+    pub fn set_loop(&self, r#loop: std::rc::Rc<Loop>) {
         self.r#loop.set(Some(r#loop));
     }
 
     #[php(skip)]
-    pub fn get_loop(&self) -> std::rc::Rc<std::cell::RefCell<Loop>> {
+    pub fn get_loop(&self) -> std::rc::Rc<Loop> {
         self.r#loop.cloned().unwrap()
     }
 
@@ -144,8 +144,7 @@ pub struct Composer {
     download_manager: PhpProp<Option<std::rc::Rc<dyn DownloadManagerInterface>>>,
     // TODO(plugin): plugin_manager is part of the plugin API
     plugin_manager: PhpProp<Option<std::rc::Rc<std::cell::RefCell<PluginManager>>>>,
-    autoload_generator:
-        PhpProp<Option<std::rc::Rc<std::cell::RefCell<dyn AutoloadGeneratorInterface>>>>,
+    autoload_generator: PhpProp<Option<std::rc::Rc<dyn AutoloadGeneratorInterface>>>,
     archive_manager: PhpProp<Option<std::rc::Rc<std::cell::RefCell<dyn ArchiveManagerInterface>>>>,
 }
 
@@ -213,14 +212,12 @@ impl Composer {
 
     pub fn set_autoload_generator(
         &self,
-        autoload_generator: std::rc::Rc<std::cell::RefCell<dyn AutoloadGeneratorInterface>>,
+        autoload_generator: std::rc::Rc<dyn AutoloadGeneratorInterface>,
     ) {
         self.autoload_generator.set(Some(autoload_generator));
     }
 
-    pub fn get_autoload_generator(
-        &self,
-    ) -> std::rc::Rc<std::cell::RefCell<dyn AutoloadGeneratorInterface>> {
+    pub fn get_autoload_generator(&self) -> std::rc::Rc<dyn AutoloadGeneratorInterface> {
         self.autoload_generator.cloned().unwrap()
     }
 
@@ -245,12 +242,12 @@ impl Composer {
     }
 
     #[php(skip)]
-    pub fn set_loop(&self, r#loop: std::rc::Rc<std::cell::RefCell<Loop>>) {
+    pub fn set_loop(&self, r#loop: std::rc::Rc<Loop>) {
         self.partial.set_loop(r#loop);
     }
 
     #[php(skip)]
-    pub fn get_loop(&self) -> std::rc::Rc<std::cell::RefCell<Loop>> {
+    pub fn get_loop(&self) -> std::rc::Rc<Loop> {
         self.partial.get_loop()
     }
 
@@ -352,14 +349,14 @@ impl PartialOrFullComposer {
         }
     }
 
-    pub fn set_loop(&self, r#loop: std::rc::Rc<std::cell::RefCell<Loop>>) {
+    pub fn set_loop(&self, r#loop: std::rc::Rc<Loop>) {
         match self {
             Self::Full(full) => full.set_loop(r#loop),
             Self::Partial(partial) => partial.set_loop(r#loop),
         }
     }
 
-    pub fn get_loop(&self) -> std::rc::Rc<std::cell::RefCell<Loop>> {
+    pub fn get_loop(&self) -> std::rc::Rc<Loop> {
         match self {
             Self::Full(full) => full.get_loop(),
             Self::Partial(partial) => partial.get_loop(),

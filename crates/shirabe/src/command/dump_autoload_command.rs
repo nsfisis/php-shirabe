@@ -169,7 +169,7 @@ impl Command for DumpAutoloadCommand {
             .as_bool()
             .unwrap_or(false)
         {
-            composer.get_autoload_generator().borrow().set_dry_run(true);
+            composer.get_autoload_generator().set_dry_run(true);
         }
         if input
             .borrow()
@@ -177,10 +177,7 @@ impl Command for DumpAutoloadCommand {
             .as_bool()
             .unwrap_or(false)
         {
-            composer
-                .get_autoload_generator()
-                .borrow()
-                .set_dev_mode(false);
+            composer.get_autoload_generator().set_dev_mode(false);
         }
         if input.borrow().get_option("dev")?.as_bool().unwrap_or(false) {
             if input
@@ -194,26 +191,17 @@ impl Command for DumpAutoloadCommand {
                 ))
                 .into());
             }
-            composer
-                .get_autoload_generator()
-                .borrow()
-                .set_dev_mode(true);
+            composer.get_autoload_generator().set_dev_mode(true);
         }
         composer
             .get_autoload_generator()
-            .borrow()
             .set_class_map_authoritative(authoritative);
+        composer.get_autoload_generator().set_run_scripts(true);
         composer
             .get_autoload_generator()
-            .borrow()
-            .set_run_scripts(true);
-        composer
-            .get_autoload_generator()
-            .borrow()
             .set_apcu(apcu, apcu_prefix);
         composer
             .get_autoload_generator()
-            .borrow()
             .set_platform_requirement_filter(platform_requirement_filter);
         let strict_ambiguous = input
             .borrow()
@@ -227,7 +215,7 @@ impl Command for DumpAutoloadCommand {
         let locker = composer.get_locker();
         let autoload_generator = composer.get_autoload_generator();
 
-        let class_map = autoload_generator.borrow().dump(
+        let class_map = autoload_generator.dump(
             &config,
             local_repo_handle,
             package,

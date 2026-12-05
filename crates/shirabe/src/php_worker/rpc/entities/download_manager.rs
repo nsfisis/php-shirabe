@@ -76,7 +76,7 @@ fn graph_http_downloader(
 ) -> Result<std::rc::Rc<HttpDownloader>, PhpThrow> {
     for composer in table::entities::<ComposerHandle>() {
         if std::rc::Rc::ptr_eq(&composer.get_download_manager(), dm) {
-            return Ok(composer.get_loop().borrow().get_http_downloader().clone());
+            return Ok(composer.get_loop().get_http_downloader().clone());
         }
     }
     Err(PhpThrow::runtime(

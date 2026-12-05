@@ -22,13 +22,13 @@ use shirabe_class_map_generator::class_map::ClassMap;
 use shirabe_class_map_generator::class_map_generator::ClassMapGenerator;
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
-    Catch as _, InvalidArgumentException, PHP_SERVER, PhpMixed, PregMatches, RuntimeException,
-    ToPhpString, array_keys, array_map, array_merge_map, array_merge_recursive, array_shift,
-    array_slice_strs, array_unique, bformat, bin2hex, bwrite, empty, explode, file_exists,
-    file_get_contents, hash, implode, intval, is_array, is_dir, ksort, ltrim, ltrim_chars,
-    path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_match, preg_quote, preg_replace,
-    preg_replace_callback, random_bytes, realpath, rtrim_chars, str_replace, strlen, strpos, strtr,
-    strtr_array, substr, substr_count, trim_chars, unlink, utf8_text, var_export,
+    Catch as _, InvalidArgumentException, PHP_SERVER, PhpMixed, PhpProp, PregMatches,
+    RuntimeException, ToPhpString, array_keys, array_map, array_merge_map, array_merge_recursive,
+    array_shift, array_slice_strs, array_unique, bformat, bin2hex, bwrite, empty, explode,
+    file_exists, file_get_contents, hash, implode, intval, is_array, is_dir, ksort, ltrim,
+    ltrim_chars, path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_match, preg_quote,
+    preg_replace, preg_replace_callback, random_bytes, realpath, rtrim_chars, str_replace, strlen,
+    strpos, strtr, strtr_array, substr, substr_count, trim_chars, unlink, utf8_text, var_export,
 };
 use shirabe_semver::constraint::Bound;
 use shirabe_symfony_console::formatter::OutputFormatter;
@@ -37,16 +37,13 @@ use shirabe_symfony_console::formatter::OutputFormatter;
 pub struct AutoloadGenerator {
     event_dispatcher: std::rc::Rc<EventDispatcher>,
     io: std::rc::Rc<dyn IOInterface>,
-    // `dump()` dispatches script events whose listeners reach back here through
-    // `Composer::getAutoloadGenerator()` and mutate this instance mid-dump.
-    dev_mode: std::cell::Cell<Option<bool>>,
-    class_map_authoritative: std::cell::Cell<bool>,
-    apcu: std::cell::Cell<bool>,
-    apcu_prefix: std::cell::RefCell<Option<BString>>,
-    dry_run: std::cell::Cell<bool>,
-    run_scripts: std::cell::Cell<bool>,
-    platform_requirement_filter:
-        std::cell::RefCell<std::rc::Rc<dyn PlatformRequirementFilterInterface>>,
+    dev_mode: PhpProp<Option<bool>>,
+    class_map_authoritative: PhpProp<bool>,
+    apcu: PhpProp<bool>,
+    apcu_prefix: PhpProp<Option<BString>>,
+    dry_run: PhpProp<bool>,
+    run_scripts: PhpProp<bool>,
+    platform_requirement_filter: PhpProp<std::rc::Rc<dyn PlatformRequirementFilterInterface>>,
 }
 
 impl AutoloadGenerator {
@@ -60,13 +57,13 @@ impl AutoloadGenerator {
         Self {
             event_dispatcher,
             io,
-            dev_mode: std::cell::Cell::new(None),
-            class_map_authoritative: std::cell::Cell::new(false),
-            apcu: std::cell::Cell::new(false),
-            apcu_prefix: std::cell::RefCell::new(None),
-            dry_run: std::cell::Cell::new(false),
-            run_scripts: std::cell::Cell::new(false),
-            platform_requirement_filter: std::cell::RefCell::new(
+            dev_mode: PhpProp::new(None),
+            class_map_authoritative: PhpProp::new(false),
+            apcu: PhpProp::new(false),
+            apcu_prefix: PhpProp::new(None),
+            dry_run: PhpProp::new(false),
+            run_scripts: PhpProp::new(false),
+            platform_requirement_filter: PhpProp::new(
                 PlatformRequirementFilterFactory::ignore_nothing(),
             ),
         }
@@ -84,7 +81,7 @@ impl AutoloadGenerator {
     /// Whether generated autoloader considers APCu caching.
     pub fn set_apcu(&self, apcu: bool, apcu_prefix: Option<BString>) {
         self.apcu.set(apcu);
-        *self.apcu_prefix.borrow_mut() = apcu_prefix;
+        self.apcu_prefix.set(apcu_prefix);
     }
 
     /// Whether to run scripts or not
@@ -101,7 +98,8 @@ impl AutoloadGenerator {
         &self,
         platform_requirement_filter: std::rc::Rc<dyn PlatformRequirementFilterInterface>,
     ) {
-        *self.platform_requirement_filter.borrow_mut() = platform_requirement_filter;
+        self.platform_requirement_filter
+            .set(platform_requirement_filter);
     }
 
     #[allow(clippy::too_many_arguments, reason = "to keep PHP signature")]
@@ -119,13 +117,13 @@ impl AutoloadGenerator {
         strict_ambiguous: bool,
     ) -> anyhow::Result<ClassMap> {
         let mut scan_psr_packages = scan_psr_packages;
-        if self.class_map_authoritative.get() {
+        if self.class_map_authoritative.cloned() {
             // Force scanPsrPackages when classmap is authoritative
             scan_psr_packages = true;
         }
 
         // auto-set devMode based on whether dev dependencies are installed or not
-        if self.dev_mode.get().is_none() {
+        if self.dev_mode.cloned().is_none() {
             // we assume no-dev mode if no vendor dir is present or it is too old to contain dev information
             self.dev_mode.set(Some(false));
 
@@ -147,7 +145,7 @@ impl AutoloadGenerator {
             }
         }
 
-        if self.run_scripts.get() {
+        if self.run_scripts.cloned() {
             // set COMPOSER_DEV_MODE in case not set yet so it is available in the dump-autoload event listeners
             if PHP_SERVER
                 .lock()
@@ -157,7 +155,7 @@ impl AutoloadGenerator {
             {
                 Platform::put_env(
                     "COMPOSER_DEV_MODE",
-                    if self.dev_mode.get().unwrap_or(false) {
+                    if self.dev_mode.cloned().unwrap_or(false) {
                         "1"
                     } else {
                         "0"
@@ -167,7 +165,7 @@ impl AutoloadGenerator {
 
             self.event_dispatcher.dispatch_script(
                 ScriptEvents::PRE_AUTOLOAD_DUMP,
-                self.dev_mode.get().unwrap_or(false),
+                self.dev_mode.cloned().unwrap_or(false),
                 vec![],
                 EventFlags {
                     optimize: Some(scan_psr_packages),
@@ -243,7 +241,7 @@ impl AutoloadGenerator {
             local_repo.get_canonical_packages()?,
         )?;
         let dev_package_names = local_repo.get_dev_package_names()?;
-        let filtered_dev_packages: PhpMixed = if self.dev_mode.get().unwrap_or(false) {
+        let filtered_dev_packages: PhpMixed = if self.dev_mode.cloned().unwrap_or(false) {
             // if dev mode is enabled, then we do not filter any dev packages out so disable this entirely
             PhpMixed::Bool(false)
         } else {
@@ -556,7 +554,7 @@ impl AutoloadGenerator {
         }
         let suffix = suffix.unwrap_or_default();
 
-        if self.dry_run.get() {
+        if self.dry_run.cloned() {
             return Ok(class_map);
         }
 
@@ -644,7 +642,7 @@ impl AutoloadGenerator {
         let mut check_platform = platform_check != PlatformCheck::Disabled
             && self
                 .platform_requirement_filter
-                .borrow()
+                .cloned()
                 .as_any()
                 .downcast_ref::<IgnoreAllPlatformRequirementFilter>()
                 .is_none();
@@ -698,10 +696,10 @@ impl AutoloadGenerator {
             include_str!("../../../../composer/LICENSE"),
         )?;
 
-        if self.run_scripts.get() {
+        if self.run_scripts.cloned() {
             self.event_dispatcher.dispatch_script(
                 ScriptEvents::POST_AUTOLOAD_DUMP,
-                self.dev_mode.get().unwrap_or(false),
+                self.dev_mode.cloned().unwrap_or(false),
                 vec![],
                 EventFlags {
                     optimize: Some(scan_psr_packages),
@@ -912,8 +910,8 @@ impl AutoloadGenerator {
         &self,
         autoloads: &IndexMap<BString, PhpMixed>,
         vendor_dir: Option<BString>,
-    ) -> anyhow::Result<std::rc::Rc<std::cell::RefCell<ClassLoader>>> {
-        let mut loader = ClassLoader::new(vendor_dir);
+    ) -> anyhow::Result<std::rc::Rc<ClassLoader>> {
+        let loader = ClassLoader::new(vendor_dir);
 
         let path_list = |path: &PhpMixed| -> Vec<BString> {
             path.as_list()
@@ -979,7 +977,7 @@ impl AutoloadGenerator {
             loader.add_class_map(class_map_generator.get_class_map().get_map().clone());
         }
 
-        Ok(std::rc::Rc::new(std::cell::RefCell::new(loader)))
+        Ok(std::rc::Rc::new(loader))
     }
 
     fn get_include_paths_file(
@@ -1199,7 +1197,7 @@ impl AutoloadGenerator {
             for (_k, link) in package.get_requires().iter() {
                 if self
                     .platform_requirement_filter
-                    .borrow()
+                    .cloned()
                     .is_ignored(link.get_target().as_bstr())?
                 {
                     continue;
@@ -1411,13 +1409,13 @@ if (PHP_INT_SIZE !== 8) {
             "        require __DIR__ . '/autoload_static.php';\n        call_user_func(\\Composer\\Autoload\\ComposerStaticInit{suffix}::getInitializer($loader));\n\n"
         );
 
-        if self.class_map_authoritative.get() {
+        if self.class_map_authoritative.cloned() {
             file.extend_from_slice(b"        $loader->setClassMapAuthoritative(true);\n");
         }
 
-        if self.apcu.get() {
+        if self.apcu.cloned() {
             let apcu_prefix = var_export(
-                &PhpMixed::string(if let Some(ref prefix) = *self.apcu_prefix.borrow() {
+                &PhpMixed::string(if let Some(prefix) = self.apcu_prefix.cloned() {
                     prefix.clone()
                 } else {
                     bin2hex(random_bytes(10))
@@ -1482,7 +1480,7 @@ if (PHP_INT_SIZE !== 8) {
             "<?php\n\n// autoload_static.php @generated by Composer\n\nnamespace Composer\\Autoload;\n\nclass ComposerStaticInit{suffix}\n{{\n"
         );
 
-        let mut loader = ClassLoader::new(None);
+        let loader = ClassLoader::new(None);
 
         for (namespace, path) in namespaces {
             loader.set(namespace, path);
@@ -1609,7 +1607,7 @@ if (PHP_INT_SIZE !== 8) {
 
             let mut autoload = package.get_autoload();
             let is_root = package.ptr_eq(&root_package.clone().into());
-            if self.dev_mode.get().unwrap_or(false) && is_root {
+            if self.dev_mode.cloned().unwrap_or(false) && is_root {
                 let merged = array_merge_recursive(vec![
                     PhpMixed::Array((*autoload).clone()),
                     PhpMixed::Array((*root_package.get_dev_autoload()).clone()),
@@ -1910,7 +1908,7 @@ if (PHP_INT_SIZE !== 8) {
 
 // Composer's Composer::setAutoloadGenerator() accepts any AutoloadGenerator subclass, so plugins
 // may swap in a replacement. The interface captures the methods reached through Composer's accessor
-// and through the `Rc<RefCell<dyn AutoloadGeneratorInterface>>` references fed from it.
+// and through the `Rc<dyn AutoloadGeneratorInterface>` references fed from it.
 #[php_binding(r"Composer\Autoload\AutoloadGenerator")]
 pub trait AutoloadGeneratorInterface: std::fmt::Debug {
     fn set_dev_mode(&self, dev_mode: bool);
@@ -1956,7 +1954,7 @@ pub trait AutoloadGeneratorInterface: std::fmt::Debug {
         &self,
         autoloads: &IndexMap<BString, PhpMixed>,
         vendor_dir: Option<BString>,
-    ) -> anyhow::Result<std::rc::Rc<std::cell::RefCell<ClassLoader>>>;
+    ) -> anyhow::Result<std::rc::Rc<ClassLoader>>;
 }
 
 impl AutoloadGeneratorInterface for AutoloadGenerator {
@@ -2035,7 +2033,7 @@ impl AutoloadGeneratorInterface for AutoloadGenerator {
         &self,
         autoloads: &IndexMap<BString, PhpMixed>,
         vendor_dir: Option<BString>,
-    ) -> anyhow::Result<std::rc::Rc<std::cell::RefCell<ClassLoader>>> {
+    ) -> anyhow::Result<std::rc::Rc<ClassLoader>> {
         self.create_loader(autoloads, vendor_dir)
     }
 }

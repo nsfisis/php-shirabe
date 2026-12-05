@@ -223,7 +223,7 @@ fn locker_installation_manager(
         )
         .unwrap(),
     );
-    let r#loop = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(http_downloader, None)));
+    let r#loop = std::rc::Rc::new(Loop::new(http_downloader, None));
     std::rc::Rc::new(InstallationManager::new(r#loop, io.clone(), None))
 }
 
@@ -232,7 +232,7 @@ pub(crate) struct SetUp {
     pub(crate) io: std::rc::Rc<BufferIO>,
     io_dyn: std::rc::Rc<dyn IOInterface>,
     pub(crate) pm: std::rc::Rc<std::cell::RefCell<PluginManager>>,
-    autoload_generator: std::rc::Rc<std::cell::RefCell<AutoloadGenerator>>,
+    autoload_generator: std::rc::Rc<AutoloadGenerator>,
     packages: Vec<PackageInterfaceHandle>,
     pub(crate) repository: InstalledRepositoryInterfaceHandle,
     // Keeps the Composer alive; PluginManager only holds a weak back-reference to it.
@@ -292,10 +292,8 @@ pub(crate) fn set_up() -> SetUp {
         io_dyn.clone(),
         None,
     ));
-    let autoload_generator = std::rc::Rc::new(std::cell::RefCell::new(AutoloadGenerator::new(
-        dispatcher,
-        Some(io_dyn.clone()),
-    )));
+    let autoload_generator =
+        std::rc::Rc::new(AutoloadGenerator::new(dispatcher, Some(io_dyn.clone())));
 
     let config = Config::new(false, None);
     let mut config_section: IndexMap<BString, PhpMixed> = IndexMap::new();
@@ -436,7 +434,7 @@ fn test_install_plugin_with_root_package_having_files_autoload() {
     let installer = new_installer(&set_up);
     set_up.pm.borrow_mut().load_installed_plugins().unwrap();
 
-    set_up.autoload_generator.borrow_mut().set_dev_mode(true);
+    set_up.autoload_generator.set_dev_mode(true);
     let files_autoload = fixtures_dir()
         .join("files_autoload_which_should_not_run.php")
         .to_path_buf();

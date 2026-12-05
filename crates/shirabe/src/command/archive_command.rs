@@ -154,10 +154,7 @@ impl ArchiveCommand {
                     &process,
                     None,
                 )?;
-                let loop_ = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(
-                    http_downloader,
-                    Some(process),
-                )));
+                let loop_ = std::rc::Rc::new(Loop::new(http_downloader, Some(process)));
                 owned_archive_manager =
                     factory.create_archive_manager(config, &download_manager, &loop_)?;
                 &mut owned_archive_manager

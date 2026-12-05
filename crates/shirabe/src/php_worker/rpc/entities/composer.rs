@@ -66,8 +66,8 @@ fn loop_services(
         return None;
     }
     let r#loop = composer.get_loop();
-    let downloader = r#loop.borrow().get_http_downloader().clone();
-    let process = r#loop.borrow().get_process_executor().cloned();
+    let downloader = r#loop.get_http_downloader().clone();
+    let process = r#loop.get_process_executor().cloned();
     Some((|| {
         Ok(RpcValue::List(vec![
             entity_value(&downloader)?,

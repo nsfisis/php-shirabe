@@ -39,7 +39,7 @@ impl TestCase {
         let dm = factory
             .create_download_manager(io, &config, &http_downloader, &process, None)
             .unwrap();
-        let r#loop = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(http_downloader, None)));
+        let r#loop = std::rc::Rc::new(Loop::new(http_downloader, None));
         let manager = factory
             .create_archive_manager(&Factory::create_config(None, None).unwrap(), &dm, &r#loop)
             .unwrap();

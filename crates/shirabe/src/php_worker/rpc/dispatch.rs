@@ -22,7 +22,7 @@ pub(crate) fn find_file_in_registered_loaders(
 ) -> anyhow::Result<Option<BString>> {
     let class = class.as_ref();
     for loader in ClassLoader::autoload_stack() {
-        if let Some(file) = loader.borrow_mut().find_file(class)? {
+        if let Some(file) = loader.find_file(class)? {
             return Ok(Some(file));
         }
     }

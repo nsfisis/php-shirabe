@@ -80,7 +80,7 @@ fn create_composer_instance() -> ComposerHandle {
         )),
         None,
     );
-    composer.set_autoload_generator(std::rc::Rc::new(std::cell::RefCell::new(generator)));
+    composer.set_autoload_generator(std::rc::Rc::new(generator));
 
     composer
 }
@@ -494,7 +494,7 @@ mod mock_autoload_generator {
                 &self,
                 autoloads: &IndexMap<BString, PhpMixed>,
                 vendor_dir: Option<bstr::BString>,
-            ) -> anyhow::Result<std::rc::Rc<std::cell::RefCell<ClassLoader>>>;
+            ) -> anyhow::Result<std::rc::Rc<ClassLoader>>;
         }
     }
 }
@@ -598,12 +598,10 @@ fn test_dispatcher_pass_dev_mode_to_autoload_generator_for_script_events() {
             .into_iter()
             .collect()
         });
-        generator.expect_create_loader().returning(|_, _| {
-            Ok(std::rc::Rc::new(std::cell::RefCell::new(ClassLoader::new(
-                None,
-            ))))
-        });
-        composer.set_autoload_generator(std::rc::Rc::new(std::cell::RefCell::new(generator)));
+        generator
+            .expect_create_loader()
+            .returning(|_, _| Ok(std::rc::Rc::new(ClassLoader::new(None))));
+        composer.set_autoload_generator(std::rc::Rc::new(generator));
 
         let package: RootPackageInterfaceHandle = RootPackageHandle::new(
             BString::from("foo"),

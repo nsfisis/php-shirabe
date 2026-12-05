@@ -350,12 +350,9 @@ impl PluginManager {
             autoloads.push((autoload_package.clone(), Some(install_path)));
         }
 
-        let map =
-            generator
-                .borrow()
-                .parse_autoloads(autoloads, root_package, PhpMixed::Bool(false));
+        let map = generator.parse_autoloads(autoloads, root_package, PhpMixed::Bool(false));
         let vendor_dir = composer.get_config().get_path("vendor-dir")?;
-        let class_loader = generator.borrow().create_loader(&map, Some(vendor_dir))?;
+        let class_loader = generator.create_loader(&map, Some(vendor_dir))?;
         ClassLoader::register(&class_loader, false);
 
         // The plugin code runs in the PHP worker, on the Composer PHP runtime (contracts like
@@ -391,7 +388,7 @@ impl PluginManager {
                 class = trim_chars(&class, "\\");
                 // PHP: findFile() answers false, which file_get_contents() under strict_types
                 // rejects with a TypeError.
-                let Some(path) = class_loader.borrow_mut().find_file(&class)? else {
+                let Some(path) = class_loader.find_file(&class)? else {
                     return Err(TypeError::new(
                         "file_get_contents(): Argument #1 ($filename) must be of type string, bool given",
                     )

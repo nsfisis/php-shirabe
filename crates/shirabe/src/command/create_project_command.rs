@@ -174,11 +174,7 @@ impl CreateProjectCommand {
                     &composer_json_repositories_config,
                 );
                 let config_source = JsonConfigSource::new(
-                    std::rc::Rc::new(std::cell::RefCell::new(JsonFile::new(
-                        "composer.json",
-                        None,
-                        None,
-                    )?)),
+                    std::rc::Rc::new(JsonFile::new("composer.json", None, None)?),
                     false,
                 );
 
@@ -224,7 +220,6 @@ impl CreateProjectCommand {
 
         let process = composer
             .get_loop()
-            .borrow()
             .get_process_executor()
             .map(std::rc::Rc::clone);
         let fs = Filesystem::new(process);
@@ -356,11 +351,7 @@ impl CreateProjectCommand {
         if !has_vcs {
             let package = composer.get_package();
             let config_source = JsonConfigSource::new(
-                std::rc::Rc::new(std::cell::RefCell::new(JsonFile::new(
-                    "composer.json",
-                    None,
-                    None,
-                )?)),
+                std::rc::Rc::new(JsonFile::new("composer.json", None, None)?),
                 false,
             );
             for (r#type, meta) in SUPPORTED_LINK_TYPES.iter() {

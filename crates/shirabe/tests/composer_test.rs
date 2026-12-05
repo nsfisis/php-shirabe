@@ -30,10 +30,7 @@ fn http_downloader(io: &std::rc::Rc<dyn IOInterface>) -> std::rc::Rc<HttpDownloa
 }
 
 fn installation_manager(io: &std::rc::Rc<dyn IOInterface>) -> std::rc::Rc<InstallationManager> {
-    let r#loop = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(
-        http_downloader(io),
-        None,
-    )));
+    let r#loop = std::rc::Rc::new(Loop::new(http_downloader(io), None));
     std::rc::Rc::new(InstallationManager::new(r#loop, io.clone(), None))
 }
 

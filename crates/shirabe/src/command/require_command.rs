@@ -41,7 +41,7 @@ pub struct RequireCommand {
 
     newly_created: std::cell::Cell<bool>,
     first_require: std::cell::Cell<bool>,
-    json: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<JsonFile>>>>,
+    json: std::cell::RefCell<Option<std::rc::Rc<JsonFile>>>,
     file: std::cell::RefCell<std::path::PathBuf>,
     composer_backup: std::cell::RefCell<Vec<u8>>,
     /// file name
@@ -104,7 +104,7 @@ impl RequireCommand {
 
     fn get_packages_by_require_key(&self) -> IndexMap<BString, BString> {
         let json = self.json.borrow().as_ref().unwrap().clone();
-        let composer_definition = json.borrow_mut().read().unwrap_or_default();
+        let composer_definition = json.read().unwrap_or_default();
         let mut require: IndexMap<BString, PhpMixed> = IndexMap::new();
         let mut require_dev: IndexMap<BString, PhpMixed> = IndexMap::new();
 
@@ -509,7 +509,7 @@ impl RequireCommand {
                     IndexMap::new(),
                 );
                 composer.get_locker().update_hash(
-                    &json.borrow(),
+                    &json,
                     Some(Box::new(move |mut lock_data| {
                         let section = lock_data
                             .entry("stability-flags".into())
@@ -530,7 +530,7 @@ impl RequireCommand {
 
     fn update_file(
         &self,
-        json: &std::rc::Rc<std::cell::RefCell<JsonFile>>,
+        json: &std::rc::Rc<JsonFile>,
         new: &IndexMap<BString, BString>,
         require_key: &BStr,
         remove_key: &BStr,
@@ -540,7 +540,7 @@ impl RequireCommand {
             return;
         }
 
-        let composer_definition_mixed = json.borrow_mut().read().unwrap_or_default();
+        let composer_definition_mixed = json.read().unwrap_or_default();
         let mut composer_definition = composer_definition_mixed
             .as_array()
             .cloned()
@@ -567,18 +567,18 @@ impl RequireCommand {
                 composer_definition.shift_remove(B(remove_key));
             }
         }
-        let _ = json.borrow().write(PhpMixed::Array(composer_definition));
+        let _ = json.write(PhpMixed::Array(composer_definition));
     }
 
     fn update_file_cleanly(
         &self,
-        json: &std::rc::Rc<std::cell::RefCell<JsonFile>>,
+        json: &std::rc::Rc<JsonFile>,
         new: &IndexMap<BString, BString>,
         require_key: &BStr,
         remove_key: &BStr,
         sort_packages: bool,
     ) -> bool {
-        let contents = file_get_contents(json.borrow().get_path()).unwrap_or_default();
+        let contents = file_get_contents(json.get_path()).unwrap_or_default();
 
         let mut manipulator = match JsonManipulator::new(contents) {
             Ok(m) => m,
@@ -602,10 +602,7 @@ impl RequireCommand {
 
         let _ = manipulator.remove_main_key_if_empty(remove_key);
 
-        file_put_contents(
-            json.borrow().get_path(),
-            manipulator.get_contents().as_bytes(),
-        );
+        file_put_contents(json.get_path(), manipulator.get_contents().as_bytes());
 
         true
     }
@@ -619,7 +616,7 @@ impl RequireCommand {
                 &*self.file.borrow()
             );
             self.get_io().write_error(&msg);
-            unlink(json.borrow().get_path());
+            unlink(json.get_path());
             if file_exists(&lock) {
                 unlink(&lock);
             }
@@ -634,7 +631,7 @@ impl RequireCommand {
                 &*self.file.borrow()
             );
             self.get_io().write_error(&msg);
-            file_put_contents(json.borrow().get_path(), &*self.composer_backup.borrow());
+            file_put_contents(json.get_path(), &*self.composer_backup.borrow());
             if let Some(ref lock_backup) = *self.lock_backup.borrow() {
                 file_put_contents(&lock, lock_backup);
             }
@@ -745,15 +742,10 @@ impl Command for RequireCommand {
             file_put_contents(&file, b"{\n}\n");
         }
 
-        *self.json.borrow_mut() = Some(std::rc::Rc::new(std::cell::RefCell::new(JsonFile::new(
-            file.clone(),
-            None,
-            None,
-        )?)));
+        *self.json.borrow_mut() = Some(std::rc::Rc::new(JsonFile::new(file.clone(), None, None)?));
         *self.lock.borrow_mut() = Factory::get_lock_file(&file);
         let json = self.json.borrow().as_ref().unwrap().clone();
-        *self.composer_backup.borrow_mut() =
-            file_get_contents(json.borrow().get_path()).unwrap_or_default();
+        *self.composer_backup.borrow_mut() = file_get_contents(json.get_path()).unwrap_or_default();
         let lock = self.lock.borrow().clone();
         *self.lock_backup.borrow_mut() = if file_exists(&lock) {
             file_get_contents(&lock).ok()
@@ -782,7 +774,7 @@ impl Command for RequireCommand {
         }
 
         if input.borrow().get_option("fixed")?.as_bool() == Some(true) {
-            let config = json.borrow_mut().read()?;
+            let config = json.read()?;
 
             let package_type = if empty(&config.get("type").cloned().unwrap_or(PhpMixed::Null)) {
                 BString::from("library")
@@ -1051,7 +1043,7 @@ impl Command for RequireCommand {
 
         self.first_require.set(self.newly_created.get());
         if !self.first_require.get() {
-            let composer_definition = json.borrow_mut().read()?;
+            let composer_definition = json.read()?;
             let require_count = composer_definition
                 .get("require")
                 .and_then(|v| v.as_array())
@@ -1160,7 +1152,7 @@ impl Command for RequireCommand {
         // finally
         if dry_run && self.newly_created.get() {
             // @unlink($this->json->getPath());
-            unlink(json.borrow().get_path());
+            unlink(json.get_path());
         }
 
         result

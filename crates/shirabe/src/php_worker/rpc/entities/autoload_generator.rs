@@ -19,7 +19,7 @@ use shirabe_php_rpc::{FromRpcValue, PhpEntityHandle, PhpThrow, RpcValue, ToRpcVa
 use shirabe_php_shim::{E_USER_DEPRECATED, PhpMixed, trigger_error};
 
 php_entity! {
-    handle: std::rc::Rc<std::cell::RefCell<dyn AutoloadGeneratorInterface>>,
+    handle: std::rc::Rc<dyn AutoloadGeneratorInterface>,
     type_error: "an AutoloadGenerator",
     classes: {
         r"Composer\Autoload\AutoloadGenerator": { constructor: unimplemented },
@@ -39,7 +39,7 @@ php_entity! {
             instance: {
                 adapters: __php_binding_autoload_generator_interface,
                 target: dyn AutoloadGeneratorInterface,
-                borrow: |generator| generator.borrow(),
+                deref: |generator| &**generator,
             },
             refused: {
                 setPlatformRequirementFilter: "no platform requirement filter can cross the boundary",
@@ -49,7 +49,7 @@ php_entity! {
 }
 
 fn set_ignore_platform_requirements(
-    generator: &std::rc::Rc<std::cell::RefCell<dyn AutoloadGeneratorInterface>>,
+    generator: &std::rc::Rc<dyn AutoloadGeneratorInterface>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     trigger_error(
@@ -59,12 +59,12 @@ fn set_ignore_platform_requirements(
 
     let filter = PlatformRequirementFilterFactory::from_bool_or_list(call.arg::<PhpMixed>(0)?)
         .map_err(call.failed())?;
-    generator.borrow().set_platform_requirement_filter(filter);
+    generator.set_platform_requirement_filter(filter);
     Ok(RpcValue::Null)
 }
 
 fn dump(
-    generator: &std::rc::Rc<std::cell::RefCell<dyn AutoloadGeneratorInterface>>,
+    generator: &std::rc::Rc<dyn AutoloadGeneratorInterface>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     let config = call.entity::<std::rc::Rc<Config>>(0)?;
@@ -77,7 +77,6 @@ fn dump(
     let locker = call.optional_entity::<std::rc::Rc<dyn LockerInterface>>(7)?;
     let strict_ambiguous = call.arg::<bool>(8)?;
     let class_map = generator
-        .borrow()
         .dump(
             &config,
             local_repo,
@@ -94,7 +93,7 @@ fn dump(
 }
 
 fn build_package_map(
-    generator: &std::rc::Rc<std::cell::RefCell<dyn AutoloadGeneratorInterface>>,
+    generator: &std::rc::Rc<dyn AutoloadGeneratorInterface>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     let installation_manager = call.entity::<std::rc::Rc<dyn InstallationManagerInterface>>(0)?;
@@ -103,36 +102,33 @@ fn build_package_map(
     let root_package = root_package(call, 1)?;
     let packages = call.arg::<Vec<PackageInterfaceHandle>>(2)?;
     let package_map = generator
-        .borrow()
         .build_package_map(installation_manager, root_package, packages)
         .map_err(call.failed())?;
     Ok(package_map_value(package_map))
 }
 
 fn parse_autoloads(
-    generator: &std::rc::Rc<std::cell::RefCell<dyn AutoloadGeneratorInterface>>,
+    generator: &std::rc::Rc<dyn AutoloadGeneratorInterface>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     let package_map = package_map_arg(call, 0)?;
     let root_package = root_package(call, 1)?;
     let filtered_dev_packages = call.arg::<PhpMixed>(2)?;
     Ok(generator
-        .borrow()
         .parse_autoloads(package_map, root_package, filtered_dev_packages)
         .to_rpc_value())
 }
 
 fn create_loader(
-    generator: &std::rc::Rc<std::cell::RefCell<dyn AutoloadGeneratorInterface>>,
+    generator: &std::rc::Rc<dyn AutoloadGeneratorInterface>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     let autoloads = call.arg::<IndexMap<BString, PhpMixed>>(0)?;
     let vendor_dir = call.arg::<Option<BString>>(1)?;
     let loader = generator
-        .borrow()
         .create_loader(&autoloads, vendor_dir.clone())
         .map_err(call.failed())?;
-    class_loader_to_php(&loader.borrow(), vendor_dir).map_err(call.failed())
+    class_loader_to_php(&loader, vendor_dir).map_err(call.failed())
 }
 
 /// Resolves a package argument the PHP signature types as a root package.
@@ -208,18 +204,21 @@ fn class_loader_to_php(
     for (prefix, paths) in loader.get_prefixes() {
         add(b"add", prefix.as_ref(), &paths)?;
     }
-    if !loader.get_fallback_dirs().is_empty() {
-        add(b"add", b"".as_slice(), loader.get_fallback_dirs())?;
+    let fallback_dirs = loader.get_fallback_dirs();
+    if !fallback_dirs.is_empty() {
+        add(b"add", b"".as_slice(), &fallback_dirs)?;
     }
-    for (prefix, paths) in loader.get_prefixes_psr4() {
+    for (prefix, paths) in loader.get_prefixes_psr4().iter() {
         add(b"addPsr4", prefix.as_ref(), paths)?;
     }
-    if !loader.get_fallback_dirs_psr4().is_empty() {
-        add(b"addPsr4", b"".as_slice(), loader.get_fallback_dirs_psr4())?;
+    let fallback_dirs_psr4 = loader.get_fallback_dirs_psr4();
+    if !fallback_dirs_psr4.is_empty() {
+        add(b"addPsr4", b"".as_slice(), &fallback_dirs_psr4)?;
     }
-    if !loader.get_class_map().is_empty() {
+    let class_map = loader.get_class_map();
+    if !class_map.is_empty() {
         PhpCall::Method(&handle, BStr::new("addClassMap"))
-            .run::<RpcValue>(vec![loader.get_class_map().clone().to_rpc_value()])?;
+            .run::<RpcValue>(vec![IndexMap::clone(&class_map).to_rpc_value()])?;
     }
     Ok(RpcValue::PhpEntityHandle(handle))
 }

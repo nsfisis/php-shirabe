@@ -276,16 +276,13 @@ impl Command for ReinstallCommand {
                 || config.get_truthy("apcu-autoloader")?;
 
             let autoload_generator = composer.get_autoload_generator();
+            autoload_generator.set_class_map_authoritative(authoritative);
+            autoload_generator.set_apcu(apcu, apcu_prefix);
             autoload_generator
-                .borrow()
-                .set_class_map_authoritative(authoritative);
-            autoload_generator.borrow().set_apcu(apcu, apcu_prefix);
-            autoload_generator
-                .borrow()
                 .set_platform_requirement_filter(self.get_platform_requirement_filter(input)?);
 
             let locker = composer.get_locker();
-            autoload_generator.borrow().dump(
+            autoload_generator.dump(
                 &config,
                 local_repo.clone(),
                 package.clone(),

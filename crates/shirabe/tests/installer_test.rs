@@ -249,7 +249,7 @@ impl AutoloadGeneratorInterface for StubAutoloadGenerator {
         &self,
         _autoloads: &IndexMap<BString, PhpMixed>,
         _vendor_dir: Option<bstr::BString>,
-    ) -> anyhow::Result<std::rc::Rc<std::cell::RefCell<ClassLoader>>> {
+    ) -> anyhow::Result<std::rc::Rc<ClassLoader>> {
         unimplemented!("create_loader is not reached by the installer test path")
     }
 }
@@ -423,10 +423,7 @@ fn test_installer() {
         let repository_manager: std::rc::Rc<dyn RepositoryManagerInterface> =
             std::rc::Rc::new(repository_manager);
 
-        let r#loop = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(
-            http_downloader.clone(),
-            None,
-        )));
+        let r#loop = std::rc::Rc::new(Loop::new(http_downloader.clone(), None));
         let installation_manager: std::rc::Rc<InstallationManager> =
             std::rc::Rc::new(InstallationManager::__new_mock(r#loop, io.clone(), None));
 
@@ -444,8 +441,8 @@ fn test_installer() {
             process,
         ));
 
-        let autoload_generator: std::rc::Rc<std::cell::RefCell<dyn AutoloadGeneratorInterface>> =
-            std::rc::Rc::new(std::cell::RefCell::new(StubAutoloadGenerator));
+        let autoload_generator: std::rc::Rc<dyn AutoloadGeneratorInterface> =
+            std::rc::Rc::new(StubAutoloadGenerator);
 
         let root_package: RootPackageInterfaceHandle =
             RootPackageInterfaceHandle::dup(&case.root_package.clone().into());
@@ -958,9 +955,7 @@ fn do_test_integration(case: &IntegrationCase, expect_output: Option<&BString>) 
     let locker = Locker::new(io.clone(), lock_json, locker_im, &contents, process);
     composer.set_locker(std::rc::Rc::new(locker));
 
-    composer.set_autoload_generator(std::rc::Rc::new(std::cell::RefCell::new(
-        StubAutoloadGenerator,
-    )));
+    composer.set_autoload_generator(std::rc::Rc::new(StubAutoloadGenerator));
     composer.set_event_dispatcher(std::rc::Rc::new(StubEventDispatcher));
 
     let installer = std::rc::Rc::new(std::cell::RefCell::new(Installer::create(

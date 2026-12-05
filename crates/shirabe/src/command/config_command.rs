@@ -30,10 +30,10 @@ pub struct ConfigCommand {
     base_command_data: BaseCommandData,
 
     config: std::cell::RefCell<Option<std::rc::Rc<Config>>>,
-    config_file: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<JsonFile>>>>,
+    config_file: std::cell::RefCell<Option<std::rc::Rc<JsonFile>>>,
     config_source: std::cell::RefCell<Option<JsonConfigSource>>,
 
-    auth_config_file: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<JsonFile>>>>,
+    auth_config_file: std::cell::RefCell<Option<std::rc::Rc<JsonFile>>>,
     auth_config_source: std::cell::RefCell<Option<JsonConfigSource>>,
 }
 
@@ -487,11 +487,11 @@ impl Command for ConfigCommand {
         let config = self.config.borrow().as_ref().unwrap().clone();
         let auth_config_file = self.get_auth_config_file(input.clone(), &config)?;
 
-        let auth_config_file_jf = std::rc::Rc::new(std::cell::RefCell::new(JsonFile::new(
+        let auth_config_file_jf = std::rc::Rc::new(JsonFile::new(
             auth_config_file,
             None,
             Some(self.get_io().clone()),
-        )?));
+        )?);
         *self.auth_config_file.borrow_mut() = Some(auth_config_file_jf.clone());
         *self.auth_config_source.borrow_mut() =
             Some(JsonConfigSource::new(auth_config_file_jf, true));
@@ -499,9 +499,9 @@ impl Command for ConfigCommand {
         // Initialize the global file if it's not there, ignoring any warnings or notices
         let auth_config_file = self.auth_config_file.borrow().as_ref().unwrap().clone();
         if input.borrow().get_option("global")?.as_bool() == Some(true)
-            && !auth_config_file.borrow().exists()
+            && !auth_config_file.exists()
         {
-            touch(auth_config_file.borrow().get_path());
+            touch(auth_config_file.get_path());
             let mut empty_objs: IndexMap<BString, PhpMixed> = IndexMap::new();
             for k in &[
                 "bitbucket-oauth",
@@ -514,10 +514,8 @@ impl Command for ConfigCommand {
             ] {
                 empty_objs.insert(k.to_php_string(), PhpMixed::Object(IndexMap::new()));
             }
-            auth_config_file
-                .borrow()
-                .write(PhpMixed::Array(empty_objs))?;
-            let path_clone = auth_config_file.borrow().get_path().to_path_buf();
+            auth_config_file.write(PhpMixed::Array(empty_objs))?;
+            let path_clone = auth_config_file.get_path().to_path_buf();
             chmod(&path_clone, 0o600);
         }
         Ok(())
@@ -554,7 +552,6 @@ impl Command for ConfigCommand {
                     .borrow()
                     .as_ref()
                     .unwrap()
-                    .borrow()
                     .get_path()
                     .to_path_buf()
             } else {
@@ -562,7 +559,6 @@ impl Command for ConfigCommand {
                     .borrow()
                     .as_ref()
                     .unwrap()
-                    .borrow()
                     .get_path()
                     .to_path_buf()
             };
@@ -586,21 +582,21 @@ impl Command for ConfigCommand {
         let config_file = self.config_file.borrow().as_ref().unwrap().clone();
         let auth_config_file = self.auth_config_file.borrow().as_ref().unwrap().clone();
         if input.borrow().get_option("global")?.as_bool() != Some(true) {
-            let config_read = config_file.borrow_mut().read()?;
+            let config_read = config_file.read()?;
             let config_map = match config_read {
                 PhpMixed::Array(m) => m,
                 _ => IndexMap::new(),
             };
-            let config_file_path = config_file.borrow().get_path().to_path_buf();
+            let config_file_path = config_file.get_path().to_path_buf();
             config.merge(&config_map, path_to_bytes(&config_file_path));
-            let auth_data: PhpMixed = if auth_config_file.borrow().exists() {
-                auth_config_file.borrow_mut().read()?
+            let auth_data: PhpMixed = if auth_config_file.exists() {
+                auth_config_file.read()?
             } else {
                 PhpMixed::Array(IndexMap::new())
             };
             let mut wrap: IndexMap<BString, PhpMixed> = IndexMap::new();
             wrap.insert("config".into(), auth_data);
-            let auth_config_file_path = auth_config_file.borrow().get_path().to_path_buf();
+            let auth_config_file_path = auth_config_file.get_path().to_path_buf();
             config.merge(&wrap, path_to_bytes(&auth_config_file_path));
         }
 
@@ -664,7 +660,7 @@ impl Command for ConfigCommand {
             properties_defaults.insert("license".into(), PhpMixed::List(vec![]));
             properties_defaults.insert("suggest".into(), PhpMixed::List(vec![]));
             properties_defaults.insert("extra".into(), PhpMixed::List(vec![]));
-            let raw_data = config_file.borrow_mut().read()?;
+            let raw_data = config_file.read()?;
             let data = config.all(0)?;
             let mut source = config.get_source_of_value(&setting_key)?;
 
@@ -789,7 +785,7 @@ impl Command for ConfigCommand {
                     .get(B(&setting_key))
                     .unwrap()
                     .clone();
-                source = path_to_bytes(config_file.borrow().get_path()).into();
+                source = path_to_bytes(config_file.get_path()).into();
             } else if let Some(v) = properties_defaults.get(B(&setting_key)) {
                 value = v.clone();
                 source = "defaults".into();
@@ -1090,7 +1086,7 @@ impl Command for ConfigCommand {
                 value =
                     JsonFile::parse_json(Some(&values[0]), Some(bstr::BStr::new("composer.json")))?;
                 if input.borrow().get_option("merge")?.as_bool() == Some(true) {
-                    let current_value_outer = config_file.borrow_mut().read()?;
+                    let current_value_outer = config_file.read()?;
                     let bits = explode(".", &setting_key);
                     let mut current_value: PhpMixed = current_value_outer;
                     for bit in &bits {
@@ -1250,7 +1246,7 @@ impl Command for ConfigCommand {
             }
 
             if input.borrow().get_option("merge")?.as_bool() == Some(true) {
-                let current_config = config_file.borrow_mut().read()?;
+                let current_config = config_file.read()?;
                 let key_suffix = str_replace("audit.", "", &setting_key);
                 let current_value = current_config
                     .as_array()
@@ -2140,11 +2136,11 @@ impl BaseConfigCommand for ConfigCommand {
         *self.config.borrow_mut() = config;
     }
 
-    fn config_file(&self) -> Option<std::rc::Rc<std::cell::RefCell<JsonFile>>> {
+    fn config_file(&self) -> Option<std::rc::Rc<JsonFile>> {
         self.config_file.borrow().clone()
     }
 
-    fn set_config_file(&self, file: Option<std::rc::Rc<std::cell::RefCell<JsonFile>>>) {
+    fn set_config_file(&self, file: Option<std::rc::Rc<JsonFile>>) {
         *self.config_file.borrow_mut() = file;
     }
 

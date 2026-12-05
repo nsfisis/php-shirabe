@@ -18,7 +18,7 @@ use shirabe_semver::VersionParser;
 /// ref: setUp(): the PHP loop/io mocks are never exercised by these tests (the loop has its
 /// constructor disabled), so a real Loop over a real HttpDownloader and a NullIO stand in.
 struct SetUp {
-    loop_: std::rc::Rc<std::cell::RefCell<Loop>>,
+    loop_: std::rc::Rc<Loop>,
     io: std::rc::Rc<dyn IOInterface>,
 }
 
@@ -28,7 +28,7 @@ fn set_up() -> SetUp {
     // The PHP loop mock has its constructor disabled and is never exercised by these tests, so a
     // mock HttpDownloader (no real curl backend) stands in.
     let http_downloader = std::rc::Rc::new(HttpDownloader::__new_mock(io.clone(), config));
-    let loop_ = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(http_downloader, None)));
+    let loop_ = std::rc::Rc::new(Loop::new(http_downloader, None));
     SetUp { loop_, io }
 }
 

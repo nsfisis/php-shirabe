@@ -16,7 +16,7 @@ use shirabe_php_shim::{
 
 pub struct ArchiveManager {
     download_manager: std::rc::Rc<DownloadManager>,
-    r#loop: std::rc::Rc<std::cell::RefCell<Loop>>,
+    r#loop: std::rc::Rc<Loop>,
     archivers: Vec<Box<dyn ArchiverInterface>>,
     overwrite_files: bool,
 }
@@ -30,10 +30,7 @@ impl std::fmt::Debug for ArchiveManager {
 }
 
 impl ArchiveManager {
-    pub fn new(
-        download_manager: std::rc::Rc<DownloadManager>,
-        r#loop: std::rc::Rc<std::cell::RefCell<Loop>>,
-    ) -> Self {
+    pub fn new(download_manager: std::rc::Rc<DownloadManager>, r#loop: std::rc::Rc<Loop>) -> Self {
         Self {
             download_manager,
             r#loop,

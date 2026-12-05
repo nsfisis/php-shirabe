@@ -86,7 +86,7 @@ pub struct SyncHelper;
 
 impl SyncHelper {
     pub async fn download_and_install_package_sync(
-        r#loop: &std::rc::Rc<std::cell::RefCell<Loop>>,
+        r#loop: &std::rc::Rc<Loop>,
         downloader: DownloaderOrManager<'_>,
         path: std::path::PathBuf,
         package: PackageInterfaceHandle,
@@ -173,13 +173,13 @@ impl SyncHelper {
     }
 
     pub async fn r#await(
-        r#loop: &std::rc::Rc<std::cell::RefCell<Loop>>,
+        r#loop: &std::rc::Rc<Loop>,
         promise: Option<
             std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + '_>>,
         >,
     ) -> anyhow::Result<()> {
         if let Some(promise) = promise {
-            r#loop.borrow().wait(vec![promise], None).await?;
+            r#loop.wait(vec![promise], None).await?;
         }
         Ok(())
     }

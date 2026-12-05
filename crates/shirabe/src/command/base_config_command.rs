@@ -16,8 +16,8 @@ use shirabe_symfony_console::output::OutputInterface;
 pub trait BaseConfigCommand: BaseCommand {
     fn config(&self) -> Option<std::rc::Rc<Config>>;
     fn set_config(&self, config: Option<std::rc::Rc<Config>>);
-    fn config_file(&self) -> Option<std::rc::Rc<std::cell::RefCell<JsonFile>>>;
-    fn set_config_file(&self, file: Option<std::rc::Rc<std::cell::RefCell<JsonFile>>>);
+    fn config_file(&self) -> Option<std::rc::Rc<JsonFile>>;
+    fn set_config_file(&self, file: Option<std::rc::Rc<JsonFile>>);
     fn set_config_source(&self, source: Option<JsonConfigSource>);
 
     fn initialize(
@@ -72,11 +72,8 @@ pub trait BaseConfigCommand: BaseCommand {
         {
             std::fs::write(&config_file, "{\n}\n")?;
         }
-        let config_file_jf = std::rc::Rc::new(std::cell::RefCell::new(JsonFile::new(
-            config_file.clone(),
-            None,
-            Some(io.clone()),
-        )?));
+        let config_file_jf =
+            std::rc::Rc::new(JsonFile::new(config_file.clone(), None, Some(io.clone()))?);
         self.set_config_file(Some(config_file_jf.clone()));
         self.set_config_source(Some(JsonConfigSource::new(config_file_jf, false)));
 
@@ -86,27 +83,19 @@ pub trait BaseConfigCommand: BaseCommand {
             .get_option("global")?
             .as_bool()
             .unwrap_or(false)
-            && !self.config_file().unwrap().borrow().exists()
+            && !self.config_file().unwrap().exists()
         {
-            let path = self
-                .config_file()
-                .unwrap()
-                .borrow()
-                .get_path()
-                .to_path_buf();
+            let path = self.config_file().unwrap().get_path().to_path_buf();
             touch(&path);
-            self.config_file()
-                .unwrap()
-                .borrow()
-                .write(PhpMixed::Array({
-                    let mut m = IndexMap::new();
-                    m.insert("config".into(), PhpMixed::Object(IndexMap::new()));
-                    m
-                }))?;
+            self.config_file().unwrap().write(PhpMixed::Array({
+                let mut m = IndexMap::new();
+                m.insert("config".into(), PhpMixed::Object(IndexMap::new()));
+                m
+            }))?;
             chmod(&path, 0o600);
         }
 
-        if !self.config_file().unwrap().borrow().exists() {
+        if !self.config_file().unwrap().exists() {
             return Err(RuntimeException::new(bformat!(
                 "File \"{config_file}\" cannot be found in the current directory"
             ))

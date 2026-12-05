@@ -22,7 +22,7 @@ pub struct RepositoryCommand {
     base_command_data: BaseCommandData,
 
     config: std::cell::RefCell<Option<std::rc::Rc<Config>>>,
-    config_file: std::cell::RefCell<Option<std::rc::Rc<std::cell::RefCell<JsonFile>>>>,
+    config_file: std::cell::RefCell<Option<std::rc::Rc<JsonFile>>>,
     config_source: std::cell::RefCell<Option<JsonConfigSource>>,
 }
 
@@ -340,8 +340,8 @@ impl Command for RepositoryCommand {
             .map(BString::from);
 
         let config_file = self.config_file.borrow().as_ref().unwrap().clone();
-        let config_data = config_file.borrow_mut().read()?;
-        let config_file_path = config_file.borrow().get_path().to_path_buf();
+        let config_data = config_file.read()?;
+        let config_file_path = config_file.get_path().to_path_buf();
         let config_data_map: IndexMap<BString, PhpMixed> = match config_data {
             PhpMixed::Array(m) => m.into_iter().collect(),
             _ => IndexMap::new(),
@@ -593,11 +593,11 @@ impl BaseConfigCommand for RepositoryCommand {
         *self.config.borrow_mut() = config;
     }
 
-    fn config_file(&self) -> Option<std::rc::Rc<std::cell::RefCell<JsonFile>>> {
+    fn config_file(&self) -> Option<std::rc::Rc<JsonFile>> {
         self.config_file.borrow().clone()
     }
 
-    fn set_config_file(&self, file: Option<std::rc::Rc<std::cell::RefCell<JsonFile>>>) {
+    fn set_config_file(&self, file: Option<std::rc::Rc<JsonFile>>) {
         *self.config_file.borrow_mut() = file;
     }
 

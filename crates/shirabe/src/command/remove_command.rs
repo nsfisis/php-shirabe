@@ -283,10 +283,7 @@ impl Command for RemoveCommand {
         let composer_backup = std::fs::read(json_file.get_path())?;
 
         let json_file_for_source = JsonFile::new(file.clone(), None, None)?;
-        let json = JsonConfigSource::new(
-            std::rc::Rc::new(std::cell::RefCell::new(json_file_for_source)),
-            false,
-        );
+        let json = JsonConfigSource::new(std::rc::Rc::new(json_file_for_source), false);
 
         let r#type = if input.borrow().get_option("dev")?.as_bool().unwrap_or(false) {
             "require-dev"

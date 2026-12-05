@@ -1124,7 +1124,6 @@ impl Command for DiagnoseCommand {
             )?;
             *self.process.borrow_mut() = Some(
                 c.get_loop()
-                    .borrow()
                     .get_process_executor()
                     .map(std::rc::Rc::clone)
                     .unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())))),

@@ -34,7 +34,7 @@ fn test_find_file() {
         .to_php_string();
 
     for (class, file) in get_find_file_tests() {
-        let mut loader = ClassLoader::new(None);
+        let loader = ClassLoader::new(None);
         loader.add("Namespaced\\", vec![fixtures.clone()], false);
         loader.add("Pearlike_", vec![fixtures.clone()], false);
         loader

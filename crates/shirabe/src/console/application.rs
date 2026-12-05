@@ -2257,7 +2257,7 @@ impl ApplicationHandle {
                                     let composer = composer_full(composer_handle);
                                     let root_package = composer.get_package();
                                     let generator = composer.get_autoload_generator().clone();
-                                    let generator = generator.borrow();
+                                    let generator = generator;
 
                                     let installation_manager = composer.get_installation_manager();
                                     let package_map = generator.build_package_map(

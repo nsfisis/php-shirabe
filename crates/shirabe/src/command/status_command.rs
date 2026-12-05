@@ -74,7 +74,6 @@ impl StatusCommand {
         let parser = VersionParser::new();
         let process_executor = composer
             .get_loop()
-            .borrow()
             .get_process_executor()
             .map(std::rc::Rc::clone)
             .unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));

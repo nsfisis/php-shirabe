@@ -83,7 +83,7 @@ pub struct Installer {
     locker: std::rc::Rc<dyn LockerInterface>,
     installation_manager: std::rc::Rc<dyn InstallationManagerInterface>,
     event_dispatcher: std::rc::Rc<dyn EventDispatcherInterface>,
-    autoload_generator: std::rc::Rc<std::cell::RefCell<dyn AutoloadGeneratorInterface>>,
+    autoload_generator: std::rc::Rc<dyn AutoloadGeneratorInterface>,
     prefer_source: bool,
     prefer_dist: bool,
     optimize_autoloader: bool,
@@ -139,7 +139,7 @@ impl Installer {
         locker: std::rc::Rc<dyn LockerInterface>,
         installation_manager: std::rc::Rc<dyn InstallationManagerInterface>,
         event_dispatcher: std::rc::Rc<dyn EventDispatcherInterface>,
-        autoload_generator: std::rc::Rc<std::cell::RefCell<dyn AutoloadGeneratorInterface>>,
+        autoload_generator: std::rc::Rc<dyn AutoloadGeneratorInterface>,
     ) -> Self {
         let suggested_packages_reporter = std::rc::Rc::new(std::cell::RefCell::new(
             SuggestedPackagesReporter::new(io.clone()),
@@ -338,19 +338,14 @@ impl Installer {
             }
 
             self.autoload_generator
-                .borrow()
                 .set_class_map_authoritative(self.class_map_authoritative);
             self.autoload_generator
-                .borrow()
                 .set_apcu(self.apcu_autoloader, self.apcu_autoloader_prefix.clone());
+            self.autoload_generator.set_run_scripts(self.run_scripts);
             self.autoload_generator
-                .borrow()
-                .set_run_scripts(self.run_scripts);
-            self.autoload_generator
-                .borrow()
                 .set_platform_requirement_filter(self.platform_requirement_filter.clone());
             let local_repo_handle = self.repository_manager.get_local_repository();
-            self.autoload_generator.borrow().dump(
+            self.autoload_generator.dump(
                 &self.config,
                 local_repo_handle,
                 self.package.clone(),

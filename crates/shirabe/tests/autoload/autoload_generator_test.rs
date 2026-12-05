@@ -158,7 +158,7 @@ fn make_installation_manager(
         io.clone(),
         config_for_downloader,
     ));
-    let loop_ = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(http_downloader, None)));
+    let loop_ = std::rc::Rc::new(Loop::new(http_downloader, None));
 
     let im = InstallationManager::new(loop_, io, None);
     im.add_installer(std::rc::Rc::new(InstallPathStubInstaller {

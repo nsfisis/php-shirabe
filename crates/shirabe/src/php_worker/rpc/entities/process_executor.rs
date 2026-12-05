@@ -6,6 +6,7 @@ use crate::php_worker::job::rpc::{
 };
 use crate::php_worker::rpc::dispatch::error_throw;
 use crate::php_worker::rpc::entities::event_dispatcher::{call_php_callable, is_php_callable};
+use crate::php_worker::rpc::entities::process::ProcessFacts;
 use crate::php_worker::rpc::entity::{Call, entity_value};
 use crate::util::jobs::JobOwner;
 use crate::util::{__php_binding_process_executor, CommandLine, ProcessExecutor};
@@ -151,7 +152,9 @@ fn execute_async(
     let started = std::rc::Rc::new(std::cell::Cell::new(false));
     let mut future = process.execute_async_job(command, cwd.as_deref(), Some(started.clone()));
     let resolve = |child: shirabe_symfony_process::Process| {
-        entity_value(&std::rc::Rc::new(std::cell::RefCell::new(child)))
+        let facts =
+            ProcessFacts::of(child).map_err(|error| error_throw(b"executeAsync failed", &error))?;
+        entity_value(&std::rc::Rc::new(facts))
     };
     let future: std::pin::Pin<Box<dyn std::future::Future<Output = Result<RpcValue, PhpThrow>>>> =
         match poll_once(&mut future) {

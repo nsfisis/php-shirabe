@@ -81,7 +81,7 @@ pub struct ComposerRepository {
     base_url: PhpProp<BString>,
     io: std::rc::Rc<dyn IOInterface>,
     http_downloader: std::rc::Rc<HttpDownloader>,
-    r#loop: std::rc::Rc<std::cell::RefCell<Loop>>,
+    r#loop: std::rc::Rc<Loop>,
     cache: PhpProp<Cache>,
     notify_url: PhpProp<Option<BString>>,
     search_url: PhpProp<Option<BString>>,
@@ -333,10 +333,7 @@ impl ComposerRepository {
         let version_parser = VersionParser::new();
         let loader = ArrayLoader::new(Some(version_parser.clone()), true);
 
-        let r#loop = std::rc::Rc::new(std::cell::RefCell::new(Loop::new(
-            http_downloader.clone(),
-            None,
-        )));
+        let r#loop = std::rc::Rc::new(Loop::new(http_downloader.clone(), None));
 
         let this = Self {
             inner: inner?,

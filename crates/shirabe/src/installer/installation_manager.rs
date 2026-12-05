@@ -30,7 +30,7 @@ pub struct InstallationManager {
     /// Maps a package type to its installer.
     cache: PhpProp<std::rc::Rc<IndexMap<BString, std::rc::Rc<dyn InstallerInterface>>>>,
     notifiable_packages: PhpProp<std::rc::Rc<IndexMap<BString, Vec<PackageInterfaceHandle>>>>,
-    loop_: std::rc::Rc<std::cell::RefCell<Loop>>,
+    loop_: std::rc::Rc<Loop>,
     io: std::rc::Rc<dyn IOInterface>,
     event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
     output_progress: PhpProp<bool>,
@@ -51,7 +51,7 @@ struct InstallationManagerMockState {
 
 impl InstallationManager {
     pub fn new(
-        loop_: std::rc::Rc<std::cell::RefCell<Loop>>,
+        loop_: std::rc::Rc<Loop>,
         io: std::rc::Rc<dyn IOInterface>,
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
     ) -> Self {
@@ -70,7 +70,7 @@ impl InstallationManager {
     /// For testing only: builds a manager that records operations instead of executing them,
     /// mirroring `Composer\Test\Mock\InstallationManagerMock`.
     pub fn __new_mock(
-        loop_: std::rc::Rc<std::cell::RefCell<Loop>>,
+        loop_: std::rc::Rc<Loop>,
         io: std::rc::Rc<dyn IOInterface>,
         event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
     ) -> Self {
@@ -839,7 +839,7 @@ impl InstallationManager {
         }
 
         let result: anyhow::Result<()> = async {
-            let http_downloader = self.loop_.borrow().get_http_downloader().clone();
+            let http_downloader = self.loop_.get_http_downloader().clone();
             let mut promises: Vec<
                 std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + '_>>,
             > = vec![];
@@ -921,7 +921,7 @@ impl InstallationManager {
                 }));
             }
 
-            self.loop_.borrow().wait(promises, None).await
+            self.loop_.wait(promises, None).await
         }
         .await;
         // PHP swallows the exception silently here
@@ -966,10 +966,7 @@ impl InstallationManager {
                 })
                 .map(|console_io| console_io.get_progress_bar(0));
         }
-        self.loop_
-            .borrow()
-            .wait(promises, progress.as_mut())
-            .await?;
+        self.loop_.wait(promises, progress.as_mut()).await?;
         if let Some(mut progress) = progress {
             progress.clear()?;
             // ProgressBar in non-decorated output does not output a final line-break and clear() does nothing
@@ -996,7 +993,7 @@ impl InstallationManager {
             std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>>>>,
         > = vec![];
 
-        self.loop_.borrow().abort_jobs();
+        self.loop_.abort_jobs();
 
         for (_, cleanup) in cleanup_promises {
             // PHP wraps a missing cleanup promise in \React\Promise\resolve(null).
@@ -1009,7 +1006,7 @@ impl InstallationManager {
         }
 
         if (promises.len() as i64) > 0 {
-            let _ = self.loop_.borrow().wait(promises, None).await;
+            let _ = self.loop_.wait(promises, None).await;
         }
     }
 

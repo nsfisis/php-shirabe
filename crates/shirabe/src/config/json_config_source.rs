@@ -13,12 +13,12 @@ use shirabe_php_shim::{
 /// JSON Configuration Source
 #[derive(Debug)]
 pub struct JsonConfigSource {
-    file: std::rc::Rc<std::cell::RefCell<JsonFile>>,
+    file: std::rc::Rc<JsonFile>,
     auth_config: bool,
 }
 
 impl JsonConfigSource {
-    pub fn new(file: std::rc::Rc<std::cell::RefCell<JsonFile>>, auth_config: bool) -> Self {
+    pub fn new(file: std::rc::Rc<JsonFile>, auth_config: bool) -> Self {
         Self { file, auth_config }
     }
 
@@ -28,24 +28,24 @@ impl JsonConfigSource {
         fallback: impl FnOnce(&mut PhpMixed) -> anyhow::Result<()>,
     ) -> anyhow::Result<()> {
         let contents;
-        if self.file.borrow().exists() {
-            if !is_writable(self.file.borrow().get_path()) {
+        if self.file.exists() {
+            if !is_writable(self.file.get_path()) {
                 return Err(RuntimeException::new(bformat!(
                     "The file \"{}\" is not writable.",
-                    self.file.borrow().get_path()
+                    self.file.get_path()
                 ))
                 .into());
             }
 
-            if !Filesystem::is_readable(self.file.borrow().get_path()) {
+            if !Filesystem::is_readable(self.file.get_path()) {
                 return Err(RuntimeException::new(bformat!(
                     "The file \"{}\" is not readable.",
-                    self.file.borrow().get_path()
+                    self.file.get_path()
                 ))
                 .into());
             }
 
-            contents = file_get_contents(self.file.borrow().get_path()).unwrap_or_default();
+            contents = file_get_contents(self.file.get_path()).unwrap_or_default();
         } else if self.auth_config {
             contents = b"{\n}\n".to_vec();
         } else {
@@ -54,15 +54,15 @@ impl JsonConfigSource {
 
         let mut manipulator = JsonManipulator::new(&contents)?;
 
-        let new_file = !self.file.borrow().exists();
+        let new_file = !self.file.exists();
 
         // try to update cleanly
         let manipulator_result: bool = clean(&mut manipulator)?;
         if manipulator_result {
-            file_put_contents(self.file.borrow().get_path(), manipulator.get_contents());
+            file_put_contents(self.file.get_path(), manipulator.get_contents());
         } else {
             // on failed clean update, call the fallback and rewrite the whole file
-            let mut config = self.file.borrow_mut().read()?;
+            let mut config = self.file.read()?;
             fallback(&mut config)?;
             // avoid ending up with arrays for keys that should be objects
             for prop in [
@@ -128,21 +128,17 @@ impl JsonConfigSource {
                     cfg_map.insert(prop.to_php_string(), PhpMixed::Object(IndexMap::new()));
                 }
             }
-            self.file.borrow().write(config)?;
+            self.file.write(config)?;
         }
 
-        match self
-            .file
-            .borrow()
-            .validate_schema(JsonFile::LAX_SCHEMA, None)
-        {
+        match self.file.validate_schema(JsonFile::LAX_SCHEMA, None) {
             Ok(_) => {}
             Err(e) => {
                 let Some(jve) = e.catch::<JsonValidationException>() else {
                     return Err(e);
                 };
                 // restore contents to the original state
-                file_put_contents(self.file.borrow().get_path(), &contents);
+                file_put_contents(self.file.get_path(), &contents);
                 let message = bformat!(
                     "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json). {PHP_EOL}{}",
                     implode(PHP_EOL, jve.get_errors())
@@ -157,7 +153,7 @@ impl JsonConfigSource {
         }
 
         if new_file {
-            let path = self.file.borrow().get_path().to_path_buf();
+            let path = self.file.get_path().to_path_buf();
             chmod(&path, 0o600);
         }
 
@@ -276,7 +272,7 @@ impl JsonConfigSource {
 
 impl ConfigSourceInterface for JsonConfigSource {
     fn get_name(&self) -> anyhow::Result<BString> {
-        Ok(path_to_bytes(self.file.borrow().get_path()).into())
+        Ok(path_to_bytes(self.file.get_path()).into())
     }
 
     fn add_repository(&self, name: &BStr, config: PhpMixed, append: bool) -> anyhow::Result<()> {

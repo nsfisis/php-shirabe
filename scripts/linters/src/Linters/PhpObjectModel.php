@@ -23,12 +23,15 @@ final class PhpObjectModel implements Linter
      * @var array<string, list<string>>
      */
     private const STRUCTS = [
+        'crates/shirabe/src/autoload/autoload_generator.rs' => ['AutoloadGenerator'],
+        'crates/shirabe/src/autoload/class_loader.rs' => ['ClassLoader'],
         'crates/shirabe/src/composer.rs' => ['PartialComposer', 'Composer'],
         'crates/shirabe/src/config.rs' => ['Config'],
         'crates/shirabe/src/downloader/download_manager.rs' => ['DownloadManager'],
         'crates/shirabe/src/event_dispatcher/event.rs' => ['Event'],
         'crates/shirabe/src/event_dispatcher/event_dispatcher.rs' => ['EventDispatcher'],
         'crates/shirabe/src/installer/installation_manager.rs' => ['InstallationManager'],
+        'crates/shirabe/src/json/json_file.rs' => ['JsonFile'],
         'crates/shirabe/src/io/buffer_io.rs' => ['BufferIO'],
         'crates/shirabe/src/io/console_io.rs' => ['ConsoleIO'],
         'crates/shirabe/src/io/null_io.rs' => ['NullIO'],
@@ -61,6 +64,7 @@ final class PhpObjectModel implements Linter
         'crates/shirabe/src/script/event.rs' => ['Event'],
         'crates/shirabe/src/util/filesystem.rs' => ['Filesystem'],
         'crates/shirabe/src/util/http_downloader.rs' => ['HttpDownloader'],
+        'crates/shirabe/src/util/loop.rs' => ['Loop'],
         'crates/shirabe/src/util/process_executor.rs' => ['ProcessExecutor'],
     ];
 
@@ -70,6 +74,9 @@ final class PhpObjectModel implements Linter
         'AliasPackage',
         'AnyPackage',
         'ArrayRepository',
+        'AutoloadGenerator',
+        'AutoloadGeneratorInterface',
+        'ClassLoader',
         'CompleteAliasPackage',
         'CompletePackage',
         'CompletePackageInterface',
@@ -93,7 +100,9 @@ final class PhpObjectModel implements Linter
         'InstalledRepository',
         'InstalledRepositoryInterface',
         'IOInterface',
+        'JsonFile',
         'LockArrayRepository',
+        'Loop',
         'Locker',
         'LockerInterface',
         'Package',

@@ -96,7 +96,7 @@ impl std::fmt::Debug for Callable {
 pub struct EventDispatcher {
     composer: PartialComposerWeakHandle,
     io: std::rc::Rc<dyn IOInterface>,
-    loader: PhpProp<Option<std::rc::Rc<std::cell::RefCell<ClassLoader>>>>,
+    loader: PhpProp<Option<std::rc::Rc<ClassLoader>>>,
     process: std::rc::Rc<ProcessExecutor>,
     listeners: PhpProp<std::rc::Rc<IndexMap<BString, IndexMap<i64, Vec<Callable>>>>>,
     run_scripts: PhpProp<bool>,
@@ -1140,7 +1140,7 @@ impl EventDispatcher {
             event.as_installer_event().map(InstallerEvent::is_dev_mode)
         };
         if let Some(dev_mode) = dev_mode {
-            generator.borrow().set_dev_mode(dev_mode);
+            generator.set_dev_mode(dev_mode);
             if dev_mode {
                 hash_input.extend_from_slice(b"/dev");
             }
@@ -1154,21 +1154,16 @@ impl EventDispatcher {
         self.previous_hash.set(Some(hash));
 
         let installation_manager = composer.get_installation_manager();
-        let package_map = generator.borrow().build_package_map(
-            installation_manager.clone(),
-            package.clone(),
-            packages,
-        )?;
-        let map = generator
-            .borrow()
-            .parse_autoloads(package_map, package, PhpMixed::Bool(false));
+        let package_map =
+            generator.build_package_map(installation_manager.clone(), package.clone(), packages)?;
+        let map = generator.parse_autoloads(package_map, package, PhpMixed::Bool(false));
 
         if let Some(loader) = self.loader.cloned() {
             ClassLoader::unregister(&loader);
         }
 
         let vendor_dir = composer.get_config().get_path("vendor-dir")?;
-        let loader = generator.borrow().create_loader(&map, Some(vendor_dir))?;
+        let loader = generator.create_loader(&map, Some(vendor_dir))?;
         ClassLoader::register(&loader, false);
         self.loader.set(Some(loader));
         Ok(())
