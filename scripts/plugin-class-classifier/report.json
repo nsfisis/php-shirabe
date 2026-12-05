@@ -7,11 +7,12 @@
             "refused": 0
         },
         "treatment": {
-            "stub": 44,
+            "stub": 28,
+            "dual": 16,
             "runtime": 4,
             "by-value": 9,
-            "real": 154,
-            "guard": 79
+            "real": 228,
+            "guard": 5
         }
     },
     "classes": [
@@ -338,10 +339,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -684,10 +686,6 @@
             ],
             "forwarded": [
                 {
-                    "member": "__construct",
-                    "kind": "constructor"
-                },
-                {
                     "member": "buildPackageMap",
                     "kind": "method"
                 },
@@ -1017,11 +1015,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -6925,11 +6923,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: compile() constructs Composer\\Json\\JsonFile"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -7049,10 +7046,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -7161,10 +7159,6 @@
             ],
             "forwarded": [
                 {
-                    "member": "__construct",
-                    "kind": "constructor"
-                },
-                {
                     "member": "getArchiveManager",
                     "kind": "method"
                 },
@@ -7213,10 +7207,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -7417,10 +7412,6 @@
             ],
             "forwarded": [
                 {
-                    "member": "__construct",
-                    "kind": "constructor"
-                },
-                {
                     "member": "all",
                     "kind": "method"
                 },
@@ -7594,11 +7585,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -8408,11 +8399,11 @@
             "reachable": true,
             "direction": "consumed",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -8647,11 +8638,11 @@
             "reachable": true,
             "direction": "consumed",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -8747,11 +8738,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -8865,11 +8856,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -8941,11 +8932,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -9497,11 +9488,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -9708,11 +9699,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: buildPool() constructs Composer\\DependencyResolver\\Pool"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -9861,11 +9851,11 @@
             "reachable": true,
             "direction": "consumed",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -10108,11 +10098,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -10505,11 +10495,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -10579,11 +10569,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -10708,17 +10698,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: __construct() constructs Composer\\DependencyResolver\\RuleSet",
-                "propagated: createRequireRule() constructs Composer\\DependencyResolver\\GenericRule",
-                "propagated: createInstallOneOfRule() constructs Composer\\DependencyResolver\\GenericRule",
-                "propagated: createRule2Literals() constructs Composer\\DependencyResolver\\Rule2Literals",
-                "propagated: createMultiConflictRule() constructs Composer\\DependencyResolver\\Rule2Literals",
-                "propagated: createMultiConflictRule() constructs Composer\\DependencyResolver\\MultiConflictRule",
-                "propagated: getRulesFor() constructs Composer\\DependencyResolver\\RuleSet"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -10865,11 +10848,11 @@
             "reachable": true,
             "direction": "provided",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [],
             "attributes": {
@@ -11087,11 +11070,11 @@
             "reachable": true,
             "direction": "consumed",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -11144,15 +11127,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: checkForRootRequireProblems() constructs Composer\\DependencyResolver\\GenericRule",
-                "propagated: solve() constructs Composer\\DependencyResolver\\RuleSetGenerator",
-                "propagated: solve() constructs Composer\\DependencyResolver\\Decisions",
-                "propagated: solve() constructs Composer\\DependencyResolver\\LockTransaction",
-                "propagated: analyze() constructs Composer\\DependencyResolver\\GenericRule"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -11608,10 +11586,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -11772,10 +11751,6 @@
             ],
             "forwarded": [
                 {
-                    "member": "__construct",
-                    "kind": "constructor"
-                },
-                {
                     "member": "cleanup",
                     "kind": "method"
                 },
@@ -11934,11 +11909,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -12227,11 +12202,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -12336,11 +12311,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -12726,11 +12701,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -12775,11 +12750,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -12909,11 +12884,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -13095,11 +13070,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -13190,11 +13165,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -13229,11 +13204,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -13288,11 +13263,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -13476,11 +13451,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -13857,11 +13832,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -13896,11 +13871,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -14113,10 +14088,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -14480,10 +14456,6 @@
             ],
             "forwarded": [
                 {
-                    "member": "__construct",
-                    "kind": "constructor"
-                },
-                {
                     "member": "addListener",
                     "kind": "method"
                 },
@@ -14628,35 +14600,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: createConfig() constructs Composer\\Json\\JsonFile",
-                "propagated: createConfig() constructs Composer\\Config\\JsonConfigSource",
-                "propagated: createComposer() constructs Composer\\Json\\JsonFile",
-                "propagated: createComposer() constructs Composer\\Config\\JsonConfigSource",
-                "propagated: addLocalRepository() constructs Composer\\Json\\JsonFile",
-                "propagated: createDownloadManager() constructs Composer\\Cache",
-                "propagated: createDownloadManager() constructs Composer\\Downloader\\GitDownloader",
-                "propagated: createDownloadManager() constructs Composer\\Downloader\\SvnDownloader",
-                "propagated: createDownloadManager() constructs Composer\\Downloader\\FossilDownloader",
-                "propagated: createDownloadManager() constructs Composer\\Downloader\\HgDownloader",
-                "propagated: createDownloadManager() constructs Composer\\Downloader\\PerforceDownloader",
-                "propagated: createDownloadManager() constructs Composer\\Downloader\\ZipDownloader",
-                "propagated: createDownloadManager() constructs Composer\\Downloader\\RarDownloader",
-                "propagated: createDownloadManager() constructs Composer\\Downloader\\TarDownloader",
-                "propagated: createDownloadManager() constructs Composer\\Downloader\\GzipDownloader",
-                "propagated: createDownloadManager() constructs Composer\\Downloader\\XzDownloader",
-                "propagated: createDownloadManager() constructs Composer\\Downloader\\PharDownloader",
-                "propagated: createDownloadManager() constructs Composer\\Downloader\\FileDownloader",
-                "propagated: createDownloadManager() constructs Composer\\Downloader\\PathDownloader",
-                "propagated: createArchiveManager() constructs Composer\\Package\\Archiver\\ArchiveManager",
-                "propagated: createArchiveManager() constructs Composer\\Package\\Archiver\\ZipArchiver",
-                "propagated: createPluginManager() constructs Composer\\Plugin\\PluginManager",
-                "propagated: createDefaultInstallers() constructs Composer\\Installer\\PluginInstaller",
-                "propagated: createDefaultInstallers() constructs Composer\\Installer\\MetapackageInstaller",
-                "propagated: loadRootPackage() constructs Composer\\Package\\Loader\\RootPackageLoader"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -15231,13 +15178,6 @@
                     "purity": "pure",
                     "byRefParams": [],
                     "callableParams": []
-                }
-            ],
-            "forwarded": [
-                {
-                    "member": "getComposerFile",
-                    "kind": "static",
-                    "reason": "it only reads the COMPOSER environment variable, whose value the Rust side owns."
                 }
             ]
         },
@@ -16717,24 +16657,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: run() constructs Composer\\Repository\\InstalledRepository",
-                "propagated: run() constructs Composer\\Repository\\RootPackageRepository",
-                "propagated: run() constructs Composer\\Repository\\RepositorySet",
-                "propagated: doUpdate() constructs Composer\\DependencyResolver\\Solver",
-                "propagated: extractDevPackages() constructs Composer\\Package\\Loader\\ArrayLoader",
-                "propagated: extractDevPackages() constructs Composer\\DependencyResolver\\Solver",
-                "propagated: doInstall() constructs Composer\\DependencyResolver\\Solver",
-                "propagated: createPlatformRepo() constructs Composer\\Repository\\PlatformRepository",
-                "propagated: createRepositorySet() constructs Composer\\Repository\\RepositorySet",
-                "propagated: createRepositorySet() constructs Composer\\Repository\\RootPackageRepository",
-                "propagated: createPolicy() constructs Composer\\DependencyResolver\\DefaultPolicy",
-                "propagated: createRequest() constructs Composer\\DependencyResolver\\Request",
-                "propagated: createPoolOptimizer() constructs Composer\\DependencyResolver\\PoolOptimizer",
-                "propagated: createSecurityAuditPoolFilter() constructs Composer\\DependencyResolver\\SecurityAdvisoryPoolFilter"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -17476,10 +17402,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -17663,10 +17590,6 @@
                 }
             ],
             "forwarded": [
-                {
-                    "member": "__construct",
-                    "kind": "constructor"
-                },
                 {
                     "member": "addInstaller",
                     "kind": "method"
@@ -18157,11 +18080,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -18514,11 +18437,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -18632,11 +18555,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -18826,11 +18749,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -20155,11 +20078,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -20512,11 +20435,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -22066,11 +21989,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -22326,11 +22249,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -22484,11 +22407,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -22615,10 +22538,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -22908,16 +22832,8 @@
             ],
             "forwarded": [
                 {
-                    "member": "__construct",
-                    "kind": "constructor"
-                },
-                {
                     "member": "getAliases",
                     "kind": "method"
-                },
-                {
-                    "member": "getContentHash",
-                    "kind": "static"
                 },
                 {
                     "member": "getDevPackageNames",
@@ -24818,11 +24734,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: bumpRequirement() constructs Composer\\Package\\Loader\\ArrayLoader"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -25111,11 +25026,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: findRecommendedRequireVersion() constructs Composer\\Package\\Loader\\ArrayLoader"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -25206,10 +25120,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [],
             "attributes": {
@@ -25330,10 +25245,6 @@
                 }
             ],
             "forwarded": [
-                {
-                    "member": "__construct",
-                    "kind": "constructor"
-                },
                 {
                     "member": "getConfig",
                     "kind": "method"
@@ -25893,11 +25804,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -26712,10 +26623,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -26898,10 +26810,6 @@
             ],
             "forwarded": [
                 {
-                    "member": "__construct",
-                    "kind": "constructor"
-                },
-                {
                     "member": "addPackage",
                     "kind": "method"
                 },
@@ -26954,11 +26862,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -27092,11 +27000,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -27602,11 +27510,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [],
             "attributes": {
@@ -27751,10 +27659,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -27903,8 +27812,16 @@
             ],
             "forwarded": [
                 {
-                    "member": "__construct",
-                    "kind": "constructor"
+                    "member": "getDevMode",
+                    "kind": "method"
+                },
+                {
+                    "member": "reload",
+                    "kind": "method"
+                },
+                {
+                    "member": "write",
+                    "kind": "method"
                 }
             ]
         },
@@ -27915,11 +27832,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -28055,10 +27972,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -28090,8 +28008,8 @@
             ],
             "forwarded": [
                 {
-                    "member": "__construct",
-                    "kind": "constructor"
+                    "member": "getRepoName",
+                    "kind": "method"
                 },
                 {
                     "member": "isFresh",
@@ -28106,10 +28024,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -28141,8 +28060,8 @@
             ],
             "forwarded": [
                 {
-                    "member": "__construct",
-                    "kind": "constructor"
+                    "member": "getRepoName",
+                    "kind": "method"
                 },
                 {
                     "member": "isFresh",
@@ -28157,11 +28076,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -28308,10 +28227,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -28343,8 +28263,12 @@
             ],
             "forwarded": [
                 {
-                    "member": "__construct",
-                    "kind": "constructor"
+                    "member": "getCanonicalPackages",
+                    "kind": "method"
+                },
+                {
+                    "member": "getRepoName",
+                    "kind": "method"
                 }
             ]
         },
@@ -28355,11 +28279,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -28456,11 +28380,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -28594,11 +28518,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -28633,11 +28557,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -28876,16 +28800,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: configFromString() constructs Composer\\Json\\JsonFile",
-                "propagated: configFromString() calls Composer\\Factory::createHttpDownloader",
-                "propagated: defaultRepos() calls Composer\\Factory::createConfig",
-                "propagated: defaultRepos() calls Composer\\Factory::createHttpDownloader",
-                "propagated: manager() calls Composer\\Factory::createHttpDownloader",
-                "propagated: defaultReposWithDefaultManager() calls Composer\\Factory::createConfig"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -29119,10 +29037,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -29228,10 +29147,6 @@
             ],
             "forwarded": [
                 {
-                    "member": "__construct",
-                    "kind": "constructor"
-                },
-                {
                     "member": "addRepository",
                     "kind": "method"
                 },
@@ -29301,11 +29216,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -29549,11 +29464,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -29591,11 +29506,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -29752,11 +29667,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -29958,11 +29873,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -30155,11 +30070,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -30382,11 +30297,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -30648,11 +30563,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -30929,11 +30844,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -31224,11 +31139,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -31415,11 +31330,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -31596,11 +31511,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -32108,10 +32023,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -32174,10 +32090,6 @@
                 }
             ],
             "forwarded": [
-                {
-                    "member": "__construct",
-                    "kind": "constructor"
-                },
                 {
                     "member": "getCanonicalPackages",
                     "kind": "method"
@@ -32572,13 +32484,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: promptAuthIfNeeded() constructs Composer\\Util\\GitHub",
-                "propagated: promptAuthIfNeeded() constructs Composer\\Util\\GitLab",
-                "propagated: promptAuthIfNeeded() constructs Composer\\Util\\Bitbucket"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -32673,11 +32582,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: __construct() calls Composer\\Factory::createHttpDownloader"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -32818,13 +32726,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: validate() constructs Composer\\Json\\JsonFile",
-                "propagated: validate() constructs Composer\\Package\\Loader\\ValidatingArrayLoader",
-                "propagated: validate() constructs Composer\\Package\\Loader\\ArrayLoader"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -33663,11 +33568,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: runCommand() constructs Composer\\Util\\Bitbucket"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -33954,11 +33858,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: __construct() calls Composer\\Factory::createHttpDownloader"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -34056,11 +33959,10 @@
             "reachable": false,
             "direction": null,
             "value": "worker",
-            "treatment": "guard",
-            "treatmentSource": "propagated",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "propagated: __construct() calls Composer\\Factory::createHttpDownloader"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -34218,10 +34120,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "stub",
-            "treatmentSource": "default",
+            "treatment": "dual",
+            "treatmentSource": "forced",
             "reasons": [
-                "reachable class holding or reaching shared state"
+                "reachable class holding or reaching shared state",
+                "forced: no stub or codec yet"
             ],
             "hardRefs": [
                 {
@@ -34471,10 +34374,6 @@
             ],
             "forwarded": [
                 {
-                    "member": "__construct",
-                    "kind": "constructor"
-                },
-                {
                     "member": "add",
                     "kind": "method"
                 },
@@ -34520,10 +34419,9 @@
             "direction": null,
             "value": "worker",
             "treatment": "real",
-            "treatmentSource": "forced",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "forced: the Rust-side HttpDownloader never uses it, so an instance plugin code builds is the real class running on the worker's own curl extension; its constructor reaches the guarded AuthHelper"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -35369,11 +35267,11 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-handle",
-            "treatment": "guard",
+            "treatment": "real",
             "treatmentSource": "forced",
             "reasons": [
                 "reachable class holding or reaching shared state",
-                "forced: no stub or codec yet"
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
             ],
             "hardRefs": [
                 {
@@ -36305,10 +36203,9 @@
             "direction": null,
             "value": "worker",
             "treatment": "real",
-            "treatmentSource": "forced",
+            "treatmentSource": "default",
             "reasons": [
-                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code",
-                "forced: the Rust-side HttpDownloader hands the requests it cannot serve itself to an instance of the real class in the worker, built with an AuthHelper it passes in; one built without reaches the guarded AuthHelper"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
             "hardRefs": [
                 {
@@ -37344,507 +37241,11 @@
         },
         {
             "item": 1,
-            "fqcn": "Composer\\Cache",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Config\\JsonConfigSource",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\DependencyResolver\\Decisions",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "consumed",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\DependencyResolver\\DefaultPolicy",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "consumed",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\DependencyResolver\\GenericRule",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\DependencyResolver\\LockTransaction",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\DependencyResolver\\MultiConflictRule",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\DependencyResolver\\Pool",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\DependencyResolver\\PoolOptimizer",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "consumed",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\DependencyResolver\\Request",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\DependencyResolver\\Rule2Literals",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\DependencyResolver\\RuleSet",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\DependencyResolver\\RuleSetIterator",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "provided",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\DependencyResolver\\SecurityAdvisoryPoolFilter",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "consumed",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Downloader\\FileDownloader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Downloader\\FossilDownloader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Downloader\\GitDownloader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Downloader\\GzipDownloader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Downloader\\HgDownloader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Downloader\\PathDownloader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Downloader\\PerforceDownloader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Downloader\\PharDownloader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Downloader\\RarDownloader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Downloader\\SvnDownloader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Downloader\\TarDownloader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Downloader\\XzDownloader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Downloader\\ZipDownloader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
             "fqcn": "Composer\\Filter\\PlatformRequirementFilter\\IgnoreListPlatformRequirementFilter",
             "value": "rust-value",
             "reachable": true,
             "direction": "consumed",
             "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Installer\\MetapackageInstaller",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Installer\\PluginInstaller",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Installer\\ProjectInstaller",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Json\\JsonFile",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Package\\Archiver\\ArchiveManager",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Package\\Archiver\\ZipArchiver",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Package\\Loader\\ArrayLoader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Package\\Loader\\RootPackageLoader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Package\\Loader\\ValidatingArrayLoader",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Plugin\\PluginManager",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\ArtifactRepository",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\ComposerRepository",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\CompositeRepository",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\FilterRepository",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\InstalledRepository",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\PackageRepository",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\PathRepository",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\PearRepository",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\PlatformRepository",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\RepositorySet",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\RootPackageRepository",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\Vcs\\ForgejoDriver",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\Vcs\\FossilDriver",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\Vcs\\GitBitbucketDriver",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\Vcs\\GitDriver",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\Vcs\\GitHubDriver",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\Vcs\\GitLabDriver",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\Vcs\\HgDriver",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\Vcs\\PerforceDriver",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\Vcs\\SvnDriver",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Repository\\VcsRepository",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Util\\Perforce",
-            "value": "rust-handle",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Advisory\\Auditor",
-            "member": "audit",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::encode",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Command\\BaseCommand",
-            "member": "initialize",
-            "kind": "static",
-            "target": "Composer\\Factory::createGlobal",
-            "problem": "Composer\\Factory is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Command\\BaseCommand",
-            "member": "createComposerInstance",
-            "kind": "static",
-            "target": "Composer\\Factory::create",
-            "problem": "Composer\\Factory is guarded"
         },
         {
             "item": 2,
@@ -37864,38 +37265,6 @@
         },
         {
             "item": 2,
-            "fqcn": "Composer\\DependencyResolver\\Problem",
-            "member": "getMissingPackageReason",
-            "kind": "static",
-            "target": "Composer\\Repository\\PlatformRepository::isPlatformPackage",
-            "problem": "Composer\\Repository\\PlatformRepository is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\DependencyResolver\\Rule",
-            "member": "isCausedByLock",
-            "kind": "static",
-            "target": "Composer\\Repository\\PlatformRepository::isPlatformPackage",
-            "problem": "Composer\\Repository\\PlatformRepository is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Downloader\\ArchiveDownloader",
-            "member": null,
-            "kind": "extends",
-            "target": "Composer\\Downloader\\FileDownloader",
-            "problem": "Composer\\Downloader\\FileDownloader is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Filter\\PlatformRequirementFilter\\IgnoreAllPlatformRequirementFilter",
-            "member": "isIgnored",
-            "kind": "static",
-            "target": "Composer\\Repository\\PlatformRepository::isPlatformPackage",
-            "problem": "Composer\\Repository\\PlatformRepository is guarded"
-        },
-        {
-            "item": 2,
             "fqcn": "Composer\\Filter\\PlatformRequirementFilter\\PlatformRequirementFilterFactory",
             "member": "fromBoolOrList",
             "kind": "new",
@@ -37904,760 +37273,135 @@
         },
         {
             "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "addLink",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "addLink",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::encode",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "sortPackages",
-            "kind": "static",
-            "target": "Composer\\Repository\\PlatformRepository::isPlatformPackage",
-            "problem": "Composer\\Repository\\PlatformRepository is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "setRepositoryUrl",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "setRepositoryUrl",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::encode",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "insertRepository",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "addSubNode",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "addSubNode",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::encode",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "removeSubNode",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "removeSubNode",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::encode",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "addListItem",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "addListItem",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::encode",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "insertListItem",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "insertListItem",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::encode",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "removeListItem",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "removeListItem",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::encode",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "addMainKey",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "addMainKey",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::encode",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "removeMainKey",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "removeMainKey",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::encode",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "changeEmptyMainKeyFromAssocToList",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "changeEmptyMainKeyFromAssocToList",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::encode",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "removeMainKeyIfEmpty",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "format",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::encode",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Json\\JsonManipulator",
-            "member": "detectIndenting",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::detectIndenting",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Package\\Loader\\JsonLoader",
-            "member": "load",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Package\\Version\\VersionGuesser",
-            "member": "guessGitVersion",
-            "kind": "static",
-            "target": "Composer\\Util\\Git::cleanEnv",
-            "problem": "Composer\\Util\\Git is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Package\\Version\\VersionGuesser",
-            "member": "guessGitVersion",
-            "kind": "static",
-            "target": "Composer\\Util\\Git::checkForRepoOwnershipError",
-            "problem": "Composer\\Util\\Git is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Package\\Version\\VersionGuesser",
-            "member": "guessGitVersion",
-            "kind": "static",
-            "target": "Composer\\Util\\Git::buildRevListCommand",
-            "problem": "Composer\\Util\\Git is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Package\\Version\\VersionGuesser",
-            "member": "guessGitVersion",
-            "kind": "static",
-            "target": "Composer\\Util\\Git::getNoShowSignatureFlags",
-            "problem": "Composer\\Util\\Git is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Package\\Version\\VersionGuesser",
-            "member": "guessGitVersion",
-            "kind": "static",
-            "target": "Composer\\Util\\Git::parseRevListOutput",
-            "problem": "Composer\\Util\\Git is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Package\\Version\\VersionGuesser",
-            "member": "guessHgVersion",
-            "kind": "new",
-            "target": "Composer\\Repository\\Vcs\\HgDriver",
-            "problem": "Composer\\Repository\\Vcs\\HgDriver is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Package\\Version\\VersionParser",
-            "member": "parseNameVersionPairs",
-            "kind": "static",
-            "target": "Composer\\Repository\\PlatformRepository::isPlatformPackage",
-            "problem": "Composer\\Repository\\PlatformRepository is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Repository\\Vcs\\VcsDriver",
-            "member": "getComposerInformation",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Repository\\Vcs\\VcsDriver",
-            "member": "getComposerInformation",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::encode",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Repository\\Vcs\\VcsDriver",
-            "member": "getBaseComposerInformation",
-            "kind": "static",
-            "target": "Composer\\Json\\JsonFile::parseJson",
-            "problem": "Composer\\Json\\JsonFile is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Util\\Http\\CurlDownloader",
-            "member": "__construct",
-            "kind": "new",
-            "target": "Composer\\Util\\AuthHelper",
-            "problem": "Composer\\Util\\AuthHelper is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Util\\RemoteFilesystem",
-            "member": "__construct",
-            "kind": "new",
-            "target": "Composer\\Util\\AuthHelper",
-            "problem": "Composer\\Util\\AuthHelper is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Util\\StreamContextFactory",
-            "member": "initOptions",
-            "kind": "static",
-            "target": "Composer\\Repository\\PlatformRepository::getPlatformPhpVersion",
-            "problem": "Composer\\Repository\\PlatformRepository is guarded"
-        },
-        {
-            "item": 3,
-            "fqcn": "Composer\\Compiler",
-            "origins": [
-                {
-                    "member": "compile",
-                    "kind": "new",
-                    "target": "Composer\\Json\\JsonFile"
-                }
-            ]
-        },
-        {
-            "item": 3,
-            "fqcn": "Composer\\DependencyResolver\\PoolBuilder",
-            "origins": [
-                {
-                    "member": "buildPool",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\Pool"
-                }
-            ]
-        },
-        {
-            "item": 3,
-            "fqcn": "Composer\\DependencyResolver\\RuleSetGenerator",
-            "origins": [
-                {
-                    "member": "__construct",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\RuleSet"
-                },
-                {
-                    "member": "createRequireRule",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\GenericRule"
-                },
-                {
-                    "member": "createInstallOneOfRule",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\GenericRule"
-                },
-                {
-                    "member": "createRule2Literals",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\Rule2Literals"
-                },
-                {
-                    "member": "createMultiConflictRule",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\Rule2Literals"
-                },
-                {
-                    "member": "createMultiConflictRule",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\MultiConflictRule"
-                },
-                {
-                    "member": "getRulesFor",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\RuleSet"
-                }
-            ]
-        },
-        {
-            "item": 3,
-            "fqcn": "Composer\\DependencyResolver\\Solver",
-            "origins": [
-                {
-                    "member": "checkForRootRequireProblems",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\GenericRule"
-                },
-                {
-                    "member": "solve",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\RuleSetGenerator"
-                },
-                {
-                    "member": "solve",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\Decisions"
-                },
-                {
-                    "member": "solve",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\LockTransaction"
-                },
-                {
-                    "member": "analyze",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\GenericRule"
-                }
-            ]
-        },
-        {
-            "item": 3,
-            "fqcn": "Composer\\Factory",
-            "origins": [
-                {
-                    "member": "createConfig",
-                    "kind": "new",
-                    "target": "Composer\\Json\\JsonFile"
-                },
-                {
-                    "member": "createConfig",
-                    "kind": "new",
-                    "target": "Composer\\Config\\JsonConfigSource"
-                },
-                {
-                    "member": "createComposer",
-                    "kind": "new",
-                    "target": "Composer\\Json\\JsonFile"
-                },
-                {
-                    "member": "createComposer",
-                    "kind": "new",
-                    "target": "Composer\\Config\\JsonConfigSource"
-                },
-                {
-                    "member": "addLocalRepository",
-                    "kind": "new",
-                    "target": "Composer\\Json\\JsonFile"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Cache"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\GitDownloader"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\SvnDownloader"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\FossilDownloader"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\HgDownloader"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\PerforceDownloader"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\ZipDownloader"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\RarDownloader"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\TarDownloader"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\GzipDownloader"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\XzDownloader"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\PharDownloader"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\FileDownloader"
-                },
-                {
-                    "member": "createDownloadManager",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\PathDownloader"
-                },
-                {
-                    "member": "createArchiveManager",
-                    "kind": "new",
-                    "target": "Composer\\Package\\Archiver\\ArchiveManager"
-                },
-                {
-                    "member": "createArchiveManager",
-                    "kind": "new",
-                    "target": "Composer\\Package\\Archiver\\ZipArchiver"
-                },
-                {
-                    "member": "createPluginManager",
-                    "kind": "new",
-                    "target": "Composer\\Plugin\\PluginManager"
-                },
-                {
-                    "member": "createDefaultInstallers",
-                    "kind": "new",
-                    "target": "Composer\\Installer\\PluginInstaller"
-                },
-                {
-                    "member": "createDefaultInstallers",
-                    "kind": "new",
-                    "target": "Composer\\Installer\\MetapackageInstaller"
-                },
-                {
-                    "member": "loadRootPackage",
-                    "kind": "new",
-                    "target": "Composer\\Package\\Loader\\RootPackageLoader"
-                }
-            ]
-        },
-        {
-            "item": 3,
             "fqcn": "Composer\\Installer",
-            "origins": [
-                {
-                    "member": "run",
-                    "kind": "new",
-                    "target": "Composer\\Repository\\InstalledRepository"
-                },
-                {
-                    "member": "run",
-                    "kind": "new",
-                    "target": "Composer\\Repository\\RootPackageRepository"
-                },
-                {
-                    "member": "run",
-                    "kind": "new",
-                    "target": "Composer\\Repository\\RepositorySet"
-                },
-                {
-                    "member": "doUpdate",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\Solver"
-                },
-                {
-                    "member": "extractDevPackages",
-                    "kind": "new",
-                    "target": "Composer\\Package\\Loader\\ArrayLoader"
-                },
-                {
-                    "member": "extractDevPackages",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\Solver"
-                },
-                {
-                    "member": "doInstall",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\Solver"
-                },
-                {
-                    "member": "createPlatformRepo",
-                    "kind": "new",
-                    "target": "Composer\\Repository\\PlatformRepository"
-                },
-                {
-                    "member": "createRepositorySet",
-                    "kind": "new",
-                    "target": "Composer\\Repository\\RepositorySet"
-                },
-                {
-                    "member": "createRepositorySet",
-                    "kind": "new",
-                    "target": "Composer\\Repository\\RootPackageRepository"
-                },
-                {
-                    "member": "createPolicy",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\DefaultPolicy"
-                },
-                {
-                    "member": "createRequest",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\Request"
-                },
-                {
-                    "member": "createPoolOptimizer",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\PoolOptimizer"
-                },
-                {
-                    "member": "createSecurityAuditPoolFilter",
-                    "kind": "new",
-                    "target": "Composer\\DependencyResolver\\SecurityAdvisoryPoolFilter"
-                }
-            ]
+            "member": "getAuditConfig",
+            "kind": "static",
+            "target": "Composer\\Advisory\\AuditConfig::fromConfig",
+            "problem": "Composer\\Advisory\\AuditConfig is guarded"
         },
         {
-            "item": 3,
-            "fqcn": "Composer\\Package\\Version\\VersionBumper",
-            "origins": [
-                {
-                    "member": "bumpRequirement",
-                    "kind": "new",
-                    "target": "Composer\\Package\\Loader\\ArrayLoader"
-                }
-            ]
+            "item": 2,
+            "fqcn": "Composer\\Repository\\ComposerRepository",
+            "member": "getSecurityAdvisories",
+            "kind": "static",
+            "target": "Composer\\Advisory\\PartialSecurityAdvisory::create",
+            "problem": "Composer\\Advisory\\PartialSecurityAdvisory is guarded"
         },
         {
-            "item": 3,
-            "fqcn": "Composer\\Package\\Version\\VersionSelector",
-            "origins": [
-                {
-                    "member": "findRecommendedRequireVersion",
-                    "kind": "new",
-                    "target": "Composer\\Package\\Loader\\ArrayLoader"
-                }
-            ]
+            "item": 2,
+            "fqcn": "Composer\\Repository\\PackageRepository",
+            "member": "getSecurityAdvisories",
+            "kind": "static",
+            "target": "Composer\\Advisory\\PartialSecurityAdvisory::create",
+            "problem": "Composer\\Advisory\\PartialSecurityAdvisory is guarded"
         },
         {
-            "item": 3,
-            "fqcn": "Composer\\Repository\\RepositoryFactory",
-            "origins": [
-                {
-                    "member": "configFromString",
-                    "kind": "new",
-                    "target": "Composer\\Json\\JsonFile"
-                },
-                {
-                    "member": "configFromString",
-                    "kind": "static",
-                    "target": "Composer\\Factory::createHttpDownloader"
-                },
-                {
-                    "member": "defaultRepos",
-                    "kind": "static",
-                    "target": "Composer\\Factory::createConfig"
-                },
-                {
-                    "member": "defaultRepos",
-                    "kind": "static",
-                    "target": "Composer\\Factory::createHttpDownloader"
-                },
-                {
-                    "member": "manager",
-                    "kind": "static",
-                    "target": "Composer\\Factory::createHttpDownloader"
-                },
-                {
-                    "member": "defaultReposWithDefaultManager",
-                    "kind": "static",
-                    "target": "Composer\\Factory::createConfig"
-                }
-            ]
+            "item": 4,
+            "fqcn": "Composer\\Cache"
         },
         {
-            "item": 3,
-            "fqcn": "Composer\\Util\\AuthHelper",
-            "origins": [
-                {
-                    "member": "promptAuthIfNeeded",
-                    "kind": "new",
-                    "target": "Composer\\Util\\GitHub"
-                },
-                {
-                    "member": "promptAuthIfNeeded",
-                    "kind": "new",
-                    "target": "Composer\\Util\\GitLab"
-                },
-                {
-                    "member": "promptAuthIfNeeded",
-                    "kind": "new",
-                    "target": "Composer\\Util\\Bitbucket"
-                }
-            ]
+            "item": 4,
+            "fqcn": "Composer\\Config\\JsonConfigSource"
         },
         {
-            "item": 3,
-            "fqcn": "Composer\\Util\\Bitbucket",
-            "origins": [
-                {
-                    "member": "__construct",
-                    "kind": "static",
-                    "target": "Composer\\Factory::createHttpDownloader"
-                }
-            ]
+            "item": 4,
+            "fqcn": "Composer\\DependencyResolver\\Decisions"
         },
         {
-            "item": 3,
-            "fqcn": "Composer\\Util\\ConfigValidator",
-            "origins": [
-                {
-                    "member": "validate",
-                    "kind": "new",
-                    "target": "Composer\\Json\\JsonFile"
-                },
-                {
-                    "member": "validate",
-                    "kind": "new",
-                    "target": "Composer\\Package\\Loader\\ValidatingArrayLoader"
-                },
-                {
-                    "member": "validate",
-                    "kind": "new",
-                    "target": "Composer\\Package\\Loader\\ArrayLoader"
-                }
-            ]
+            "item": 4,
+            "fqcn": "Composer\\DependencyResolver\\DefaultPolicy"
         },
         {
-            "item": 3,
-            "fqcn": "Composer\\Util\\Git",
-            "origins": [
-                {
-                    "member": "runCommand",
-                    "kind": "new",
-                    "target": "Composer\\Util\\Bitbucket"
-                }
-            ]
+            "item": 4,
+            "fqcn": "Composer\\DependencyResolver\\GenericRule"
         },
         {
-            "item": 3,
-            "fqcn": "Composer\\Util\\GitHub",
-            "origins": [
-                {
-                    "member": "__construct",
-                    "kind": "static",
-                    "target": "Composer\\Factory::createHttpDownloader"
-                }
-            ]
+            "item": 4,
+            "fqcn": "Composer\\DependencyResolver\\LockTransaction"
         },
         {
-            "item": 3,
-            "fqcn": "Composer\\Util\\GitLab",
-            "origins": [
-                {
-                    "member": "__construct",
-                    "kind": "static",
-                    "target": "Composer\\Factory::createHttpDownloader"
-                }
-            ]
+            "item": 4,
+            "fqcn": "Composer\\DependencyResolver\\MultiConflictRule"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\DependencyResolver\\Pool"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\DependencyResolver\\PoolOptimizer"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\DependencyResolver\\Request"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\DependencyResolver\\Rule2Literals"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\DependencyResolver\\RuleSet"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\DependencyResolver\\RuleSetIterator"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\DependencyResolver\\SecurityAdvisoryPoolFilter"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Downloader\\FileDownloader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Downloader\\FossilDownloader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Downloader\\GitDownloader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Downloader\\GzipDownloader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Downloader\\HgDownloader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Downloader\\PathDownloader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Downloader\\PerforceDownloader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Downloader\\PharDownloader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Downloader\\RarDownloader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Downloader\\SvnDownloader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Downloader\\TarDownloader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Downloader\\XzDownloader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Downloader\\ZipDownloader"
         },
         {
             "item": 4,
@@ -38669,6 +37413,42 @@
         },
         {
             "item": 4,
+            "fqcn": "Composer\\Installer\\MetapackageInstaller"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Installer\\PluginInstaller"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Installer\\ProjectInstaller"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Json\\JsonFile"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Package\\Archiver\\ArchiveManager"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Package\\Archiver\\ZipArchiver"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Package\\Loader\\ArrayLoader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Package\\Loader\\RootPackageLoader"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Package\\Loader\\ValidatingArrayLoader"
+        },
+        {
+            "item": 4,
             "fqcn": "Composer\\Package\\Version\\VersionGuesser"
         },
         {
@@ -38677,7 +37457,99 @@
         },
         {
             "item": 4,
+            "fqcn": "Composer\\Plugin\\PluginManager"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\ArtifactRepository"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\ComposerRepository"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\CompositeRepository"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\FilterRepository"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\InstalledRepository"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\PackageRepository"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\PathRepository"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\PearRepository"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\PlatformRepository"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\RepositorySet"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\RootPackageRepository"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\Vcs\\ForgejoDriver"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\Vcs\\FossilDriver"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\Vcs\\GitBitbucketDriver"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\Vcs\\GitDriver"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\Vcs\\GitHubDriver"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\Vcs\\GitLabDriver"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\Vcs\\HgDriver"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\Vcs\\PerforceDriver"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\Vcs\\SvnDriver"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Repository\\VcsRepository"
+        },
+        {
+            "item": 4,
             "fqcn": "Composer\\Util\\Http\\CurlResponse"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\Util\\Perforce"
         },
         {
             "item": 5,

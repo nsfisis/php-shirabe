@@ -8,7 +8,7 @@
     "abstract": false,
     "parent": "Composer\\Repository\\WritableArrayRepository",
     "interfaces": [],
-    "treatment": "stub",
+    "treatment": "dual",
     "methods": [
         {
             "name": "addPackage",
@@ -433,7 +433,7 @@
             }
         ],
         "funcNumArgs": false,
-        "forwarded": true
+        "forwarded": false
     },
     "properties": [
         {

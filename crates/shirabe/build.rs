@@ -231,6 +231,7 @@ fn build_bundle(out_dir: &std::path::Path) {
     }
 
     let mut entries = collect_entries(&composer);
+    substitute_dual_classes(&manifest_dir.join("php/dual"), &mut entries);
     let bundle_id = bundle_id(&entries);
     entries.push(Entry {
         path: SENTINEL_PATH.to_string(),
@@ -317,6 +318,51 @@ fn collect_entries(composer: &std::path::Path) -> Vec<Entry> {
     entries.push(read_entry(composer, &composer.join("LICENSE"), false));
 
     entries
+}
+
+/// Replaces the source of each dual class with the file the worker loads in its place (see
+/// `docs/dev/dual-mode-classes.md`), after checking that removing the insertions from it gives
+/// back the source in the checkout: a dual file left behind by an update of the checkout fails the
+/// build instead of shipping old code.
+fn substitute_dual_classes(dual_dir: &std::path::Path, entries: &mut [Entry]) {
+    println!("cargo::rerun-if-changed={}", dual_dir.display());
+    for file in find_files(dual_dir) {
+        let path = relative_path(dual_dir, &file);
+        let content = std::fs::read(&file).unwrap();
+        let Some(entry) = entries.iter_mut().find(|entry| entry.path == path) else {
+            panic!("{} has no counterpart in the bundle", file.display());
+        };
+        if strip_insertions(&content) != entry.content {
+            panic!(
+                "{} is not the source of {path} with insertions; run \
+                 scripts/plugin-stub-generator/generate-stubs",
+                file.display()
+            );
+        }
+        entry.content = content;
+    }
+}
+
+/// A dual file without the spans the source transformer inserted.
+fn strip_insertions(content: &[u8]) -> Vec<u8> {
+    const OPEN: &[u8] = b"/*<shirabe>*/";
+    const CLOSE: &[u8] = b"/*</shirabe>*/";
+    let mut out = Vec::with_capacity(content.len());
+    let mut rest = content;
+    while let Some(start) = find(rest, OPEN) {
+        out.extend_from_slice(&rest[..start]);
+        let after = &rest[start + OPEN.len()..];
+        let end = find(after, CLOSE).expect("an insertion is closed");
+        rest = &after[end + CLOSE.len()..];
+    }
+    out.extend_from_slice(rest);
+    out
+}
+
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
 }
 
 /// Reads one file the way `Compiler::addFile` does, minus its whitespace stripping: the bundle

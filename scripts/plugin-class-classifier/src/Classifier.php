@@ -13,7 +13,7 @@ final class Classifier
 {
     public const VALUES = ['rust-handle', 'rust-value', 'worker', 'refused'];
 
-    public const TREATMENTS = ['stub', 'runtime', 'by-value', 'real', 'guard'];
+    public const TREATMENTS = ['stub', 'dual', 'runtime', 'by-value', 'real', 'guard'];
 
     private const DEFAULT_TREATMENTS = [
         'rust-handle' => 'stub',
@@ -308,6 +308,10 @@ final class Classifier
                 $this->violations[] = "forced.json: $fqcn is a $kind, whose treatment is always real";
                 continue;
             }
+            if ($treatment === 'dual' && $this->values[$fqcn] !== 'rust-handle') {
+                $this->violations[] = "forced.json: $fqcn: only a rust-handle class can be dual";
+                continue;
+            }
             $needsReason = in_array($treatment, ['real', 'runtime'], true);
             if ($needsReason !== isset($entry['reason'])) {
                 $this->violations[] = $needsReason
@@ -425,6 +429,8 @@ final class Classifier
             $treatment = $this->treatments[$fqcn];
             if (($treatment === 'stub' || $treatment === 'runtime') && $this->values[$fqcn] === 'rust-handle') {
                 $this->forwarded[$fqcn] = $this->forwardedBy($fqcn);
+            } elseif ($treatment === 'dual') {
+                $this->forwarded[$fqcn] = $this->forwardedByDual($fqcn);
             } elseif ($treatment === 'guard' && isset($this->inputs->forced[$fqcn]['statics'])) {
                 $rows = [];
                 foreach ($this->inputs->forced[$fqcn]['statics'] as $name => $static) {
@@ -455,6 +461,37 @@ final class Classifier
             foreach ($this->forwardedStatics($fqcn) as $name) {
                 $rows[] = $this->forwardedRow($fqcn, $name, 'static');
             }
+        }
+        usort($rows, static fn(array $a, array $b) => strcmp($a['member'], $b['member']));
+
+        return $rows;
+    }
+
+    /**
+     * The methods a dual class forwards: the ones its own source declares and gets a prologue in,
+     * every public instance method with a body other than the constructor, the ones of the traits it
+     * uses included. An inherited method
+     * forwards through the prologue in its parent's source, so the parent of a dual class is a
+     * dual class too.
+     *
+     * @return list<array{member: string, kind: string}>
+     */
+    private function forwardedByDual(string $fqcn): array
+    {
+        $info = $this->sources->classes[$fqcn];
+        $parent = $info->parent;
+        if ($parent !== null && isset($this->sources->classes[$parent]) && $this->treatments[$parent] !== 'dual') {
+            $this->violations[] = "$fqcn is dual, but its parent $parent is {$this->treatments[$parent]}";
+        }
+        $rows = [];
+        foreach ($info->methods as $method) {
+            if ($method->static || $method->abstract || $method->visibility !== 'public') {
+                continue;
+            }
+            if (str_starts_with($method->name, '__') && !in_array($method->name, ['__toString'], true)) {
+                continue;
+            }
+            $rows[] = $this->forwardedRow($fqcn, $method->name, 'method');
         }
         usort($rows, static fn(array $a, array $b) => strcmp($a['member'], $b['member']));
 
@@ -802,7 +839,7 @@ final class Classifier
 
         return match ($this->treatments[$fqcn]) {
             'stub' => $this->isPublicStatic($fqcn, $property) ? 'unsynced' : 'forward',
-            'real', 'runtime' => 'push',
+            'real', 'dual', 'runtime' => 'push',
             default => 'unsynced',
         };
     }

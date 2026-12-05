@@ -8,7 +8,7 @@
     "abstract": false,
     "parent": null,
     "interfaces": [],
-    "treatment": "stub",
+    "treatment": "dual",
     "methods": [
         {
             "name": "getAliases",
@@ -40,7 +40,7 @@
             "returnType": "string",
             "docReturnType": null,
             "funcNumArgs": false,
-            "forwarded": true
+            "forwarded": false
         },
         {
             "name": "getDevPackageNames",
@@ -428,7 +428,7 @@
             }
         ],
         "funcNumArgs": false,
-        "forwarded": true
+        "forwarded": false
     },
     "properties": []
 }

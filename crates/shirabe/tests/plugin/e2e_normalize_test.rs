@@ -1,7 +1,6 @@
 //! ergebnis/composer-normalize E2E compatibility check: upstream Composer and Shirabe each
 //! install the pinned plugin (with its real dependency tree); the `list`/`help` renderings of its
-//! command are compared, as is running the command. Both comparisons are ignored, each for the
-//! reason recorded on it.
+//! command are compared, as is running the command.
 //!
 //! Prerequisites: the PHP runtime, the Composer checkout, and the pinned packages in
 //! `fixtures/e2e-normalize/ext/` — run `fixtures/e2e-normalize/fetch` once to populate it.
@@ -75,10 +74,6 @@ fn normalize_lines(stdout: &[u8]) -> Vec<&BStr> {
         .collect()
 }
 
-// TODO(plugin): NormalizePlugin::getCommands() does `new Composer\Factory()`, and the guard
-// class the worker loads for that FQCN raises an explicit error: Factory has no counterpart the
-// worker can run, so the plugin's command never reaches the command list.
-#[ignore = "the plugin's command provider constructs Composer\\Factory, which the worker has no counterpart for; see the TODO(plugin) above"]
 #[test]
 fn test_normalize_listing_matches_upstream_composer() {
     let Some(composer_bin) = upstream_composer_bin() else {
@@ -143,11 +138,6 @@ fn test_normalize_listing_matches_upstream_composer() {
     );
 }
 
-// TODO(plugin): NormalizeCommand::execute builds a second, in-process Composer instance
-// (`(new Factory())->createComposer(...)`), and the worker's proxy stub classes reject native
-// construction of the FQCNs that path instantiates (Composer\Composer, the event dispatcher,
-// the package graph, ...); running the command therefore stops at that explicit error.
-#[ignore = "the worker cannot construct a second native Composer instance yet; see the TODO(plugin) above"]
 #[test]
 fn test_normalize_execution_matches_upstream_composer() {
     let Some(composer_bin) = upstream_composer_bin() else {

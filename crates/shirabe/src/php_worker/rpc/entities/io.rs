@@ -1,14 +1,24 @@
 //! The methods a `Composer\IO\IOInterface` entity answers over RPC.
 
-use crate::io::{__php_binding_buffer_io, __php_binding_io_interface, BufferIO, IOInterface};
+use crate::config::Config;
+use crate::io::{
+    __php_binding_buffer_io, __php_binding_io_interface, BufferIO, IOInterface, LogLevel,
+};
+use crate::php_worker::call::PhpCall;
 use crate::php_worker::rpc::entity::Call;
-use bstr::{BString, ByteSlice as _};
+use bstr::{BStr, BString, ByteSlice as _};
+use indexmap::IndexMap;
+use messages::{write, write_error};
 use shirabe_php_binding_macros::php_entity;
-use shirabe_php_rpc::{PhpThrow, RpcValue};
+use shirabe_php_rpc::{PhpThrow, RpcValue, ToRpcValue as _};
+use shirabe_php_shim::{
+    JSON_INVALID_UTF8_IGNORE, JSON_UNESCAPED_SLASHES, JSON_UNESCAPED_UNICODE, PhpMixed, bformat,
+    json_encode_ex, php_str,
+};
 
-// TODO(plugin): the remaining IOInterface surface (ask*, authentications, ...) is widened on
-// demand. The ask* methods take `InputValue` defaults and validators, which cannot hold an int or
-// float default, a non-string choice, or a validator returning any other PHP value.
+// TODO(plugin): the remaining IOInterface surface (ask*, ...) is widened on demand. The ask*
+// methods take `InputValue` defaults and validators, which cannot hold an int or float default, a
+// non-string choice, or a validator returning any other PHP value.
 php_entity! {
     handle: std::rc::Rc<dyn IOInterface>,
     type_error: "an IOInterface",
@@ -25,7 +35,17 @@ php_entity! {
     },
     methods: {
         r"Composer\IO\IOInterface": {
-            handwritten: { module: messages, members: [write, writeError] },
+            handwritten: {
+                module: self,
+                members: [
+                    getAuthentication,
+                    hasAuthentication,
+                    loadConfiguration,
+                    setAuthentication,
+                    write,
+                    writeError,
+                ],
+            },
             instance: {
                 adapters: __php_binding_io_interface,
                 target: dyn IOInterface,
@@ -36,31 +56,29 @@ php_entity! {
                 askAndHideAnswer,
                 askAndValidate,
                 askConfirmation,
-                getAuthentication,
-                getAuthentications,
-                hasAuthentication,
-                loadConfiguration,
                 overwrite,
                 overwriteError,
                 select,
-                setAuthentication,
                 writeErrorRaw,
                 writeRaw,
             ],
         },
         r"Composer\IO\BaseIO": {
-            unimplemented: [
-                alert,
-                critical,
-                debug,
-                emergency,
-                error,
-                info,
-                log,
-                notice,
-                resetAuthentications,
-                warning,
-            ],
+            handwritten: {
+                module: self,
+                members: [
+                    alert,
+                    critical,
+                    debug,
+                    emergency,
+                    error,
+                    info,
+                    log,
+                    notice,
+                    resetAuthentications,
+                    warning,
+                ],
+            },
         },
         r"Composer\IO\ConsoleIO": {
             unimplemented: [enableDebugging, getProgressBar, getTable],
@@ -116,6 +134,187 @@ mod messages {
         }
         Ok(RpcValue::Null)
     }
+}
+
+/// The PSR-3 methods of `BaseIO`, which all go through `log()`. The Rust side takes a context of
+/// strings only, so the context is appended to the message here, the way `BaseIO::log()` does.
+fn log_at(
+    io: &std::rc::Rc<dyn IOInterface>,
+    call: &Call<'_>,
+    level: &BStr,
+    first: usize,
+) -> Result<RpcValue, PhpThrow> {
+    let mut message = call.arg::<BString>(first)?;
+    let context = call.arg::<PhpMixed>(first + 1)?;
+    let empty = match &context {
+        PhpMixed::Array(context) => context.is_empty(),
+        PhpMixed::List(context) => context.is_empty(),
+        _ => false,
+    };
+    if !empty
+        && let Ok(json) = json_encode_ex(
+            &context,
+            JSON_INVALID_UTF8_IGNORE | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+        )
+    {
+        message = bformat!("{message} {json}");
+    }
+    io.as_base_io()
+        .expect("every IO that crosses the boundary is a BaseIO")
+        .log(level, message.as_bstr(), &[]);
+    Ok(RpcValue::Null)
+}
+
+fn emergency(io: &std::rc::Rc<dyn IOInterface>, call: &mut Call<'_>) -> Result<RpcValue, PhpThrow> {
+    log_at(io, call, LogLevel::EMERGENCY, 0)
+}
+
+fn alert(io: &std::rc::Rc<dyn IOInterface>, call: &mut Call<'_>) -> Result<RpcValue, PhpThrow> {
+    log_at(io, call, LogLevel::ALERT, 0)
+}
+
+fn critical(io: &std::rc::Rc<dyn IOInterface>, call: &mut Call<'_>) -> Result<RpcValue, PhpThrow> {
+    log_at(io, call, LogLevel::CRITICAL, 0)
+}
+
+fn error(io: &std::rc::Rc<dyn IOInterface>, call: &mut Call<'_>) -> Result<RpcValue, PhpThrow> {
+    log_at(io, call, LogLevel::ERROR, 0)
+}
+
+fn warning(io: &std::rc::Rc<dyn IOInterface>, call: &mut Call<'_>) -> Result<RpcValue, PhpThrow> {
+    log_at(io, call, LogLevel::WARNING, 0)
+}
+
+fn notice(io: &std::rc::Rc<dyn IOInterface>, call: &mut Call<'_>) -> Result<RpcValue, PhpThrow> {
+    log_at(io, call, LogLevel::NOTICE, 0)
+}
+
+fn info(io: &std::rc::Rc<dyn IOInterface>, call: &mut Call<'_>) -> Result<RpcValue, PhpThrow> {
+    log_at(io, call, LogLevel::INFO, 0)
+}
+
+fn debug(io: &std::rc::Rc<dyn IOInterface>, call: &mut Call<'_>) -> Result<RpcValue, PhpThrow> {
+    log_at(io, call, LogLevel::DEBUG, 0)
+}
+
+fn log(io: &std::rc::Rc<dyn IOInterface>, call: &mut Call<'_>) -> Result<RpcValue, PhpThrow> {
+    let level = call.arg::<BString>(0)?;
+    log_at(io, call, level.as_bstr(), 1)
+}
+
+// `$repositoryName` is untyped in PHP; Composer passes a domain or a repository name, a string.
+fn has_authentication(
+    io: &std::rc::Rc<dyn IOInterface>,
+    call: &mut Call<'_>,
+) -> Result<RpcValue, PhpThrow> {
+    let repository_name = call.arg::<BString>(0)?;
+    Ok(io
+        .has_authentication(repository_name.as_bstr())
+        .to_rpc_value())
+}
+
+fn get_authentication(
+    io: &std::rc::Rc<dyn IOInterface>,
+    call: &mut Call<'_>,
+) -> Result<RpcValue, PhpThrow> {
+    let repository_name = call.arg::<BString>(0)?;
+    Ok(io
+        .get_authentication(repository_name.as_bstr())
+        .to_rpc_value())
+}
+
+fn set_authentication(
+    io: &std::rc::Rc<dyn IOInterface>,
+    call: &mut Call<'_>,
+) -> Result<RpcValue, PhpThrow> {
+    io.set_authentication(
+        call.arg::<BString>(0)?,
+        call.arg::<BString>(1)?,
+        call.arg::<Option<BString>>(2)?,
+    );
+    Ok(RpcValue::Null)
+}
+
+fn reset_authentications(
+    io: &std::rc::Rc<dyn IOInterface>,
+    _: &mut Call<'_>,
+) -> Result<RpcValue, PhpThrow> {
+    io.as_base_io()
+        .expect("every IO that crosses the boundary is a BaseIO")
+        .reset_authentications();
+    Ok(RpcValue::Null)
+}
+
+/// The settings `BaseIO::loadConfiguration()` reads.
+const LOADED_SETTINGS: [&BStr; 13] = [
+    php_str(b"bitbucket-oauth"),
+    php_str(b"github-oauth"),
+    php_str(b"gitlab-oauth"),
+    php_str(b"gitlab-token"),
+    php_str(b"forgejo-token"),
+    php_str(b"http-basic"),
+    php_str(b"bearer"),
+    php_str(b"custom-headers"),
+    php_str(b"client-certificate"),
+    php_str(b"github-domains"),
+    php_str(b"gitlab-domains"),
+    php_str(b"forgejo-domains"),
+    php_str(b"process-timeout"),
+];
+
+/// The settings `BaseIO::loadConfiguration()` merges a domain into when an authentication names a
+/// domain they do not list.
+const IMPLICIT_DOMAIN_SETTINGS: [&BStr; 3] = [
+    php_str(b"github-domains"),
+    php_str(b"gitlab-domains"),
+    php_str(b"forgejo-domains"),
+];
+
+/// `loadConfiguration()`. A Config plugin code constructed lives in the worker: the settings the
+/// method reads are copied from it into a Config of the Rust side, which the method runs on, and
+/// the domains it adds to that copy are merged back into the worker's Config under the same
+/// source.
+fn load_configuration(
+    io: &std::rc::Rc<dyn IOInterface>,
+    call: &mut Call<'_>,
+) -> Result<RpcValue, PhpThrow> {
+    let Some(RpcValue::PhpEntityHandle(handle)) = call.args().first() else {
+        let config = call.entity::<std::rc::Rc<Config>>(0)?;
+        io.load_configuration(&config).map_err(call.failed())?;
+        return Ok(RpcValue::Null);
+    };
+    let handle = handle.clone();
+    (|| -> anyhow::Result<()> {
+        let mut settings = IndexMap::new();
+        for key in LOADED_SETTINGS {
+            let value: PhpMixed =
+                PhpCall::Method(&handle, BStr::new("get")).run(vec![RpcValue::string(key)])?;
+            settings.insert(BString::from(key), value);
+        }
+        let copy = Config::new(false, None);
+        copy.merge(
+            &IndexMap::from([(BString::from("config"), PhpMixed::Array(settings.clone()))]),
+            "plugin",
+        );
+        io.load_configuration(&copy)?;
+        for key in IMPLICIT_DOMAIN_SETTINGS {
+            let domains = copy.get(key)?;
+            if domains == settings[key] {
+                continue;
+            }
+            let merged = IndexMap::from([(
+                BString::from("config"),
+                PhpMixed::Array(IndexMap::from([(BString::from(key), domains)])),
+            )]);
+            PhpCall::Method(&handle, BStr::new("merge")).run::<PhpMixed>(vec![
+                PhpMixed::Array(merged).to_rpc_value(),
+                RpcValue::string("implicit-due-to-auth"),
+            ])?;
+        }
+        Ok(())
+    })()
+    .map_err(call.failed())?;
+    Ok(RpcValue::Null)
 }
 
 // A BufferIO writes into a memory stream of its own and reads from its own string input, so a

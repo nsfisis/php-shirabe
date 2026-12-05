@@ -8,7 +8,7 @@
     "abstract": false,
     "parent": null,
     "interfaces": [],
-    "treatment": "stub",
+    "treatment": "dual",
     "methods": [
         {
             "name": "cleanup",
@@ -434,7 +434,7 @@
             }
         ],
         "funcNumArgs": false,
-        "forwarded": true
+        "forwarded": false
     },
     "properties": []
 }

@@ -4,9 +4,10 @@
 use crate::package::{
     __php_binding_alias_package, __php_binding_complete_package,
     __php_binding_complete_package_interface, __php_binding_package,
-    __php_binding_package_interface, __php_binding_root_package_interface, AliasPackage,
-    AnyPackage, CompleteAliasPackage, CompletePackageInterface, Package, PackageInterface,
-    PackageInterfaceHandle, RootAliasPackage, RootPackageInterface,
+    __php_binding_package_interface, __php_binding_root_package,
+    __php_binding_root_package_interface, AliasPackage, AnyPackage, CompleteAliasPackage,
+    CompletePackageInterface, Package, PackageInterface, PackageInterfaceHandle, RootAliasPackage,
+    RootPackageInterface,
 };
 use crate::php_worker::rpc::entity::{Call, PropertyAccess, entity_value};
 use shirabe_php_binding_macros::php_entity;
@@ -49,7 +50,12 @@ php_entity! {
                 into: |package| constructed(AnyPackage::CompletePackage(package)),
             },
         },
-        r"Composer\Package\RootPackage": { constructor: unimplemented },
+        r"Composer\Package\RootPackage": {
+            constructor: {
+                adapters: __php_binding_root_package,
+                into: |package| constructed(AnyPackage::RootPackage(package)),
+            },
+        },
         r"Composer\Package\AliasPackage": {
             constructor: { handwritten: construct_alias_package },
         },

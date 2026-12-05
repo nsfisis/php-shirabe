@@ -27,11 +27,12 @@ final class ComposerEntryPoints
 
     /**
      * Installs what the protocol's codec needs to know about Composer's classes: the by-value
-     * classes, the state of the exception classes, and the promises.
+     * classes, the dual classes, the state of the exception classes, and the promises.
      */
     public static function register(): void
     {
         ByValueObject::$classes = ByValueClasses::CLASSES;
+        Bridge::$classes = DualClasses::MODES;
         ThrowableRecord::$properties = self::THROWABLE_PROPERTIES;
         RpcRuntime::$promiseRegistry = new PromiseRegistry();
     }

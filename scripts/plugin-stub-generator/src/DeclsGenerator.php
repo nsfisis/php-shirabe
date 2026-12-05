@@ -616,7 +616,7 @@ final class DeclsGenerator
     private function answersLocally(string $fqcn, string $name): bool
     {
         for ($type = $fqcn; $type !== null; $type = $this->composerParent($type)) {
-            if (isset(Generator::LOCAL_BODIES["$type::$name"])) {
+            if (isset(DualModeTransformer::LOCAL_PROLOGUES["$type::$name"])) {
                 return true;
             }
         }

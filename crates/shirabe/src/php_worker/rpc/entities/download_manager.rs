@@ -25,7 +25,7 @@ php_entity! {
     handle: std::rc::Rc<dyn DownloadManagerInterface>,
     type_error: "a DownloadManager",
     classes: {
-        r"Composer\Downloader\DownloadManager": { constructor: unimplemented },
+        r"Composer\Downloader\DownloadManager": {},
     },
     methods: {
         r"Composer\Downloader\DownloadManager": {

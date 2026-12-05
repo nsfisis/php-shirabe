@@ -8,7 +8,7 @@
     "abstract": false,
     "parent": "Composer\\Repository\\ArrayRepository",
     "interfaces": [],
-    "treatment": "stub",
+    "treatment": "dual",
     "methods": [
         {
             "name": "addPackage",
@@ -111,7 +111,7 @@
             "returnType": null,
             "docReturnType": "PackageInterface[]",
             "funcNumArgs": false,
-            "forwarded": false
+            "forwarded": true
         },
         {
             "name": "getPackages",
@@ -301,7 +301,7 @@
             }
         ],
         "funcNumArgs": false,
-        "forwarded": true
+        "forwarded": false
     },
     "properties": [
         {

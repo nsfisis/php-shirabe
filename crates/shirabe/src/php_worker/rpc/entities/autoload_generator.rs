@@ -22,7 +22,7 @@ php_entity! {
     handle: std::rc::Rc<dyn AutoloadGeneratorInterface>,
     type_error: "an AutoloadGenerator",
     classes: {
-        r"Composer\Autoload\AutoloadGenerator": { constructor: unimplemented },
+        r"Composer\Autoload\AutoloadGenerator": {},
     },
     methods: {
         r"Composer\Autoload\AutoloadGenerator": {

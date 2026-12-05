@@ -59,16 +59,19 @@ other class from a payload.
 
 ## Proxy stubs, runtime classes and guards
 
-The worker loads three sets of classes that take precedence over the real Composer classes:
+The worker loads four sets of classes that take precedence over the real Composer classes:
 
 * proxy stubs, which forward to an object on the Rust side;
+* dual classes, the real classes with a prologue in each public method, whose instances are real
+  when plugin code constructs them and forward to an object on the Rust side when they stand for
+  one (see [dual-mode-classes.md](./dual-mode-classes.md));
 * guards, for a Composer class whose objects live on the Rust side and which no proxy stub or
   runtime class covers. A guard keeps the name, the class hierarchy and the constants of the real
   class, and raises an error from its constructor and every method, so that PHP code never works
   on an object the Rust side does not know about;
 * runtime classes, written by hand.
 
-Proxy stubs and guards are generated (see [plugin-stub-generation.md](./plugin-stub-generation.md))
+Proxy stubs, dual classes and guards are generated (see [plugin-stub-generation.md](./plugin-stub-generation.md))
 and must not be edited by hand.
 
 These classes are autoloaded before any other autoloader, so that the real implementation never

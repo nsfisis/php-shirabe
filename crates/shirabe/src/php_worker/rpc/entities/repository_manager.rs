@@ -8,7 +8,7 @@ php_entity! {
     handle: std::rc::Rc<dyn RepositoryManagerInterface>,
     type_error: "a RepositoryManager",
     classes: {
-        r"Composer\Repository\RepositoryManager": { constructor: unimplemented },
+        r"Composer\Repository\RepositoryManager": {},
     },
     methods: {
         r"Composer\Repository\RepositoryManager": {

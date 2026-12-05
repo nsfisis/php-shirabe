@@ -7,7 +7,7 @@
     "abstract": false,
     "parent": "Composer\\PartialComposer",
     "interfaces": [],
-    "treatment": "stub",
+    "treatment": "dual",
     "methods": [
         {
             "name": "getArchiveManager",
@@ -400,7 +400,7 @@
         "public": true,
         "params": [],
         "funcNumArgs": false,
-        "forwarded": true
+        "forwarded": false
     },
     "properties": []
 }

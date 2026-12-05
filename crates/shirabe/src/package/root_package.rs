@@ -6,6 +6,7 @@ use crate::package::{
 };
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
+use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{PhpMixed, PhpProp, php_str};
 
 #[derive(Debug, Clone)]
@@ -19,9 +20,11 @@ pub struct RootPackage {
     aliases: PhpProp<std::rc::Rc<Vec<IndexMap<BString, BString>>>>,
 }
 
+#[php_binding(r"Composer\Package\RootPackage", members = constructor)]
 impl RootPackage {
     pub const DEFAULT_PRETTY_VERSION: &'static BStr = php_str(b"1.0.0+no-version-set");
 
+    #[php(name = "__construct")]
     pub fn new(name: BString, version: BString, pretty_version: BString) -> Self {
         let inner = CompletePackage::new(name, version, pretty_version);
         Self {

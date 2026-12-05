@@ -7,7 +7,7 @@
     "abstract": false,
     "parent": null,
     "interfaces": [],
-    "treatment": "stub",
+    "treatment": "dual",
     "methods": [
         {
             "name": "getConfig",
@@ -229,7 +229,7 @@
         "public": true,
         "params": [],
         "funcNumArgs": false,
-        "forwarded": true
+        "forwarded": false
     },
     "properties": []
 }

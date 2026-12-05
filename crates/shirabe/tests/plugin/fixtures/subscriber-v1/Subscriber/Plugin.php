@@ -17,6 +17,9 @@ class Plugin implements PluginInterface, EventSubscriberInterface
     /** @var IOInterface */
     private $io;
 
+    /** @var PayloadEvent|null */
+    private $dispatched;
+
     public function activate(Composer $composer, IOInterface $io)
     {
         $this->composer = $composer;
@@ -35,6 +38,8 @@ class Plugin implements PluginInterface, EventSubscriberInterface
             'shirabe-priority-event' => [['early', 10], ['late', -10]],
             'shirabe-false-event' => ['returnsFalse', 0],
             'shirabe-reentrant-event' => 'dispatchesNested',
+            'shirabe-dispatching-event' => 'dispatchesPayloadEvent',
+            'shirabe-payload-event' => [['stopsPayloadEvent', 10], ['afterStopped', -10]],
         ];
     }
 
@@ -64,5 +69,35 @@ class Plugin implements PluginInterface, EventSubscriberInterface
     {
         $result = $this->composer->getEventDispatcher()->dispatch('shirabe-unrelated-event');
         $this->io->write('nested dispatch returned ' . var_export($result, true));
+    }
+
+    public function dispatchesPayloadEvent($event)
+    {
+        $this->dispatched = new PayloadEvent('shirabe-payload-event', 'the payload');
+        $result = $this->composer->getEventDispatcher()->dispatch(null, $this->dispatched);
+        $this->io->write(
+            'payload dispatch returned ' . var_export($result, true) . ' stopped='
+                . var_export($this->dispatched->isPropagationStopped(), true)
+        );
+    }
+
+    public function stopsPayloadEvent($event)
+    {
+        $this->io->write(
+            'payload listener same='
+                . var_export($event === $this->dispatched, true)
+                . ' payload='
+                . $event->payload
+                . ' arguments='
+                . json_encode($event->getArguments())
+                . ' flags='
+                . json_encode($event->getFlags())
+        );
+        $event->stopPropagation();
+    }
+
+    public function afterStopped($event)
+    {
+        $this->io->write('listener after stopPropagation ran');
     }
 }

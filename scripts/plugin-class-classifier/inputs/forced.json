@@ -11,11 +11,22 @@
     "Composer\\Advisory\\SecurityAdvisory": {
         "treatment": "guard"
     },
+    "Composer\\Autoload\\AutoloadGenerator": {
+        "treatment": "dual"
+    },
     "Composer\\Cache": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
+    },
+    "Composer\\Composer": {
+        "treatment": "dual"
+    },
+    "Composer\\Config": {
+        "treatment": "dual"
     },
     "Composer\\Config\\JsonConfigSource": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Console\\Application": {
         "treatment": "runtime",
@@ -31,107 +42,130 @@
         }
     },
     "Composer\\DependencyResolver\\Decisions": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\DependencyResolver\\DefaultPolicy": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\DependencyResolver\\GenericRule": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\DependencyResolver\\LockTransaction": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\DependencyResolver\\MultiConflictRule": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\DependencyResolver\\Pool": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\DependencyResolver\\PoolOptimizer": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\DependencyResolver\\Request": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\DependencyResolver\\Rule": {
         "treatment": "real",
         "reason": "an abstract base class with no stub yet; the real definition stays so that its subclasses load"
     },
     "Composer\\DependencyResolver\\Rule2Literals": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\DependencyResolver\\RuleSet": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\DependencyResolver\\RuleSetIterator": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\DependencyResolver\\SecurityAdvisoryPoolFilter": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Downloader\\ArchiveDownloader": {
         "treatment": "real",
         "reason": "an abstract base class plugins extend, with no stub yet; the real definition stays so that plugin subclasses load"
     },
+    "Composer\\Downloader\\DownloadManager": {
+        "treatment": "dual"
+    },
     "Composer\\Downloader\\FileDownloader": {
-        "treatment": "guard",
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed",
         "staticProperties": {
             "downloadMetadata": "unsynced",
             "responseHeaders": "unsynced"
         }
     },
     "Composer\\Downloader\\FossilDownloader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Downloader\\GitDownloader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Downloader\\GzipDownloader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Downloader\\HgDownloader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Downloader\\PathDownloader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Downloader\\PerforceDownloader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Downloader\\PharDownloader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Downloader\\RarDownloader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Downloader\\SvnDownloader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Downloader\\TarDownloader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Downloader\\VcsDownloader": {
         "treatment": "real",
         "reason": "an abstract base class plugins extend, with no stub yet; the real definition stays so that plugin subclasses load"
     },
     "Composer\\Downloader\\XzDownloader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Downloader\\ZipDownloader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\EventDispatcher\\Event": {
         "treatment": "runtime",
         "reason": "dual-mode: an instance revived from a Rust entity handle forwards to its entity, while one constructed in the worker runs the real code; a generated stub cannot be both"
     },
-    "Composer\\Factory": {
-        "statics": {
-            "getComposerFile": {
-                "status": "forward",
-                "reason": "it only reads the COMPOSER environment variable, whose value the Rust side owns."
-            }
-        }
+    "Composer\\EventDispatcher\\EventDispatcher": {
+        "treatment": "dual"
     },
     "Composer\\Filter\\PlatformRequirementFilter\\IgnoreListPlatformRequirementFilter": {
         "treatment": "guard"
@@ -144,122 +178,182 @@
         "treatment": "real",
         "reason": "constructed by the real LibraryInstaller for the same plugin-owned instance; it holds only stubs (IO, Filesystem) and its own configuration strings"
     },
+    "Composer\\Installer\\InstallationManager": {
+        "treatment": "dual"
+    },
     "Composer\\Installer\\LibraryInstaller": {
         "treatment": "real",
         "reason": "plugins subclass it to provide their own installers; an instance lives only in the worker, and the Rust side reaches it through the InstallerInterface reverse adapter once the plugin registers it; every service it holds is a stub, so the real code works on the entities the Rust side owns"
     },
     "Composer\\Installer\\MetapackageInstaller": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Installer\\PluginInstaller": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Installer\\ProjectInstaller": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Json\\JsonFile": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Package\\Archiver\\ArchiveManager": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Package\\Archiver\\ZipArchiver": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Package\\Loader\\ArrayLoader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Package\\Loader\\RootPackageLoader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Package\\Loader\\ValidatingArrayLoader": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
+    },
+    "Composer\\Package\\Locker": {
+        "treatment": "dual"
     },
     "Composer\\Package\\Version\\VersionGuesser": {
         "treatment": "real",
         "reason": "stateless computation over VCS output, reached only as a constructor parameter of RootPackageLoader; no Rust-side instance is ever handed to plugins"
+    },
+    "Composer\\PartialComposer": {
+        "treatment": "dual"
     },
     "Composer\\Platform\\HhvmDetector": {
         "treatment": "real",
         "reason": "stateless environment probe, reached only as a constructor parameter of PlatformRepository; no Rust-side instance is ever handed to plugins"
     },
     "Composer\\Plugin\\PluginManager": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Plugin\\PreCommandRunEvent": {
         "treatment": "runtime",
         "reason": "dual-mode, like its parent Event: the worker's real code constructs it natively, while the Rust side hands its own instances over as entities"
     },
+    "Composer\\Repository\\ArrayRepository": {
+        "treatment": "dual"
+    },
     "Composer\\Repository\\ArtifactRepository": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\ComposerRepository": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\CompositeRepository": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
+    },
+    "Composer\\Repository\\FilesystemRepository": {
+        "treatment": "dual"
     },
     "Composer\\Repository\\FilterRepository": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
+    },
+    "Composer\\Repository\\InstalledArrayRepository": {
+        "treatment": "dual"
+    },
+    "Composer\\Repository\\InstalledFilesystemRepository": {
+        "treatment": "dual"
     },
     "Composer\\Repository\\InstalledRepository": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
+    },
+    "Composer\\Repository\\LockArrayRepository": {
+        "treatment": "dual"
     },
     "Composer\\Repository\\PackageRepository": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\PathRepository": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\PearRepository": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\PlatformRepository": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
+    },
+    "Composer\\Repository\\RepositoryManager": {
+        "treatment": "dual"
     },
     "Composer\\Repository\\RepositorySet": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\RootPackageRepository": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\VcsRepository": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\Vcs\\ForgejoDriver": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\Vcs\\FossilDriver": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\Vcs\\GitBitbucketDriver": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\Vcs\\GitDriver": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\Vcs\\GitHubDriver": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\Vcs\\GitLabDriver": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\Vcs\\HgDriver": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\Vcs\\PerforceDriver": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\Vcs\\SvnDriver": {
-        "treatment": "guard"
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\Repository\\Vcs\\VcsDriver": {
         "treatment": "real",
         "reason": "an abstract base class plugins extend, with no stub yet; the real definition stays so that plugin subclasses load"
     },
-    "Composer\\Util\\Http\\CurlDownloader": {
-        "treatment": "real",
-        "reason": "the Rust-side HttpDownloader never uses it, so an instance plugin code builds is the real class running on the worker's own curl extension; its constructor reaches the guarded AuthHelper"
+    "Composer\\Repository\\WritableArrayRepository": {
+        "treatment": "dual"
+    },
+    "Composer\\Util\\HttpDownloader": {
+        "treatment": "dual"
     },
     "Composer\\Util\\Http\\CurlResponse": {
         "treatment": "real",
@@ -270,10 +364,7 @@
         "reason": "the upstream body drives curl and process handles the worker does not own; the hand-written port runs over the HttpDownloader and ProcessExecutor stubs, a sibling of the Rust side's loop over one promise registry"
     },
     "Composer\\Util\\Perforce": {
-        "treatment": "guard"
-    },
-    "Composer\\Util\\RemoteFilesystem": {
         "treatment": "real",
-        "reason": "the Rust-side HttpDownloader hands the requests it cannot serve itself to an instance of the real class in the worker, built with an AuthHelper it passes in; one built without reaches the guarded AuthHelper"
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     }
 }

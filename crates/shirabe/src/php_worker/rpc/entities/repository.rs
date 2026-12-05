@@ -2,6 +2,7 @@
 
 use crate::package::PackageInterfaceHandle;
 use crate::php_worker::codec::constraint_from_rpc_value;
+use crate::php_worker::proxy::{PhpRepositoryProxy, php_repository_proxy};
 use crate::php_worker::rpc::entities::package::package_value;
 use crate::php_worker::rpc::entity::Call;
 use crate::repository::{
@@ -10,7 +11,7 @@ use crate::repository::{
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_binding_macros::php_entity;
 use shirabe_php_rpc::codec::DecodeError;
-use shirabe_php_rpc::{PhpThrow, RpcValue, ToRpcValue};
+use shirabe_php_rpc::{PhpEntityHandle, PhpThrow, RpcValue, ToRpcValue};
 use shirabe_php_shim::bformat;
 
 // TODO(plugin): the remaining RepositoryInterface surface is widened on demand.
@@ -35,18 +36,12 @@ php_entity! {
         ))),
     },
     classes: {
-        r"Composer\Repository\ArrayRepository": { ancestor: true, constructor: unimplemented },
-        r"Composer\Repository\WritableArrayRepository": {
-            ancestor: true,
-            constructor: unimplemented,
-        },
-        r"Composer\Repository\FilesystemRepository": {
-            ancestor: true,
-            constructor: unimplemented,
-        },
-        r"Composer\Repository\InstalledArrayRepository": { constructor: unimplemented },
-        r"Composer\Repository\InstalledFilesystemRepository": { constructor: unimplemented },
-        r"Composer\Repository\LockArrayRepository": { constructor: unimplemented },
+        r"Composer\Repository\ArrayRepository": { ancestor: true },
+        r"Composer\Repository\WritableArrayRepository": { ancestor: true },
+        r"Composer\Repository\FilesystemRepository": { ancestor: true },
+        r"Composer\Repository\InstalledArrayRepository": {},
+        r"Composer\Repository\InstalledFilesystemRepository": {},
+        r"Composer\Repository\LockArrayRepository": {},
     },
     methods: {
         r"Composer\Repository\RepositoryInterface": {
@@ -64,10 +59,33 @@ php_entity! {
         r"Composer\Repository\WritableArrayRepository": {
             unimplemented: [getDevMode],
         },
+        r"Composer\Repository\LockArrayRepository": {
+            handwritten: { module: self, members: [getCanonicalPackages] },
+        },
         r"Composer\Repository\InstalledRepositoryInterface": {
             unimplemented: [getDevMode, isFresh],
         },
     },
+    handlers: { php_object: php_object, from_php_object: from_php_object },
+}
+
+/// The adapter of a repository plugin code constructed.
+fn from_php_object(
+    handle: &PhpEntityHandle,
+) -> Result<Option<RepositoryInterfaceHandle>, DecodeError> {
+    Ok(handle
+        .implements()
+        .iter()
+        .any(|interface| interface == r"Composer\Repository\RepositoryInterface")
+        .then(|| php_repository_proxy(handle)))
+}
+
+/// The repository plugin code constructed that a repository is the adapter of.
+fn php_object(repository: &RepositoryInterfaceHandle) -> Option<PhpEntityHandle> {
+    repository
+        .as_any()
+        .downcast_ref::<PhpRepositoryProxy>()
+        .map(|proxy| proxy.php_handle().clone())
 }
 
 /// `string|ConstraintInterface|null`, the constraint `findPackage`/`findPackages` take.

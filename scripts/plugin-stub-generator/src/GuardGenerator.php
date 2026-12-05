@@ -42,9 +42,10 @@ final class GuardGenerator
 
     /**
      * @param list<string> $targets  FQCNs to emit a guard for
-     * @param list<string> $provided FQCNs the worker resolves to a proxy stub or a hand-written
-     *                               runtime class; a guard never reproduces their members, since
-     *                               those declarations already shadow the real class
+     * @param list<string> $provided FQCNs the worker resolves to a proxy stub, a dual class or a
+     *                               hand-written runtime class; a guard never reproduces their
+     *                               members, since those declarations already shadow the real
+     *                               class
      */
     public function __construct(
         private readonly Project $project,

@@ -15,6 +15,7 @@ Shirabe runs Composer plugins using the system-provided real PHP. The plugin API
 
 * [composer/installers](https://github.com/composer/installers)
 * [dealerdirect/phpcodesniffer-composer-installer](https://github.com/PHPCSStandards/composer-installer)
+* [ergebnis/composer-normalize](https://github.com/ergebnis/composer-normalize)
 * [phpstan/extension-installer](https://github.com/phpstan/extension-installer)
 * [symfony/runtime](https://github.com/symfony/runtime)
 

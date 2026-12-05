@@ -17,7 +17,7 @@ php_entity! {
     handle: std::rc::Rc<dyn InstallationManagerInterface>,
     type_error: "an InstallationManager",
     classes: {
-        r"Composer\Installer\InstallationManager": { constructor: unimplemented },
+        r"Composer\Installer\InstallationManager": {},
     },
     methods: {
         r"Composer\Installer\InstallationManager": {

@@ -14,6 +14,8 @@ includes = [
     "scripts/plugin-class-classifier/query",
     "scripts/plugin-stub-generator/generate-stubs",
 ]
+# The dual classes are Composer's sources with insertions that must strip back to the original.
+excludes = ["crates/shirabe/php/dual/**"]
 
 [formatter.nixfmt]
 command = "nixfmt"

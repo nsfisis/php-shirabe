@@ -523,6 +523,8 @@ struct Handlers {
     worker_method: Option<syn::Path>,
     job: Option<syn::Path>,
     properties: Vec<(syn::Ident, syn::Path)>,
+    php_object: Option<syn::Path>,
+    from_php_object: Option<syn::Path>,
 }
 
 impl Handlers {
@@ -530,12 +532,21 @@ impl Handlers {
         let mut handlers = Handlers::default();
         parse_braced_fields(
             input,
-            &["clone", "worker_method", "job", "properties"],
+            &[
+                "clone",
+                "worker_method",
+                "job",
+                "properties",
+                "php_object",
+                "from_php_object",
+            ],
             |key, input| {
                 match key.to_string().as_str() {
                     "clone" => handlers.clone = Some(input.parse()?),
                     "worker_method" => handlers.worker_method = Some(input.parse()?),
                     "job" => handlers.job = Some(input.parse()?),
+                    "php_object" => handlers.php_object = Some(input.parse()?),
+                    "from_php_object" => handlers.from_php_object = Some(input.parse()?),
                     "properties" => {
                         handlers.properties =
                             parse_map(input, |_: &syn::Ident, input| input.parse())?;
@@ -1010,6 +1021,25 @@ fn expand_input(input: Input) -> syn::Result<proc_macro2::TokenStream> {
             }
         }
     });
+    let php_object = input.handlers.php_object.as_ref().map(|function| {
+        quote::quote! {
+            fn php_object(&self) -> ::core::option::Option<::shirabe_php_rpc::PhpEntityHandle> {
+                #function(self)
+            }
+        }
+    });
+    let from_php_object = input.handlers.from_php_object.as_ref().map(|function| {
+        quote::quote! {
+            fn from_php_object(
+                handle: &::shirabe_php_rpc::PhpEntityHandle,
+            ) -> ::core::result::Result<
+                ::core::option::Option<Self>,
+                ::shirabe_php_rpc::codec::DecodeError,
+            > {
+                #function(handle)
+            }
+        }
+    });
     let tracking = classes.iter().map(|class| &class.loaded.tracking);
 
     Ok(quote::quote! {
@@ -1035,6 +1065,10 @@ fn expand_input(input: Input) -> syn::Result<proc_macro2::TokenStream> {
                 #property
 
                 #worker_method
+
+                #php_object
+
+                #from_php_object
             }
 
             #(#routes)*

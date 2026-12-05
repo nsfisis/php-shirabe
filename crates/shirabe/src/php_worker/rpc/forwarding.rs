@@ -12,9 +12,6 @@ use shirabe_php_rpc::{PhpThrow, RpcValue};
 /// reaches the last arm.
 pub(crate) fn construct(class: &BStr, call: &mut Call<'_>) -> Result<u64, PhpThrow> {
     match class.as_bytes() {
-        b"Composer\\Autoload\\AutoloadGenerator" => <forwarding::autoload::autoload_generator::PhpClass>::construct(call),
-        b"Composer\\Composer" => <forwarding::composer::PhpClass>::construct(call),
-        b"Composer\\Config" => <forwarding::config::PhpClass>::construct(call),
         b"Composer\\DependencyResolver\\LocalRepoTransaction" => <forwarding::dependency_resolver::local_repo_transaction::PhpClass>::construct(call),
         b"Composer\\DependencyResolver\\Operation\\InstallOperation" => <forwarding::dependency_resolver::operation::install_operation::PhpClass>::construct(call),
         b"Composer\\DependencyResolver\\Operation\\MarkAliasInstalledOperation" => <forwarding::dependency_resolver::operation::mark_alias_installed_operation::PhpClass>::construct(call),
@@ -22,36 +19,23 @@ pub(crate) fn construct(class: &BStr, call: &mut Call<'_>) -> Result<u64, PhpThr
         b"Composer\\DependencyResolver\\Operation\\UninstallOperation" => <forwarding::dependency_resolver::operation::uninstall_operation::PhpClass>::construct(call),
         b"Composer\\DependencyResolver\\Operation\\UpdateOperation" => <forwarding::dependency_resolver::operation::update_operation::PhpClass>::construct(call),
         b"Composer\\DependencyResolver\\Transaction" => <forwarding::dependency_resolver::transaction::PhpClass>::construct(call),
-        b"Composer\\Downloader\\DownloadManager" => <forwarding::downloader::download_manager::PhpClass>::construct(call),
-        b"Composer\\EventDispatcher\\EventDispatcher" => <forwarding::event_dispatcher::event_dispatcher::PhpClass>::construct(call),
         b"Composer\\IO\\BufferIO" => <forwarding::io::buffer_io::PhpClass>::construct(call),
         b"Composer\\IO\\ConsoleIO" => <forwarding::io::console_io::PhpClass>::construct(call),
         b"Composer\\IO\\NullIO" => <forwarding::io::null_io::PhpClass>::construct(call),
-        b"Composer\\Installer\\InstallationManager" => <forwarding::installer::installation_manager::PhpClass>::construct(call),
         b"Composer\\Installer\\InstallerEvent" => <forwarding::installer::installer_event::PhpClass>::construct(call),
         b"Composer\\Installer\\PackageEvent" => <forwarding::installer::package_event::PhpClass>::construct(call),
         b"Composer\\Package\\AliasPackage" => <forwarding::package::alias_package::PhpClass>::construct(call),
         b"Composer\\Package\\CompleteAliasPackage" => <forwarding::package::complete_alias_package::PhpClass>::construct(call),
         b"Composer\\Package\\CompletePackage" => <forwarding::package::complete_package::PhpClass>::construct(call),
-        b"Composer\\Package\\Locker" => <forwarding::package::locker::PhpClass>::construct(call),
         b"Composer\\Package\\Package" => <forwarding::package::package::PhpClass>::construct(call),
         b"Composer\\Package\\RootAliasPackage" => <forwarding::package::root_alias_package::PhpClass>::construct(call),
         b"Composer\\Package\\RootPackage" => <forwarding::package::root_package::PhpClass>::construct(call),
-        b"Composer\\PartialComposer" => <forwarding::partial_composer::PhpClass>::construct(call),
         b"Composer\\Plugin\\CommandEvent" => <forwarding::plugin::command_event::PhpClass>::construct(call),
         b"Composer\\Plugin\\PostFileDownloadEvent" => <forwarding::plugin::post_file_download_event::PhpClass>::construct(call),
         b"Composer\\Plugin\\PreFileDownloadEvent" => <forwarding::plugin::pre_file_download_event::PhpClass>::construct(call),
         b"Composer\\Plugin\\PrePoolCreateEvent" => <forwarding::plugin::pre_pool_create_event::PhpClass>::construct(call),
-        b"Composer\\Repository\\ArrayRepository" => <forwarding::repository::array_repository::PhpClass>::construct(call),
-        b"Composer\\Repository\\FilesystemRepository" => <forwarding::repository::filesystem_repository::PhpClass>::construct(call),
-        b"Composer\\Repository\\InstalledArrayRepository" => <forwarding::repository::installed_array_repository::PhpClass>::construct(call),
-        b"Composer\\Repository\\InstalledFilesystemRepository" => <forwarding::repository::installed_filesystem_repository::PhpClass>::construct(call),
-        b"Composer\\Repository\\LockArrayRepository" => <forwarding::repository::lock_array_repository::PhpClass>::construct(call),
-        b"Composer\\Repository\\RepositoryManager" => <forwarding::repository::repository_manager::PhpClass>::construct(call),
-        b"Composer\\Repository\\WritableArrayRepository" => <forwarding::repository::writable_array_repository::PhpClass>::construct(call),
         b"Composer\\Script\\Event" => <forwarding::script::event::PhpClass>::construct(call),
         b"Composer\\Util\\Filesystem" => <forwarding::util::filesystem::PhpClass>::construct(call),
-        b"Composer\\Util\\HttpDownloader" => <forwarding::util::http_downloader::PhpClass>::construct(call),
         b"Composer\\Util\\ProcessExecutor" => <forwarding::util::process_executor::PhpClass>::construct(call),
         _ => Err(call.unconstructible()),
     }
@@ -61,8 +45,6 @@ pub(crate) fn construct(class: &BStr, call: &mut Call<'_>) -> Result<u64, PhpThr
 /// is always one that declares the method.
 pub(crate) fn call_static(class: &BStr, call: &mut Call<'_>) -> Result<RpcValue, PhpThrow> {
     match class.as_bytes() {
-        b"Composer\\Factory" => <forwarding::factory::PhpClass>::call_static(call),
-        b"Composer\\Package\\Locker" => <forwarding::package::locker::PhpClass>::call_static(call),
         b"Composer\\Util\\ProcessExecutor" => {
             <forwarding::util::process_executor::PhpClass>::call_static(call)
         }
@@ -154,12 +136,6 @@ pub(crate) mod event_dispatcher {
         #[derive(Debug)]
         pub(crate) struct PhpClass;
     }
-}
-
-pub(crate) mod factory {
-    /// `Composer\Factory`, whose static methods are forwarded.
-    #[derive(Debug)]
-    pub(crate) struct PhpClass;
 }
 
 pub(crate) mod io {

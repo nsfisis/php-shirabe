@@ -26,12 +26,7 @@ php_entity! {
     handle: std::rc::Rc<HttpDownloader>,
     type_error: "an HttpDownloader",
     classes: {
-        r"Composer\Util\HttpDownloader": {
-            constructor: {
-                adapters: __php_binding_http_downloader,
-                into: |downloader| std::rc::Rc::new(downloader),
-            },
-        },
+        r"Composer\Util\HttpDownloader": {},
     },
     methods: {
         r"Composer\Util\HttpDownloader": {

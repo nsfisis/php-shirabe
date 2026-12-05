@@ -8,7 +8,7 @@
     "abstract": false,
     "parent": null,
     "interfaces": [],
-    "treatment": "stub",
+    "treatment": "dual",
     "methods": [
         {
             "name": "addListener",
@@ -350,7 +350,7 @@
             }
         ],
         "funcNumArgs": false,
-        "forwarded": true
+        "forwarded": false
     },
     "properties": [
         {

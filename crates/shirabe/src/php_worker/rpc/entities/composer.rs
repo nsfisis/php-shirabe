@@ -15,8 +15,8 @@ php_entity! {
     type_error: "a Composer",
     identity: |composer| std::rc::Rc::as_ptr(composer.as_rc()) as *const (),
     classes: {
-        r"Composer\PartialComposer": { ancestor: true, constructor: unimplemented },
-        r"Composer\Composer": { constructor: unimplemented },
+        r"Composer\PartialComposer": { ancestor: true },
+        r"Composer\Composer": {},
     },
     methods: {
         r"Composer\PartialComposer": {

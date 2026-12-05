@@ -1,12 +1,11 @@
 //! The methods a `Composer\EventDispatcher\EventDispatcher` entity answers over RPC.
 
-use crate::event_dispatcher::{Event, EventDispatcherInterface};
+use crate::event_dispatcher::{EventDispatcherInterface, EventInterface};
 use crate::php_worker::call::PhpCall;
 use crate::php_worker::rpc::entity::Call;
-use bstr::{BStr, BString};
+use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_binding_macros::php_entity;
 use shirabe_php_rpc::{PhpThrow, RpcValue};
-use shirabe_php_shim::bformat;
 
 /// PHP's `is_callable($value)`, answered by the worker because only its own function and class
 /// tables can say whether a string or a `[$object, 'method']` pair names something callable.
@@ -40,7 +39,7 @@ php_entity! {
     handle: std::rc::Rc<dyn EventDispatcherInterface>,
     type_error: "an EventDispatcher",
     classes: {
-        r"Composer\EventDispatcher\EventDispatcher": { constructor: unimplemented },
+        r"Composer\EventDispatcher\EventDispatcher": {},
     },
     methods: {
         r"Composer\EventDispatcher\EventDispatcher": {
@@ -63,19 +62,10 @@ fn dispatch(
     dispatcher: &std::rc::Rc<dyn EventDispatcherInterface>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
-    let name = call.arg::<BString>(0)?;
-    let probe = Event::from_name(name.clone());
-    if dispatcher.has_event_listeners(&probe) {
-        // TODO(plugin): dispatching a worker-constructed event through the Rust-side
-        // dispatcher needs the event object (and the console input it carries) proxied back
-        // into this process, so only the no-listener case is answered here.
-        return Err(PhpThrow::runtime(bformat!(
-            "dispatching `{name}` from the plugin process is not supported yet while listeners are registered for it"
-        )));
-    }
-    // TODO(plugin): answering 0 here skips what `do_dispatch` does before it reaches the
-    // listener loop, and upstream does both regardless of the listener count: the
-    // `COMPOSER_DEBUG_EVENTS` trace line, and `push_event`'s circular-call detection (a
-    // nested dispatch of the same event name throws there even with no listeners).
-    Ok(RpcValue::Int(0))
+    let name = call.arg::<Option<BString>>(0)?;
+    let event = call.optional_entity::<std::rc::Rc<dyn EventInterface>>(1)?;
+    let listeners = dispatcher
+        .dispatch(name.as_ref().map(|name| name.as_bstr()), event)
+        .map_err(call.failed())?;
+    Ok(RpcValue::Int(listeners))
 }

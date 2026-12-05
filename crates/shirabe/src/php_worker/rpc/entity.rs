@@ -14,7 +14,7 @@ use crate::php_worker::rpc::table;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_rpc::codec::DecodeError;
-use shirabe_php_rpc::{FromRpcValue, PhpThrow, RpcValue, RustEntityHandle, codec};
+use shirabe_php_rpc::{FromRpcValue, PhpEntityHandle, PhpThrow, RpcValue, RustEntityHandle, codec};
 use shirabe_php_shim::bformat;
 
 /// A handle type pointing to a Rust-side entity that crosses the boundary.
@@ -46,6 +46,19 @@ pub trait Entity: Clone + 'static {
     fn worker_method(&self, call: &mut Call<'_>) -> Option<Result<RpcValue, PhpThrow>> {
         let _ = call;
         None
+    }
+
+    /// The PHP object this entity is the adapter of: such an entity crosses back as that object
+    /// rather than as an entity of the Rust entity table.
+    fn php_object(&self) -> Option<PhpEntityHandle> {
+        None
+    }
+
+    /// The adapter of a PHP object arriving where this kind of entity is expected, or `None`
+    /// when the Rust side has no adapter for it.
+    fn from_php_object(handle: &PhpEntityHandle) -> Result<Option<Self>, DecodeError> {
+        let _ = handle;
+        Ok(None)
     }
 }
 
@@ -237,6 +250,9 @@ pub(crate) fn constructed<H: Entity>(class: &BStr, entity: H) -> Result<u64, Php
 /// Registers `entity` in the Rust entity table and answers the Rust entity handle the child builds
 /// its stub from.
 pub fn entity_value<H: Entity>(entity: &H) -> Result<RpcValue, PhpThrow> {
+    if let Some(handle) = entity.php_object() {
+        return Ok(RpcValue::PhpEntityHandle(handle));
+    }
     let (entity_id, class) = table::register(entity.clone())?;
     Ok(RpcValue::RustEntityHandle(RustEntityHandle {
         entity_id,
@@ -250,8 +266,14 @@ pub struct EntityArg<H>(pub H);
 
 impl<H: Entity> FromRpcValue for EntityArg<H> {
     fn from_rpc_value(value: &RpcValue) -> Result<Self, DecodeError> {
-        let RpcValue::RustEntityHandle(handle) = value else {
-            return Err(codec::unexpected(H::EXPECTED, value));
+        let handle = match value {
+            RpcValue::RustEntityHandle(handle) => handle,
+            RpcValue::PhpEntityHandle(handle) => {
+                return H::from_php_object(handle)?
+                    .map(EntityArg)
+                    .ok_or_else(|| codec::unexpected(H::EXPECTED, value));
+            }
+            _ => return Err(codec::unexpected(H::EXPECTED, value)),
         };
         table::lookup::<H>(handle.entity_id)
             .map(EntityArg)

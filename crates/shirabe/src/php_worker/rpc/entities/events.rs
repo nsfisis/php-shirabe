@@ -5,6 +5,7 @@ use crate::event_dispatcher::{__php_binding_event_interface, EventInterface};
 use crate::installer::{
     __php_binding_installer_event, __php_binding_package_event, InstallerEvent, PackageEvent,
 };
+use crate::php_worker::proxy::PhpEventProxy;
 use crate::plugin::{
     __php_binding_command_event, __php_binding_post_file_download_event,
     __php_binding_pre_command_run_event, __php_binding_pre_file_download_event,
@@ -13,8 +14,9 @@ use crate::plugin::{
 };
 use crate::script::{__php_binding_event, Event as ScriptEvent};
 use shirabe_php_binding_macros::php_entity;
-use shirabe_php_rpc::PhpThrow;
-use shirabe_php_shim::bformat;
+use shirabe_php_rpc::codec::DecodeError;
+use shirabe_php_rpc::{PhpEntityHandle, PhpThrow};
+use shirabe_php_shim::{bformat, display_to_bytes};
 
 #[expect(clippy::disallowed_types, reason = "the message `expect` takes")]
 const CONCRETE: &str = "an event crosses as the class of its concrete type";
@@ -120,4 +122,23 @@ php_entity! {
             },
         },
     },
+    handlers: { php_object: php_object, from_php_object: from_php_object },
+}
+
+/// The event plugin code constructed that an event is the adapter of.
+fn php_object(event: &std::rc::Rc<dyn EventInterface>) -> Option<PhpEntityHandle> {
+    event
+        .as_any()
+        .downcast_ref::<PhpEventProxy>()
+        .map(|proxy| proxy.php_handle().clone())
+}
+
+/// The adapter of an event plugin code constructed. Where an event is expected, PHP lets only an
+/// `Event` through.
+fn from_php_object(
+    handle: &PhpEntityHandle,
+) -> Result<Option<std::rc::Rc<dyn EventInterface>>, DecodeError> {
+    let proxy = PhpEventProxy::new(handle)
+        .map_err(|error| DecodeError::new(display_to_bytes(format_args!("{error:#}"))))?;
+    Ok(Some(std::rc::Rc::new(proxy)))
 }

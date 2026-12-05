@@ -63,7 +63,7 @@ fn pretty_string(pretty: Option<BString>) -> RpcValue {
     }
 }
 
-fn constraint_to_rpc_value(constraint: AnyConstraint) -> RpcValue {
+pub(crate) fn constraint_to_rpc_value(constraint: AnyConstraint) -> RpcValue {
     match constraint {
         AnyConstraint::Simple(c) => encode_semver_constraint_constraint(c),
         AnyConstraint::Multi(c) => encode_semver_constraint_multi_constraint(c),

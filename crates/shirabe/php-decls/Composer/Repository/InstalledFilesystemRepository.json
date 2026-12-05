@@ -10,7 +10,7 @@
     "interfaces": [
         "Composer\\Repository\\InstalledRepositoryInterface"
     ],
-    "treatment": "stub",
+    "treatment": "dual",
     "methods": [
         {
             "name": "addPackage",
@@ -446,7 +446,7 @@
             }
         ],
         "funcNumArgs": false,
-        "forwarded": true
+        "forwarded": false
     },
     "properties": [
         {

@@ -105,6 +105,29 @@ fn test_listener_can_dispatch_through_the_same_dispatcher() {
 }
 
 #[test]
+fn test_listener_can_dispatch_its_own_event_through_the_same_dispatcher() {
+    let _worker = lock_php_worker();
+    let set_up = set_up();
+    install_subscriber_plugin(&set_up);
+
+    // 'shirabe-dispatching-event' => 'dispatchesPayloadEvent': the listener constructs an `Event`
+    // subclass carrying a payload and dispatches it through `$composer->getEventDispatcher()`.
+    // The listener subscribed to it gets that very object and stops its propagation, so the
+    // lower-priority listener does not run.
+    let return_code = dispatch(&set_up, BStr::new("shirabe-dispatching-event"));
+
+    assert_eq!(0, return_code);
+    assert_eq!(
+        concat!(
+            "activate subscriber-v1\n",
+            "payload listener same=true payload=the payload arguments=[\"first-argument\"] flags={\"custom-flag\":true}\n",
+            "payload dispatch returned 0 stopped=true\n",
+        ),
+        set_up.io.get_output()
+    );
+}
+
+#[test]
 fn test_remove_plugin_removes_its_subscribed_listeners() {
     let _worker = lock_php_worker();
     let set_up = set_up();

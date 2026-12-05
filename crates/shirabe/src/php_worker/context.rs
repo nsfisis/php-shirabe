@@ -11,6 +11,7 @@ use crate::php_worker::console::PhpConsoleApplicationContext;
 use crate::php_worker::error_handler;
 use crate::php_worker::job::Registry;
 use crate::php_worker::rpc::table::RustEntityTable;
+use crate::repository::RepositoryInterfaceHandle;
 use indexmap::IndexMap;
 use shirabe_php_rpc::PhpEntityHandle;
 
@@ -26,6 +27,11 @@ pub(crate) struct PhpWorkerContext {
     /// rebuilt.
     pub(crate) installer_proxies:
         std::cell::RefCell<IndexMap<PhpEntityHandle, std::rc::Rc<dyn InstallerInterface>>>,
+    /// The adapters of the repositories plugin code constructed, keyed by the entity. A package
+    /// keeps only a weak reference to its repository, so the adapter is held here for as long as
+    /// the worker runs, the way the worker holds the repository while the Rust side does.
+    pub(crate) repository_proxies:
+        std::cell::RefCell<IndexMap<PhpEntityHandle, RepositoryInterfaceHandle>>,
     /// The handoff the worker-side console application boots from, read by a worker-hosted
     /// command when it runs.
     pub(crate) console_application:

@@ -8,7 +8,7 @@
     "abstract": false,
     "parent": null,
     "interfaces": [],
-    "treatment": "stub",
+    "treatment": "dual",
     "methods": [
         {
             "name": "buildPackageMap",
@@ -392,7 +392,7 @@
             }
         ],
         "funcNumArgs": false,
-        "forwarded": true
+        "forwarded": false
     },
     "properties": []
 }

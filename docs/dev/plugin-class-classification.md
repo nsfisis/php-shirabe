@@ -51,6 +51,7 @@ The treatment says what the worker defines under the class name.
 | Treatment | What the worker defines |
 |---|---|
 | `stub` | a generated proxy stub |
+| `dual` | the real class with forwarding prologues (see [dual-mode-classes.md](./dual-mode-classes.md)) |
 | `runtime` | a hand-written class under `crates/shirabe/php/runtime/` |
 | `by-value` | the real class, carried as an object record |
 | `real` | the real class |
@@ -173,14 +174,15 @@ two-world, and its code does one of the following:
 * refers statically to a class that this rule made a guard.
 
 The real code of such a class would only get halfway before failing, so it is better to fail at the
-start. This guards the classes that assemble and run Composer (`Factory`, `Installer`, the solver
-and the classes that build it, `RepositoryFactory`) and the classes that construct them (`Git`,
-`GitHub`, `AuthHelper` and others). The report records the reference that guarded each class.
+start. The report records the reference that guarded each class.
 
 ### Forwarded members
 
-For every class whose treatment is `stub` or `runtime` and whose value is `rust-handle`, the
-classifier lists the members that its definition in the worker forwards to the Rust side:
+For every class whose treatment is `stub`, `dual` or `runtime` and whose value is `rust-handle`,
+the classifier lists the members that its definition in the worker forwards to the Rust side. A
+dual class forwards its own public, non-static, non-abstract methods, those of the traits it uses
+included, `__toString` but no other magic method, and no constructor; its parent must be dual. For
+the other treatments:
 
 * Instance methods. A class whose parent forwards nothing forwards the methods of its interfaces
   and its own public methods, including `__toString` but no other magic method. Any other class
@@ -228,6 +230,8 @@ have the following fields:
 
 * `treatment` overrides the treatment.
     * `guard`: a `rust-handle` or `rust-value` class that has no stub or codec. It takes no reason.
+    * `dual`: a `rust-handle` class whose real code runs in the worker for the instances plugin
+      code constructs, and whose proxies stand for the entities of the Rust side.
     * `real`: a class whose value is not `worker` but whose real code runs in the worker, or a
       `worker` class kept out of the guard propagation. A reason is required.
     * `runtime`: a class with a hand-written definition under `php/runtime/`, because no generated
@@ -292,8 +296,9 @@ A property that nothing keeps in sync must be marked `unsynced` in `forced.json`
 
 ## Rust obligations
 
-* For `stub` and `runtime`: an answer for every forwarded member, through the entity declaration of
-  the class, which routes each member to the Rust side or lists it as `unimplemented` or `refused`.
+* For `stub`, `dual` and `runtime`: an answer for every forwarded member, through the entity
+  declaration of the class, which routes each member to the Rust side or lists it as
+  `unimplemented` or `refused`.
 * For `by-value`: an encode function and a decode function.
 * For a static property pushed into the worker: the function that pushes it.
 * For `real`: nothing, as a rule. When the Rust side holds a `worker` class through a PHP entity
@@ -368,24 +373,21 @@ returns it (see [plugin-async.md](./plugin-async.md)).
 dumps use, so a setter a plugin calls affects the next dump on the Rust side. `buildPackageMap()`
 returns package handles, `parseAutoloads()` plain arrays, and `dump()` a `ClassMap` carried by
 value. `createLoader()` returns a real `ClassLoader` built in the worker, filled with the state of
-the loader on the Rust side and left unregistered as upstream does. The constructor is
-unimplemented, because the Rust generator takes the concrete `EventDispatcher` while the Rust side
-holds the dispatcher only through its interface. `setPlatformRequirementFilter()` is refused: the
-filters the factory creates are guarded, and a filter implemented by a plugin has no reverse
-adapter.
+the loader on the Rust side and left unregistered as upstream does. The class is dual, so a
+generator a plugin constructs is a real one running in the worker. `setPlatformRequirementFilter()`
+is refused: the filters the factory creates are guarded, and a filter implemented by a plugin has
+no reverse adapter.
 
 **Locker.** `Composer::getLocker()` returns the locker through which the running command reads and
 writes the lock file. The lock data a plugin reads is the cache on the Rust side, and an in-memory
 `setLockData(..., false)` affects the next read on the Rust side. `getLockedRepository()` returns a
 `LockArrayRepository` stub over a new repository on the Rust side, as upstream builds a new one on
-each call. `getJsonFile()` and `updateHash()` are refused, since `JsonFile` has no stub. The
-constructor is unimplemented, because a `Locker` built by a plugin would be a second view of the
-lock file.
+each call. `getJsonFile()` and `updateHash()` are refused, since a `JsonFile` the Rust side owns
+cannot cross. The class is dual: a `Locker` a plugin constructs, as `Factory::createComposer()`
+does, is a real one running in the worker over a `JsonFile` of its own.
 
-**Response.** Two members do not work in the worker even though the class is carried by value:
-`decodeJson()` uses the guarded `JsonFile`, and where Composer answers a curl request with the
-`CurlResponse` subclass, Shirabe turns the answer into a plain `Response` before it leaves
-`HttpDownloader`.
+**Response.** Where Composer answers a curl request with the `CurlResponse` subclass, Shirabe turns
+the answer into a plain `Response` before it leaves `HttpDownloader`.
 
 **Package and CompletePackage.** All package classes are `rust-handle`. They are mutable, with more
 than 60 setters, and Composer changes packages while it works on them (`DownloadManager::download`,
@@ -413,20 +415,16 @@ treatment.
 
 * Base classes that plugins extend while the Rust side also holds instances (`FileDownloader`,
   `ArchiveDownloader`, `LibraryInstaller`, `BaseIO`, `Package` and others). Their value is
-  `rust-handle`. Full compatibility might require a dual-mode definition like that of `Event`, which
-  forwards when the instance comes from the Rust side and runs the real code when it is constructed
-  in the worker. Their current treatments differ, and each fails on one side:
-    * `guard` (`FileDownloader`, by `forced.json`): a class that extends `ArchiveDownloader` fails in
-      the parent constructor.
-    * `real` (`LibraryInstaller`, `ArchiveDownloader`, by `forced.json`): an instance the Rust side
-      owns cannot cross.
+  `rust-handle`. Full compatibility might require making them `dual`, so that an instance from the
+  Rust side forwards and one constructed in the worker runs the real code. Their current treatments
+  differ, and each fails on one side:
+    * `real` (`FileDownloader`, `LibraryInstaller`, `ArchiveDownloader`, by `forced.json`): an
+      instance the Rust side owns cannot cross.
     * `stub` (`BaseIO`, `Package`, by default): a plugin's subclass cannot be constructed.
 * The classes that assemble and run Composer (`Installer`, `Factory`, the solver). Their value is
-  `worker`, and `rust-handle` for the reachable classes of the solver. Treating them as
-  `rust-handle` and forwarding their static entry points to the Rust side might fit better. They are
-  guarded: `Factory` and `Installer` by the guard propagation, the solver classes by `forced.json`.
-  Changing the value would mean adding an override together with a `guard` entry in `forced.json`,
-  so that the treatment stays.
+  `worker`, and `rust-handle` for the reachable classes of the solver. Their real code runs in the
+  worker, so a plugin that builds a Composer instance with `Factory` gets one of its own, as in
+  Composer. The reachable solver classes are `real` by `forced.json`.
 * The `runtime` classes: whether full compatibility still needs a hand-written definition is open
   while their `forced.json` entries remain.
 
