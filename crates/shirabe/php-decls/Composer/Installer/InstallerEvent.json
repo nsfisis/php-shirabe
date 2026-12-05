@@ -194,6 +194,33 @@
             "docType": "string[]"
         },
         {
+            "name": "composer",
+            "declaredIn": "Composer\\Installer\\InstallerEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "Composer"
+        },
+        {
+            "name": "devMode",
+            "declaredIn": "Composer\\Installer\\InstallerEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "executeOperations",
+            "declaredIn": "Composer\\Installer\\InstallerEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
             "name": "flags",
             "declaredIn": "Composer\\EventDispatcher\\Event",
             "visibility": "protected",
@@ -203,6 +230,15 @@
             "docType": "mixed[]"
         },
         {
+            "name": "io",
+            "declaredIn": "Composer\\Installer\\InstallerEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "IOInterface"
+        },
+        {
             "name": "name",
             "declaredIn": "Composer\\EventDispatcher\\Event",
             "visibility": "protected",
@@ -210,6 +246,24 @@
             "readonly": false,
             "type": null,
             "docType": "string"
+        },
+        {
+            "name": "propagationStopped",
+            "declaredIn": "Composer\\EventDispatcher\\Event",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "transaction",
+            "declaredIn": "Composer\\Installer\\InstallerEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "Transaction"
         }
     ]
 }

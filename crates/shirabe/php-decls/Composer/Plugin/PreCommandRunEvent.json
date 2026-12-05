@@ -134,6 +134,15 @@
             "docType": "string[]"
         },
         {
+            "name": "command",
+            "declaredIn": "Composer\\Plugin\\PreCommandRunEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string"
+        },
+        {
             "name": "flags",
             "declaredIn": "Composer\\EventDispatcher\\Event",
             "visibility": "protected",
@@ -143,6 +152,15 @@
             "docType": "mixed[]"
         },
         {
+            "name": "input",
+            "declaredIn": "Composer\\Plugin\\PreCommandRunEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "InputInterface"
+        },
+        {
             "name": "name",
             "declaredIn": "Composer\\EventDispatcher\\Event",
             "visibility": "protected",
@@ -150,6 +168,15 @@
             "readonly": false,
             "type": null,
             "docType": "string"
+        },
+        {
+            "name": "propagationStopped",
+            "declaredIn": "Composer\\EventDispatcher\\Event",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
         }
     ]
 }

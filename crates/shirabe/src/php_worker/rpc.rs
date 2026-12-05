@@ -10,6 +10,7 @@
 //! - `entities`: the entity declarations: what each proxied class answers
 //! - `args`: argument decoding for those methods
 //! - `binding`: what the generated bindings build on: receivers and argument and answer conversion
+//! - `property`: what the generated property tables build on: fields read and written as PHP values
 
 pub(crate) mod args;
 pub mod binding;
@@ -17,4 +18,5 @@ pub(crate) mod dispatch;
 pub(crate) mod entities;
 pub mod entity;
 pub(crate) mod forwarding;
+pub mod property;
 pub mod table;

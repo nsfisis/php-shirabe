@@ -394,5 +394,87 @@
         "funcNumArgs": false,
         "forwarded": false
     },
-    "properties": []
+    "properties": [
+        {
+            "name": "apcu",
+            "declaredIn": "Composer\\Autoload\\AutoloadGenerator",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "apcuPrefix",
+            "declaredIn": "Composer\\Autoload\\AutoloadGenerator",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string|null"
+        },
+        {
+            "name": "classMapAuthoritative",
+            "declaredIn": "Composer\\Autoload\\AutoloadGenerator",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "devMode",
+            "declaredIn": "Composer\\Autoload\\AutoloadGenerator",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?bool"
+        },
+        {
+            "name": "dryRun",
+            "declaredIn": "Composer\\Autoload\\AutoloadGenerator",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "eventDispatcher",
+            "declaredIn": "Composer\\Autoload\\AutoloadGenerator",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "EventDispatcher"
+        },
+        {
+            "name": "io",
+            "declaredIn": "Composer\\Autoload\\AutoloadGenerator",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "IOInterface"
+        },
+        {
+            "name": "platformRequirementFilter",
+            "declaredIn": "Composer\\Autoload\\AutoloadGenerator",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "PlatformRequirementFilterInterface"
+        },
+        {
+            "name": "runScripts",
+            "declaredIn": "Composer\\Autoload\\AutoloadGenerator",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        }
+    ]
 }

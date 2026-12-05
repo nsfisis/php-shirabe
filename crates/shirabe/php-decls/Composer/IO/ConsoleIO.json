@@ -1088,6 +1088,24 @@
             "readonly": false,
             "type": null,
             "docType": "OutputInterface"
+        },
+        {
+            "name": "startTime",
+            "declaredIn": "Composer\\IO\\ConsoleIO",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "float"
+        },
+        {
+            "name": "verbosityMap",
+            "declaredIn": "Composer\\IO\\ConsoleIO",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<IOInterface::*, OutputInterface::VERBOSITY_*>"
         }
     ]
 }

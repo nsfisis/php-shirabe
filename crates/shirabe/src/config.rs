@@ -100,12 +100,17 @@ impl BumpAfterUpdate {
 }
 
 #[derive(Debug)]
+#[php_binding(r"Composer\Config")]
 pub struct Config {
     config: PhpProp<std::rc::Rc<IndexMap<BString, PhpMixed>>>,
     base_dir: PhpProp<Option<BString>>,
     repositories: PhpProp<std::rc::Rc<IndexMap<BString, PhpMixed>>>,
+    // TODO(plugin): a ConfigSourceInterface has no proxy stub to cross the boundary as.
+    #[php(skip)]
     config_source: PhpProp<Option<std::rc::Rc<dyn ConfigSourceInterface>>>,
+    #[php(skip)]
     auth_config_source: PhpProp<Option<std::rc::Rc<dyn ConfigSourceInterface>>>,
+    #[php(skip)]
     local_auth_config_source: PhpProp<Option<std::rc::Rc<dyn ConfigSourceInterface>>>,
     use_environment: bool,
     warned_hosts: PhpProp<std::rc::Rc<IndexMap<BString, bool>>>,

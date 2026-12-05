@@ -391,6 +391,15 @@
     },
     "properties": [
         {
+            "name": "devMode",
+            "declaredIn": "Composer\\Repository\\WritableArrayRepository",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool|null"
+        },
+        {
             "name": "devPackageNames",
             "declaredIn": "Composer\\Repository\\WritableArrayRepository",
             "visibility": "protected",

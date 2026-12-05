@@ -523,6 +523,7 @@ struct Handlers {
     worker_method: Option<syn::Path>,
     job: Option<syn::Path>,
     properties: Vec<(syn::Ident, syn::Path)>,
+    property_table: Option<syn::Path>,
     php_object: Option<syn::Path>,
     from_php_object: Option<syn::Path>,
 }
@@ -537,6 +538,7 @@ impl Handlers {
                 "worker_method",
                 "job",
                 "properties",
+                "property_table",
                 "php_object",
                 "from_php_object",
             ],
@@ -546,6 +548,7 @@ impl Handlers {
                     "worker_method" => handlers.worker_method = Some(input.parse()?),
                     "job" => handlers.job = Some(input.parse()?),
                     "php_object" => handlers.php_object = Some(input.parse()?),
+                    "property_table" => handlers.property_table = Some(input.parse()?),
                     "from_php_object" => handlers.from_php_object = Some(input.parse()?),
                     "properties" => {
                         handlers.properties =
@@ -992,11 +995,24 @@ fn expand_input(input: Input) -> syn::Result<proc_macro2::TokenStream> {
             ));
         }
     }
-    let property = (!input.handlers.properties.is_empty()).then(|| {
+    let property = (!input.handlers.properties.is_empty()
+        || input.handlers.property_table.is_some())
+    .then(|| {
         let arms = input.handlers.properties.iter().map(|(name, function)| {
             let literal = syn::LitByteStr::new(name.to_string().as_bytes(), name.span());
             quote::quote! { #literal => #function(self, access), }
         });
+        let fallback = match &input.handlers.property_table {
+            Some(table) => quote::quote! {
+                match #table(self, &access) {
+                    ::core::option::Option::Some(answer) => answer,
+                    ::core::option::Option::None => {
+                        crate::php_worker::rpc::entity::unavailable_property(&access)
+                    }
+                }
+            },
+            None => quote::quote! { crate::php_worker::rpc::entity::unavailable_property(&access) },
+        };
         quote::quote! {
             fn property(
                 &self,
@@ -1004,7 +1020,7 @@ fn expand_input(input: Input) -> syn::Result<proc_macro2::TokenStream> {
             ) -> ::core::result::Result<::shirabe_php_rpc::RpcValue, ::shirabe_php_rpc::PhpThrow> {
                 match &**access.name() {
                     #(#arms)*
-                    _ => crate::php_worker::rpc::entity::unavailable_property(&access),
+                    _ => #fallback,
                 }
             }
         }

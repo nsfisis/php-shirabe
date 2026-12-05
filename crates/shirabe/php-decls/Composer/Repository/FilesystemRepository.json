@@ -437,6 +437,15 @@
     },
     "properties": [
         {
+            "name": "devMode",
+            "declaredIn": "Composer\\Repository\\FilesystemRepository",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool|null"
+        },
+        {
             "name": "devPackageNames",
             "declaredIn": "Composer\\Repository\\WritableArrayRepository",
             "visibility": "protected",
@@ -446,6 +455,15 @@
             "docType": "string[]"
         },
         {
+            "name": "dumpVersions",
+            "declaredIn": "Composer\\Repository\\FilesystemRepository",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
             "name": "file",
             "declaredIn": "Composer\\Repository\\FilesystemRepository",
             "visibility": "protected",
@@ -453,6 +471,15 @@
             "readonly": false,
             "type": null,
             "docType": "JsonFile"
+        },
+        {
+            "name": "filesystem",
+            "declaredIn": "Composer\\Repository\\FilesystemRepository",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "Filesystem"
         },
         {
             "name": "packageMap",
@@ -471,6 +498,15 @@
             "readonly": false,
             "type": null,
             "docType": "?array<BasePackage>"
+        },
+        {
+            "name": "rootPackage",
+            "declaredIn": "Composer\\Repository\\FilesystemRepository",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?RootPackageInterface"
         }
     ]
 }

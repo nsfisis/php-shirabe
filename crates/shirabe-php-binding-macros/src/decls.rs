@@ -19,6 +19,7 @@ pub struct Decl {
 #[serde(rename_all = "camelCase")]
 pub struct Property {
     pub name: String,
+    pub declared_in: String,
     #[serde(rename = "static")]
     pub is_static: bool,
 }

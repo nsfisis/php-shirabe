@@ -349,5 +349,105 @@
         "funcNumArgs": false,
         "forwarded": false
     },
-    "properties": []
+    "properties": [
+        {
+            "name": "allowAsync",
+            "declaredIn": "Composer\\Util\\HttpDownloader",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "config",
+            "declaredIn": "Composer\\Util\\HttpDownloader",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "Config"
+        },
+        {
+            "name": "curl",
+            "declaredIn": "Composer\\Util\\HttpDownloader",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?CurlDownloader"
+        },
+        {
+            "name": "disabled",
+            "declaredIn": "Composer\\Util\\HttpDownloader",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "idGen",
+            "declaredIn": "Composer\\Util\\HttpDownloader",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "int"
+        },
+        {
+            "name": "io",
+            "declaredIn": "Composer\\Util\\HttpDownloader",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "IOInterface"
+        },
+        {
+            "name": "jobs",
+            "declaredIn": "Composer\\Util\\HttpDownloader",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<Job>"
+        },
+        {
+            "name": "maxJobs",
+            "declaredIn": "Composer\\Util\\HttpDownloader",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "int"
+        },
+        {
+            "name": "options",
+            "declaredIn": "Composer\\Util\\HttpDownloader",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "mixed[]"
+        },
+        {
+            "name": "rfs",
+            "declaredIn": "Composer\\Util\\HttpDownloader",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?RemoteFilesystem"
+        },
+        {
+            "name": "runningJobs",
+            "declaredIn": "Composer\\Util\\HttpDownloader",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "int"
+        }
+    ]
 }

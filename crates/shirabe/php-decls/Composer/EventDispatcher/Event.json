@@ -128,6 +128,15 @@
             "readonly": false,
             "type": null,
             "docType": "string"
+        },
+        {
+            "name": "propagationStopped",
+            "declaredIn": "Composer\\EventDispatcher\\Event",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
         }
     ]
 }

@@ -320,6 +320,15 @@
     },
     "properties": [
         {
+            "name": "allowAsync",
+            "declaredIn": "Composer\\Util\\ProcessExecutor",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
             "name": "captureOutput",
             "declaredIn": "Composer\\Util\\ProcessExecutor",
             "visibility": "protected",
@@ -338,6 +347,24 @@
             "docType": "string"
         },
         {
+            "name": "executables",
+            "declaredIn": "Composer\\Util\\ProcessExecutor",
+            "visibility": "private",
+            "static": true,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, string>"
+        },
+        {
+            "name": "idGen",
+            "declaredIn": "Composer\\Util\\ProcessExecutor",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "int"
+        },
+        {
             "name": "io",
             "declaredIn": "Composer\\Util\\ProcessExecutor",
             "visibility": "protected",
@@ -345,6 +372,33 @@
             "readonly": false,
             "type": null,
             "docType": "?IOInterface"
+        },
+        {
+            "name": "jobs",
+            "declaredIn": "Composer\\Util\\ProcessExecutor",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<int, array<string, mixed>>"
+        },
+        {
+            "name": "maxJobs",
+            "declaredIn": "Composer\\Util\\ProcessExecutor",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "int"
+        },
+        {
+            "name": "runningJobs",
+            "declaredIn": "Composer\\Util\\ProcessExecutor",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "int"
         },
         {
             "name": "timeout",

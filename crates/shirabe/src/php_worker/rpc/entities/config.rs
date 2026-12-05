@@ -1,8 +1,8 @@
 //! The methods a `Composer\Config` entity answers over RPC.
 
-use crate::config::{__php_binding_config, Config};
+use crate::config::{__php_binding_config, __php_properties_config, Config};
 use crate::io::IOInterface;
-use crate::php_worker::rpc::entity::Call;
+use crate::php_worker::rpc::entity::{Call, PropertyAccess};
 use bstr::{BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_entity;
@@ -36,6 +36,14 @@ php_entity! {
             ],
         },
     },
+    handlers: { property_table: property },
+}
+
+fn property(
+    config: &std::rc::Rc<Config>,
+    access: &PropertyAccess<'_>,
+) -> Option<Result<RpcValue, PhpThrow>> {
+    __php_properties_config::property(config, access)
 }
 
 fn prohibit_url_by_config(

@@ -40,6 +40,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
             'shirabe-reentrant-event' => 'dispatchesNested',
             'shirabe-dispatching-event' => 'dispatchesPayloadEvent',
             'shirabe-payload-event' => [['stopsPayloadEvent', 10], ['afterStopped', -10]],
+            'shirabe-config-property-event' => 'touchesConfigProperty',
         ];
     }
 
@@ -94,6 +95,31 @@ class Plugin implements PluginInterface, EventSubscriberInterface
                 . json_encode($event->getFlags())
         );
         $event->stopPropagation();
+    }
+
+    public function touchesConfigProperty($event)
+    {
+        $config = $this->composer->getConfig();
+        $before = (function () {
+            return $this->config['process-timeout'];
+        })->call($config);
+        (function () {
+            $this->config['process-timeout'] = 1234;
+        })->call($config);
+        $this->composer->getEventDispatcher()->dispatch('shirabe-unrelated-event');
+        $this->io->write(
+            'config property before='
+                . var_export($before, true)
+                . ' after='
+                . var_export($config->get('process-timeout'), true)
+                . ' isset='
+                . var_export(
+                    (function () {
+                        return isset($this->baseDir);
+                    })->call($config),
+                    true
+                )
+        );
     }
 
     public function afterStopped($event)

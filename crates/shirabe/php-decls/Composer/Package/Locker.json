@@ -430,5 +430,87 @@
         "funcNumArgs": false,
         "forwarded": false
     },
-    "properties": []
+    "properties": [
+        {
+            "name": "contentHash",
+            "declaredIn": "Composer\\Package\\Locker",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string"
+        },
+        {
+            "name": "dumper",
+            "declaredIn": "Composer\\Package\\Locker",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "ArrayDumper"
+        },
+        {
+            "name": "hash",
+            "declaredIn": "Composer\\Package\\Locker",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string"
+        },
+        {
+            "name": "installationManager",
+            "declaredIn": "Composer\\Package\\Locker",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "InstallationManager"
+        },
+        {
+            "name": "loader",
+            "declaredIn": "Composer\\Package\\Locker",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "ArrayLoader"
+        },
+        {
+            "name": "lockDataCache",
+            "declaredIn": "Composer\\Package\\Locker",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "mixed[]|null"
+        },
+        {
+            "name": "lockFile",
+            "declaredIn": "Composer\\Package\\Locker",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "JsonFile"
+        },
+        {
+            "name": "process",
+            "declaredIn": "Composer\\Package\\Locker",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "ProcessExecutor"
+        },
+        {
+            "name": "virtualFileWritten",
+            "declaredIn": "Composer\\Package\\Locker",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        }
+    ]
 }

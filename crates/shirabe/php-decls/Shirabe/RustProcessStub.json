@@ -835,6 +835,51 @@
             "readonly": false,
             "type": null,
             "docType": "int"
+        },
+        {
+            "name": "__shirabeErrorOutput",
+            "declaredIn": "Shirabe\\RustProcessStub",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string"
+        },
+        {
+            "name": "__shirabeErrorOutputOffset",
+            "declaredIn": "Shirabe\\RustProcessStub",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "int"
+        },
+        {
+            "name": "__shirabeFacts",
+            "declaredIn": "Shirabe\\RustProcessStub",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?array<string, mixed>"
+        },
+        {
+            "name": "__shirabeOutput",
+            "declaredIn": "Shirabe\\RustProcessStub",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string"
+        },
+        {
+            "name": "__shirabeOutputOffset",
+            "declaredIn": "Shirabe\\RustProcessStub",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "int"
         }
     ]
 }

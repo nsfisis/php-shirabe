@@ -473,5 +473,69 @@
         "funcNumArgs": false,
         "forwarded": false
     },
-    "properties": []
+    "properties": [
+        {
+            "name": "cache",
+            "declaredIn": "Composer\\Installer\\InstallationManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, InstallerInterface>"
+        },
+        {
+            "name": "eventDispatcher",
+            "declaredIn": "Composer\\Installer\\InstallationManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?EventDispatcher"
+        },
+        {
+            "name": "installers",
+            "declaredIn": "Composer\\Installer\\InstallationManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "list<InstallerInterface>"
+        },
+        {
+            "name": "io",
+            "declaredIn": "Composer\\Installer\\InstallationManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "IOInterface"
+        },
+        {
+            "name": "loop",
+            "declaredIn": "Composer\\Installer\\InstallationManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "Loop"
+        },
+        {
+            "name": "notifiablePackages",
+            "declaredIn": "Composer\\Installer\\InstallationManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, array<PackageInterface>>"
+        },
+        {
+            "name": "outputProgress",
+            "declaredIn": "Composer\\Installer\\InstallationManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        }
+    ]
 }

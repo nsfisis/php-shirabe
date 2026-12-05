@@ -28,11 +28,11 @@ use PhpParser\NodeFinder;
  * described, and their members count only where a Composer type declares them too.
  *
  * Each file holds the type's surface as seen from it: the public methods (static ones included)
- * it declares or inherits from a Composer supertype, its constructor, and the public and protected
- * properties. A method's `declaredIn` is its topmost Composer declaration: the interface that
- * declares it, if any, and the topmost class otherwise, since the Rust side answers a method
- * through the trait or the type of that declaration, whichever subclass the receiver is. Its
- * parameters are those of the nearest declaration, the one a stub of the type reproduces.
+ * it declares or inherits from a Composer supertype, its constructor, and its properties. A
+ * method's `declaredIn` is its topmost Composer declaration: the interface that declares it, if
+ * any, and the topmost class otherwise, since the Rust side answers a method through the trait or
+ * the type of that declaration, whichever subclass the receiver is. Its parameters are those of
+ * the nearest declaration, the one a stub of the type reproduces.
  */
 final class DeclsGenerator
 {
@@ -246,8 +246,9 @@ final class DeclsGenerator
     }
 
     /**
-     * The public and protected properties, the constructor's promoted parameters included, each
-     * from its nearest declaration.
+     * The properties, the constructor's promoted parameters included, each from its nearest
+     * declaration. Private ones are included: on an instance standing for a Rust entity, the
+     * methods that run in the worker reach them through the property hooks.
      *
      * @return list<array<string, mixed>>
      */
@@ -257,15 +258,14 @@ final class DeclsGenerator
         for ($type = $fqcn; $type !== null; $type = $this->composerParent($type)) {
             $classLike = $this->composerSource($type)->classLike;
             foreach ($classLike->getProperties() as $property) {
-                if ($property->isPrivate()) {
-                    continue;
-                }
                 $docType = $this->docVarType($property->getDocComment()?->getText());
                 foreach ($property->props as $prop) {
                     $properties[$prop->name->toString()] ??= [
                         'name' => $prop->name->toString(),
                         'declaredIn' => $type,
-                        'visibility' => $property->isPublic() ? 'public' : 'protected',
+                        'visibility' => $property->isPublic()
+                            ? 'public'
+                            : ($property->isProtected() ? 'protected' : 'private'),
                         'static' => $property->isStatic(),
                         'readonly' => $property->isReadonly(),
                         'type' => $this->renderType($property->type),
@@ -276,14 +276,16 @@ final class DeclsGenerator
             $constructor = $classLike->getMethod('__construct');
             $doc = $constructor === null ? null : $this->docTags($constructor);
             foreach ($constructor?->params ?? [] as $param) {
-                if (!$param->isPromoted() || ($param->flags & Class_::MODIFIER_PRIVATE) !== 0) {
+                if (!$param->isPromoted()) {
                     continue;
                 }
                 $name = $param->var->name;
                 $properties[$name] ??= [
                     'name' => $name,
                     'declaredIn' => $type,
-                    'visibility' => ($param->flags & Class_::MODIFIER_PROTECTED) !== 0 ? 'protected' : 'public',
+                    'visibility' => ($param->flags & Class_::MODIFIER_PRIVATE) !== 0
+                        ? 'private'
+                        : (($param->flags & Class_::MODIFIER_PROTECTED) !== 0 ? 'protected' : 'public'),
                     'static' => false,
                     'readonly' => ($param->flags & Class_::MODIFIER_READONLY) !== 0,
                     'type' => $this->renderType($param->type),

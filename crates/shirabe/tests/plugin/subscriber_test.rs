@@ -128,6 +128,24 @@ fn test_listener_can_dispatch_its_own_event_through_the_same_dispatcher() {
 }
 
 #[test]
+fn test_listener_reaches_a_private_property_of_the_config() {
+    let _worker = lock_php_worker();
+    let set_up = set_up();
+    install_subscriber_plugin(&set_up);
+
+    // 'shirabe-config-property-event' => 'touchesConfigProperty': the listener reads and changes
+    // in place the private `$config` of `$composer->getConfig()` from a closure bound to it, and
+    // the change reaches the Config of the Rust side once control leaves the worker.
+    let return_code = dispatch(&set_up, BStr::new("shirabe-config-property-event"));
+
+    assert_eq!(0, return_code);
+    assert_eq!(
+        "activate subscriber-v1\nconfig property before=300 after=1234 isset=false\n",
+        set_up.io.get_output()
+    );
+}
+
+#[test]
 fn test_remove_plugin_removes_its_subscribed_listeners() {
     let _worker = lock_php_worker();
     let set_up = set_up();

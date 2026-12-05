@@ -751,5 +751,15 @@
         "funcNumArgs": false,
         "forwarded": true
     },
-    "properties": []
+    "properties": [
+        {
+            "name": "processExecutor",
+            "declaredIn": "Composer\\Util\\Filesystem",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?ProcessExecutor"
+        }
+    ]
 }

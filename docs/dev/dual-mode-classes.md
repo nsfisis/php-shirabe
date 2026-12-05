@@ -78,8 +78,13 @@ carries no property its class does not declare.
 
 A proxy's declared properties are unset, scope by scope, so that every access from outside the
 class, and from inside it, goes to the property hooks. On a proxy, the hooks forward `__get`,
-`__set`, `__isset` and `__unset` to the Rust side, where the entity declaration answers them
-(`properties` in `php_entity!`). On a real instance, the hooks run only for a property that is
+`__set`, `__isset` and `__unset` to the Rust side, where the entity declaration answers them.
+`#[php_binding(r"<FQCN>")]` on the struct of a class generates its property table, which maps each
+instance property the class declares, private ones included, to the field of the same Rust name: a
+field in a `PhpProp` can be read and assigned, and any other field only read. `#[php(skip)]` leaves
+out a field whose value cannot cross. The entity declaration answers through the table with the
+`property_table` handler, and through hand-written functions with `properties`. A property neither
+answers is the "not available over RPC yet" error. On a real instance, the hooks run only for a property that is
 undefined or that the caller cannot see, and reproduce what PHP does without them, including the
 `Error` for an inaccessible property.
 

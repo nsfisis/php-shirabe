@@ -402,5 +402,114 @@
         "funcNumArgs": false,
         "forwarded": false
     },
-    "properties": []
+    "properties": [
+        {
+            "name": "archiveManager",
+            "declaredIn": "Composer\\Composer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "ArchiveManager"
+        },
+        {
+            "name": "autoloadGenerator",
+            "declaredIn": "Composer\\Composer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "AutoloadGenerator"
+        },
+        {
+            "name": "config",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "Config"
+        },
+        {
+            "name": "downloadManager",
+            "declaredIn": "Composer\\Composer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "DownloadManager"
+        },
+        {
+            "name": "eventDispatcher",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "EventDispatcher"
+        },
+        {
+            "name": "global",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "installationManager",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "InstallationManager"
+        },
+        {
+            "name": "locker",
+            "declaredIn": "Composer\\Composer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "Locker"
+        },
+        {
+            "name": "loop",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "Loop"
+        },
+        {
+            "name": "package",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "RootPackageInterface"
+        },
+        {
+            "name": "pluginManager",
+            "declaredIn": "Composer\\Composer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "PluginManager"
+        },
+        {
+            "name": "repositoryManager",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "RepositoryManager"
+        }
+    ]
 }

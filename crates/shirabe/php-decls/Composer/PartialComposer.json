@@ -231,5 +231,69 @@
         "funcNumArgs": false,
         "forwarded": false
     },
-    "properties": []
+    "properties": [
+        {
+            "name": "config",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "Config"
+        },
+        {
+            "name": "eventDispatcher",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "EventDispatcher"
+        },
+        {
+            "name": "global",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "installationManager",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "InstallationManager"
+        },
+        {
+            "name": "loop",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "Loop"
+        },
+        {
+            "name": "package",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "RootPackageInterface"
+        },
+        {
+            "name": "repositoryManager",
+            "declaredIn": "Composer\\PartialComposer",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "RepositoryManager"
+        }
+    ]
 }

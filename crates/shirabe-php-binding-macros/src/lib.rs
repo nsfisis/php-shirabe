@@ -49,6 +49,12 @@ mod entity;
 /// counterpart may answer with null or an untyped value a non-`Option` Rust type cannot hold has
 /// to.
 ///
+/// On a struct, the attribute generates instead the property table of the PHP class: a child module
+/// `__php_properties_<struct>` whose `property(target, access)` answers `__get`, `__set`, `__isset`
+/// and `__unset` of each instance property the class itself declares from the field with the
+/// property's Rust name, and returns `None` for any other property. A field in a `PhpProp` can be
+/// assigned, and any other field only read. `#[php(skip)]` on a field leaves its property out.
+///
 /// The child module also holds `__php_params`: for each adapter, the PHP parameter types it
 /// decodes the arguments against, which `php_entity!` compares with what the stubs declare.
 #[proc_macro_attribute]
@@ -114,8 +120,9 @@ pub fn php_binding(
 /// * `handlers` names hand-written functions: `clone` answers `__clone`, `worker_method` the
 ///   methods only the worker runtime calls, `job` the job an `async fn` method's call starts, and
 ///   `properties: { name: path }` the property forwarders (`__get`, `__set`, `__isset`, `__unset`)
-///   of an instance property the classes declare; any other property is the "not available over
-///   RPC yet" error.
+///   of an instance property the classes declare, and `property_table` those of every other
+///   property it answers (`Some`), typically through the tables `#[php_binding]` generates for a
+///   struct; any other property is the "not available over RPC yet" error.
 ///
 /// For each class, the declaration generates the dispatch of the methods its stub forwards, its
 /// `Bindings`, and the `ForwardedClass` impl answering its constructor and static methods. A

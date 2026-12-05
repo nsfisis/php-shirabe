@@ -259,6 +259,24 @@
             "docType": "string[]"
         },
         {
+            "name": "context",
+            "declaredIn": "Composer\\Plugin\\PreFileDownloadEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "mixed"
+        },
+        {
+            "name": "customCacheKey",
+            "declaredIn": "Composer\\Plugin\\PreFileDownloadEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string|null"
+        },
+        {
             "name": "flags",
             "declaredIn": "Composer\\EventDispatcher\\Event",
             "visibility": "protected",
@@ -268,9 +286,54 @@
             "docType": "mixed[]"
         },
         {
+            "name": "httpDownloader",
+            "declaredIn": "Composer\\Plugin\\PreFileDownloadEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "HttpDownloader"
+        },
+        {
             "name": "name",
             "declaredIn": "Composer\\EventDispatcher\\Event",
             "visibility": "protected",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string"
+        },
+        {
+            "name": "processedUrl",
+            "declaredIn": "Composer\\Plugin\\PreFileDownloadEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "non-empty-string"
+        },
+        {
+            "name": "propagationStopped",
+            "declaredIn": "Composer\\EventDispatcher\\Event",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "transportOptions",
+            "declaredIn": "Composer\\Plugin\\PreFileDownloadEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "mixed[]"
+        },
+        {
+            "name": "type",
+            "declaredIn": "Composer\\Plugin\\PreFileDownloadEvent",
+            "visibility": "private",
             "static": false,
             "readonly": false,
             "type": null,

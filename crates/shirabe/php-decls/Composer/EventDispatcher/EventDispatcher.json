@@ -363,6 +363,15 @@
             "docType": "PartialComposer"
         },
         {
+            "name": "eventStack",
+            "declaredIn": "Composer\\EventDispatcher\\EventDispatcher",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "list<string>"
+        },
+        {
             "name": "io",
             "declaredIn": "Composer\\EventDispatcher\\EventDispatcher",
             "visibility": "protected",
@@ -390,6 +399,24 @@
             "docType": "?ClassLoader"
         },
         {
+            "name": "previousHash",
+            "declaredIn": "Composer\\EventDispatcher\\EventDispatcher",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string|null"
+        },
+        {
+            "name": "previousListeners",
+            "declaredIn": "Composer\\EventDispatcher\\EventDispatcher",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, true>"
+        },
+        {
             "name": "process",
             "declaredIn": "Composer\\EventDispatcher\\EventDispatcher",
             "visibility": "protected",
@@ -406,6 +433,15 @@
             "readonly": false,
             "type": null,
             "docType": "bool"
+        },
+        {
+            "name": "skipScripts",
+            "declaredIn": "Composer\\EventDispatcher\\EventDispatcher",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "list<string>"
         }
     ]
 }

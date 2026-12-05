@@ -350,6 +350,42 @@
     },
     "properties": [
         {
+            "name": "authConfigSource",
+            "declaredIn": "Composer\\Config",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "ConfigSourceInterface"
+        },
+        {
+            "name": "baseDir",
+            "declaredIn": "Composer\\Config",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?non-empty-string"
+        },
+        {
+            "name": "config",
+            "declaredIn": "Composer\\Config",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, mixed>"
+        },
+        {
+            "name": "configSource",
+            "declaredIn": "Composer\\Config",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "ConfigSourceInterface"
+        },
+        {
             "name": "defaultConfig",
             "declaredIn": "Composer\\Config",
             "visibility": "public",
@@ -366,6 +402,60 @@
             "readonly": false,
             "type": null,
             "docType": "array<string, mixed>"
+        },
+        {
+            "name": "localAuthConfigSource",
+            "declaredIn": "Composer\\Config",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "ConfigSourceInterface|null"
+        },
+        {
+            "name": "repositories",
+            "declaredIn": "Composer\\Config",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<int|string, mixed>"
+        },
+        {
+            "name": "sourceOfConfigValue",
+            "declaredIn": "Composer\\Config",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, string>"
+        },
+        {
+            "name": "sslVerifyWarnedHosts",
+            "declaredIn": "Composer\\Config",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, true>"
+        },
+        {
+            "name": "useEnvironment",
+            "declaredIn": "Composer\\Config",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "warnedHosts",
+            "declaredIn": "Composer\\Config",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, true>"
         }
     ]
 }

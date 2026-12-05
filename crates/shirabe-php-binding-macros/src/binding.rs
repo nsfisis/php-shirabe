@@ -133,6 +133,86 @@ fn take_attrs(
     Ok((method, decodes))
 }
 
+/// The property table of a struct standing for a PHP class.
+fn property_table(
+    args: &Args,
+    item: &mut syn::ItemStruct,
+) -> syn::Result<proc_macro2::TokenStream> {
+    let fqcn = args.fqcn.value();
+    let loaded = decls::load(&fqcn, args.fqcn.span())?;
+    let syn::Fields::Named(fields) = &mut item.fields else {
+        return Err(syn::Error::new(
+            item.ident.span(),
+            "#[php_binding] expects a struct with named fields",
+        ));
+    };
+    let mut arms = Vec::new();
+    for field in &mut fields.named {
+        let mut skip = false;
+        for attr in take_php(&mut field.attrs) {
+            attr.parse_nested_meta(|meta| {
+                if meta.path.is_ident("skip") {
+                    skip = true;
+                    Ok(())
+                } else {
+                    Err(meta.error("expected `skip`"))
+                }
+            })?;
+        }
+        let ident = field.ident.as_ref().expect("a named field has a name");
+        let rust_name = syn::ext::IdentExt::unraw(ident).to_string();
+        let Some(property) = loaded.decl.properties.iter().find(|property| {
+            !property.is_static
+                && property.declared_in == fqcn
+                && snake_case(&property.name) == rust_name
+        }) else {
+            if skip {
+                return Err(syn::Error::new(
+                    ident.span(),
+                    format!("{fqcn} declares no instance property this field stands for"),
+                ));
+            }
+            continue;
+        };
+        if skip {
+            continue;
+        }
+        let literal = syn::LitByteStr::new(property.name.as_bytes(), ident.span());
+        arms.push(quote::quote! {
+            #literal => ::core::option::Option::Some(
+                crate::php_worker::rpc::property::PropertyField::access(&target.#ident, access),
+            ),
+        });
+    }
+    let ident = &item.ident;
+    let module = decls::ident(
+        &format!("__php_properties_{}", snake_case(&ident.to_string())),
+        ident.span(),
+    )?;
+    let tracking = &loaded.tracking;
+    Ok(quote::quote! {
+        #[doc(hidden)]
+        pub(crate) mod #module {
+            use super::*;
+
+            #tracking
+
+            pub(crate) fn property(
+                target: &#ident,
+                access: &crate::php_worker::rpc::entity::PropertyAccess<'_>,
+            ) -> ::core::option::Option<
+                ::core::result::Result<::shirabe_php_rpc::RpcValue, ::shirabe_php_rpc::PhpThrow>,
+            > {
+                let name: &[u8] = access.name();
+                match name {
+                    #(#arms)*
+                    _ => ::core::option::Option::None,
+                }
+            }
+        }
+    })
+}
+
 fn take_php(attrs: &mut Vec<syn::Attribute>) -> Vec<syn::Attribute> {
     let (php, rest) = std::mem::take(attrs)
         .into_iter()
@@ -173,6 +253,9 @@ fn expand_item(
     item: &mut syn::Item,
 ) -> syn::Result<proc_macro2::TokenStream> {
     let args: Args = syn::parse2(attr)?;
+    if let syn::Item::Struct(item) = item {
+        return property_table(&args, item);
+    }
     let mut methods = Vec::new();
     let mut self_ty = None;
     let mut proxy_trait = None;
@@ -259,7 +342,7 @@ fn expand_item(
         _ => {
             return Err(syn::Error::new(
                 proc_macro2::Span::call_site(),
-                "#[php_binding] goes on a trait or an inherent impl",
+                "#[php_binding] goes on a trait, an inherent impl or a struct",
             ));
         }
     };

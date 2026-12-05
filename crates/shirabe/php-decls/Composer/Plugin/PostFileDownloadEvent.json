@@ -205,6 +205,33 @@
             "docType": "string[]"
         },
         {
+            "name": "checksum",
+            "declaredIn": "Composer\\Plugin\\PostFileDownloadEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string|null"
+        },
+        {
+            "name": "context",
+            "declaredIn": "Composer\\Plugin\\PostFileDownloadEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "mixed"
+        },
+        {
+            "name": "fileName",
+            "declaredIn": "Composer\\Plugin\\PostFileDownloadEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string"
+        },
+        {
             "name": "flags",
             "declaredIn": "Composer\\EventDispatcher\\Event",
             "visibility": "protected",
@@ -217,6 +244,33 @@
             "name": "name",
             "declaredIn": "Composer\\EventDispatcher\\Event",
             "visibility": "protected",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string"
+        },
+        {
+            "name": "propagationStopped",
+            "declaredIn": "Composer\\EventDispatcher\\Event",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "type",
+            "declaredIn": "Composer\\Plugin\\PostFileDownloadEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string"
+        },
+        {
+            "name": "url",
+            "declaredIn": "Composer\\Plugin\\PostFileDownloadEvent",
+            "visibility": "private",
             "static": false,
             "readonly": false,
             "type": null,

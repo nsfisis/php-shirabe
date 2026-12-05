@@ -278,5 +278,78 @@
         "funcNumArgs": false,
         "forwarded": false
     },
-    "properties": []
+    "properties": [
+        {
+            "name": "config",
+            "declaredIn": "Composer\\Repository\\RepositoryManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "Config"
+        },
+        {
+            "name": "eventDispatcher",
+            "declaredIn": "Composer\\Repository\\RepositoryManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?EventDispatcher"
+        },
+        {
+            "name": "httpDownloader",
+            "declaredIn": "Composer\\Repository\\RepositoryManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "HttpDownloader"
+        },
+        {
+            "name": "io",
+            "declaredIn": "Composer\\Repository\\RepositoryManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "IOInterface"
+        },
+        {
+            "name": "localRepository",
+            "declaredIn": "Composer\\Repository\\RepositoryManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "InstalledRepositoryInterface"
+        },
+        {
+            "name": "process",
+            "declaredIn": "Composer\\Repository\\RepositoryManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "ProcessExecutor"
+        },
+        {
+            "name": "repositories",
+            "declaredIn": "Composer\\Repository\\RepositoryManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "list<RepositoryInterface>"
+        },
+        {
+            "name": "repositoryClasses",
+            "declaredIn": "Composer\\Repository\\RepositoryManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, class-string<RepositoryInterface>>"
+        }
+    ]
 }

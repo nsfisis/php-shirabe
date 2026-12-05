@@ -287,6 +287,15 @@
     },
     "properties": [
         {
+            "name": "acceptableStabilities",
+            "declaredIn": "Composer\\Plugin\\PrePoolCreateEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, BasePackage::STABILITY_*>"
+        },
+        {
             "name": "args",
             "declaredIn": "Composer\\EventDispatcher\\Event",
             "visibility": "protected",
@@ -312,6 +321,78 @@
             "readonly": false,
             "type": null,
             "docType": "string"
+        },
+        {
+            "name": "packages",
+            "declaredIn": "Composer\\Plugin\\PrePoolCreateEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "BasePackage[]"
+        },
+        {
+            "name": "propagationStopped",
+            "declaredIn": "Composer\\EventDispatcher\\Event",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "repositories",
+            "declaredIn": "Composer\\Plugin\\PrePoolCreateEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "RepositoryInterface[]"
+        },
+        {
+            "name": "request",
+            "declaredIn": "Composer\\Plugin\\PrePoolCreateEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "Request"
+        },
+        {
+            "name": "rootAliases",
+            "declaredIn": "Composer\\Plugin\\PrePoolCreateEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, array<string, array{alias: string, alias_normalized: string}>>"
+        },
+        {
+            "name": "rootReferences",
+            "declaredIn": "Composer\\Plugin\\PrePoolCreateEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, string>"
+        },
+        {
+            "name": "stabilityFlags",
+            "declaredIn": "Composer\\Plugin\\PrePoolCreateEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, BasePackage::STABILITY_*>"
+        },
+        {
+            "name": "unacceptableFixedPackages",
+            "declaredIn": "Composer\\Plugin\\PrePoolCreateEvent",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "BasePackage[]"
         }
     ]
 }

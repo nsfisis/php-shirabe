@@ -436,5 +436,60 @@
         "funcNumArgs": false,
         "forwarded": false
     },
-    "properties": []
+    "properties": [
+        {
+            "name": "downloaders",
+            "declaredIn": "Composer\\Downloader\\DownloadManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, DownloaderInterface>"
+        },
+        {
+            "name": "filesystem",
+            "declaredIn": "Composer\\Downloader\\DownloadManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "Filesystem"
+        },
+        {
+            "name": "io",
+            "declaredIn": "Composer\\Downloader\\DownloadManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "IOInterface"
+        },
+        {
+            "name": "packagePreferences",
+            "declaredIn": "Composer\\Downloader\\DownloadManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "array<string, string>"
+        },
+        {
+            "name": "preferDist",
+            "declaredIn": "Composer\\Downloader\\DownloadManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "preferSource",
+            "declaredIn": "Composer\\Downloader\\DownloadManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        }
+    ]
 }
