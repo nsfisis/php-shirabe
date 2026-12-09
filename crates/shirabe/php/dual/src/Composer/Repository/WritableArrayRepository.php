@@ -35,7 +35,7 @@ class WritableArrayRepository extends ArrayRepository implements WritableReposit
      * @return bool|null true if dev requirements were installed, false if --no-dev was used, null if yet unknown
      */
     public function getDevMode()
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getDevMode', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getDevMode', []); } /*</shirabe>*/
         return $this->devMode;
     }
 
@@ -43,7 +43,7 @@ class WritableArrayRepository extends ArrayRepository implements WritableReposit
      * @inheritDoc
      */
     public function setDevPackageNames(array $devPackageNames)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setDevPackageNames', [$devPackageNames]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setDevPackageNames', [$devPackageNames]); } /*</shirabe>*/
         $this->devPackageNames = $devPackageNames;
     }
 
@@ -51,7 +51,7 @@ class WritableArrayRepository extends ArrayRepository implements WritableReposit
      * @inheritDoc
      */
     public function getDevPackageNames()
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getDevPackageNames', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getDevPackageNames', []); } /*</shirabe>*/
         return $this->devPackageNames;
     }
 
@@ -59,7 +59,7 @@ class WritableArrayRepository extends ArrayRepository implements WritableReposit
      * @inheritDoc
      */
     public function write(bool $devMode, InstallationManager $installationManager)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'write', [$devMode, $installationManager]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'write', [$devMode, $installationManager]); } /*</shirabe>*/
         $this->devMode = $devMode;
     }
 
@@ -67,7 +67,7 @@ class WritableArrayRepository extends ArrayRepository implements WritableReposit
      * @inheritDoc
      */
     public function reload()
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'reload', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'reload', []); } /*</shirabe>*/
         $this->devMode = null;
     }
 }

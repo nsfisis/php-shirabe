@@ -20,7 +20,7 @@ namespace Composer\Repository;
 class InstalledFilesystemRepository extends FilesystemRepository implements InstalledRepositoryInterface
 {
     public function getRepoName()
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getRepoName', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getRepoName', []); } /*</shirabe>*/
         return 'installed '.parent::getRepoName();
     }
 
@@ -28,7 +28,7 @@ class InstalledFilesystemRepository extends FilesystemRepository implements Inst
      * @inheritDoc
      */
     public function isFresh()
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'isFresh', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'isFresh', []); } /*</shirabe>*/
         return !$this->file->exists();
     }
 }

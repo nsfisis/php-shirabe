@@ -9,7 +9,7 @@ PHP worker boundary that can be derived mechanically:
 * the proxy stubs and guards the worker loads in place of Composer's own classes;
 * the sources of the dual classes, with their forwarding prologues (see
   [dual-mode-classes.md](./dual-mode-classes.md)), under `crates/shirabe/php/dual/`, and the list of
-  dual classes the worker's `Shirabe\Bridge` reads;
+  dual classes the worker's `Shirabe\DualClassRuntime` reads;
 * the list of by-value classes;
 * the PHP declarations the Rust bindings are generated from;
 * Rust tables naming what the hand-written Rust side has to provide.

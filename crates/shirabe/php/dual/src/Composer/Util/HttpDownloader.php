@@ -103,7 +103,7 @@ class HttpDownloader
      * @return Response
      */
     public function get(string $url, array $options = [])
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'get', [$url, $options]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'get', [$url, $options]); } /*</shirabe>*/
         if ('' === $url) {
             throw new \InvalidArgumentException('$url must not be an empty string');
         }
@@ -129,7 +129,7 @@ class HttpDownloader
      * @phpstan-return PromiseInterface<Response>
      */
     public function add(string $url, array $options = [])
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'add', [$url, $options]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'add', [$url, $options]); } /*</shirabe>*/
         if ('' === $url) {
             throw new \InvalidArgumentException('$url must not be an empty string');
         }
@@ -149,7 +149,7 @@ class HttpDownloader
      * @return Response
      */
     public function copy(string $url, string $to, array $options = [])
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'copy', [$url, $to, $options]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'copy', [$url, $to, $options]); } /*</shirabe>*/
         if ('' === $url) {
             throw new \InvalidArgumentException('$url must not be an empty string');
         }
@@ -171,7 +171,7 @@ class HttpDownloader
      * @phpstan-return PromiseInterface<Response>
      */
     public function addCopy(string $url, string $to, array $options = [])
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'addCopy', [$url, $to, $options]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'addCopy', [$url, $to, $options]); } /*</shirabe>*/
         if ('' === $url) {
             throw new \InvalidArgumentException('$url must not be an empty string');
         }
@@ -186,7 +186,7 @@ class HttpDownloader
      * @return mixed[] Options
      */
     public function getOptions()
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getOptions', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getOptions', []); } /*</shirabe>*/
         return $this->options;
     }
 
@@ -197,7 +197,7 @@ class HttpDownloader
      * @return void
      */
     public function setOptions(array $options)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setOptions', [$options]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setOptions', [$options]); } /*</shirabe>*/
         $this->options = array_replace_recursive($this->options, $options);
     }
 
@@ -358,7 +358,7 @@ class HttpDownloader
      * @return void
      */
     public function wait(?int $index = null)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'wait', [$index]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'wait', [$index]); } /*</shirabe>*/
         do {
             $jobCount = $this->countActiveJobs($index);
         } while ($jobCount);
@@ -368,7 +368,7 @@ class HttpDownloader
      * @internal
      */
     public function enableAsync(): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'enableAsync', []); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'enableAsync', []); return; } /*</shirabe>*/
         $this->allowAsync = true;
     }
 
@@ -379,7 +379,7 @@ class HttpDownloader
      * @return int      number of active (queued or started) jobs
      */
     public function countActiveJobs(?int $index = null): int
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'countActiveJobs', [$index]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'countActiveJobs', [$index]); } /*</shirabe>*/
         if ($this->runningJobs < $this->maxJobs) {
             foreach ($this->jobs as $job) {
                 if ($job['status'] === self::STATUS_QUEUED && $this->runningJobs < $this->maxJobs) {
@@ -548,4 +548,4 @@ class HttpDownloader
     {
         return \extension_loaded('curl') && \function_exists('curl_multi_exec') && \function_exists('curl_multi_init');
     }
-/*<shirabe>*/public function &__get($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::get($this, $name); } \Shirabe\Bridge::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::set($this, $name, $value); return; } \Shirabe\Bridge::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::isset($this, $name); } return !\Shirabe\Bridge::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::unset($this, $name); return; } \Shirabe\Bridge::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}
+/*<shirabe>*/public function &__get($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::get($this, $name); } \Shirabe\DualClassRuntime::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::set($this, $name, $value); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::isset($this, $name); } return !\Shirabe\DualClassRuntime::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::unset($this, $name); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}

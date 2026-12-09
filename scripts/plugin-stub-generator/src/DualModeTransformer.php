@@ -41,10 +41,10 @@ final class DualModeTransformer
      * inaccessible property, and reproduce what PHP does without them.
      */
     private const HOOKS =
-        'public function &__get($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::get($this, $name); } \Shirabe\Bridge::checkAccess($this, $name); $value = $this->$name; return $value; } '
-            . 'public function __set($name, $value) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::set($this, $name, $value); return; } \Shirabe\Bridge::checkAccess($this, $name); $this->$name = $value; } '
-            . 'public function __isset($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::isset($this, $name); } return !\Shirabe\Bridge::declares($this, $name) && isset($this->$name); } '
-            . 'public function __unset($name) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::unset($this, $name); return; } \Shirabe\Bridge::checkAccess($this, $name); unset($this->$name); }';
+        'public function &__get($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::get($this, $name); } \Shirabe\DualClassRuntime::checkAccess($this, $name); $value = $this->$name; return $value; } '
+            . 'public function __set($name, $value) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::set($this, $name, $value); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); $this->$name = $value; } '
+            . 'public function __isset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::isset($this, $name); } return !\Shirabe\DualClassRuntime::declares($this, $name) && isset($this->$name); } '
+            . 'public function __unset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::unset($this, $name); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); unset($this->$name); }';
 
     /**
      * The methods that answer in the worker on a proxy too, with the prologue that does it.
@@ -52,7 +52,7 @@ final class DualModeTransformer
      * the Rust-side Loop drives.
      */
     public const LOCAL_PROLOGUES = [
-        'Composer\\PartialComposer::getLoop' => 'if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\LoopRegistry::loopFor($this, \Shirabe\Bridge::entityId($this), function () { return \Shirabe\Bridge::call($this, \'__shirabe_loop_services\', []); }); } ',
+        'Composer\\PartialComposer::getLoop' => 'if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\LoopRegistry::loopFor($this, \Shirabe\DualClassRuntime::entityId($this), function () { return \Shirabe\DualClassRuntime::call($this, \'__shirabe_loop_services\', []); }); } ',
     ];
 
     /** Removes every insertion from a transformed file. */
@@ -137,7 +137,7 @@ final class DualModeTransformer
                 }
             }
             if ($lname === '__destruct') {
-                $prologue = 'if (\Shirabe\Bridge::isProxy($this)) { return; }';
+                $prologue = 'if (\Shirabe\DualClassRuntime::isProxy($this)) { return; }';
             } elseif (str_starts_with($lname, '__') && $lname !== '__tostring') {
                 $errors[] = "$where is a magic method the prologue does not forward yet";
                 continue;
@@ -211,7 +211,7 @@ final class DualModeTransformer
             $args[] = $param->variadic ? "...$var" : ($param->byRef ? "&$var" : $var);
         }
         $call =
-            '\Shirabe\Bridge::call($this, '
+            '\Shirabe\DualClassRuntime::call($this, '
             . var_export($method->name->toString(), true)
             . ', ['
             . implode(', ', $args)
@@ -228,6 +228,6 @@ final class DualModeTransformer
             default => "return $call;",
         };
 
-        return 'if (\Shirabe\Bridge::isProxy($this)) { ' . $forward . ' } ';
+        return 'if (\Shirabe\DualClassRuntime::isProxy($this)) { ' . $forward . ' } ';
     }
 }

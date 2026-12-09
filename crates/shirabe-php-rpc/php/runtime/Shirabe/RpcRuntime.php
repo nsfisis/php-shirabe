@@ -110,7 +110,7 @@ final class RpcRuntime
             // below.
         }
         if (is_object($value)) {
-            $entityId = Bridge::entityId($value);
+            $entityId = DualClassRuntime::entityId($value);
             if ($entityId !== null) {
                 return new Rpc\RustEntityHandle($entityId, get_class($value));
             }
@@ -146,8 +146,8 @@ final class RpcRuntime
     public static function fromRpcValue($value)
     {
         if ($value instanceof Rpc\RustEntityHandle) {
-            if (Bridge::isDual($value->class)) {
-                return Bridge::proxyFor($value->entityId, $value->class);
+            if (DualClassRuntime::isDual($value->class)) {
+                return DualClassRuntime::proxyFor($value->entityId, $value->class);
             }
             return RustStubRegistry::stubFor($value->entityId, $value->class);
         }
@@ -229,7 +229,7 @@ final class RpcRuntime
      */
     private static function request(int $tag, array $fields, ?array &$outParams = null)
     {
-        Bridge::atBoundary();
+        DualClassRuntime::beforeLeavingWorker();
         $corrId = self::$nextCorrId;
         self::$nextCorrId += 2;
         self::writeFrame($tag, $corrId, serialize($fields));
@@ -331,10 +331,10 @@ final class RpcRuntime
     {
         try {
             $result = $handler();
-            Bridge::atBoundary();
+            DualClassRuntime::beforeLeavingWorker();
             self::writeFrame(self::TAG_RETURN, $corrId, serialize([self::toRpcValue($result), []]));
         } catch (\Throwable $e) {
-            Bridge::atBoundary();
+            DualClassRuntime::beforeLeavingWorker();
             self::writeFrame(self::TAG_THROW, $corrId, serialize(self::toRpcValue(ThrowableRecord::fromThrowable($e))));
         }
     }

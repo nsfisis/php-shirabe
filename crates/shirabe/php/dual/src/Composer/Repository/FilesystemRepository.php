@@ -65,7 +65,7 @@ class FilesystemRepository extends WritableArrayRepository
      * @return bool|null true if dev requirements were installed, false if --no-dev was used, null if yet unknown
      */
     public function getDevMode()
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getDevMode', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getDevMode', []); } /*</shirabe>*/
         return $this->devMode;
     }
 
@@ -110,7 +110,7 @@ class FilesystemRepository extends WritableArrayRepository
     }
 
     public function reload()
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'reload', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'reload', []); } /*</shirabe>*/
         $this->packages = null;
         $this->initialize();
     }
@@ -119,7 +119,7 @@ class FilesystemRepository extends WritableArrayRepository
      * Writes writable repository.
      */
     public function write(bool $devMode, InstallationManager $installationManager)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'write', [$devMode, $installationManager]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'write', [$devMode, $installationManager]); } /*</shirabe>*/
         $data = ['packages' => [], 'dev' => $devMode, 'dev-package-names' => []];
         $dumper = new ArrayDumper();
 

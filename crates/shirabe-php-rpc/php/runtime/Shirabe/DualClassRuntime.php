@@ -14,18 +14,18 @@ namespace Shirabe;
  * `__get` is held in a slot, which in-place changes (`$proxy->list[] = $x`) and references write
  * to; the slots are written back and dropped whenever control leaves the worker.
  */
-final class Bridge
+final class DualClassRuntime
 {
     public const MODE_HOOK = 'hook';
 
     /** @var array<string, string> the dual classes, with their mode */
-    public static array $classes = [];
+    public static array $modes = [];
 
     /** @var array<int, array{\WeakReference, int}> spl_object_id => (proxy, Rust entity id) */
-    private static array $proxies = [];
+    private static array $proxiesByObjectId = [];
 
     /** @var array<int, array{\WeakReference, int}> Rust entity id => (proxy, spl_object_id) */
-    private static array $entities = [];
+    private static array $proxiesByEntityId = [];
 
     /** @var array<int, array<string, mixed>> spl_object_id => property => value */
     private static array $slots = [];
@@ -35,7 +35,7 @@ final class Bridge
 
     public static function isDual(string $class): bool
     {
-        return isset(self::$classes[$class]);
+        return isset(self::$modes[$class]);
     }
 
     public static function isProxy(object $object): bool
@@ -46,7 +46,7 @@ final class Bridge
     /** The Rust entity a proxy stands for, or null for an instance that is not one. */
     public static function entityId(object $object): ?int
     {
-        $entry = self::$proxies[spl_object_id($object)] ?? null;
+        $entry = self::$proxiesByObjectId[spl_object_id($object)] ?? null;
         if ($entry === null || $entry[0]->get() !== $object) {
             return null;
         }
@@ -57,14 +57,14 @@ final class Bridge
     /** The proxy standing for a Rust entity, made the first time the entity crosses. */
     public static function proxyFor(int $entityId, string $class): object
     {
-        $existing = self::$entities[$entityId][0] ?? null;
+        $existing = self::$proxiesByEntityId[$entityId][0] ?? null;
         if ($existing !== null) {
             $proxy = $existing->get();
             if ($proxy !== null) {
                 return $proxy;
             }
         }
-        $mode = self::$classes[$class] ?? null;
+        $mode = self::$modes[$class] ?? null;
         if ($mode !== self::MODE_HOOK) {
             throw new \LogicException("{$class} is not a dual class");
         }
@@ -87,8 +87,8 @@ final class Bridge
         }
         $id = spl_object_id($proxy);
         $reference = \WeakReference::create($proxy);
-        self::$proxies[$id] = [$reference, $entityId];
-        self::$entities[$entityId] = [$reference, $id];
+        self::$proxiesByObjectId[$id] = [$reference, $entityId];
+        self::$proxiesByEntityId[$entityId] = [$reference, $id];
 
         return $proxy;
     }
@@ -161,7 +161,7 @@ final class Bridge
     /** Whether the class of an object declares an instance property of this name. */
     public static function declares(object $object, string $name): bool
     {
-        return self::declared($object, $name) !== null;
+        return self::declaredProperty($object, $name) !== null;
     }
 
     /**
@@ -171,7 +171,7 @@ final class Bridge
      */
     public static function checkAccess(object $object, string $name): void
     {
-        $property = self::declared($object, $name);
+        $property = self::declaredProperty($object, $name);
         if ($property === null) {
             return;
         }
@@ -184,7 +184,7 @@ final class Bridge
      * drops every slot, since the Rust side may change the properties behind them, and releases
      * the entities whose proxies are gone.
      */
-    public static function atBoundary(): void
+    public static function beforeLeavingWorker(): void
     {
         if (self::$slots !== []) {
             $slots = self::$slots;
@@ -192,7 +192,7 @@ final class Bridge
             self::$slots = [];
             self::$slotOrigins = [];
             foreach ($slots as $id => $values) {
-                $entry = self::$proxies[$id] ?? null;
+                $entry = self::$proxiesByObjectId[$id] ?? null;
                 if ($entry === null || $entry[0]->get() === null) {
                     continue;
                 }
@@ -203,11 +203,11 @@ final class Bridge
                 }
             }
         }
-        foreach (self::$entities as $entityId => [$reference, $id]) {
+        foreach (self::$proxiesByEntityId as $entityId => [$reference, $id]) {
             if ($reference->get() === null) {
-                unset(self::$entities[$entityId]);
-                if ((self::$proxies[$id][1] ?? null) === $entityId) {
-                    unset(self::$proxies[$id]);
+                unset(self::$proxiesByEntityId[$entityId]);
+                if ((self::$proxiesByObjectId[$id][1] ?? null) === $entityId) {
+                    unset(self::$proxiesByObjectId[$id]);
                 }
                 RpcRuntime::notifyReleaseHandle($entityId);
             }
@@ -224,7 +224,7 @@ final class Bridge
         return $entityId;
     }
 
-    private static function declared(object $object, string $name): ?\ReflectionProperty
+    private static function declaredProperty(object $object, string $name): ?\ReflectionProperty
     {
         $class = new \ReflectionClass($object);
         if (!$class->hasProperty($name)) {

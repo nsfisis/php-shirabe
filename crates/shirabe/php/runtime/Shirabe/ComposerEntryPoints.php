@@ -32,7 +32,7 @@ final class ComposerEntryPoints
     public static function register(): void
     {
         ByValueObject::$classes = ByValueClasses::CLASSES;
-        Bridge::$classes = DualClasses::MODES;
+        DualClassRuntime::$modes = DualClasses::MODES;
         ThrowableRecord::$properties = self::THROWABLE_PROPERTIES;
         RpcRuntime::$promiseRegistry = new PromiseRegistry();
     }

@@ -108,52 +108,52 @@ class Composer extends PartialComposer
     private $archiveManager;
 
     public function setLocker(Locker $locker): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'setLocker', [$locker]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'setLocker', [$locker]); return; } /*</shirabe>*/
         $this->locker = $locker;
     }
 
     public function getLocker(): Locker
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getLocker', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getLocker', []); } /*</shirabe>*/
         return $this->locker;
     }
 
     public function setDownloadManager(DownloadManager $manager): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'setDownloadManager', [$manager]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'setDownloadManager', [$manager]); return; } /*</shirabe>*/
         $this->downloadManager = $manager;
     }
 
     public function getDownloadManager(): DownloadManager
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getDownloadManager', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getDownloadManager', []); } /*</shirabe>*/
         return $this->downloadManager;
     }
 
     public function setArchiveManager(ArchiveManager $manager): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'setArchiveManager', [$manager]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'setArchiveManager', [$manager]); return; } /*</shirabe>*/
         $this->archiveManager = $manager;
     }
 
     public function getArchiveManager(): ArchiveManager
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getArchiveManager', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getArchiveManager', []); } /*</shirabe>*/
         return $this->archiveManager;
     }
 
     public function setPluginManager(PluginManager $manager): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'setPluginManager', [$manager]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'setPluginManager', [$manager]); return; } /*</shirabe>*/
         $this->pluginManager = $manager;
     }
 
     public function getPluginManager(): PluginManager
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getPluginManager', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getPluginManager', []); } /*</shirabe>*/
         return $this->pluginManager;
     }
 
     public function setAutoloadGenerator(AutoloadGenerator $autoloadGenerator): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'setAutoloadGenerator', [$autoloadGenerator]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'setAutoloadGenerator', [$autoloadGenerator]); return; } /*</shirabe>*/
         $this->autoloadGenerator = $autoloadGenerator;
     }
 
     public function getAutoloadGenerator(): AutoloadGenerator
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getAutoloadGenerator', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getAutoloadGenerator', []); } /*</shirabe>*/
         return $this->autoloadGenerator;
     }
 }

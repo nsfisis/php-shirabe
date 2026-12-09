@@ -62,7 +62,7 @@ class InstallationManager
     }
 
     public function reset(): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'reset', []); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'reset', []); return; } /*</shirabe>*/
         $this->notifiablePackages = [];
         FileDownloader::$downloadMetadata = [];
     }
@@ -73,7 +73,7 @@ class InstallationManager
      * @param InstallerInterface $installer installer instance
      */
     public function addInstaller(InstallerInterface $installer): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'addInstaller', [$installer]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'addInstaller', [$installer]); return; } /*</shirabe>*/
         array_unshift($this->installers, $installer);
         $this->cache = [];
     }
@@ -84,7 +84,7 @@ class InstallationManager
      * @param InstallerInterface $installer installer instance
      */
     public function removeInstaller(InstallerInterface $installer): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'removeInstaller', [$installer]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'removeInstaller', [$installer]); return; } /*</shirabe>*/
         if (false !== ($key = array_search($installer, $this->installers, true))) {
             array_splice($this->installers, $key, 1);
             $this->cache = [];
@@ -99,7 +99,7 @@ class InstallationManager
      * code is ever executed.
      */
     public function disablePlugins(): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'disablePlugins', []); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'disablePlugins', []); return; } /*</shirabe>*/
         foreach ($this->installers as $i => $installer) {
             if (!$installer instanceof PluginInstaller) {
                 continue;
@@ -117,7 +117,7 @@ class InstallationManager
      * @throws \InvalidArgumentException if installer for provided type is not registered
      */
     public function getInstaller(string $type): InstallerInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getInstaller', [$type]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getInstaller', [$type]); } /*</shirabe>*/
         $type = strtolower($type);
 
         if (isset($this->cache[$type])) {
@@ -140,7 +140,7 @@ class InstallationManager
      * @param PackageInterface             $package package instance
      */
     public function isPackageInstalled(InstalledRepositoryInterface $repo, PackageInterface $package): bool
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'isPackageInstalled', [$repo, $package]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'isPackageInstalled', [$repo, $package]); } /*</shirabe>*/
         if ($package instanceof AliasPackage) {
             return $repo->hasPackage($package) && $this->isPackageInstalled($repo, $package->getAliasOf());
         }
@@ -155,7 +155,7 @@ class InstallationManager
      * @param PackageInterface $package Package instance
      */
     public function ensureBinariesPresence(PackageInterface $package): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'ensureBinariesPresence', [$package]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'ensureBinariesPresence', [$package]); return; } /*</shirabe>*/
         try {
             $installer = $this->getInstaller($package->getType());
         } catch (\InvalidArgumentException $e) {
@@ -179,7 +179,7 @@ class InstallationManager
      * @param bool                         $downloadOnly whether to only download packages
      */
     public function execute(InstalledRepositoryInterface $repo, array $operations, bool $devMode = true, bool $runScripts = true, bool $downloadOnly = false): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'execute', [$repo, $operations, $devMode, $runScripts, $downloadOnly]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'execute', [$repo, $operations, $devMode, $runScripts, $downloadOnly]); return; } /*</shirabe>*/
         /** @var array<callable(): ?PromiseInterface<void|null>> $cleanupPromises */
         $cleanupPromises = [];
 
@@ -447,7 +447,7 @@ class InstallationManager
      * @phpstan-return PromiseInterface<void|null>|null
      */
     public function download(PackageInterface $package): ?PromiseInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'download', [$package]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'download', [$package]); } /*</shirabe>*/
         $installer = $this->getInstaller($package->getType());
         $promise = $installer->cleanup("install", $package);
 
@@ -462,7 +462,7 @@ class InstallationManager
      * @phpstan-return PromiseInterface<void|null>|null
      */
     public function install(InstalledRepositoryInterface $repo, InstallOperation $operation): ?PromiseInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'install', [$repo, $operation]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'install', [$repo, $operation]); } /*</shirabe>*/
         $package = $operation->getPackage();
         $installer = $this->getInstaller($package->getType());
         $promise = $installer->install($repo, $package);
@@ -479,7 +479,7 @@ class InstallationManager
      * @phpstan-return PromiseInterface<void|null>|null
      */
     public function update(InstalledRepositoryInterface $repo, UpdateOperation $operation): ?PromiseInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'update', [$repo, $operation]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'update', [$repo, $operation]); } /*</shirabe>*/
         $initial = $operation->getInitialPackage();
         $target = $operation->getTargetPackage();
 
@@ -518,7 +518,7 @@ class InstallationManager
      * @phpstan-return PromiseInterface<void|null>|null
      */
     public function uninstall(InstalledRepositoryInterface $repo, UninstallOperation $operation): ?PromiseInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'uninstall', [$repo, $operation]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'uninstall', [$repo, $operation]); } /*</shirabe>*/
         $package = $operation->getPackage();
         $installer = $this->getInstaller($package->getType());
 
@@ -532,7 +532,7 @@ class InstallationManager
      * @param MarkAliasInstalledOperation  $operation operation instance
      */
     public function markAliasInstalled(InstalledRepositoryInterface $repo, MarkAliasInstalledOperation $operation): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'markAliasInstalled', [$repo, $operation]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'markAliasInstalled', [$repo, $operation]); return; } /*</shirabe>*/
         $package = $operation->getPackage();
 
         if (!$repo->hasPackage($package)) {
@@ -547,7 +547,7 @@ class InstallationManager
      * @param MarkAliasUninstalledOperation $operation operation instance
      */
     public function markAliasUninstalled(InstalledRepositoryInterface $repo, MarkAliasUninstalledOperation $operation): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'markAliasUninstalled', [$repo, $operation]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'markAliasUninstalled', [$repo, $operation]); return; } /*</shirabe>*/
         $package = $operation->getPackage();
 
         $repo->removePackage($package);
@@ -559,19 +559,19 @@ class InstallationManager
      * @return string|null absolute path to install to, which does not end with a slash, or null if the package does not have anything installed on disk
      */
     public function getInstallPath(PackageInterface $package): ?string
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getInstallPath', [$package]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getInstallPath', [$package]); } /*</shirabe>*/
         $installer = $this->getInstaller($package->getType());
 
         return $installer->getInstallPath($package);
     }
 
     public function setOutputProgress(bool $outputProgress): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'setOutputProgress', [$outputProgress]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'setOutputProgress', [$outputProgress]); return; } /*</shirabe>*/
         $this->outputProgress = $outputProgress;
     }
 
     public function notifyInstalls(IOInterface $io): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'notifyInstalls', [$io]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'notifyInstalls', [$io]); return; } /*</shirabe>*/
         $promises = [];
 
         try {
@@ -670,4 +670,4 @@ class InstallationManager
             $this->loop->wait($promises);
         }
     }
-/*<shirabe>*/public function &__get($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::get($this, $name); } \Shirabe\Bridge::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::set($this, $name, $value); return; } \Shirabe\Bridge::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::isset($this, $name); } return !\Shirabe\Bridge::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::unset($this, $name); return; } \Shirabe\Bridge::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}
+/*<shirabe>*/public function &__get($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::get($this, $name); } \Shirabe\DualClassRuntime::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::set($this, $name, $value); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::isset($this, $name); } return !\Shirabe\DualClassRuntime::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::unset($this, $name); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}

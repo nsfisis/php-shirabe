@@ -28,7 +28,7 @@ trait CanonicalPackagesTrait
      * @return PackageInterface[]
      */
     public function getCanonicalPackages()
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getCanonicalPackages', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getCanonicalPackages', []); } /*</shirabe>*/
         $packages = $this->getPackages();
 
         // get at most one package of each name, preferring non-aliased ones

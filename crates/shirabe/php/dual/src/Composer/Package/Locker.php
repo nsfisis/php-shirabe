@@ -77,7 +77,7 @@ class Locker
      * @internal
      */
     public function getJsonFile(): JsonFile
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getJsonFile', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getJsonFile', []); } /*</shirabe>*/
         return $this->lockFile;
     }
 
@@ -122,7 +122,7 @@ class Locker
      * Checks whether locker has been locked (lockfile found).
      */
     public function isLocked(): bool
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'isLocked', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'isLocked', []); } /*</shirabe>*/
         if (!$this->virtualFileWritten && !$this->lockFile->exists()) {
             return false;
         }
@@ -136,7 +136,7 @@ class Locker
      * Checks whether the lock file is still up to date with the current hash
      */
     public function isFresh(): bool
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'isFresh', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'isFresh', []); } /*</shirabe>*/
         $lock = $this->lockFile->read();
 
         if (!empty($lock['content-hash'])) {
@@ -160,7 +160,7 @@ class Locker
      * @throws \RuntimeException
      */
     public function getLockedRepository(bool $withDevReqs = false): LockArrayRepository
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getLockedRepository', [$withDevReqs]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getLockedRepository', [$withDevReqs]); } /*</shirabe>*/
         $lockData = $this->getLockData();
         $packages = new LockArrayRepository();
 
@@ -209,7 +209,7 @@ class Locker
      * @return string[] Names of dependencies installed through require-dev
      */
     public function getDevPackageNames(): array
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getDevPackageNames', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getDevPackageNames', []); } /*</shirabe>*/
         $names = [];
         $lockData = $this->getLockData();
         if (isset($lockData['packages-dev'])) {
@@ -228,7 +228,7 @@ class Locker
      * @return Link[]
      */
     public function getPlatformRequirements(bool $withDevReqs = false): array
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getPlatformRequirements', [$withDevReqs]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getPlatformRequirements', [$withDevReqs]); } /*</shirabe>*/
         $lockData = $this->getLockData();
         $requirements = [];
 
@@ -259,7 +259,7 @@ class Locker
      * @return key-of<BasePackage::STABILITIES>
      */
     public function getMinimumStability(): string
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getMinimumStability', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getMinimumStability', []); } /*</shirabe>*/
         $lockData = $this->getLockData();
 
         return $lockData['minimum-stability'] ?? 'stable';
@@ -269,14 +269,14 @@ class Locker
      * @return array<string, string>
      */
     public function getStabilityFlags(): array
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getStabilityFlags', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getStabilityFlags', []); } /*</shirabe>*/
         $lockData = $this->getLockData();
 
         return $lockData['stability-flags'] ?? [];
     }
 
     public function getPreferStable(): ?bool
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getPreferStable', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getPreferStable', []); } /*</shirabe>*/
         $lockData = $this->getLockData();
 
         // return null if not set to allow caller logic to choose the
@@ -285,7 +285,7 @@ class Locker
     }
 
     public function getPreferLowest(): ?bool
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getPreferLowest', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getPreferLowest', []); } /*</shirabe>*/
         $lockData = $this->getLockData();
 
         // return null if not set to allow caller logic to choose the
@@ -297,7 +297,7 @@ class Locker
      * @return array<string, string>
      */
     public function getPlatformOverrides(): array
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getPlatformOverrides', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getPlatformOverrides', []); } /*</shirabe>*/
         $lockData = $this->getLockData();
 
         return $lockData['platform-overrides'] ?? [];
@@ -309,7 +309,7 @@ class Locker
      * @phpstan-return list<array{package: string, version: string, alias: string, alias_normalized: string}>
      */
     public function getAliases(): array
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getAliases', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getAliases', []); } /*</shirabe>*/
         $lockData = $this->getLockData();
 
         return $lockData['aliases'] ?? [];
@@ -319,7 +319,7 @@ class Locker
      * @return string
      */
     public function getPluginApi()
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getPluginApi', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getPluginApi', []); } /*</shirabe>*/
         $lockData = $this->getLockData();
 
         return $lockData['plugin-api-version'] ?? '1.1.0';
@@ -329,7 +329,7 @@ class Locker
      * @return array<string, mixed>
      */
     public function getLockData(): array
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getLockData', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getLockData', []); } /*</shirabe>*/
         if (null !== $this->lockDataCache) {
             return $this->lockDataCache;
         }
@@ -356,7 +356,7 @@ class Locker
      * @phpstan-param list<array{package: string, version: string, alias: string, alias_normalized: string}> $aliases
      */
     public function setLockData(array $packages, ?array $devPackages, array $platformReqs, array $platformDevReqs, array $aliases, string $minimumStability, array $stabilityFlags, bool $preferStable, bool $preferLowest, array $platformOverrides, bool $write = true): bool
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setLockData', [$packages, $devPackages, $platformReqs, $platformDevReqs, $aliases, $minimumStability, $stabilityFlags, $preferStable, $preferLowest, $platformOverrides, $write]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setLockData', [$packages, $devPackages, $platformReqs, $platformDevReqs, $aliases, $minimumStability, $stabilityFlags, $preferStable, $preferLowest, $platformOverrides, $write]); } /*</shirabe>*/
         // keep old default branch names normalized to DEFAULT_BRANCH_ALIAS for BC as that is how Composer 1 outputs the lock file
         // when loading the lock file the version is anyway ignored in Composer 2, so it has no adverse effect
         $aliases = array_map(static function ($alias): array {
@@ -427,7 +427,7 @@ class Locker
      * @param (callable(array<string, mixed>): array<string, mixed>)|null $dataProcessor Receives the lock data and can process it before it gets written to disk
      */
     public function updateHash(JsonFile $composerJson, ?callable $dataProcessor = null): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'updateHash', [$composerJson, $dataProcessor]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'updateHash', [$composerJson, $dataProcessor]); return; } /*</shirabe>*/
         $contents = file_get_contents($composerJson->getPath());
         if (false === $contents) {
             throw new \RuntimeException('Unable to read '.$composerJson->getPath().' contents to update the lock file hash.');
@@ -578,7 +578,7 @@ class Locker
      * @return array<string>
      */
     public function getMissingRequirementInfo(RootPackageInterface $package, bool $includeDev): array
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getMissingRequirementInfo', [$package, $includeDev]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getMissingRequirementInfo', [$package, $includeDev]); } /*</shirabe>*/
         $missingRequirementInfo = [];
         $missingRequirements = false;
         $sets = [['repo' => $this->getLockedRepository(false), 'method' => 'getRequires', 'description' => 'Required']];
@@ -630,4 +630,4 @@ class Locker
 
         return $missingRequirementInfo;
     }
-/*<shirabe>*/public function &__get($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::get($this, $name); } \Shirabe\Bridge::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::set($this, $name, $value); return; } \Shirabe\Bridge::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::isset($this, $name); } return !\Shirabe\Bridge::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::unset($this, $name); return; } \Shirabe\Bridge::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}
+/*<shirabe>*/public function &__get($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::get($this, $name); } \Shirabe\DualClassRuntime::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::set($this, $name, $value); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::isset($this, $name); } return !\Shirabe\DualClassRuntime::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::unset($this, $name); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}

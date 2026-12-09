@@ -50,7 +50,7 @@ class ArrayRepository implements RepositoryInterface
     }
 
     public function getRepoName()
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getRepoName', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getRepoName', []); } /*</shirabe>*/
         return 'array repo (defining '.$this->count().' package'.($this->count() > 1 ? 's' : '').')';
     }
 
@@ -58,7 +58,7 @@ class ArrayRepository implements RepositoryInterface
      * @inheritDoc
      */
     public function loadPackages(array $packageNameMap, array $acceptableStabilities, array $stabilityFlags, array $alreadyLoaded = [])
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'loadPackages', [$packageNameMap, $acceptableStabilities, $stabilityFlags, $alreadyLoaded]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'loadPackages', [$packageNameMap, $acceptableStabilities, $stabilityFlags, $alreadyLoaded]); } /*</shirabe>*/
         $packages = $this->getPackages();
 
         $result = [];
@@ -98,7 +98,7 @@ class ArrayRepository implements RepositoryInterface
      * @inheritDoc
      */
     public function findPackage(string $name, $constraint)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'findPackage', [$name, $constraint]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'findPackage', [$name, $constraint]); } /*</shirabe>*/
         $name = strtolower($name);
 
         if (!$constraint instanceof ConstraintInterface) {
@@ -122,7 +122,7 @@ class ArrayRepository implements RepositoryInterface
      * @inheritDoc
      */
     public function findPackages(string $name, $constraint = null)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'findPackages', [$name, $constraint]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'findPackages', [$name, $constraint]); } /*</shirabe>*/
         // normalize name
         $name = strtolower($name);
         $packages = [];
@@ -147,7 +147,7 @@ class ArrayRepository implements RepositoryInterface
      * @inheritDoc
      */
     public function search(string $query, int $mode = 0, ?string $type = null)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'search', [$query, $mode, $type]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'search', [$query, $mode, $type]); } /*</shirabe>*/
         if ($mode === self::SEARCH_FULLTEXT) {
             $regex = '{(?:'.implode('|', Preg::split('{\s+}', preg_quote($query))).')}i';
         } else {
@@ -196,7 +196,7 @@ class ArrayRepository implements RepositoryInterface
      * @inheritDoc
      */
     public function hasPackage(PackageInterface $package)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'hasPackage', [$package]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'hasPackage', [$package]); } /*</shirabe>*/
         if ($this->packageMap === null) {
             $this->packageMap = [];
             foreach ($this->getPackages() as $repoPackage) {
@@ -213,7 +213,7 @@ class ArrayRepository implements RepositoryInterface
      * @return void
      */
     public function addPackage(PackageInterface $package)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'addPackage', [$package]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'addPackage', [$package]); } /*</shirabe>*/
         if (!$package instanceof BasePackage) {
             throw new \InvalidArgumentException('Only subclasses of BasePackage are supported');
         }
@@ -238,7 +238,7 @@ class ArrayRepository implements RepositoryInterface
      * @inheritDoc
      */
     public function getProviders(string $packageName)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getProviders', [$packageName]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getProviders', [$packageName]); } /*</shirabe>*/
         $result = [];
 
         foreach ($this->getPackages() as $candidate) {
@@ -284,7 +284,7 @@ class ArrayRepository implements RepositoryInterface
      * @return void
      */
     public function removePackage(PackageInterface $package)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'removePackage', [$package]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'removePackage', [$package]); } /*</shirabe>*/
         $packageId = $package->getUniqueName();
 
         foreach ($this->getPackages() as $key => $repoPackage) {
@@ -303,7 +303,7 @@ class ArrayRepository implements RepositoryInterface
      * @inheritDoc
      */
     public function getPackages()
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getPackages', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getPackages', []); } /*</shirabe>*/
         if (null === $this->packages) {
             $this->initialize();
         }
@@ -321,7 +321,7 @@ class ArrayRepository implements RepositoryInterface
      * @return 0|positive-int Number of packages
      */
     public function count(): int
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'count', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'count', []); } /*</shirabe>*/
         if (null === $this->packages) {
             $this->initialize();
         }
@@ -338,4 +338,4 @@ class ArrayRepository implements RepositoryInterface
     {
         $this->packages = [];
     }
-/*<shirabe>*/public function &__get($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::get($this, $name); } \Shirabe\Bridge::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::set($this, $name, $value); return; } \Shirabe\Bridge::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::isset($this, $name); } return !\Shirabe\Bridge::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::unset($this, $name); return; } \Shirabe\Bridge::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}
+/*<shirabe>*/public function &__get($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::get($this, $name); } \Shirabe\DualClassRuntime::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::set($this, $name, $value); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::isset($this, $name); } return !\Shirabe\DualClassRuntime::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::unset($this, $name); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}

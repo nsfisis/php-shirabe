@@ -24,7 +24,7 @@ class LockArrayRepository extends ArrayRepository
     use CanonicalPackagesTrait;
 
     public function getRepoName(): string
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getRepoName', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getRepoName', []); } /*</shirabe>*/
         return 'lock repo';
     }
 }

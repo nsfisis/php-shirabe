@@ -152,37 +152,37 @@ class Config
      * @param non-empty-string|null $baseDir
      */
     public function setBaseDir(?string $baseDir): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'setBaseDir', [$baseDir]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'setBaseDir', [$baseDir]); return; } /*</shirabe>*/
         $this->baseDir = $baseDir;
     }
 
     public function setConfigSource(ConfigSourceInterface $source): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'setConfigSource', [$source]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'setConfigSource', [$source]); return; } /*</shirabe>*/
         $this->configSource = $source;
     }
 
     public function getConfigSource(): ConfigSourceInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getConfigSource', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getConfigSource', []); } /*</shirabe>*/
         return $this->configSource;
     }
 
     public function setAuthConfigSource(ConfigSourceInterface $source): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'setAuthConfigSource', [$source]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'setAuthConfigSource', [$source]); return; } /*</shirabe>*/
         $this->authConfigSource = $source;
     }
 
     public function getAuthConfigSource(): ConfigSourceInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getAuthConfigSource', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getAuthConfigSource', []); } /*</shirabe>*/
         return $this->authConfigSource;
     }
 
     public function setLocalAuthConfigSource(ConfigSourceInterface $source): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'setLocalAuthConfigSource', [$source]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'setLocalAuthConfigSource', [$source]); return; } /*</shirabe>*/
         $this->localAuthConfigSource = $source;
     }
 
     public function getLocalAuthConfigSource(): ?ConfigSourceInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getLocalAuthConfigSource', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getLocalAuthConfigSource', []); } /*</shirabe>*/
         return $this->localAuthConfigSource;
     }
 
@@ -192,7 +192,7 @@ class Config
      * @param array{config?: array<string, mixed>, repositories?: array<mixed>} $config
      */
     public function merge(array $config, string $source = self::SOURCE_UNKNOWN): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'merge', [$config, $source]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'merge', [$config, $source]); return; } /*</shirabe>*/
         // override defaults with given config
         if (!empty($config['config']) && is_array($config['config'])) {
             foreach ($config['config'] as $key => $val) {
@@ -288,7 +288,7 @@ class Config
      * @return array<int|string, mixed>
      */
     public function getRepositories(): array
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getRepositories', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getRepositories', []); } /*</shirabe>*/
         return $this->repositories;
     }
 
@@ -301,7 +301,7 @@ class Config
      * @return mixed
      */
     public function get(string $key, int $flags = 0)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'get', [$key, $flags]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'get', [$key, $flags]); } /*</shirabe>*/
         switch ($key) {
             // strings/paths with env var and {$refs} support
             case 'vendor-dir':
@@ -497,7 +497,7 @@ class Config
      * @return array<string, mixed[]>
      */
     public function all(int $flags = 0): array
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'all', [$flags]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'all', [$flags]); } /*</shirabe>*/
         $all = [
             'repositories' => $this->getRepositories(),
         ];
@@ -509,7 +509,7 @@ class Config
     }
 
     public function getSourceOfValue(string $key): string
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getSourceOfValue', [$key]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getSourceOfValue', [$key]); } /*</shirabe>*/
         $this->get($key);
 
         return $this->sourceOfConfigValue[$key] ?? self::SOURCE_UNKNOWN;
@@ -533,7 +533,7 @@ class Config
      * @return array<string, mixed[]>
      */
     public function raw(): array
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'raw', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'raw', []); } /*</shirabe>*/
         return [
             'repositories' => $this->getRepositories(),
             'config' => $this->config,
@@ -544,7 +544,7 @@ class Config
      * Checks whether a setting exists
      */
     public function has(string $key): bool
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'has', [$key]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'has', [$key]); } /*</shirabe>*/
         return array_key_exists($key, $this->config);
     }
 
@@ -615,7 +615,7 @@ class Config
      * @param mixed[]     $repoOptions
      */
     public function prohibitUrlByConfig(string $url, ?IOInterface $io = null, array $repoOptions = []): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'prohibitUrlByConfig', [$url, $io, $repoOptions]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'prohibitUrlByConfig', [$url, $io, $repoOptions]); return; } /*</shirabe>*/
         // Return right away if the URL is malformed or custom (see issue #5173), but only for non-HTTP(S) URLs
         if (false === filter_var($url, FILTER_VALIDATE_URL) && !Preg::isMatch('{^https?://}', $url)) {
             return;
@@ -678,4 +678,4 @@ class Config
         // Override global timeout set earlier by environment or config
         ProcessExecutor::setTimeout(0);
     }
-/*<shirabe>*/public function &__get($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::get($this, $name); } \Shirabe\Bridge::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::set($this, $name, $value); return; } \Shirabe\Bridge::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::isset($this, $name); } return !\Shirabe\Bridge::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::unset($this, $name); return; } \Shirabe\Bridge::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}
+/*<shirabe>*/public function &__get($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::get($this, $name); } \Shirabe\DualClassRuntime::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::set($this, $name, $value); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::isset($this, $name); } return !\Shirabe\DualClassRuntime::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::unset($this, $name); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}

@@ -99,7 +99,7 @@ class AutoloadGenerator
      * @return void
      */
     public function setDevMode(bool $devMode = true)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setDevMode', [$devMode]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setDevMode', [$devMode]); } /*</shirabe>*/
         $this->devMode = $devMode;
     }
 
@@ -109,7 +109,7 @@ class AutoloadGenerator
      * @return void
      */
     public function setClassMapAuthoritative(bool $classMapAuthoritative)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setClassMapAuthoritative', [$classMapAuthoritative]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setClassMapAuthoritative', [$classMapAuthoritative]); } /*</shirabe>*/
         $this->classMapAuthoritative = $classMapAuthoritative;
     }
 
@@ -119,7 +119,7 @@ class AutoloadGenerator
      * @return void
      */
     public function setApcu(bool $apcu, ?string $apcuPrefix = null)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setApcu', [$apcu, $apcuPrefix]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setApcu', [$apcu, $apcuPrefix]); } /*</shirabe>*/
         $this->apcu = $apcu;
         $this->apcuPrefix = $apcuPrefix;
     }
@@ -130,7 +130,7 @@ class AutoloadGenerator
      * @return void
      */
     public function setRunScripts(bool $runScripts = true)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setRunScripts', [$runScripts]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setRunScripts', [$runScripts]); } /*</shirabe>*/
         $this->runScripts = $runScripts;
     }
 
@@ -138,7 +138,7 @@ class AutoloadGenerator
      * Whether to run in drymode or not
      */
     public function setDryRun(bool $dryRun = true): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'setDryRun', [$dryRun]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'setDryRun', [$dryRun]); return; } /*</shirabe>*/
         $this->dryRun = $dryRun;
     }
 
@@ -155,7 +155,7 @@ class AutoloadGenerator
      * @deprecated use setPlatformRequirementFilter instead
      */
     public function setIgnorePlatformRequirements($ignorePlatformReqs)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setIgnorePlatformRequirements', [$ignorePlatformReqs]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setIgnorePlatformRequirements', [$ignorePlatformReqs]); } /*</shirabe>*/
         trigger_error('AutoloadGenerator::setIgnorePlatformRequirements is deprecated since Composer 2.2, use setPlatformRequirementFilter instead.', E_USER_DEPRECATED);
 
         $this->setPlatformRequirementFilter(PlatformRequirementFilterFactory::fromBoolOrList($ignorePlatformReqs));
@@ -165,7 +165,7 @@ class AutoloadGenerator
      * @return void
      */
     public function setPlatformRequirementFilter(PlatformRequirementFilterInterface $platformRequirementFilter)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setPlatformRequirementFilter', [$platformRequirementFilter]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setPlatformRequirementFilter', [$platformRequirementFilter]); } /*</shirabe>*/
         $this->platformRequirementFilter = $platformRequirementFilter;
     }
 
@@ -175,7 +175,7 @@ class AutoloadGenerator
      * @throws \RuntimeException
      */
     public function dump(Config $config, InstalledRepositoryInterface $localRepo, RootPackageInterface $rootPackage, InstallationManager $installationManager, string $targetDir, bool $scanPsrPackages = false, ?string $suffix = null, ?Locker $locker = null, bool $strictAmbiguous = false)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'dump', [$config, $localRepo, $rootPackage, $installationManager, $targetDir, $scanPsrPackages, $suffix, $locker, $strictAmbiguous]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'dump', [$config, $localRepo, $rootPackage, $installationManager, $targetDir, $scanPsrPackages, $suffix, $locker, $strictAmbiguous]); } /*</shirabe>*/
         if ($this->classMapAuthoritative) {
             // Force scanPsrPackages when classmap is authoritative
             $scanPsrPackages = true;
@@ -525,7 +525,7 @@ EOF;
      * @return non-empty-array<int, array{0: PackageInterface, 1: string|null}>
      */
     public function buildPackageMap(InstallationManager $installationManager, PackageInterface $rootPackage, array $packages)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'buildPackageMap', [$installationManager, $rootPackage, $packages]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'buildPackageMap', [$installationManager, $rootPackage, $packages]); } /*</shirabe>*/
         // build package => install path map
         $packageMap = [[$rootPackage, '']];
 
@@ -580,7 +580,7 @@ EOF;
      * }
      */
     public function parseAutoloads(array $packageMap, PackageInterface $rootPackage, $filteredDevPackages = false)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'parseAutoloads', [$packageMap, $rootPackage, $filteredDevPackages]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'parseAutoloads', [$packageMap, $rootPackage, $filteredDevPackages]); } /*</shirabe>*/
         $rootPackageMap = array_shift($packageMap);
         if (is_array($filteredDevPackages)) {
             $packageMap = array_filter($packageMap, static function ($item) use ($filteredDevPackages): bool {
@@ -623,7 +623,7 @@ EOF;
      * @return ClassLoader
      */
     public function createLoader(array $autoloads, ?string $vendorDir = null)
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'createLoader', [$autoloads, $vendorDir]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'createLoader', [$autoloads, $vendorDir]); } /*</shirabe>*/
         $loader = new ClassLoader($vendorDir);
 
         if (isset($autoloads['psr-0'])) {
@@ -1423,7 +1423,7 @@ INITIALIZER;
 
         return $sortedPackageMap;
     }
-/*<shirabe>*/public function &__get($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::get($this, $name); } \Shirabe\Bridge::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::set($this, $name, $value); return; } \Shirabe\Bridge::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::isset($this, $name); } return !\Shirabe\Bridge::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::unset($this, $name); return; } \Shirabe\Bridge::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}
+/*<shirabe>*/public function &__get($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::get($this, $name); } \Shirabe\DualClassRuntime::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::set($this, $name, $value); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::isset($this, $name); } return !\Shirabe\DualClassRuntime::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::unset($this, $name); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}
 
 function composerRequire(string $fileIdentifier, string $file): void
 {

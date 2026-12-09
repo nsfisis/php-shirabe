@@ -59,7 +59,7 @@ class DownloadManager
      * @param  bool            $preferSource prefer downloading from source
      */
     public function setPreferSource(bool $preferSource): self
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setPreferSource', [$preferSource]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setPreferSource', [$preferSource]); } /*</shirabe>*/
         $this->preferSource = $preferSource;
 
         return $this;
@@ -71,7 +71,7 @@ class DownloadManager
      * @param  bool            $preferDist prefer downloading from dist
      */
     public function setPreferDist(bool $preferDist): self
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setPreferDist', [$preferDist]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setPreferDist', [$preferDist]); } /*</shirabe>*/
         $this->preferDist = $preferDist;
 
         return $this;
@@ -83,7 +83,7 @@ class DownloadManager
      * @param array<string, string> $preferences array of preferences by package patterns
      */
     public function setPreferences(array $preferences): self
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setPreferences', [$preferences]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setPreferences', [$preferences]); } /*</shirabe>*/
         $this->packagePreferences = $preferences;
 
         return $this;
@@ -96,7 +96,7 @@ class DownloadManager
      * @param  DownloaderInterface $downloader downloader instance
      */
     public function setDownloader(string $type, DownloaderInterface $downloader): self
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setDownloader', [$type, $downloader]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setDownloader', [$type, $downloader]); } /*</shirabe>*/
         $type = strtolower($type);
         $this->downloaders[$type] = $downloader;
 
@@ -110,7 +110,7 @@ class DownloadManager
      * @throws \InvalidArgumentException if downloader for provided type is not registered
      */
     public function getDownloader(string $type): DownloaderInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getDownloader', [$type]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getDownloader', [$type]); } /*</shirabe>*/
         $type = strtolower($type);
         if (!isset($this->downloaders[$type])) {
             throw new \InvalidArgumentException(sprintf('Unknown downloader type: %s. Available types: %s.', $type, implode(', ', array_keys($this->downloaders))));
@@ -128,7 +128,7 @@ class DownloadManager
      *                                           wrong type
      */
     public function getDownloaderForPackage(PackageInterface $package): ?DownloaderInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getDownloaderForPackage', [$package]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getDownloaderForPackage', [$package]); } /*</shirabe>*/
         $installationSource = $package->getInstallationSource();
 
         if ('metapackage' === $package->getType()) {
@@ -159,7 +159,7 @@ class DownloadManager
     }
 
     public function getDownloaderType(DownloaderInterface $downloader): string
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getDownloaderType', [$downloader]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getDownloaderType', [$downloader]); } /*</shirabe>*/
         return array_search($downloader, $this->downloaders);
     }
 
@@ -175,7 +175,7 @@ class DownloadManager
      * @throws \RuntimeException
      */
     public function download(PackageInterface $package, string $targetDir, ?PackageInterface $prevPackage = null): PromiseInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'download', [$package, $targetDir, $prevPackage]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'download', [$package, $targetDir, $prevPackage]); } /*</shirabe>*/
         $targetDir = $this->normalizeTargetDir($targetDir);
         $this->filesystem->ensureDirectoryExists(dirname($targetDir));
 
@@ -240,7 +240,7 @@ class DownloadManager
      * @phpstan-return PromiseInterface<void|null>
      */
     public function prepare(string $type, PackageInterface $package, string $targetDir, ?PackageInterface $prevPackage = null): PromiseInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'prepare', [$type, $package, $targetDir, $prevPackage]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'prepare', [$type, $package, $targetDir, $prevPackage]); } /*</shirabe>*/
         $targetDir = $this->normalizeTargetDir($targetDir);
         $downloader = $this->getDownloaderForPackage($package);
         if ($downloader) {
@@ -261,7 +261,7 @@ class DownloadManager
      * @throws \RuntimeException
      */
     public function install(PackageInterface $package, string $targetDir): PromiseInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'install', [$package, $targetDir]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'install', [$package, $targetDir]); } /*</shirabe>*/
         $targetDir = $this->normalizeTargetDir($targetDir);
         $downloader = $this->getDownloaderForPackage($package);
         if ($downloader) {
@@ -282,7 +282,7 @@ class DownloadManager
      * @throws \InvalidArgumentException if initial package is not installed
      */
     public function update(PackageInterface $initial, PackageInterface $target, string $targetDir): PromiseInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'update', [$initial, $target, $targetDir]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'update', [$initial, $target, $targetDir]); } /*</shirabe>*/
         $targetDir = $this->normalizeTargetDir($targetDir);
         $downloader = $this->getDownloaderForPackage($target);
         $initialDownloader = $this->getDownloaderForPackage($initial);
@@ -330,7 +330,7 @@ class DownloadManager
      * @phpstan-return PromiseInterface<void|null>
      */
     public function remove(PackageInterface $package, string $targetDir): PromiseInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'remove', [$package, $targetDir]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'remove', [$package, $targetDir]); } /*</shirabe>*/
         $targetDir = $this->normalizeTargetDir($targetDir);
         $downloader = $this->getDownloaderForPackage($package);
         if ($downloader) {
@@ -350,7 +350,7 @@ class DownloadManager
      * @phpstan-return PromiseInterface<void|null>
      */
     public function cleanup(string $type, PackageInterface $package, string $targetDir, ?PackageInterface $prevPackage = null): PromiseInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'cleanup', [$type, $package, $targetDir, $prevPackage]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'cleanup', [$type, $package, $targetDir, $prevPackage]); } /*</shirabe>*/
         $targetDir = $this->normalizeTargetDir($targetDir);
         $downloader = $this->getDownloaderForPackage($package);
         if ($downloader) {
@@ -439,4 +439,4 @@ class DownloadManager
 
         return rtrim($dir, '\\/');
     }
-/*<shirabe>*/public function &__get($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::get($this, $name); } \Shirabe\Bridge::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::set($this, $name, $value); return; } \Shirabe\Bridge::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::isset($this, $name); } return !\Shirabe\Bridge::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::unset($this, $name); return; } \Shirabe\Bridge::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}
+/*<shirabe>*/public function &__get($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::get($this, $name); } \Shirabe\DualClassRuntime::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::set($this, $name, $value); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::isset($this, $name); } return !\Shirabe\DualClassRuntime::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::unset($this, $name); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}

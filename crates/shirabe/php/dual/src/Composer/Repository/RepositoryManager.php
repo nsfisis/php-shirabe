@@ -61,7 +61,7 @@ class RepositoryManager
      * @param string|\Composer\Semver\Constraint\ConstraintInterface $constraint package version or version constraint to match against
      */
     public function findPackage(string $name, $constraint): ?PackageInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'findPackage', [$name, $constraint]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'findPackage', [$name, $constraint]); } /*</shirabe>*/
         foreach ($this->repositories as $repository) {
             /** @var RepositoryInterface $repository */
             if ($package = $repository->findPackage($name, $constraint)) {
@@ -81,7 +81,7 @@ class RepositoryManager
      * @return PackageInterface[]
      */
     public function findPackages(string $name, $constraint): array
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'findPackages', [$name, $constraint]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'findPackages', [$name, $constraint]); } /*</shirabe>*/
         $packages = [];
 
         foreach ($this->getRepositories() as $repository) {
@@ -97,7 +97,7 @@ class RepositoryManager
      * @param RepositoryInterface $repository repository instance
      */
     public function addRepository(RepositoryInterface $repository): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'addRepository', [$repository]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'addRepository', [$repository]); return; } /*</shirabe>*/
         $this->repositories[] = $repository;
     }
 
@@ -109,7 +109,7 @@ class RepositoryManager
      * @param RepositoryInterface $repository repository instance
      */
     public function prependRepository(RepositoryInterface $repository): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'prependRepository', [$repository]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'prependRepository', [$repository]); return; } /*</shirabe>*/
         array_unshift($this->repositories, $repository);
     }
 
@@ -122,7 +122,7 @@ class RepositoryManager
      * @throws \InvalidArgumentException if repository for provided type is not registered
      */
     public function createRepository(string $type, array $config, ?string $name = null): RepositoryInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'createRepository', [$type, $config, $name]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'createRepository', [$type, $config, $name]); } /*</shirabe>*/
         if (!isset($this->repositoryClasses[$type])) {
             throw new \InvalidArgumentException('Repository type is not registered: '.$type);
         }
@@ -154,7 +154,7 @@ class RepositoryManager
      * @param class-string<RepositoryInterface> $class class name of the repo implementation
      */
     public function setRepositoryClass(string $type, $class): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'setRepositoryClass', [$type, $class]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'setRepositoryClass', [$type, $class]); return; } /*</shirabe>*/
         $this->repositoryClasses[$type] = $class;
     }
 
@@ -164,7 +164,7 @@ class RepositoryManager
      * @return RepositoryInterface[]
      */
     public function getRepositories(): array
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getRepositories', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getRepositories', []); } /*</shirabe>*/
         return $this->repositories;
     }
 
@@ -174,7 +174,7 @@ class RepositoryManager
      * @param InstalledRepositoryInterface $repository repository instance
      */
     public function setLocalRepository(InstalledRepositoryInterface $repository): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'setLocalRepository', [$repository]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'setLocalRepository', [$repository]); return; } /*</shirabe>*/
         $this->localRepository = $repository;
     }
 
@@ -182,7 +182,7 @@ class RepositoryManager
      * Returns local repository for the project.
      */
     public function getLocalRepository(): InstalledRepositoryInterface
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'getLocalRepository', []); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'getLocalRepository', []); } /*</shirabe>*/
         return $this->localRepository;
     }
-/*<shirabe>*/public function &__get($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::get($this, $name); } \Shirabe\Bridge::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::set($this, $name, $value); return; } \Shirabe\Bridge::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::isset($this, $name); } return !\Shirabe\Bridge::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::unset($this, $name); return; } \Shirabe\Bridge::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}
+/*<shirabe>*/public function &__get($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::get($this, $name); } \Shirabe\DualClassRuntime::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::set($this, $name, $value); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::isset($this, $name); } return !\Shirabe\DualClassRuntime::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::unset($this, $name); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}

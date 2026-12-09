@@ -30,7 +30,7 @@ with these insertions:
   prologue that forwards the call when `$this` is a proxy:
 
   ```php
-  /*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'm', [$a, &$b, ...$c]); } /*</shirabe>*/
+  /*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'm', [$a, &$b, ...$c]); } /*</shirabe>*/
   ```
 
   A `void` method returns nothing after the call. A by-ref parameter is passed by reference and
@@ -60,9 +60,9 @@ they are reached only from a subclass's method that runs in the worker.
 
 ## Proxies
 
-`Shirabe\Bridge` (in `shirabe-php-rpc`) keeps the table of proxies: which instance stands for which
-Rust entity. The table is keyed by `spl_object_id` and checked through a `WeakReference`, so a proxy
-carries no property its class does not declare.
+`Shirabe\DualClassRuntime` (in `shirabe-php-rpc`) keeps the table of proxies: which instance stands
+for which Rust entity. The table is keyed by `spl_object_id` and checked through a `WeakReference`,
+so a proxy carries no property its class does not declare.
 
 * A Rust entity of a dual class arrives in the worker as a proxy, made the first time the entity
   crosses with `ReflectionClass::newInstanceWithoutConstructor()`. The same entity always arrives as
@@ -71,7 +71,7 @@ carries no property its class does not declare.
   as a PHP entity handle like any other PHP object.
 * `new` always makes a real instance. A plugin's subclass of a dual class is always real, and runs
   the real code of its parent.
-* When control leaves the worker, `Bridge` looks for proxies that are gone and sends a
+* When control leaves the worker, `DualClassRuntime` looks for proxies that are gone and sends a
   `ReleaseHandle` for each.
 
 ## Properties
@@ -106,8 +106,8 @@ the adapter cross back as the PHP object it wraps.
 
 ## Differences from upstream
 
-* Stack traces of exceptions thrown on the Rust side show the `Bridge` frames, and plugin code that
-  reads the source of a dual class sees the insertions.
+* Stack traces of exceptions thrown on the Rust side show the `DualClassRuntime` frames, and plugin
+  code that reads the source of a dual class sees the insertions.
 * Proxies do not support `clone`, `serialize()`, `var_dump()`, `(array)`, `get_object_vars()`,
   `foreach` over the object, or `==`: these do not go through the property hooks, and see a proxy
   with no properties.

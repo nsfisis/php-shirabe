@@ -100,7 +100,7 @@ class EventDispatcher
      * @return $this
      */
     public function setRunScripts(bool $runScripts = true): self
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'setRunScripts', [$runScripts]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'setRunScripts', [$runScripts]); } /*</shirabe>*/
         $this->runScripts = $runScripts;
 
         return $this;
@@ -115,7 +115,7 @@ class EventDispatcher
      *                          value is changed to 1, anything else to 0
      */
     public function dispatch(?string $eventName, ?Event $event = null): int
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'dispatch', [$eventName, $event]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'dispatch', [$eventName, $event]); } /*</shirabe>*/
         if (null === $event) {
             if (null === $eventName) {
                 throw new \InvalidArgumentException('If no $event is passed in to '.__METHOD__.' you have to pass in an $eventName, got null.');
@@ -136,7 +136,7 @@ class EventDispatcher
      *                                              value is changed to 1, anything else to 0
      */
     public function dispatchScript(string $eventName, bool $devMode = false, array $additionalArgs = [], array $flags = []): int
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'dispatchScript', [$eventName, $devMode, $additionalArgs, $flags]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'dispatchScript', [$eventName, $devMode, $additionalArgs, $flags]); } /*</shirabe>*/
         assert($this->composer instanceof Composer, new \LogicException('This should only be reached with a fully loaded Composer'));
 
         return $this->doDispatch(new ScriptEvent($eventName, $this->composer, $this->io, $devMode, $additionalArgs, $flags));
@@ -155,7 +155,7 @@ class EventDispatcher
      *             value is changed to 1, anything else to 0
      */
     public function dispatchPackageEvent(string $eventName, bool $devMode, RepositoryInterface $localRepo, array $operations, OperationInterface $operation): int
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'dispatchPackageEvent', [$eventName, $devMode, $localRepo, $operations, $operation]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'dispatchPackageEvent', [$eventName, $devMode, $localRepo, $operations, $operation]); } /*</shirabe>*/
         assert($this->composer instanceof Composer, new \LogicException('This should only be reached with a fully loaded Composer'));
 
         return $this->doDispatch(new PackageEvent($eventName, $this->composer, $this->io, $devMode, $localRepo, $operations, $operation));
@@ -173,7 +173,7 @@ class EventDispatcher
      *             value is changed to 1, anything else to 0
      */
     public function dispatchInstallerEvent(string $eventName, bool $devMode, bool $executeOperations, Transaction $transaction): int
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'dispatchInstallerEvent', [$eventName, $devMode, $executeOperations, $transaction]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'dispatchInstallerEvent', [$eventName, $devMode, $executeOperations, $transaction]); } /*</shirabe>*/
         assert($this->composer instanceof Composer, new \LogicException('This should only be reached with a fully loaded Composer'));
 
         return $this->doDispatch(new InstallerEvent($eventName, $this->composer, $this->io, $devMode, $executeOperations, $transaction));
@@ -535,7 +535,7 @@ class EventDispatcher
      * @param int             $priority  A higher value represents a higher priority
      */
     public function addListener(string $eventName, $listener, int $priority = 0): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'addListener', [$eventName, $listener, $priority]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'addListener', [$eventName, $listener, $priority]); return; } /*</shirabe>*/
         $this->listeners[$eventName][$priority][] = $listener;
     }
 
@@ -543,7 +543,7 @@ class EventDispatcher
      * @param callable|object $listener A callable or an object instance for which all listeners should be removed
      */
     public function removeListener($listener): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'removeListener', [$listener]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'removeListener', [$listener]); return; } /*</shirabe>*/
         foreach ($this->listeners as $eventName => $priorities) {
             foreach ($priorities as $priority => $listeners) {
                 foreach ($listeners as $index => $candidate) {
@@ -561,7 +561,7 @@ class EventDispatcher
      * @see EventSubscriberInterface
      */
     public function addSubscriber(EventSubscriberInterface $subscriber): void
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::call($this, 'addSubscriber', [$subscriber]); return; } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::call($this, 'addSubscriber', [$subscriber]); return; } /*</shirabe>*/
         foreach ($subscriber->getSubscribedEvents() as $eventName => $params) {
             if (is_string($params)) {
                 $this->addListener($eventName, [$subscriber, $params]);
@@ -599,7 +599,7 @@ class EventDispatcher
      * Checks if an event has listeners registered
      */
     public function hasEventListeners(Event $event): bool
-    {/*<shirabe>*/if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::call($this, 'hasEventListeners', [$event]); } /*</shirabe>*/
+    {/*<shirabe>*/if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::call($this, 'hasEventListeners', [$event]); } /*</shirabe>*/
         $listeners = $this->getListeners($event);
 
         return count($listeners) > 0;
@@ -772,4 +772,4 @@ class EventDispatcher
         $this->loader = $generator->createLoader($map, $this->composer->getConfig()->get('vendor-dir'));
         $this->loader->register(false);
     }
-/*<shirabe>*/public function &__get($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::get($this, $name); } \Shirabe\Bridge::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::set($this, $name, $value); return; } \Shirabe\Bridge::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\Bridge::isProxy($this)) { return \Shirabe\Bridge::isset($this, $name); } return !\Shirabe\Bridge::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\Bridge::isProxy($this)) { \Shirabe\Bridge::unset($this, $name); return; } \Shirabe\Bridge::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}
+/*<shirabe>*/public function &__get($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::get($this, $name); } \Shirabe\DualClassRuntime::checkAccess($this, $name); $value = $this->$name; return $value; } public function __set($name, $value) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::set($this, $name, $value); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); $this->$name = $value; } public function __isset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { return \Shirabe\DualClassRuntime::isset($this, $name); } return !\Shirabe\DualClassRuntime::declares($this, $name) && isset($this->$name); } public function __unset($name) { if (\Shirabe\DualClassRuntime::isProxy($this)) { \Shirabe\DualClassRuntime::unset($this, $name); return; } \Shirabe\DualClassRuntime::checkAccess($this, $name); unset($this->$name); } /*</shirabe>*/}
