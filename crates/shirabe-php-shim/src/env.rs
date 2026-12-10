@@ -92,6 +92,39 @@ pub fn env_mutations_since(cursor: usize) -> (usize, Vec<EnvMutation>) {
     (mutations.len(), mutations[cursor..].to_vec())
 }
 
+/// Applies, in order, the writes a separate PHP runtime made to its own environment storages, and
+/// records them like any other write, so a third runtime is told about them as well. Answers the
+/// positions they take in the record: the runtime that made them has no need to be told.
+///
+/// # Panics
+///
+/// If a write to the process environment names a variable `putenv()` cannot set.
+///
+/// # Safety
+///
+/// The same as for [`putenv`].
+pub unsafe fn apply_env_mutations(mutations: Vec<EnvMutation>) -> std::ops::Range<usize> {
+    for mutation in &mutations {
+        let key = &mutation.key;
+        match mutation.storage {
+            EnvStorageKind::Process => match &mutation.value {
+                Some(value) => unsafe { std::env::set_var(key, value) },
+                None => unsafe { std::env::remove_var(key) },
+            },
+            EnvStorageKind::Env => PHP_ENV.lock().unwrap().apply(key, mutation.value.as_ref()),
+            EnvStorageKind::Server => PHP_SERVER
+                .lock()
+                .unwrap()
+                .0
+                .apply(key, mutation.value.as_ref()),
+        }
+    }
+    let mut recorded = ENV_MUTATIONS.lock().unwrap();
+    let start = recorded.len();
+    recorded.extend(mutations);
+    start..recorded.len()
+}
+
 pub struct Superglobal {
     storage: EnvStorageKind,
     vars: indexmap::IndexMap<std::ffi::OsString, std::ffi::OsString>,
@@ -121,6 +154,17 @@ impl Superglobal {
     pub fn clear<K: AsRef<std::ffi::OsStr>>(&mut self, key: K) {
         record(self.storage, key.as_ref(), None);
         self.vars.shift_remove(key.as_ref());
+    }
+
+    fn apply(&mut self, key: &std::ffi::OsStr, value: Option<&std::ffi::OsString>) {
+        match value {
+            Some(value) => {
+                self.vars.insert(key.to_os_string(), value.clone());
+            }
+            None => {
+                self.vars.shift_remove(key);
+            }
+        }
     }
 }
 
@@ -156,13 +200,11 @@ impl SuperglobalServer {
 
 /// PHP superglobal $_SERVER. $_SERVER is a snapshot at startup. Modifying it does not affect the
 /// real environment variables, while putenv() does.
-/// TODO(php-runtime): a write PHP code makes to its own $_SERVER is not reflected back here.
 pub static PHP_SERVER: std::sync::LazyLock<std::sync::Mutex<SuperglobalServer>> =
     std::sync::LazyLock::new(|| std::sync::Mutex::new(SuperglobalServer::from_env_vars()));
 
 /// PHP superglobal $_ENV. $_ENV is a snapshot at startup. Modifying it does not affect the real
 /// environment variables, while putenv() does.
-/// TODO(php-runtime): a write PHP code makes to its own $_ENV is not reflected back here.
 pub static PHP_ENV: std::sync::LazyLock<std::sync::Mutex<Superglobal>> =
     std::sync::LazyLock::new(|| {
         std::sync::Mutex::new(Superglobal::from_env_vars(EnvStorageKind::Env))

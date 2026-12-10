@@ -83,6 +83,19 @@ final class RpcRuntime
         }
     }
 
+    /**
+     * Writes a frame of a call or its answer, preceded by the `SyncGlobalState` frame that carries
+     * the changes the worker made to its global state since the last one it sent, if any.
+     */
+    private static function send(int $tag, int $corrId, string $payload): void
+    {
+        $changes = GlobalState::takeChanges();
+        if ($changes !== null) {
+            self::writeFrame(self::TAG_SYNC_GLOBAL_STATE, 0, serialize($changes));
+        }
+        self::writeFrame($tag, $corrId, $payload);
+    }
+
     public static function notifyReleaseHandle(int $entityId): void
     {
         if (self::$shuttingDown) {
@@ -233,7 +246,7 @@ final class RpcRuntime
         DualClassRuntime::beforeLeavingWorker();
         $corrId = self::$nextCorrId;
         self::$nextCorrId += 2;
-        self::writeFrame($tag, $corrId, serialize($fields));
+        self::send($tag, $corrId, serialize($fields));
         while (true) {
             $frame = self::readFrame();
             if ($frame === null) {
@@ -337,10 +350,10 @@ final class RpcRuntime
         try {
             $result = $handler();
             DualClassRuntime::beforeLeavingWorker();
-            self::writeFrame(self::TAG_RETURN, $corrId, serialize([self::toRpcValue($result), []]));
+            self::send(self::TAG_RETURN, $corrId, serialize([self::toRpcValue($result), []]));
         } catch (\Throwable $e) {
             DualClassRuntime::beforeLeavingWorker();
-            self::writeFrame(self::TAG_THROW, $corrId, serialize(self::toRpcValue(ThrowableRecord::fromThrowable($e))));
+            self::send(self::TAG_THROW, $corrId, serialize(self::toRpcValue(ThrowableRecord::fromThrowable($e))));
         }
     }
 

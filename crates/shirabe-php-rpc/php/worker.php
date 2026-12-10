@@ -61,5 +61,6 @@ if (PHP_INT_SIZE !== 8) {
         }
     }
     \Shirabe\RpcRuntime::$dispatch = $dispatch;
+    \Shirabe\GlobalState::snapshot();
     \Shirabe\RpcRuntime::serveForever();
 })($argv);

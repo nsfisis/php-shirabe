@@ -1,8 +1,8 @@
 use crate::frame::Frame;
-use crate::session;
 use crate::throw::PhpThrow;
 use crate::value::{PhpEntityHandle, RpcValue};
 use crate::worker::{recv_frame, send_frame};
+use crate::{global_state, session};
 use bstr::{BStr, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::bformat;
@@ -262,6 +262,10 @@ fn rpc_call(request: impl FnOnce(u64) -> Frame) -> anyhow::Result<Result<RpcValu
             Frame::ReleaseHandle { entity_id } => {
                 // A one-way notification sent by a child-side stub's __destruct.
                 dispatcher.release(entity_id);
+                continue;
+            }
+            Frame::SyncGlobalState { env } => {
+                global_state::incoming(env);
                 continue;
             }
             other => panic!(

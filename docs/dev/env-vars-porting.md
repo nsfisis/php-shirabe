@@ -23,13 +23,18 @@ processes do not see them.
 ## Reaching the PHP runtime
 
 The PHP worker ([php-rpc.md](./php-rpc.md)) is a long-lived process that keeps the environment it
-was started with. Shirabe records every write to the three storages in order, and replays the writes
-the worker has not seen yet before the next frame crosses to it (see
-[php-rpc.md](./php-rpc.md#global-state)), so a call nested in another sees them too. Replaying the
-writes, rather than sending a whole copy, leaves intact the `$_SERVER` entries that belong to the
-worker itself, such as `argv` and `SCRIPT_NAME`.
+was started with, and PHP code running in it, such as a plugin calling `Platform::putEnv()`, writes
+to its own three storages. Each side sends the writes the other has not seen yet before the next
+frame crosses (see [php-rpc.md](./php-rpc.md#global-state)), so a call nested in another sees them
+too.
+
+Shirabe records every write to the three storages in order and replays them. Replaying the writes,
+rather than sending a whole copy, leaves intact the `$_SERVER` entries that belong to the worker
+itself, such as `argv` and `SCRIPT_NAME`. PHP has no hook on these writes, so the worker finds its
+own by comparing the storages with a snapshot taken when it last caught up with Shirabe.
 
 ## TODOs
 
-Writes that PHP code makes in the worker, through `putenv()` or to `$_ENV`/`$_SERVER`, are not
-reflected back into Shirabe.
+An entry of `$_ENV` or `$_SERVER` that PHP code in the worker sets to anything but a string is not
+reflected into Shirabe, which keeps strings only: it stays absent there, or is removed if it held a
+string before.

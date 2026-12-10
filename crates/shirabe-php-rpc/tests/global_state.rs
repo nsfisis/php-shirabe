@@ -6,11 +6,11 @@ use indexmap::IndexMap;
 use shirabe_php_rpc::{
     PhpThrow, RpcValue, RustMethodDispatcher, WorkerConfig, WorkerHooks, call_function, install,
 };
-use shirabe_php_shim::{os_str_from_bytes, putenv};
+use shirabe_php_shim::{PHP_ENV, PHP_SERVER, getenv, os_str_from_bytes, putenv};
 
-/// Answers the worker's `set_env(key, value)`, which sets the variable on this side, and
+/// Answers the worker's `set_env(key, value)`, which sets the variable on this side,
 /// `set_env_and_read_back(key, value)`, which also asks the worker, in a nested call, what
-/// `getenv()` reads for it there.
+/// `getenv()` reads for it there, and `get_env(key)`, which reads it on this side.
 struct Dispatcher;
 
 impl RustMethodDispatcher for Dispatcher {
@@ -29,6 +29,15 @@ impl RustMethodDispatcher for Dispatcher {
         function_name: &BStr,
         args: Vec<RpcValue>,
     ) -> Result<RpcValue, PhpThrow> {
+        if function_name == "get_env" {
+            let [RpcValue::String(key)] = &args[..] else {
+                panic!("unexpected arguments: {args:?}");
+            };
+            return Ok(match getenv(os_str_from_bytes(key)) {
+                Some(value) => RpcValue::String(value.into_encoded_bytes().into()),
+                None => RpcValue::Bool(false),
+            });
+        }
         let [RpcValue::String(key), RpcValue::String(value)] = &args[..] else {
             panic!("unexpected arguments: {args:?}");
         };
@@ -64,6 +73,9 @@ impl RustMethodDispatcher for Dispatcher {
 }
 
 fn install_hooks() {
+    // As `main` does: the superglobals are snapshots of the environment the process starts with.
+    std::sync::LazyLock::force(&PHP_ENV);
+    std::sync::LazyLock::force(&PHP_SERVER);
     install(WorkerHooks {
         config: WorkerConfig::default,
         dispatcher: &Dispatcher,
@@ -111,5 +123,61 @@ fn a_rust_side_write_reaches_the_worker_with_the_answer_to_its_call() {
             return getenv('SHIRABE_TEST_ANSWER_WRITE');"
         ),
         RpcValue::string("answer")
+    );
+}
+
+#[test]
+fn a_worker_side_write_reaches_this_side_with_the_answer_to_a_call() {
+    php_eval(
+        "putenv('SHIRABE_TEST_WORKER_PROCESS=process');
+        $_ENV['SHIRABE_TEST_WORKER_ENV'] = 'env';
+        $_SERVER['SHIRABE_TEST_WORKER_SERVER'] = 'server';
+        $_SERVER['SHIRABE_TEST_WORKER_NOT_A_STRING'] = ['array'];",
+    );
+    assert_eq!(
+        getenv("SHIRABE_TEST_WORKER_PROCESS"),
+        Some("process".into())
+    );
+    assert_eq!(
+        PHP_ENV.lock().unwrap().get("SHIRABE_TEST_WORKER_ENV"),
+        Some("env".into())
+    );
+    assert_eq!(
+        PHP_SERVER.lock().unwrap().get("SHIRABE_TEST_WORKER_SERVER"),
+        Some("server".into())
+    );
+    assert_eq!(
+        PHP_SERVER
+            .lock()
+            .unwrap()
+            .get("SHIRABE_TEST_WORKER_NOT_A_STRING"),
+        None
+    );
+    assert_eq!(getenv("SHIRABE_TEST_WORKER_ENV"), None);
+    assert_eq!(
+        PHP_ENV.lock().unwrap().get("SHIRABE_TEST_WORKER_PROCESS"),
+        None
+    );
+
+    php_eval(
+        "putenv('SHIRABE_TEST_WORKER_PROCESS');
+        unset($_ENV['SHIRABE_TEST_WORKER_ENV'], $_SERVER['SHIRABE_TEST_WORKER_SERVER']);",
+    );
+    assert_eq!(getenv("SHIRABE_TEST_WORKER_PROCESS"), None);
+    assert_eq!(PHP_ENV.lock().unwrap().get("SHIRABE_TEST_WORKER_ENV"), None);
+    assert_eq!(
+        PHP_SERVER.lock().unwrap().get("SHIRABE_TEST_WORKER_SERVER"),
+        None
+    );
+}
+
+#[test]
+fn a_worker_side_write_reaches_this_side_with_a_call_from_the_worker() {
+    assert_eq!(
+        php_eval(
+            "putenv('SHIRABE_TEST_WORKER_CALL=called');
+            return \\Shirabe\\RpcRuntime::callRustFunction('get_env', ['SHIRABE_TEST_WORKER_CALL']);"
+        ),
+        RpcValue::string("called")
     );
 }

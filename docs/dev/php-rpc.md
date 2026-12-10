@@ -137,10 +137,11 @@ back. The worker always answers with an empty `out_params`.
 ## Global state
 
 Some state belongs to the whole process in PHP but exists separately in each of the two processes.
-The Rust side sends the changes it made to it in a `SyncGlobalState` frame, written ahead of the
-next frame it sends whenever there are any, and the worker applies them before it reads that frame.
-So the worker sees them before it runs anything that frame asks for, whether it starts a call, a
-call nested in another or answers one.
+Each side sends the changes it made to it in a `SyncGlobalState` frame, written ahead of the next
+call, `Return` or `Throw` it sends whenever there are any, and the other side applies them before it
+reads that frame. So each side sees the other's changes before it runs anything that frame asks
+for, whether it starts a call, a call nested in another or answers one. A side does not send back
+the changes it received.
 
 `env` lists the writes to the environment storages (see
 [env-vars-porting.md](./env-vars-porting.md)) in the order they were made, each as the storage
