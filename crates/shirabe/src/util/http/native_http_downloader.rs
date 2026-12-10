@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:9f36e0e6628dcf49f7ed709364d4396f85d20d07
+//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:8dd4690f3a61cfdd35161c7c82cb6f20c7fc24be
 //!
 //! The downloader `HttpDownloader` hands http(s) requests to, in the place of Composer's
 //! `CurlDownloader`. It performs the requests in-process over reqwest instead of libcurl, so it
@@ -46,9 +46,6 @@ pub struct NativeHttpDownloader {
     max_redirects: i64,
     max_retries: i64,
 }
-
-/// Function-static `$timeoutWarning` from `tick()`.
-static TIMEOUT_WARNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The outcome of one send attempt, decided by `decide()`. Replaces the PHP promise
 /// resolve/reject callbacks (and this crate's former restart_job/resolve_job/reject_job side
@@ -335,6 +332,11 @@ impl NativeHttpDownloader {
                 .prohibit_url_by_config(url, Some(self.io.clone()), &options.to_array())?;
         }
 
+        // TODO(type-model): PHP throws `Access to "<url>" is blocked.` when the
+        // `prevent_url_access_callable` option returns true for the URL, and rejects the job with
+        // `IP "<ip>" is blocked for "<url>".` when `prevent_ip_access_callable` returns true for the
+        // primary IP. StreamContextOptions holds no callables, so neither option is honored.
+
         // PHP added the auth options and ran StreamContextFactory::initOptions here, and would fail
         // up-front if the body temp file could not be opened. reqwest opens no file until
         // send_once(), so the auth/stream-context merge happens once per attempt inside the loop.
@@ -438,15 +440,6 @@ impl NativeHttpDownloader {
         let response = match send_result {
             Ok(resp) => resp,
             Err(transport_err) => {
-                // CURLE_OPERATION_TIMEDOUT one-time warning (errno 28). reqwest cannot report
-                // the curl errno, so this fires on the is_timeout() branch instead.
-                if transport_err.was_timeout
-                    && !TIMEOUT_WARNING.load(std::sync::atomic::Ordering::Relaxed)
-                {
-                    TIMEOUT_WARNING.store(true, std::sync::atomic::Ordering::Relaxed);
-                    self.io.write_error("<warning>A connection timeout was encountered. If you intend to run Composer without connecting to the internet, run the command again prefixed with COMPOSER_DISABLE_NETWORK=1 to make Composer run in offline mode.</warning>");
-                }
-
                 // PHP retried on a set of curl errnos (7/16/92/6/28 and 56/35 with "Connection
                 // reset by peer"); reqwest does not expose those errnos, so approximate with
                 // is_connect/is_timeout/is_request on GET requests.
@@ -672,7 +665,6 @@ impl NativeHttpDownloader {
             message,
             retryable: false,
             is_connect: false,
-            was_timeout: false,
             is_max_file_size: false,
         })?;
 
@@ -685,7 +677,6 @@ impl NativeHttpDownloader {
                 message: display_to_bytes(format_args!("URL is not valid UTF-8: {:?}", url)),
                 retryable: false,
                 is_connect: false,
-                was_timeout: false,
                 is_max_file_size: false,
             });
         };
@@ -711,7 +702,6 @@ impl NativeHttpDownloader {
             message: display_to_bytes(&e),
             retryable: e.is_timeout() || e.is_connect() || e.is_request(),
             is_connect: e.is_connect(),
-            was_timeout: e.is_timeout(),
             is_max_file_size: false,
         })?;
 
@@ -742,7 +732,6 @@ impl NativeHttpDownloader {
                 message,
                 retryable: false,
                 is_connect: false,
-                was_timeout: false,
                 is_max_file_size,
             })?;
 
@@ -885,7 +874,8 @@ impl NativeHttpDownloader {
 
         Ok(Err(Box::new(TransportException::new(
             bformat!(
-                "The \"{url}\" file could not be downloaded, got redirect without Location ({})",
+                "The \"{}\" file could not be downloaded, got redirect without Location ({})",
+                Url::sanitize(url),
                 response.inner.get_status_message().unwrap_or_default()
             ),
             0,
@@ -1040,7 +1030,8 @@ impl NativeHttpDownloader {
 
         Box::new(TransportException::new(
             bformat!(
-                "The \"{url}\" file could not be downloaded ({}){details}",
+                "The \"{}\" file could not be downloaded ({}){details}",
+                Url::sanitize(url),
                 error_message.as_bstr()
             ),
             response.inner.get_status_code(),
@@ -1155,7 +1146,6 @@ struct TransportError {
     message: BString,
     retryable: bool,
     is_connect: bool,
-    was_timeout: bool,
     /// The failure is a max_file_size violation (PHP MaxFileSizeExceededException), not a curl error.
     is_max_file_size: bool,
 }

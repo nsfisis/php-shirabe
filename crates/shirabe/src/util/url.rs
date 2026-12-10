@@ -1,11 +1,11 @@
-//! ref: composer/src/Composer/Util/Url.php sha1:3475ac829753710b8beeb4b3f9f82066b3d32b8b
+//! ref: composer/src/Composer/Util/Url.php sha1:7ae83c642d0c3aba7f229b3fc2399eda2b4ce59f
 
 use crate::config::Config;
 use crate::util::GitHub;
 use bstr::BString;
 use shirabe_php_shim::{
     PhpMixed, TypeError, bformat, get_debug_type, in_array_strict, parse_url, php_regex,
-    preg_is_match, preg_match, preg_replace, preg_replace_callback,
+    preg_is_match, preg_match, preg_replace, preg_replace_callback, strlen, substr,
 };
 
 pub struct Url;
@@ -184,6 +184,8 @@ impl Url {
                 // if the username looks like a long (12char+) hex string, or a modern github token (e.g. ghp_xxx, github_pat_xxx) we obfuscate that
                 Ok(if preg_is_match(GitHub::GITHUB_TOKEN_REGEX, user) {
                     bformat!("{prefix}***:***@")
+                } else if strlen(user) >= 12 {
+                    bformat!("{prefix}{}***:***@", substr(user, 0, Some(8)))
                 } else {
                     bformat!("{prefix}{user}:***@")
                 })

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/GitBitbucketDriver.php sha1:f958f63885b38251fdc982d31b8c961eed6b4ff9
+//! ref: composer/src/Composer/Repository/Vcs/GitBitbucketDriver.php sha1:e646625c1f809d70c89a25fba12e31c4fb4a5daa
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -7,7 +7,7 @@ use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
 use crate::json::{JsonEncodeOptions, JsonFile};
 use crate::repository::vcs::{GitDriver, VcsDriverBase, VcsDriverInterface};
 use crate::util::http::Response;
-use crate::util::{Bitbucket, HttpDownloader, ProcessExecutor};
+use crate::util::{Bitbucket, HttpDownloader, ProcessExecutor, Url};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
@@ -68,7 +68,7 @@ impl GitBitbucketDriver {
             php_regex!(r"#^https?://bitbucket\.org/([^/]+)/([^/]+?)(?:\.git|/?)?$#i"),
             &self.inner.url,
         ) else {
-            return Err(InvalidArgumentException::new(bformat!("The Bitbucket repository URL {} is invalid. It must be the HTTPS URL of a Bitbucket repository.", self.inner.url.clone()))
+            return Err(InvalidArgumentException::new(bformat!("The Bitbucket repository URL {} is invalid. It must be the HTTPS URL of a Bitbucket repository.", Url::sanitize(&self.inner.url)))
             .into());
         };
 
@@ -730,7 +730,7 @@ impl GitBitbucketDriver {
             }
 
             if self.vcs_type.as_ref().is_none_or(|t| t != "git") {
-                return Err(RuntimeException::new(bformat!("{} does not appear to be a git repository, use {} but remember that Bitbucket no longer supports the mercurial repositories. https://bitbucket.org/blog/sunsetting-mercurial-support-in-bitbucket", self.inner.url, self.clone_https_url))
+                return Err(RuntimeException::new(bformat!("{} does not appear to be a git repository, use {} but remember that Bitbucket no longer supports the mercurial repositories. https://bitbucket.org/blog/sunsetting-mercurial-support-in-bitbucket", Url::sanitize(&self.inner.url), self.clone_https_url))
                 .into());
             }
 
@@ -764,7 +764,7 @@ impl GitBitbucketDriver {
 
         if !extension_loaded("openssl") {
             io.write_error_with_verbosity(
-                bformat!("Skipping Bitbucket git driver for {url} because the OpenSSL PHP extension is missing."),
+                bformat!("Skipping Bitbucket git driver for {} because the OpenSSL PHP extension is missing.", Url::sanitize(url)),
                 io_interface::VERBOSE,
             );
 

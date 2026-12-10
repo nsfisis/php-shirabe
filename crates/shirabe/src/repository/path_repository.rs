@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/PathRepository.php sha1:165867ec14f12952f23e50411983c9e2483b0c8a
+//! ref: composer/src/Composer/Repository/PathRepository.php sha1:523e910326550d7ba01d31d94ffb4cb21a4e39cf
 
 use crate::config::Config;
 use crate::event_dispatcher::EventDispatcher;
@@ -153,7 +153,7 @@ impl PathRepository {
 
             return Err(RuntimeException::new(bformat!(
                 "The `url` supplied for the path ({}) repository does not exist",
-                self.url
+                Url::sanitize(&self.url)
             ))
             .into());
         }

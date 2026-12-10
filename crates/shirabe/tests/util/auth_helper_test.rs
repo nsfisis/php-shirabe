@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:dc54c7cef1a7b2728b4a8071c7e3f4192216749e
+//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:103795479102b5105f55f8e813a2aeb5bc4e67b8
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_mock::{Expectation, IOMock, IOMockGuard, get_io_mock};
@@ -888,4 +888,78 @@ fn test_add_authentication_header_is_working() {
 through a set_error_handler converting E_USER_DEPRECATED, which the shim does not have"]
 fn test_add_authentication_header_deprecation() {
     todo!()
+}
+
+#[test]
+fn test_find_auth_origin() {
+    use crate::io_stub::IOStub;
+
+    for (origin, origin_result, origin_to_pass, origin_to_pass_result, expected_result) in
+        find_auth_origin_provider()
+    {
+        let io = IOStub::new().with_has_authentication_callback(move |origin_in_the_call| {
+            if origin == origin_in_the_call {
+                return origin_result;
+            }
+            if origin_to_pass == origin_in_the_call {
+                return origin_to_pass_result;
+            }
+            false
+        });
+        let auth_origin = AuthHelper::find_auth_origin(&io, origin_to_pass);
+        assert_eq!(expected_result.map(BStr::to_owned), auth_origin);
+    }
+}
+
+fn find_auth_origin_provider() -> Vec<(
+    &'static BStr,
+    bool,
+    &'static BStr,
+    bool,
+    Option<&'static BStr>,
+)> {
+    vec![
+        (
+            BStr::new("github.com"),
+            true,
+            BStr::new("github.com"),
+            true,
+            Some(BStr::new("github.com")),
+        ),
+        (
+            BStr::new("github.com"),
+            true,
+            BStr::new("api.github.com"),
+            false,
+            Some(BStr::new("github.com")),
+        ),
+        (
+            BStr::new("bitbucket.org"),
+            true,
+            BStr::new("bitbucket.org"),
+            false,
+            Some(BStr::new("bitbucket.org")),
+        ),
+        (
+            BStr::new("bitbucket.org"),
+            true,
+            BStr::new("api.bitbucket.org"),
+            false,
+            Some(BStr::new("bitbucket.org")),
+        ),
+        (
+            BStr::new("bitbucket.org"),
+            false,
+            BStr::new("bitbucket.org"),
+            false,
+            None,
+        ),
+        (
+            BStr::new("gitlab.com"),
+            true,
+            BStr::new("api.gitlab.com"),
+            false,
+            None,
+        ),
+    ]
 }

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/FileDownloader.php sha1:f0bfd3aa4816d3a8037557eec93fe8462fc56429
+//! ref: composer/src/Composer/Downloader/FileDownloader.php sha1:dd86384935c13a5d0648ffcfbc6fc0bf6e5559f6
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -587,7 +587,7 @@ impl DownloaderInterface for FileDownloader {
 
             // === $result->then(verify) ===
             if !file_exists(&file_name) {
-                return Err(UnexpectedValueException::new(bformat!("{} could not be saved to {file_name}, make sure the directory is writable and you have internet connectivity", url.base))
+                return Err(UnexpectedValueException::new(bformat!("{} could not be saved to {file_name}, make sure the directory is writable and you have internet connectivity", UrlUtil::sanitize(&url.base)))
                 .into());
             }
 
@@ -598,7 +598,7 @@ impl DownloaderInterface for FileDownloader {
             {
                 return Err(UnexpectedValueException::new(bformat!(
                     "The checksum verification of the file failed (downloaded from {})",
-                    url.base
+                    UrlUtil::sanitize(&url.base)
                 ))
                 .into());
             }

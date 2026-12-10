@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/EventDispatcher/EventDispatcherTest.php sha1:a442e982a12ea580c37cef848e294882192c65f5
+//! ref: composer/tests/Composer/Test/EventDispatcher/EventDispatcherTest.php sha1:1a23d3241cb1d81a63170a162d901792d9a36125
 
 use crate::io_mock::{Expectation, get_io_mock};
 use crate::io_stub::IOStub;

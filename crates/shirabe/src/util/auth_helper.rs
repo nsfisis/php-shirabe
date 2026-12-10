@@ -1,9 +1,9 @@
-//! ref: composer/src/Composer/Util/AuthHelper.php sha1:2d67580a0eec6feb2cc022ccbef5669713e42854
+//! ref: composer/src/Composer/Util/AuthHelper.php sha1:e2bdda2d76334de27c0a2224b6f4899e9f55e3e9
 
 use crate::config::Config;
 use crate::downloader::TransportException;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
-use crate::util::{Bitbucket, GitHub, GitLab, HttpOptions, StreamContextOptions};
+use crate::util::{Bitbucket, GitHub, GitLab, HttpOptions, StreamContextOptions, Url};
 use bstr::{B, BStr, BString, ByteSlice as _, ByteVec as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
@@ -123,7 +123,7 @@ impl AuthHelper {
                 let sso_url = git_hub_util.get_sso_url(&headers);
                 message = bformat!(
                     "GitHub API token requires SSO authorization. Authorize this token at {}\n",
-                    sso_url.unwrap_or_default()
+                    Url::sanitize(sso_url.unwrap_or_default())
                 );
                 self.io.write_error(&message);
                 if !self.io.is_interactive() {
@@ -156,7 +156,8 @@ impl AuthHelper {
                 }
 
                 message = bformat!(
-                    "GitHub API limit ({} calls/hr) is exhausted, could not fetch {url}. {message} You can also wait until {} for the rate limit to reset.\n",
+                    "GitHub API limit ({} calls/hr) is exhausted, could not fetch {}. {message} You can also wait until {} for the rate limit to reset.\n",
+                    Url::sanitize(url),
                     rate_limit
                         .get(B("limit"))
                         .map(ToPhpString::to_php_string)
@@ -181,9 +182,13 @@ impl AuthHelper {
                 }
 
                 if let Some(api_message) = git_hub_api_message {
-                    bwrite!(message, "Could not fetch {url}: {api_message}");
+                    bwrite!(
+                        message,
+                        "Could not fetch {}: {api_message}",
+                        Url::sanitize(url)
+                    );
                 } else {
-                    bwrite!(message, "Could not fetch {url}, please ");
+                    bwrite!(message, "Could not fetch {}, please ", Url::sanitize(url));
                     if self.io.has_authentication(origin) {
                         message.push_str(
                             "review your configured GitHub OAuth token or enter a new one to access private repos",
@@ -210,7 +215,8 @@ impl AuthHelper {
             &self.config.get_list("gitlab-domains")?,
         ) {
             let message = bformat!(
-                "\nCould not fetch {url}, enter your {origin} credentials {}",
+                "\nCould not fetch {}, enter your {origin} credentials {}",
+                Url::sanitize(url),
                 if status_code == 401 {
                     "to access private repos"
                 } else {
@@ -232,7 +238,10 @@ impl AuthHelper {
                     b"gitlab-ci-token" | b"private-token" | b"oauth2"
                 ) {
                     return Err(TransportException::new(
-                        bformat!("Invalid credentials for '{url}', aborting."),
+                        bformat!(
+                            "Invalid credentials for '{}', aborting.",
+                            Url::sanitize(url)
+                        ),
                         status_code,
                     )
                     .into());
@@ -261,7 +270,10 @@ impl AuthHelper {
                 let current_auth = self.io.get_authentication(origin);
                 if prev_auth == current_auth {
                     return Err(TransportException::new(
-                        bformat!("Invalid credentials for '{url}', aborting."),
+                        bformat!(
+                            "Invalid credentials for '{}', aborting.",
+                            Url::sanitize(url)
+                        ),
                         status_code,
                     )
                     .into());
@@ -313,7 +325,8 @@ impl AuthHelper {
 
             if ask_for_oauth_token {
                 let message = bformat!(
-                    "\nCould not fetch {url}, please create a bitbucket OAuth token to {}",
+                    "\nCould not fetch {}, please create a bitbucket OAuth token to {}",
+                    Url::sanitize(url),
                     if status_code == 401 || status_code == 403 {
                         "access private repos"
                     } else {
@@ -347,11 +360,13 @@ impl AuthHelper {
             if !self.io.is_interactive() {
                 let message = if status_code == 401 {
                     bformat!(
-                        "The '{url}' URL required authentication (HTTP 401).\nYou must be using the interactive console to authenticate"
+                        "The '{}' URL required authentication (HTTP 401).\nYou must be using the interactive console to authenticate",
+                        Url::sanitize(url)
                     )
                 } else if status_code == 403 {
                     bformat!(
-                        "The '{url}' URL could not be accessed (HTTP 403): {}",
+                        "The '{}' URL could not be accessed (HTTP 403): {}",
+                        Url::sanitize(url),
                         reason.unwrap_or_default()
                     )
                 } else {
@@ -376,7 +391,10 @@ impl AuthHelper {
                 }
 
                 return Err(TransportException::new(
-                    bformat!("Invalid credentials (HTTP {status_code}) for '{url}', aborting."),
+                    bformat!(
+                        "Invalid credentials (HTTP {status_code}) for '{}', aborting.",
+                        Url::sanitize(url)
+                    ),
                     status_code,
                 )
                 .into());
@@ -437,7 +455,9 @@ impl AuthHelper {
             http.set_header(PhpMixed::List(vec![]));
         }
 
-        if self.io.has_authentication(origin) {
+        let auth_origin = Self::find_auth_origin(&*self.io, origin);
+        if let Some(auth_origin) = &auth_origin {
+            let origin = auth_origin.as_bstr();
             let mut authentication_display_message: Option<BString> = None;
             let auth = self.io.get_authentication(origin);
             let password = auth
@@ -545,15 +565,22 @@ impl AuthHelper {
                         .insert(origin.into(), display_message.clone());
                 }
             }
-        } else if matches!(origin.as_bytes(), b"api.bitbucket.org" | b"api.github.com") {
-            return self.add_authentication_options(
-                options,
-                str_replace("api.", "", origin).as_bstr(),
-                url,
-            );
         }
 
         Ok(options)
+    }
+
+    pub fn find_auth_origin(io: &dyn IOInterface, origin: &BStr) -> Option<BString> {
+        if io.has_authentication(origin) {
+            return Some(origin.to_owned());
+        }
+        if matches!(origin.as_bytes(), b"api.bitbucket.org" | b"api.github.com") {
+            let canonical = str_replace("api.", "", origin);
+            if io.has_authentication(canonical.as_bstr()) {
+                return Some(canonical);
+            }
+        }
+        None
     }
 
     pub fn is_public_bit_bucket_download(&self, url_to_bit_bucket_file: &BStr) -> bool {

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Hg.php sha1:63bfeb84d0a28100dec5607d0bf67fbee4f3ed34
+//! ref: composer/src/Composer/Util/Hg.php sha1:39b2f9c3d13fc8ba990d493056a1307549d7fe92
 
 use crate::config::Config;
 use crate::io::IOInterface;
@@ -108,7 +108,8 @@ impl Hg {
         }
 
         let error = bformat!(
-            "The given URL ({url}) does not match the required format (ssh|http(s)://(username:password@)example.com/path-to-repository)"
+            "The given URL ({}) does not match the required format (ssh|http(s)://(username:password@)example.com/path-to-repository)",
+            Url::sanitize(url)
         );
         self.throw_exception(
             bformat!("Failed to clone {url}, \n\n{error}").as_bstr(),
@@ -116,6 +117,7 @@ impl Hg {
         )
     }
 
+    /// Wraps `message` in `Url::sanitize()` before throwing, so callers do not need to pre-sanitize the URL they pass in.
     fn throw_exception(&self, message: &BStr, url: &BStr) -> anyhow::Result<()> {
         if Self::get_version(&self.process)?.is_none() {
             return Err(RuntimeException::new(Url::sanitize(bformat!("Failed to clone {url}, hg was not found, check that it is installed and in your PATH env.\n\n{}", self.process.get_error_output())))

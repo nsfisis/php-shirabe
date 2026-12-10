@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/HgDriver.php sha1:f59d7fe72894a4442ea6628e1950470a185e97b3
+//! ref: composer/src/Composer/Repository/Vcs/HgDriver.php sha1:ded8cf33e7e933579a724bf76e024dfbdf3f0d9d
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -62,7 +62,7 @@ impl HgDriver {
             fs.ensure_directory_exists(path_from_bytes(&cache_vcs_dir))?;
 
             if !is_writable(path_from_bytes(&dirname(&self.repo_dir))) {
-                return Err(RuntimeException::new(bformat!("Can not clone {} to access package information. The \"{cache_vcs_dir}\" directory is not writable by the current user.", self.inner.url))
+                return Err(RuntimeException::new(bformat!("Can not clone {} to access package information. The \"{cache_vcs_dir}\" directory is not writable by the current user.", Url::sanitize(&self.inner.url)))
                 .into());
             }
 
@@ -91,7 +91,7 @@ impl HgDriver {
                     Some(path_from_bytes(&self.repo_dir)),
                 )? != 0
                 {
-                    self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated ({})</error>", self.inner.url, self.inner.process.get_error_output()));
+                    self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated ({})</error>", Url::sanitize(&self.inner.url), self.inner.process.get_error_output()));
                 }
             } else {
                 let fs2 = Filesystem::new(None);

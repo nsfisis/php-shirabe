@@ -1,11 +1,11 @@
-//! ref: composer/src/Composer/Util/NoProxyPattern.php sha1:97892c888dbc5712de7e494d83e561b2fffff3a6
+//! ref: composer/src/Composer/Util/NoProxyPattern.php sha1:2c5aaa9acde09a85d34efba8f84145e65ba5ce16
 
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     RuntimeException, bformat, boolval, explode, filter_var_int_with_range, filter_var_ip,
     inet_pton, ltrim_chars, parse_url, php_regex, preg_split, stripos, strlen, strpbrk, strpos,
-    substr, substr_count, utf8_text,
+    strtolower, substr, substr_count, utf8_text,
 };
 
 /// Tests URLs against NO_PROXY patterns
@@ -80,13 +80,17 @@ impl NoProxyPattern {
         let mut port = parsed.as_ref().and_then(|parsed| parsed.port);
 
         if port.is_none_or(|port| port == 0) {
-            match parsed
-                .as_ref()
-                .and_then(|parsed| parsed.scheme.as_ref())
-                .map(|scheme| scheme.as_slice())
+            match strtolower(
+                parsed
+                    .as_ref()
+                    .and_then(|parsed| parsed.scheme.as_ref())
+                    .map(|scheme| scheme.as_slice())
+                    .unwrap_or_default(),
+            )
+            .as_slice()
             {
-                Some(b"http") => port = Some(80),
-                Some(b"https") => port = Some(443),
+                b"http" => port = Some(80),
+                b"https" => port = Some(443),
                 _ => {}
             }
         }

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/RemoteFilesystem.php sha1:27ac0473e50d4f24137f3c4ac66fe7843aa34e9f
+//! ref: composer/src/Composer/Util/RemoteFilesystem.php sha1:28507bd6b0bf4e5e1f8a9fff359b283a75cd2827
 //!
 //! Reads `file://` URLs and plain local paths for `HttpDownloader`, which Composer hands to
 //! `RemoteFilesystem` along with every other request curl does not take. It reproduces what
@@ -97,6 +97,13 @@ impl LocalFilesystem {
         if options.isset("prevent_ip_access_callable") {
             return Err(RuntimeException::new(BString::from(
                 "RemoteFilesystem doesn't support the 'prevent_ip_access_callable' config.",
+            ))
+            .into());
+        }
+
+        if options.isset("prevent_url_access_callable") {
+            return Err(RuntimeException::new(BString::from(
+                "RemoteFilesystem doesn't support the 'prevent_url_access_callable' config.",
             ))
             .into());
         }

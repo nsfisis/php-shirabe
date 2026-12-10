@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/IO/ConsoleIO.php sha1:7a0e5150d632d483425cc5cce27201aafc52ce77
+//! ref: composer/src/Composer/IO/ConsoleIO.php sha1:fbed704342461392707a5c156a8c99dec4bb8d29
 
 use crate::config::Config;
 use crate::io::{BaseIO, IOInterface, io_interface};
@@ -6,7 +6,8 @@ use crate::question::StrictConfirmationQuestion;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    PhpProp, bformat, canonical_int_key, display_to_bytes, error_message, mb_check_encoding,
+    DATE_RFC3339_EXTENDED, PhpProp, bformat, canonical_int_key, date_format_to_strftime,
+    date_time_immutable_now, display_to_bytes, error_message, mb_check_encoding,
     mb_convert_encoding, microtime, preg_replace, str_repeat, strip_tags, strlen,
 };
 use shirabe_symfony_console::helper::{
@@ -42,6 +43,7 @@ pub struct ConsoleIO {
     last_message: PhpProp<BString>,
     last_message_err: PhpProp<BString>,
 
+    send_timestamps: PhpProp<Option<BString>>,
     start_time: PhpProp<Option<f64>>,
     verbosity_map: IndexMap<i64, i64>,
 }
@@ -68,6 +70,7 @@ impl ConsoleIO {
             question_helper: std::rc::Rc::new(std::cell::RefCell::new(question_helper)),
             last_message: PhpProp::default(),
             last_message_err: PhpProp::default(),
+            send_timestamps: PhpProp::new(None),
             start_time: PhpProp::new(None),
             verbosity_map,
         }
@@ -75,6 +78,11 @@ impl ConsoleIO {
 
     pub fn enable_debugging(&self, start_time: f64) {
         self.start_time.set(Some(start_time));
+    }
+
+    pub fn enable_timestamps(&self, format: Option<&BStr>) {
+        self.send_timestamps
+            .set(Some(format.unwrap_or(DATE_RFC3339_EXTENDED).to_owned()));
     }
 
     fn do_write(&self, messages: &BStr, newline: bool, stderr: bool, verbosity: i64, raw: bool) {
@@ -102,6 +110,19 @@ impl ConsoleIO {
             )
         } else {
             BString::from(messages)
+        };
+
+        let messages = if let Some(send_timestamps) = self.send_timestamps.cloned() {
+            // TODO(php-semantics): DateTime::format() is rendered through date_format_to_strftime(),
+            // which supports only a fixed set of formats and panics on any other.
+            bformat!(
+                "[{}] {messages}",
+                display_to_bytes(
+                    date_time_immutable_now().format(date_format_to_strftime(&send_timestamps))
+                )
+            )
+        } else {
+            messages
         };
 
         let error_output = if stderr {

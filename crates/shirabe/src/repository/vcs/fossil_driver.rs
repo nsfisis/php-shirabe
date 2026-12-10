@@ -1,11 +1,11 @@
-//! ref: composer/src/Composer/Repository/Vcs/FossilDriver.php sha1:d69c8c7cb64ec5141b05b28b1f48115323f68a05
+//! ref: composer/src/Composer/Repository/Vcs/FossilDriver.php sha1:7989538cd798fb4380490c325a3b76e20513fcb0
 
 use crate::cache::Cache;
 use crate::config::Config;
 use crate::downloader::TransportException;
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::repository::vcs::{VcsDriverBase, VcsDriverInterface};
-use crate::util::{Filesystem, HttpDownloader, ProcessExecutor};
+use crate::util::{Filesystem, HttpDownloader, ProcessExecutor, Url};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
@@ -108,7 +108,7 @@ impl FossilDriver {
         fs.ensure_directory_exists(path_from_bytes(&self.checkout_dir))?;
 
         if !is_writable(path_from_bytes(&dirname(&self.checkout_dir))) {
-            return Err(RuntimeException::new(bformat!("Can not clone {} to access package information. The \"{}\" directory is not writable by the current user.", self.inner.url, self.checkout_dir))
+            return Err(RuntimeException::new(bformat!("Can not clone {} to access package information. The \"{}\" directory is not writable by the current user.", Url::sanitize(&self.inner.url), self.checkout_dir))
             .into());
         }
 
@@ -129,7 +129,7 @@ impl FossilDriver {
                 Some(path_from_bytes(&self.checkout_dir)),
             )? != 0
             {
-                self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated ({})</error>", self.inner.url, self.inner.process.get_error_output()));
+                self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated ({})</error>", Url::sanitize(&self.inner.url), self.inner.process.get_error_output()));
             }
         } else {
             // clean up directory and do a fresh clone into it
@@ -153,7 +153,7 @@ impl FossilDriver {
                 let output = BString::from(&self.inner.process.get_error_output()[..]);
                 return Err(RuntimeException::new(bformat!(
                     "Failed to clone {} to repository {repo_file}\n\n{output}",
-                    self.inner.url
+                    Url::sanitize(&self.inner.url)
                 ))
                 .into());
             }
