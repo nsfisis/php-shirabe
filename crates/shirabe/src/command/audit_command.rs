@@ -1,16 +1,18 @@
-//! ref: composer/src/Composer/Command/AuditCommand.php sha1:ed9c53214d1d9aebbcad611727136e499abab821
+//! ref: composer/src/Composer/Command/AuditCommand.php sha1:fe01a587bdb611ad5bfffec5b7683132ad3b75fd
 
-use crate::advisory::{AuditConfig, Auditor};
+use crate::advisory::Auditor;
 use crate::command::{
     BaseCommand, BaseCommandData, base_command_complete, base_command_initialize,
 };
 use crate::composer::{PartialComposerHandle, composer_full};
 use crate::console::input::{InputOption, SuggestedValues};
 use crate::delegate_base_command_trait_impls_to_inner;
+use crate::filter_list::filter_list_provider::FilterListProviderSet;
 use crate::io::IOInterfaceWrite;
 use crate::package::PackageInterfaceHandle;
+use crate::policy::list_policy_config;
 use crate::repository::{InstalledRepository, RepositoryInterface, RepositorySet, RepositoryUtils};
-use bstr::BString;
+use bstr::{BStr, BString};
 use shirabe_php_shim::{
     InvalidArgumentException, PhpMixed, ToPhpString, UnexpectedValueException, bformat,
     impl_php_class, implode, in_array_strict,
@@ -134,7 +136,7 @@ impl Command for AuditCommand {
                 "Behavior on abandoned packages. Must be \"ignore\", \"report\", or \"fail\".",
                 None,
                 SuggestedValues::List(
-                    Auditor::ABANDONEDS
+                    list_policy_config::AUDITS
                         .iter()
                         .map(|s| BString::from(*s))
                         .collect(),
@@ -185,8 +187,23 @@ impl Command for AuditCommand {
         let packages = self.get_packages(&composer, input.clone())?;
 
         if packages.is_empty() {
+            let root_package = composer.get_package();
+            if !root_package.get_requires().is_empty()
+                || (!input
+                    .borrow()
+                    .get_option("no-dev")?
+                    .as_bool()
+                    .unwrap_or(false)
+                    && !root_package.get_dev_requires().is_empty())
+            {
+                self.get_io().write_error("No installed packages found. Please run \"composer install\" before running \"audit\" or pass \"--locked\" to audit the lock file.");
+
+                return Ok(Auditor::STATUS_FAILED);
+            }
+
             self.get_io().write_error("No packages - skipping audit.");
-            return Ok(0);
+
+            return Ok(Auditor::STATUS_OK);
         }
 
         let composer = composer_full(&composer);
@@ -203,9 +220,6 @@ impl Command for AuditCommand {
             repo_set.add_repository(repo.clone())?;
         }
 
-        let audit_config =
-            AuditConfig::from_config(&composer.get_config(), true, Auditor::FORMAT_SUMMARY)?;
-
         let abandoned = input
             .borrow()
             .get_option("abandoned")?
@@ -214,7 +228,7 @@ impl Command for AuditCommand {
         if abandoned.is_some()
             && !in_array_strict(
                 abandoned.clone().unwrap(),
-                &Auditor::ABANDONEDS
+                &list_policy_config::AUDITS
                     .iter()
                     .map(|s| PhpMixed::string(s.to_php_string()))
                     .collect::<Vec<_>>(),
@@ -224,7 +238,7 @@ impl Command for AuditCommand {
                 "--abandoned must be one of {}.",
                 implode(
                     ", ",
-                    &Auditor::ABANDONEDS
+                    &list_policy_config::AUDITS
                         .iter()
                         .map(|s| s.to_php_string())
                         .collect::<Vec<_>>()
@@ -233,37 +247,46 @@ impl Command for AuditCommand {
             .into());
         }
 
-        let abandoned = abandoned.unwrap_or_else(|| audit_config.audit_abandoned.clone());
+        let mut policy_config =
+            self.create_policy_config(&composer.get_config(), Some(input.clone()))?;
+        if abandoned.is_some() {
+            policy_config = policy_config.with_audit(abandoned);
+        }
 
-        let mut ignore_severities: indexmap::IndexMap<BString, Option<BString>> =
-            indexmap::IndexMap::new();
-        let cli_severities = input.borrow().get_option("ignore-severity")?;
-        for severity in cli_severities.as_array().unwrap_or_default() {
-            ignore_severities.insert(severity.clone(), None);
+        let ignore_severities = input.borrow().get_option("ignore-severity")?;
+        let ignore_severities = ignore_severities.as_array().unwrap_or_default();
+        if !ignore_severities.is_empty() {
+            policy_config = policy_config.with_ignore_severity(ignore_severities);
         }
-        for (k, v) in audit_config.ignore_severity_for_audit.clone() {
-            ignore_severities.insert(k, v);
-        }
-        let ignore_unreachable = input
+        if input
             .borrow()
             .get_option("ignore-unreachable")?
             .as_bool()
             .unwrap_or(false)
-            || audit_config.ignore_unreachable;
+        {
+            policy_config = policy_config.with_ignore_unreachable(&[BStr::new("audit")])?;
+        }
 
-        let audit_format = self.get_audit_format(input, bstr::BStr::new("format"))?;
+        let filter_list_provider_set = if policy_config.enabled {
+            Some(FilterListProviderSet::create(
+                &policy_config,
+                composer.get_repository_manager().get_repositories(),
+                composer.get_loop().get_http_downloader().clone(),
+            )?)
+        } else {
+            None
+        };
+
+        let audit_format = self.get_audit_format(input, BStr::new("format"))?;
         Ok(auditor
             .audit(
                 &self.get_io(),
                 &repo_set,
+                &policy_config,
                 packages,
-                bstr::BStr::new(&audit_format),
+                BStr::new(&audit_format),
                 false,
-                audit_config.ignore_list_for_audit.clone(),
-                bstr::BStr::new(&abandoned),
-                ignore_severities,
-                ignore_unreachable,
-                audit_config.ignore_abandoned_for_audit,
+                filter_list_provider_set.as_ref(),
             )?
             .min(255))
     }

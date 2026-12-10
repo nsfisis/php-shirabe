@@ -149,6 +149,10 @@ impl RepositoryManagerInterface for MockRepositoryManager {
     fn set_local_repository(&self, repository: RepositoryInterfaceHandle) {
         self.local.set(repository);
     }
+
+    fn get_http_downloader(&self) -> std::rc::Rc<HttpDownloader> {
+        unimplemented!("not exercised by PluginInstallerTest")
+    }
 }
 
 /// PHP mocks `Composer\Installer\InstallationManager` so that getInstallPath maps a package to

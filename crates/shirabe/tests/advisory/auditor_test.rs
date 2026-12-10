@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Advisory/AuditorTest.php sha1:ac30dd8d1e88a98370b4c9297cab377a5a6eae8e
+//! ref: composer/tests/Composer/Test/Advisory/AuditorTest.php sha1:32ee6522aab51569eaa22be1ba19499a91c8e697
 
 use crate::io_mock::{Expectation, get_io_mock};
 use crate::test_case::{get_complete_package, get_package};
@@ -8,6 +8,11 @@ use shirabe::advisory::{AnySecurityAdvisory, Auditor, PartialSecurityAdvisory, S
 use shirabe::downloader::TransportException;
 use shirabe::io::{BufferIO, IOInterface, io_interface};
 use shirabe::package::{BasePackageHandle, PackageInterfaceHandle};
+use shirabe::policy::{
+    AbandonedPolicyConfig, AdvisoriesPolicyConfig, CustomListPolicyConfig, IgnoreIdRule,
+    IgnorePackageRule, IgnoreSeverityRule, IgnoreUnreachable, MalwarePolicyConfig, PolicyConfig,
+    list_policy_config,
+};
 use shirabe::repository::{
     AdvisoryProviderInterface, FindPackageConstraint, LoadPackagesResult, ProviderInfo,
     RepositoryInterface, RepositoryInterfaceHandle, RepositorySet, SearchResult,
@@ -17,7 +22,7 @@ use shirabe_php_shim::{
     PhpMixed, ToPhpString, date_create, error_message, impl_php_class, str_replace, trim,
 };
 use shirabe_semver::VersionParser;
-use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
+use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint, SimpleConstraint};
 use shirabe_symfony_console::output::output_interface;
 
 fn constraint(operator: &BStr, version: &BStr) -> shirabe_semver::constraint::AnyConstraint {
@@ -420,7 +425,7 @@ fn test_audit() {
                 get_package("vendor3/package1", "9.0.0"),
             ],
             warning_only: true,
-            abandoned: Auditor::ABANDONED_IGNORE,
+            abandoned: list_policy_config::AUDIT_IGNORE,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: IndexMap::new(),
             expected: Auditor::STATUS_OK,
@@ -433,10 +438,10 @@ fn test_audit() {
                 get_package("vendor3/package1", "9.0.0"),
             ],
             warning_only: true,
-            abandoned: Auditor::ABANDONED_IGNORE,
+            abandoned: list_policy_config::AUDIT_IGNORE,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: IndexMap::new(),
-            expected: Auditor::STATUS_VULNERABLE,
+            expected: Auditor::STATUS_FAILED,
             output:
                 BStr::new("<warning>Found 2 security vulnerability advisories affecting 1 package:</warning>
 Package: vendor1/package1
@@ -459,7 +464,7 @@ Reported at: 2022-05-25T13:21:00+00:00"),
         Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: false,
-            abandoned: Auditor::ABANDONED_IGNORE,
+            abandoned: list_policy_config::AUDIT_IGNORE,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: IndexMap::new(),
             expected: Auditor::STATUS_OK,
@@ -468,7 +473,7 @@ Reported at: 2022-05-25T13:21:00+00:00"),
         Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: false,
-            abandoned: Auditor::ABANDONED_FAIL,
+            abandoned: list_policy_config::AUDIT_FAIL,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: ignore_list(vec![(BStr::new("vendor/*"), None)]),
             expected: Auditor::STATUS_OK,
@@ -477,7 +482,7 @@ Reported at: 2022-05-25T13:21:00+00:00"),
         Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: false,
-            abandoned: Auditor::ABANDONED_FAIL,
+            abandoned: list_policy_config::AUDIT_FAIL,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: ignore_list(vec![
                 (BStr::new("vendor/abandoned"), None),
@@ -489,10 +494,10 @@ Reported at: 2022-05-25T13:21:00+00:00"),
         Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: false,
-            abandoned: Auditor::ABANDONED_FAIL,
+            abandoned: list_policy_config::AUDIT_FAIL,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: ignore_list(vec![(BStr::new("acme/test"), Some(BStr::new("ignoring because yolo")))]),
-            expected: Auditor::STATUS_ABANDONED,
+            expected: Auditor::STATUS_FAILED,
             output: BStr::new("No security vulnerability advisories found.
 Found 2 abandoned packages:
 vendor/abandoned is abandoned. Use foo/bar instead.
@@ -501,7 +506,7 @@ vendor/abandoned2 is abandoned. No replacement was suggested."),
         Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: true,
-            abandoned: Auditor::ABANDONED_REPORT,
+            abandoned: list_policy_config::AUDIT_REPORT,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: IndexMap::new(),
             expected: Auditor::STATUS_OK,
@@ -513,10 +518,10 @@ vendor/abandoned2 is abandoned. No replacement was suggested."),
         Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: false,
-            abandoned: Auditor::ABANDONED_FAIL,
+            abandoned: list_policy_config::AUDIT_FAIL,
             format: Auditor::FORMAT_TABLE,
             ignore_abandoned: IndexMap::new(),
-            expected: Auditor::STATUS_ABANDONED,
+            expected: Auditor::STATUS_FAILED,
             output: BStr::new("No security vulnerability advisories found.
 Found 2 abandoned packages:
 +-------------------+----------------------------------------------------------------------------------+
@@ -533,10 +538,10 @@ Found 2 abandoned packages:
                 abandoned_no_replacement(),
             ],
             warning_only: false,
-            abandoned: Auditor::ABANDONED_FAIL,
+            abandoned: list_policy_config::AUDIT_FAIL,
             format: Auditor::FORMAT_TABLE,
             ignore_abandoned: IndexMap::new(),
-            expected: Auditor::STATUS_VULNERABLE | Auditor::STATUS_ABANDONED,
+            expected: Auditor::STATUS_FAILED,
             output: BStr::new("Found 2 security vulnerability advisories affecting 1 package:
 +-------------------+----------------------------------------------------------------------------------+
 | Package           | vendor1/package1                                                                 |
@@ -569,16 +574,17 @@ Found 2 abandoned packages:
         Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: false,
-            abandoned: Auditor::ABANDONED_FAIL,
+            abandoned: list_policy_config::AUDIT_FAIL,
             format: Auditor::FORMAT_JSON,
             ignore_abandoned: IndexMap::new(),
-            expected: Auditor::STATUS_ABANDONED,
+            expected: Auditor::STATUS_FAILED,
             output: BStr::new("{
     \"advisories\": [],
     \"abandoned\": {
         \"vendor/abandoned\": \"foo/bar\",
         \"vendor/abandoned2\": null
-    }
+    },
+    \"filter\": []
 }"),
         },
     ];
@@ -588,19 +594,25 @@ Found 2 abandoned packages:
         let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(
             BufferIO::new(BString::default(), output_interface::VERBOSITY_NORMAL, None).unwrap(),
         );
+        let policy_config = create_policy_config(
+            case.abandoned,
+            false,
+            None,
+            BStr::new("test-list"),
+            IndexMap::new(),
+            vec![],
+            case.ignore_abandoned.clone(),
+        );
         let auditor = Auditor;
         let result = auditor
             .audit(
                 &io,
                 &repo_set,
+                &policy_config,
                 case.packages.clone(),
                 bstr::BStr::new(case.format),
                 case.warning_only,
-                IndexMap::new(),
-                bstr::BStr::new(case.abandoned),
-                IndexMap::new(),
-                false,
-                case.ignore_abandoned.clone(),
+                None,
             )
             .unwrap();
         assert_eq!(case.expected, result);
@@ -818,18 +830,24 @@ fn test_audit_with_ignore() {
         let (io_mock, _io_guard) = get_io_mock(io_interface::NORMAL).unwrap();
         let auditor = Auditor;
         let io_dyn: std::rc::Rc<dyn IOInterface> = io_mock.clone();
+        let policy_config = create_policy_config(
+            list_policy_config::AUDIT_IGNORE,
+            false,
+            None,
+            BStr::new("test-list"),
+            case.ignored_ids.clone(),
+            vec![],
+            IndexMap::new(),
+        );
         let result = auditor
             .audit(
                 &io_dyn,
                 &repo_set,
+                &policy_config,
                 case.packages.clone(),
                 bstr::BStr::new(Auditor::FORMAT_PLAIN),
                 false,
-                case.ignored_ids.clone(),
-                bstr::BStr::new(Auditor::ABANDONED_FAIL),
-                IndexMap::new(),
-                false,
-                IndexMap::new(),
+                None,
             )
             .unwrap();
         io_mock.expects(case.expected_output.clone(), true).unwrap();
@@ -921,14 +939,19 @@ fn test_audit_with_ignore_unreachable() {
             .audit(
                 &io,
                 &repo_set,
+                &create_policy_config(
+                    list_policy_config::AUDIT_IGNORE,
+                    false,
+                    None,
+                    BStr::new("test-list"),
+                    IndexMap::new(),
+                    vec![],
+                    IndexMap::new(),
+                ),
                 packages.clone(),
                 bstr::BStr::new(Auditor::FORMAT_PLAIN),
                 false,
-                IndexMap::new(),
-                bstr::BStr::new(Auditor::ABANDONED_IGNORE),
-                IndexMap::new(),
-                false,
-                IndexMap::new(),
+                None,
             )
             .expect_err("Expected TransportException was not thrown");
         assert!(error_message(&err).contains_str("HTTP/1.1 404 Not Found"));
@@ -944,17 +967,22 @@ fn test_audit_with_ignore_unreachable() {
             .audit(
                 &io,
                 &repo_set,
+                &create_policy_config(
+                    list_policy_config::AUDIT_IGNORE,
+                    true,
+                    None,
+                    BStr::new("test-list"),
+                    IndexMap::new(),
+                    vec![],
+                    IndexMap::new(),
+                ),
                 packages.clone(),
                 bstr::BStr::new(Auditor::FORMAT_PLAIN),
                 false,
-                IndexMap::new(),
-                bstr::BStr::new(Auditor::ABANDONED_IGNORE),
-                IndexMap::new(),
-                true,
-                IndexMap::new(),
+                None,
             )
             .unwrap();
-        assert_eq!(Auditor::STATUS_VULNERABLE, result);
+        assert_eq!(Auditor::STATUS_FAILED, result);
 
         let output = io.as_any().downcast_ref::<BufferIO>().unwrap().get_output();
         assert!(output.contains_str("The following repositories were unreachable:"));
@@ -975,17 +1003,22 @@ fn test_audit_with_ignore_unreachable() {
             .audit(
                 &io,
                 &repo_set,
+                &create_policy_config(
+                    list_policy_config::AUDIT_IGNORE,
+                    true,
+                    None,
+                    BStr::new("test-list"),
+                    IndexMap::new(),
+                    vec![],
+                    IndexMap::new(),
+                ),
                 packages,
                 bstr::BStr::new(Auditor::FORMAT_JSON),
                 false,
-                IndexMap::new(),
-                bstr::BStr::new(Auditor::ABANDONED_IGNORE),
-                IndexMap::new(),
-                true,
-                IndexMap::new(),
+                None,
             )
             .unwrap();
-        assert_eq!(Auditor::STATUS_VULNERABLE, result);
+        assert_eq!(Auditor::STATUS_FAILED, result);
 
         let json: serde_json::Value =
             serde_json::from_slice(&io.as_any().downcast_ref::<BufferIO>().unwrap().get_output())
@@ -1066,23 +1099,140 @@ fn test_audit_with_ignore_severity() {
         let (io_mock, _io_guard) = get_io_mock(io_interface::NORMAL).unwrap();
         let auditor = Auditor;
         let io_dyn: std::rc::Rc<dyn IOInterface> = io_mock.clone();
+        let policy_config = create_policy_config(
+            list_policy_config::AUDIT_IGNORE,
+            false,
+            None,
+            BStr::new("test-list"),
+            IndexMap::new(),
+            case.ignored_severities.keys().cloned().collect(),
+            IndexMap::new(),
+        );
         let result = auditor
             .audit(
                 &io_dyn,
                 &repo_set,
+                &policy_config,
                 case.packages.clone(),
                 bstr::BStr::new(Auditor::FORMAT_PLAIN),
                 false,
-                IndexMap::new(),
-                bstr::BStr::new(Auditor::ABANDONED_IGNORE),
-                case.ignored_severities.clone(),
-                false,
-                IndexMap::new(),
+                None,
             )
             .unwrap();
         io_mock.expects(case.expected_output.clone(), true).unwrap();
         assert_eq!(case.exit_code, result);
     }
+}
+
+#[test]
+#[ignore = "requires a partial mock of FilterListProviderSet::getMatchingFilterLists; FilterListProviderSet has no seam to override it"]
+fn test_audit_with_filter() {
+    // TODO(mock): the test replaces `FilterListProviderSet::getMatchingFilterLists()` with a
+    // partial mock returning fixed entries, and `FilterListProviderSet` has no such seam.
+    todo!()
+}
+
+#[test]
+#[ignore = "requires a partial mock of FilterListProviderSet::getMatchingFilterLists; FilterListProviderSet has no seam to override it"]
+fn test_audit_with_filter_json() {
+    // TODO(mock): the test replaces `FilterListProviderSet::getMatchingFilterLists()` with a
+    // partial mock returning fixed entries, and `FilterListProviderSet` has no such seam.
+    todo!()
+}
+
+#[test]
+#[ignore = "requires a partial mock of FilterListProviderSet::getMatchingFilterLists; FilterListProviderSet has no seam to override it"]
+fn test_audit_with_filter_and_vulnerabilities() {
+    // TODO(mock): the test replaces `FilterListProviderSet::getMatchingFilterLists()` with a
+    // partial mock returning fixed entries, and `FilterListProviderSet` has no such seam.
+    todo!()
+}
+
+/// `$ignoreAdvisories` is a mixed flat map of advisory IDs and package names => reason, and a
+/// package name in `$ignoreAbandoned` may be a wildcard pattern.
+#[allow(clippy::too_many_arguments, reason = "to keep PHP signature")]
+fn create_policy_config(
+    abandoned: &BStr,
+    ignore_unreachable_audit: bool,
+    filtered_audit: Option<&BStr>,
+    filtered_list_name: &BStr,
+    ignore_advisories: IndexMap<BString, Option<BString>>,
+    ignore_severities: Vec<BString>,
+    ignore_abandoned: IndexMap<BString, Option<BString>>,
+) -> PolicyConfig {
+    let mut custom_lists: IndexMap<BString, CustomListPolicyConfig> = IndexMap::new();
+    if let Some(filtered_audit) = filtered_audit {
+        custom_lists.insert(
+            filtered_list_name.to_owned(),
+            CustomListPolicyConfig::new(
+                filtered_list_name.to_owned(),
+                false,
+                filtered_audit.to_owned(),
+                IndexMap::new(),
+                vec![],
+            ),
+        );
+    }
+
+    let mut package_rules: IndexMap<BString, Vec<IgnorePackageRule>> = IndexMap::new();
+    let mut id_rules: IndexMap<BString, IgnoreIdRule> = IndexMap::new();
+    for (key, reason) in ignore_advisories {
+        if key.contains_str("/") {
+            package_rules
+                .entry(key.clone())
+                .or_default()
+                .push(IgnorePackageRule::new(
+                    key,
+                    MatchAllConstraint::new(None).into(),
+                    reason,
+                    true,
+                    true,
+                ));
+        } else {
+            id_rules.insert(key.clone(), IgnoreIdRule::new(key, reason, true, true));
+        }
+    }
+    let mut severity_rules: IndexMap<BString, IgnoreSeverityRule> = IndexMap::new();
+    for severity in ignore_severities {
+        severity_rules.insert(
+            severity.clone(),
+            IgnoreSeverityRule::new(severity, None, true, true),
+        );
+    }
+    let advisories = AdvisoriesPolicyConfig::new(
+        false,
+        list_policy_config::AUDIT_FAIL.to_owned(),
+        package_rules,
+        id_rules,
+        severity_rules,
+    );
+
+    let mut abandoned_ignore: IndexMap<BString, Vec<IgnorePackageRule>> = IndexMap::new();
+    for (package_name, reason) in ignore_abandoned {
+        abandoned_ignore
+            .entry(package_name.clone())
+            .or_default()
+            .push(IgnorePackageRule::new(
+                package_name,
+                MatchAllConstraint::new(None).into(),
+                reason,
+                true,
+                true,
+            ));
+    }
+
+    PolicyConfig::new(
+        true,
+        advisories,
+        MalwarePolicyConfig::disabled(),
+        AbandonedPolicyConfig::new(false, abandoned.to_owned(), abandoned_ignore),
+        custom_lists,
+        if ignore_unreachable_audit {
+            IgnoreUnreachable::all()
+        } else {
+            IgnoreUnreachable::default()
+        },
+    )
 }
 
 #[test]

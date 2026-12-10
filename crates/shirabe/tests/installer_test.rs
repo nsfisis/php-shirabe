@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/InstallerTest.php sha1:3e17521d66e567c84cde909e75109e7bae0cb6db
+//! ref: composer/tests/Composer/Test/InstallerTest.php sha1:3f99930884ad1f56eea8aeaa30baa847cab5bb93
 
 #[path = "common/bootstrap.rs"]
 mod bootstrap;
@@ -399,6 +399,7 @@ fn test_installer() {
             .with("vendor-dir", PhpMixed::string(BString::from("foo")))
             .with("lock", PhpMixed::Bool(true))
             .with("notify-on-install", PhpMixed::Bool(true))
+            .with("policy", PhpMixed::Bool(false))
             .build_shared();
 
         let download_manager: std::rc::Rc<dyn DownloadManagerInterface> =
@@ -457,9 +458,7 @@ fn test_installer() {
             std::rc::Rc::new(StubEventDispatcher),
             autoload_generator,
         );
-        installer.set_audit_config(
-            AuditConfig::from_config(&config, false, Auditor::FORMAT_SUMMARY).unwrap(),
-        );
+        installer.set_audit_config(AuditConfig::new(false, Auditor::FORMAT_SUMMARY.to_owned()));
         let result = shirabe::util::sync_executor::block_on(installer.run()).unwrap();
 
         let output = str_replace("\r", "", io_buffer.get_output());
@@ -1012,7 +1011,6 @@ fn do_test_integration(case: &IntegrationCase, expect_output: Option<&BString>) 
             )
             .unwrap();
         let installer_cl = installer.clone();
-        let composer_cl = composer.clone();
         let run_result_cl = run_result.clone();
         install_ref.set_code(Box::new(move |input, _output| {
             let ignore = ignore_platform_reqs_value(input);
@@ -1022,14 +1020,7 @@ fn do_test_integration(case: &IntegrationCase, expect_output: Option<&BString>) 
                 .set_platform_requirement_filter(
                     PlatformRequirementFilterFactory::from_bool_or_list(ignore).unwrap(),
                 )
-                .set_audit_config(
-                    AuditConfig::from_config(
-                        &composer_cl.get_config(),
-                        false,
-                        Auditor::FORMAT_SUMMARY,
-                    )
-                    .unwrap(),
-                );
+                .set_audit_config(AuditConfig::new(false, Auditor::FORMAT_SUMMARY.to_owned()));
             let r = shirabe::util::sync_executor::block_on(inst.run());
             let code = match &r {
                 Ok(c) => *c,
@@ -1082,7 +1073,6 @@ fn do_test_integration(case: &IntegrationCase, expect_output: Option<&BString>) 
             )
             .unwrap();
         let installer_cl = installer;
-        let composer_cl = composer.clone();
         let run_result_cl = run_result.clone();
         update_ref.set_code(Box::new(move |input, _output| {
             let packages: Vec<bstr::BString> =
@@ -1122,14 +1112,7 @@ fn do_test_integration(case: &IntegrationCase, expect_output: Option<&BString>) 
                 .set_platform_requirement_filter(
                     PlatformRequirementFilterFactory::from_bool_or_list(ignore).unwrap(),
                 )
-                .set_audit_config(
-                    AuditConfig::from_config(
-                        &composer_cl.get_config(),
-                        false,
-                        Auditor::FORMAT_SUMMARY,
-                    )
-                    .unwrap(),
-                )
+                .set_audit_config(AuditConfig::new(false, Auditor::FORMAT_SUMMARY.to_owned()))
                 .set_minimal_update(opt_bool(input, BStr::new("minimal-changes")));
             let r = shirabe::util::sync_executor::block_on(inst.run());
             let code = match &r {

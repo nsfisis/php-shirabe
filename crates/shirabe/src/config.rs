@@ -1167,12 +1167,6 @@ impl Config {
         }
     }
 
-    /// `get('audit')` as `AuditConfig::fromConfig()` reads it.
-    pub fn get_audit(&self) -> anyhow::Result<IndexMap<BString, PhpMixed>> {
-        let mut result = self.audit()?;
-        Ok(Self::audit_map(&mut result)?.clone())
-    }
-
     /// `$this->config[$key]`, `null` for a missing key.
     fn raw_value(&self, key: impl AsRef<[u8]>) -> PhpMixed {
         self.config

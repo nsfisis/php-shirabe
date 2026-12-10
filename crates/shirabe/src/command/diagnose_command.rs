@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/DiagnoseCommand.php sha1:fc82ca5045451163f82c40d1acbc3a9c1feb0a38
+//! ref: composer/src/Composer/Command/DiagnoseCommand.php sha1:f9cd23e91c2cdf466e049cd93542938924b16d30
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -16,6 +16,7 @@ use crate::package::{LockerInterface, RootPackage, RootPackageHandle};
 use crate::php_worker::bundle;
 use crate::php_worker::diagnostics::get_diagnostics;
 use crate::plugin::{CommandEvent, PluginEvents};
+use crate::policy::list_policy_config;
 use crate::repository::{
     ComposerRepository, FilesystemRepository, FindPackageConstraint, PlatformRepository,
     RepositoryInterface, RepositoryInterfaceHandle, RepositorySet,
@@ -634,6 +635,9 @@ impl DiagnoseCommand {
             None,
         )?);
         repo_set.add_repository(composer_repo_as_repo)?;
+        let policy_config = self.create_policy_config(config, None)?;
+        let policy_config =
+            policy_config.with_audit(Some(list_policy_config::AUDIT_IGNORE.to_owned()));
 
         let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(BufferIO::new(
             BString::default(),
@@ -643,14 +647,11 @@ impl DiagnoseCommand {
         let result = match auditor.audit(
             &io,
             &repo_set,
+            &policy_config,
             packages,
-            bstr::BStr::new(Auditor::FORMAT_TABLE),
+            Auditor::FORMAT_TABLE,
             true,
-            IndexMap::new(),
-            bstr::BStr::new(Auditor::ABANDONED_IGNORE),
-            IndexMap::new(),
-            false,
-            IndexMap::new(),
+            None,
         ) {
             Ok(r) => r,
             Err(e) => {

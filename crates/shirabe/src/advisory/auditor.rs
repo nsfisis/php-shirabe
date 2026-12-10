@@ -1,16 +1,19 @@
-//! ref: composer/src/Composer/Advisory/Auditor.php sha1:e2575416d104b436981565df0389ffe67cad9f4f
+//! ref: composer/src/Composer/Advisory/Auditor.php sha1:bbb2e432b148b56dc7910ed033ccb72db14300fe
 
 use crate::advisory::{AnySecurityAdvisory, SecurityAdvisory};
+use crate::filter_list::filter_list_provider::FilterListProviderSet;
+use crate::filter_list::{FilterListAuditor, FilterListEntry};
 use crate::io::{BufferIO, ConsoleIO, IOInterface, IOInterfaceWrite};
 use crate::json::JsonFile;
 use crate::package::{CompletePackageInterfaceHandle, PackageInterfaceHandle, base_package};
+use crate::policy::{ListPolicyConfig as _, PolicyConfig, list_policy_config};
 use crate::repository::RepositorySet;
 use crate::util::PackageInfo;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     DATE_ATOM, InvalidArgumentException, PhpMixed, array_all, array_any, array_key_exists,
-    array_keys, array_reduce, bformat, display_to_bytes, get_class, json_bytes, php_str,
+    array_keys, array_reduce, bformat, display_to_bytes, get_class, implode, json_bytes, php_str,
     preg_is_match,
 };
 use shirabe_symfony_console::formatter::OutputFormatter;
@@ -35,6 +38,28 @@ struct AuditJsonReport<'a> {
     unreachable_repositories: Option<&'a Vec<BString>>,
     #[serde(serialize_with = "shirabe_php_shim::json_bytes::keyed_option_str")]
     abandoned: IndexMap<BString, Option<BString>>,
+    #[serde(serialize_with = "json_bytes::keyed")]
+    filter: IndexMap<BString, Vec<AuditJsonFilterEntry>>,
+}
+
+/// `(array) $entry` of a `FilterListEntry`, with its constraint replaced by the pretty string.
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AuditJsonFilterEntry {
+    #[serde(serialize_with = "json_bytes::str")]
+    package_name: BString,
+    #[serde(serialize_with = "json_bytes::str")]
+    list_name: BString,
+    #[serde(serialize_with = "json_bytes::str")]
+    constraint: BString,
+    #[serde(serialize_with = "json_bytes::option_str")]
+    url: Option<BString>,
+    #[serde(serialize_with = "json_bytes::option_str")]
+    reason: Option<BString>,
+    #[serde(serialize_with = "json_bytes::option_str")]
+    id: Option<BString>,
+    #[serde(serialize_with = "json_bytes::option_str")]
+    source: Option<BString>,
 }
 
 fn serialize_advisories_field<S>(
@@ -66,39 +91,40 @@ impl Auditor {
         Self::FORMAT_SUMMARY,
     ];
 
-    pub const ABANDONED_IGNORE: &'static BStr = php_str(b"ignore");
-    pub const ABANDONED_REPORT: &'static BStr = php_str(b"report");
-    pub const ABANDONED_FAIL: &'static BStr = php_str(b"fail");
-
-    pub const ABANDONEDS: [&'static BStr; 3] = [
-        Self::ABANDONED_IGNORE,
-        Self::ABANDONED_REPORT,
-        Self::ABANDONED_FAIL,
-    ];
+    #[deprecated(note = "Use list_policy_config::AUDIT_IGNORE instead")]
+    pub const ABANDONED_IGNORE: &'static BStr = list_policy_config::AUDIT_IGNORE;
+    #[deprecated(note = "Use list_policy_config::AUDIT_REPORT instead")]
+    pub const ABANDONED_REPORT: &'static BStr = list_policy_config::AUDIT_REPORT;
+    #[deprecated(note = "Use list_policy_config::AUDIT_FAIL instead")]
+    pub const ABANDONED_FAIL: &'static BStr = list_policy_config::AUDIT_FAIL;
 
     /// Values to determine the audit result.
     pub const STATUS_OK: i64 = 0;
-    pub const STATUS_VULNERABLE: i64 = 1;
-    pub const STATUS_ABANDONED: i64 = 2;
+    pub const STATUS_FAILED: i64 = 1;
 
+    /// Returns 0 on success (no issues found), and 1 when there were issues found.
     #[allow(clippy::too_many_arguments, reason = "to keep PHP signature")]
     pub fn audit(
         &self,
         io: &std::rc::Rc<dyn IOInterface>,
         repo_set: &RepositorySet,
+        policy_config: &PolicyConfig,
         packages: Vec<PackageInterfaceHandle>,
         format: &BStr,
         warning_only: bool,
-        ignore_list: IndexMap<BString, Option<BString>>,
-        abandoned: &BStr,
-        ignored_severities: IndexMap<BString, Option<BString>>,
-        ignore_unreachable: bool,
-        ignore_abandoned: IndexMap<BString, Option<BString>>,
+        filter_list_provider_set: Option<&FilterListProviderSet>,
     ) -> anyhow::Result<i64> {
+        let ignore_list = policy_config
+            .advisories
+            .get_ignore_list_for_operation(BStr::new("audit"));
+        let ignored_severities = policy_config
+            .advisories
+            .get_ignore_severity_for_operation(BStr::new("audit"));
+
         let result = repo_set.get_matching_security_advisories(
             packages.clone(),
             format == Self::FORMAT_SUMMARY,
-            ignore_unreachable,
+            policy_config.ignore_unreachable.audit,
         )?;
         let mut all_advisories = result.advisories;
         let mut unreachable_repos = result.unreachable_repos;
@@ -111,7 +137,7 @@ impl Auditor {
             let result = repo_set.get_matching_security_advisories(
                 packages.clone(),
                 false,
-                ignore_unreachable,
+                policy_config.ignore_unreachable.audit,
             )?;
             all_advisories = result.advisories;
             unreachable_repos.extend(result.unreachable_repos);
@@ -123,17 +149,68 @@ impl Auditor {
         let mut abandoned_count: i64 = 0;
         let affected_packages_count = advisories.len() as i64;
         let abandoned_packages: Vec<CompletePackageInterfaceHandle>;
-        if abandoned == Self::ABANDONED_IGNORE {
+        if policy_config.abandoned.audit() == list_policy_config::AUDIT_IGNORE {
             abandoned_packages = vec![];
         } else {
-            abandoned_packages = self.filter_abandoned_packages(&packages, &ignore_abandoned)?;
-            if abandoned == Self::ABANDONED_FAIL {
+            abandoned_packages = self.filter_abandoned_packages(
+                &packages,
+                &policy_config
+                    .abandoned
+                    .get_flat_ignore_for_operation(BStr::new("audit")),
+            )?;
+            if policy_config.abandoned.audit() == list_policy_config::AUDIT_FAIL {
                 abandoned_count = abandoned_packages.len() as i64;
             }
         }
 
-        let audit_bitmask =
-            self.calculate_bitmask(0 < affected_packages_count, 0 < abandoned_count);
+        let filter_auditor = FilterListAuditor::new();
+        let mut filtered_packages: IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>> =
+            IndexMap::new();
+        let mut filtered_count: i64 = 0;
+        let active_audit_filter_lists = policy_config.get_active_audit_filter_lists();
+        if let Some(filter_list_provider_set) = filter_list_provider_set
+            && !active_audit_filter_lists.is_empty()
+        {
+            let mut failing_list_names: IndexMap<BString, bool> = IndexMap::new();
+            for (name, list) in &active_audit_filter_lists {
+                if list.audit() == list_policy_config::AUDIT_FAIL {
+                    failing_list_names.insert(name.clone(), true);
+                }
+            }
+
+            let filter_result = filter_auditor.collect_filter_lists(
+                &packages,
+                filter_list_provider_set,
+                &array_keys(&active_audit_filter_lists),
+                policy_config.ignore_unreachable.audit,
+            )?;
+            unreachable_repos.extend(filter_result.unreachable_repos);
+            for package in &packages {
+                let matching_entries = filter_auditor.get_matching_audit_entries(
+                    package.as_rc().as_package_interface(),
+                    &filter_result.filter,
+                    policy_config,
+                );
+                for entry in matching_entries {
+                    let is_failing = failing_list_names.contains_key(&entry.list_name);
+                    filtered_packages
+                        .entry(package.get_name())
+                        .or_default()
+                        .push(entry);
+
+                    if is_failing {
+                        filtered_count += 1;
+                    }
+                }
+            }
+        }
+
+        let audit_result =
+            if 0 < affected_packages_count || 0 < abandoned_count || 0 < filtered_count {
+                Self::STATUS_FAILED
+            } else {
+                Self::STATUS_OK
+            };
 
         if Self::FORMAT_JSON == format {
             let abandoned = array_reduce(
@@ -150,6 +227,26 @@ impl Auditor {
                 },
                 IndexMap::new(),
             );
+            let filter: IndexMap<BString, Vec<AuditJsonFilterEntry>> = filtered_packages
+                .iter()
+                .map(|(package_name, entries)| {
+                    (
+                        package_name.clone(),
+                        entries
+                            .iter()
+                            .map(|entry| AuditJsonFilterEntry {
+                                package_name: entry.package_name.clone(),
+                                list_name: entry.list_name.clone(),
+                                constraint: entry.constraint.get_pretty_string(),
+                                url: entry.url.clone(),
+                                reason: entry.reason.clone(),
+                                id: entry.id.clone(),
+                                source: entry.source.clone(),
+                            })
+                            .collect(),
+                    )
+                })
+                .collect();
             let report = AuditJsonReport {
                 advisories: &advisories,
                 ignored_advisories: if ignored_advisories.is_empty() {
@@ -163,11 +260,12 @@ impl Auditor {
                     Some(&unreachable_repos)
                 },
                 abandoned,
+                filter,
             };
 
             io.write(&JsonFile::encode(&report)?);
 
-            return Ok(audit_bitmask);
+            return Ok(audit_result);
         }
 
         let error_or_warn = BStr::new(if warning_only { "warning" } else { "error" });
@@ -217,7 +315,33 @@ impl Auditor {
             self.output_abandoned_packages(io, &abandoned_packages, format)?;
         }
 
-        Ok(audit_bitmask)
+        if !filtered_packages.is_empty() {
+            let plurality = if filtered_packages.len() == 1 {
+                ""
+            } else {
+                "s"
+            };
+            let punctuation = if format == Self::FORMAT_SUMMARY {
+                "."
+            } else {
+                ":"
+            };
+            let style = if filtered_count > 0 {
+                "error"
+            } else {
+                "warning"
+            };
+
+            io.write_error(bformat!(
+                "<{style}>Found {} package{plurality} matching filters{punctuation}</{style}>",
+                filtered_packages.len() as i64
+            ));
+            if format != Self::FORMAT_SUMMARY {
+                self.output_filtered_packages(io, &filtered_packages, format)?;
+            }
+        }
+
+        Ok(audit_result)
     }
 
     pub fn needs_complete_advisory_load(
@@ -651,22 +775,82 @@ impl Auditor {
         bformat!("<href={link}>{link}</>")
     }
 
-    fn calculate_bitmask(
+    fn output_filtered_packages(
         &self,
-        has_vulnerable_packages: bool,
-        has_abandoned_packages: bool,
-    ) -> i64 {
-        let mut bitmask: i64 = Self::STATUS_OK;
+        io: &std::rc::Rc<dyn IOInterface>,
+        filtered_packages: &IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>>,
+        format: &BStr,
+    ) -> anyhow::Result<()> {
+        if format == Self::FORMAT_PLAIN {
+            for data in filtered_packages.values() {
+                for entry in data {
+                    let mut parts: Vec<BString> = vec![bformat!(
+                        "{} matched dependency policy \"{}\"",
+                        entry.package_name,
+                        entry.list_name
+                    )];
+                    if let Some(reason) = &entry.reason {
+                        parts.push(bformat!("Reason: {reason}"));
+                    }
+                    if let Some(url) = &entry.url {
+                        parts.push(bformat!("URL: {url}"));
+                    }
+                    io.write_error(bformat!("{}.", implode(". ", &parts)));
+                }
+            }
 
-        if has_vulnerable_packages {
-            bitmask |= Self::STATUS_VULNERABLE;
+            return Ok(());
         }
 
-        if has_abandoned_packages {
-            bitmask |= Self::STATUS_ABANDONED;
+        // PHP: `$io instanceof ConsoleIO`. BufferIO extends ConsoleIO in PHP but is modeled as
+        // composition here, so also unwrap it to its inner ConsoleIO.
+        let io_as_console = io.as_any().downcast_ref::<ConsoleIO>().or_else(|| {
+            io.as_any()
+                .downcast_ref::<BufferIO>()
+                .map(|buffer_io| &buffer_io.inner)
+        });
+        if io_as_console.is_none() {
+            return Err(InvalidArgumentException::new(bformat!(
+                "Cannot use table format with {}",
+                get_class(&PhpMixed::Null)
+            ))
+            .into());
         }
 
-        bitmask
+        let mut table = io_as_console.unwrap().get_table();
+        table
+            .set_headers(vec![
+                BString::from("Package").into(),
+                BString::from("Versions").into(),
+                BString::from("List").into(),
+                BString::from("URL").into(),
+                BString::from("Reason").into(),
+                BString::from("ID").into(),
+                BString::from("Source").into(),
+            ])
+            .set_column_max_width(4, 40);
+
+        for data in filtered_packages.values() {
+            for entry in data {
+                let row: Vec<Cell> = [
+                    entry.package_name.clone(),
+                    entry.constraint.get_pretty_string(),
+                    entry.list_name.clone(),
+                    entry.url.clone().unwrap_or_default(),
+                    entry.reason.clone().unwrap_or_default(),
+                    entry.id.clone().unwrap_or_default(),
+                    entry.source.clone().unwrap_or_default(),
+                ]
+                .iter()
+                .map(|cell| ConsoleIO::sanitize(cell, true).into())
+                .collect();
+                table.add_row(row.into());
+            }
+        }
+
+        table.render()?;
+
+        Ok(())
     }
 }
 

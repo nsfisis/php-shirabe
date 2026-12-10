@@ -1903,11 +1903,11 @@ fn build_unique_config_values() -> IndexMap<BString, (ValidatorFn, NormalizerFn)
         (
             Box::new(|val| {
                 let val = val.as_string().unwrap_or_default();
-                PhpMixed::Bool(
-                    val == Auditor::ABANDONED_IGNORE
-                        || val == Auditor::ABANDONED_REPORT
-                        || val == Auditor::ABANDONED_FAIL,
-                )
+                #[allow(deprecated)]
+                let valid = val == Auditor::ABANDONED_IGNORE
+                    || val == Auditor::ABANDONED_REPORT
+                    || val == Auditor::ABANDONED_FAIL;
+                PhpMixed::Bool(valid)
             }),
             Box::new(|val| val.clone()),
         ),
