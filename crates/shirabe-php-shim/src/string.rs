@@ -293,6 +293,15 @@ pub fn strcspn(string: impl AsRef<[u8]>, characters: impl AsRef<[u8]>) -> usize 
         .count()
 }
 
+pub fn strspn(string: impl AsRef<[u8]>, characters: impl AsRef<[u8]>) -> usize {
+    let set = characters.as_ref();
+    string
+        .as_ref()
+        .iter()
+        .take_while(|b| set.contains(b))
+        .count()
+}
+
 pub fn strstr(haystack: impl AsRef<[u8]>, needle: impl AsRef<[u8]>) -> Option<BString> {
     strstr_with_before_needle(haystack, needle, false)
 }
