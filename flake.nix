@@ -73,7 +73,7 @@
 
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-T93zR3g1NKqbMiUDbqh5Wo15WWRw3obQZyUS2nIl78U=";
+          outputHash = "sha256-1CxlElY2paZ0eoMBZGAtM6GWWcOhOY76nlRWdeYfrFA=";
         };
 
         commitHash = self.rev or (pkgs.lib.removeSuffix "-dirty" self.dirtyRev);

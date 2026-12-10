@@ -1,4 +1,4 @@
-//! ref: composer/bin/composer sha1:ccaa40f848b5fa236d5cd8d824b315e2fea2d819
+//! ref: composer/bin/composer sha1:d44882169a2c2b0cd49f34c9dfbb0fa4acf2e6ff
 
 use bstr::BString;
 use shirabe_php_shim::{path_from_bytes, path_to_bytes, realpath};

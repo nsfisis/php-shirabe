@@ -1,6 +1,6 @@
 <?php
 
-// ref: composer/src/Composer/Platform/Runtime.php sha1:00118c1dbb725bd89c2e8fea9bf7f282917c6dae
+// ref: composer/src/Composer/Platform/Runtime.php sha1:7e15197c641c47f34375a3be94c78b97f4b4d4e9
 
 namespace Shirabe;
 

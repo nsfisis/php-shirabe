@@ -1,4 +1,4 @@
-//! ref: composer/bin/composer sha1:ccaa40f848b5fa236d5cd8d824b315e2fea2d819
+//! ref: composer/bin/composer sha1:d44882169a2c2b0cd49f34c9dfbb0fa4acf2e6ff
 
 use shirabe_php_shim::{Exit, PHP_ENV, PHP_SERVER, getenv, path_to_bytes, utf8_text};
 use std::io::IsTerminal as _;
