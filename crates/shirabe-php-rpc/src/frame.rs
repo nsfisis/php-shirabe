@@ -7,7 +7,10 @@ use crate::codec::{FromRpcValue, protocol_value};
 use crate::value::{self, RpcValue};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{EnvMutation, EnvStorageKind, ToPhpString, os_str_from_bytes, utf8_text};
+use shirabe_php_shim::{
+    EnvMutation, EnvStorageKind, ToPhpString, os_str_from_bytes, path_from_bytes, path_to_bytes,
+    utf8_text,
+};
 use std::io::{Read as _, Write as _};
 
 /// Upper bound for the declared frame length, so a corrupted length header cannot make the
@@ -61,8 +64,11 @@ pub enum Frame {
     ReleaseHandle { entity_id: u64 },
     /// The changes the sender made to its process-wide state since the previous one it sent, which
     /// the receiver applies to its own before it reads the next frame: the writes to the three
-    /// environment storages, in order.
-    SyncGlobalState { env: Vec<EnvMutation> },
+    /// environment storages, in order, and the working directory if it changed.
+    SyncGlobalState {
+        env: Vec<EnvMutation>,
+        cwd: Option<std::path::PathBuf>,
+    },
 }
 
 impl Frame {
@@ -141,20 +147,28 @@ impl Frame {
             ],
             Frame::Throw { throw, .. } => throw.payload_fields(),
             Frame::ReleaseHandle { entity_id } => vec![int_value(*entity_id)],
-            Frame::SyncGlobalState { env } => vec![RpcValue::List(
-                env.iter()
-                    .map(|mutation| {
-                        RpcValue::List(vec![
-                            RpcValue::string(storage_name(mutation.storage)),
-                            RpcValue::String(mutation.key.as_encoded_bytes().into()),
-                            match &mutation.value {
-                                Some(value) => RpcValue::String(value.as_encoded_bytes().into()),
-                                None => RpcValue::Null,
-                            },
-                        ])
-                    })
-                    .collect(),
-            )],
+            Frame::SyncGlobalState { env, cwd } => vec![
+                RpcValue::List(
+                    env.iter()
+                        .map(|mutation| {
+                            RpcValue::List(vec![
+                                RpcValue::string(storage_name(mutation.storage)),
+                                RpcValue::String(mutation.key.as_encoded_bytes().into()),
+                                match &mutation.value {
+                                    Some(value) => {
+                                        RpcValue::String(value.as_encoded_bytes().into())
+                                    }
+                                    None => RpcValue::Null,
+                                },
+                            ])
+                        })
+                        .collect(),
+                ),
+                match cwd {
+                    Some(cwd) => RpcValue::String(path_to_bytes(cwd).into()),
+                    None => RpcValue::Null,
+                },
+            ],
         }
     }
 }
@@ -264,6 +278,7 @@ fn decode_frame(tag: u8, corr_id: u64, payload: &[u8]) -> Frame {
         },
         TAG_SYNC_GLOBAL_STATE => Frame::SyncGlobalState {
             env: expect_env_mutations(next()),
+            cwd: field::<Option<BString>>(next()).map(|cwd| path_from_bytes(&cwd).to_path_buf()),
         },
         _ => panic!("PHP RPC: protocol violation — unknown frame tag {tag:#04x}"),
     }
@@ -476,9 +491,11 @@ mod tests {
                     value: Some("".into()),
                 },
             ],
+            cwd: Some(path_from_bytes(b"/tmp/caf\xe9").to_path_buf()),
         });
         match frame {
-            Frame::SyncGlobalState { env } => {
+            Frame::SyncGlobalState { env, cwd } => {
+                assert_eq!(cwd, Some(path_from_bytes(b"/tmp/caf\xe9").to_path_buf()));
                 let env: Vec<_> = env
                     .into_iter()
                     .map(|mutation| (mutation.storage, mutation.key, mutation.value))

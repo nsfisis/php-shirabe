@@ -6,11 +6,14 @@ use indexmap::IndexMap;
 use shirabe_php_rpc::{
     PhpThrow, RpcValue, RustMethodDispatcher, WorkerConfig, WorkerHooks, call_function, install,
 };
-use shirabe_php_shim::{PHP_ENV, PHP_SERVER, getenv, os_str_from_bytes, putenv};
+use shirabe_php_shim::{
+    PHP_ENV, PHP_SERVER, chdir, getcwd, getenv, os_str_from_bytes, path_to_bytes, putenv,
+};
 
 /// Answers the worker's `set_env(key, value)`, which sets the variable on this side,
 /// `set_env_and_read_back(key, value)`, which also asks the worker, in a nested call, what
-/// `getenv()` reads for it there, and `get_env(key)`, which reads it on this side.
+/// `getenv()` reads for it there, `get_env(key)`, which reads it on this side, and `get_cwd()`, which
+/// reads the working directory on this side.
 struct Dispatcher;
 
 impl RustMethodDispatcher for Dispatcher {
@@ -29,6 +32,9 @@ impl RustMethodDispatcher for Dispatcher {
         function_name: &BStr,
         args: Vec<RpcValue>,
     ) -> Result<RpcValue, PhpThrow> {
+        if function_name == "get_cwd" {
+            return Ok(RpcValue::String(path_to_bytes(&getcwd().unwrap()).into()));
+        }
         if function_name == "get_env" {
             let [RpcValue::String(key)] = &args[..] else {
                 panic!("unexpected arguments: {args:?}");
@@ -179,5 +185,39 @@ fn a_worker_side_write_reaches_this_side_with_a_call_from_the_worker() {
             return \\Shirabe\\RpcRuntime::callRustFunction('get_env', ['SHIRABE_TEST_WORKER_CALL']);"
         ),
         RpcValue::string("called")
+    );
+}
+
+/// The only test of this binary that changes the working directory, which belongs to the whole
+/// process.
+#[test]
+fn the_working_directory_follows_the_side_that_changes_it() {
+    php_eval("return null;");
+    let original = getcwd().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path().canonicalize().unwrap();
+    std::fs::create_dir(dir.join("worker")).unwrap();
+    std::fs::create_dir(dir.join("nested")).unwrap();
+
+    chdir(&dir).unwrap();
+    assert_eq!(
+        php_eval("return getcwd();"),
+        RpcValue::String(path_to_bytes(&dir).into())
+    );
+
+    php_eval("chdir('worker');");
+    assert_eq!(getcwd(), Some(dir.join("worker")));
+
+    assert_eq!(
+        php_eval(
+            "chdir('../nested'); return \\Shirabe\\RpcRuntime::callRustFunction('get_cwd', []);"
+        ),
+        RpcValue::String(path_to_bytes(&dir.join("nested")).into())
+    );
+
+    chdir(&original).unwrap();
+    assert_eq!(
+        php_eval("return getcwd();"),
+        RpcValue::String(path_to_bytes(&original).into())
     );
 }

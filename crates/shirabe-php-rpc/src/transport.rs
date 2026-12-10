@@ -264,8 +264,8 @@ fn rpc_call(request: impl FnOnce(u64) -> Frame) -> anyhow::Result<Result<RpcValu
                 dispatcher.release(entity_id);
                 continue;
             }
-            Frame::SyncGlobalState { env } => {
-                global_state::incoming(env);
+            Frame::SyncGlobalState { env, cwd } => {
+                global_state::incoming(env, cwd)?;
                 continue;
             }
             other => panic!(

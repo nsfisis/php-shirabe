@@ -16,6 +16,8 @@ final class GlobalState
     private static array $process = [];
     private static array $env = [];
     private static array $server = [];
+    /** @var string|false */
+    private static $cwd = false;
 
     /** Takes the snapshot the changes made from now on are found against. */
     public static function snapshot(): void
@@ -23,15 +25,17 @@ final class GlobalState
         self::$process = getenv();
         self::$env = $_ENV;
         self::$server = $_SERVER;
+        self::$cwd = getcwd();
     }
 
     /**
      * Replays the writes the Rust side made to the three environment storages PHP exposes, which
-     * are distinct (docs/dev/env-vars-porting.md), in order. A null value is an unset.
+     * are distinct (docs/dev/env-vars-porting.md), in order, where a null value is an unset, and
+     * moves to its working directory if it changed.
      *
      * @param list<array{0: string, 1: string, 2: ?string}> $env
      */
-    public static function apply(array $env): void
+    public static function apply(array $env, ?string $cwd): void
     {
         foreach ($env as [$storage, $key, $value]) {
             switch ($storage) {
@@ -60,6 +64,10 @@ final class GlobalState
                     RpcRuntime::fail("protocol violation: unknown env storage `{$storage}`");
             }
         }
+        // A directory removed since the Rust side read its path is one it could not have sent.
+        if ($cwd !== null && !@chdir($cwd) && is_dir($cwd)) {
+            RpcRuntime::fail("cannot follow the Rust side into its working directory {$cwd}");
+        }
         self::snapshot();
     }
 
@@ -67,7 +75,10 @@ final class GlobalState
      * The fields of the `SyncGlobalState` frame that carries the changes the worker made since the
      * last snapshot, or null if there are none, and takes a new snapshot.
      *
-     * @return ?array{0: list<array{0: string, 1: string, 2: ?string}>}
+     * A working directory that no longer exists has no path to send, and the Rust side stays where
+     * it is.
+     *
+     * @return ?array{0: list<array{0: string, 1: string, 2: ?string}>, 1: ?string}
      */
     public static function takeChanges(): ?array
     {
@@ -85,7 +96,13 @@ final class GlobalState
         self::$process = $process;
         self::$env = $_ENV;
         self::$server = $_SERVER;
-        return $env === [] ? null : [$env];
+        $cwd = getcwd();
+        if ($cwd === false || $cwd === self::$cwd) {
+            $cwd = null;
+        } else {
+            self::$cwd = $cwd;
+        }
+        return $env === [] && $cwd === null ? null : [$env, $cwd];
     }
 
     /**

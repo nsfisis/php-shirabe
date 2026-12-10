@@ -49,7 +49,7 @@ Both sides send every kind of frame:
 | `0x04` | `Return` | `value`, `out_params` |
 | `0x05` | `Throw` | `exception_class`, `message`, `code`, `properties`, `file`, `line`, `parents` |
 | `0x06` | `ReleaseHandle` | `entity_id` |
-| `0x07` | `SyncGlobalState` | `env` |
+| `0x07` | `SyncGlobalState` | `env`, `cwd` |
 
 The Rust side allocates odd correlation ids and the PHP side even ones.
 
@@ -146,6 +146,10 @@ the changes it received.
 `env` lists the writes to the environment storages (see
 [env-vars-porting.md](./env-vars-porting.md)) in the order they were made, each as the storage
 (`process`, `_ENV` or `_SERVER`), the name and the value, or null for an unset.
+
+`cwd` is the working directory, or null if it has not changed. A side whose working directory no
+longer exists cannot tell its path, and sends null; a side that receives the path of a directory
+removed since stays where it is.
 
 ## Promises
 

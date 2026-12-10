@@ -336,8 +336,8 @@ final class RpcRuntime
                 PhpEntityTable::release((int) $entityId);
                 break;
             case self::TAG_SYNC_GLOBAL_STATE:
-                [$env] = $fields;
-                GlobalState::apply($env);
+                [$env, $cwd] = $fields;
+                GlobalState::apply($env, $cwd);
                 break;
             default:
                 self::fail("protocol violation: unexpected frame tag {$tag}");

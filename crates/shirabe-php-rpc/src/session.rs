@@ -1,8 +1,8 @@
 //! The worker session: the PHP worker and everything that refers to the state inside it.
 //!
 //! A session belongs to one thread. The thread spawns its worker on first use and ends it when the
-//! thread ends, and the PHP entity handles and the environment the worker has been told about live
-//! beside it. The embedder keeps the Rust half of the session (the entities it hands to PHP, the
+//! thread ends, and the PHP entity handles and the environment and working directory the worker has
+//! been told about live beside it. The embedder keeps the Rust half of the session (the entities it hands to PHP, the
 //! jobs behind its promises) per thread as well, so a handle minted on one thread is never looked
 //! up on another: each thread talks to a worker of its own.
 //!
@@ -56,6 +56,8 @@ pub(crate) struct Session {
     pub(crate) php_entity_handles: std::cell::RefCell<PhpEntityHandleTable>,
     /// How many recorded environment mutations the worker has been told about.
     pub(crate) env_synced: std::cell::Cell<usize>,
+    /// The working directory the worker has been told about, if any.
+    pub(crate) cwd_synced: std::cell::RefCell<Option<std::path::PathBuf>>,
 }
 
 thread_local! {
