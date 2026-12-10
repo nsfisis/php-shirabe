@@ -1,0 +1,9 @@
+mod abandoned_policy_config_test;
+mod advisories_policy_config_test;
+mod custom_list_policy_config_test;
+mod ignore_id_rule_test;
+mod ignore_package_rule_test;
+mod ignore_severity_rule_test;
+mod ignore_unreachable_test;
+mod malware_policy_config_test;
+mod policy_config_test;

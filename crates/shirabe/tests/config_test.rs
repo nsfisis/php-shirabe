@@ -1,11 +1,11 @@
-//! ref: composer/tests/Composer/Test/ConfigTest.php sha1:3e56d46bbf990dfe2ea9afa25fa3e5b00557dabe
+//! ref: composer/tests/Composer/Test/ConfigTest.php sha1:d56de46f9ffd61b4ee63011e2cbcf26656eb6447
 
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::{
-    advisory::Auditor,
     config::Config,
     io::{IOInterface, io_interface},
+    policy::list_policy_config,
     util::Platform,
 };
 use shirabe_php_shim::{PhpMixed, ToPhpString, bformat, error_message, rtrim_chars};
@@ -710,7 +710,7 @@ fn test_audit() {
     assert!(result.contains_key(B("abandoned")));
     assert!(result.contains_key(B("ignore")));
     assert_eq!(
-        Some(&PhpMixed::string(Auditor::ABANDONED_FAIL.to_owned())),
+        Some(&PhpMixed::string(list_policy_config::AUDIT_FAIL.to_owned())),
         result.get(B("abandoned"))
     );
     assert_eq!(
@@ -718,14 +718,16 @@ fn test_audit() {
         result.get(B("ignore"))
     );
 
-    Platform::put_env("COMPOSER_AUDIT_ABANDONED", Auditor::ABANDONED_IGNORE).unwrap();
+    Platform::put_env("COMPOSER_AUDIT_ABANDONED", list_policy_config::AUDIT_IGNORE).unwrap();
     let result = config.get("audit").unwrap();
     Platform::clear_env("COMPOSER_AUDIT_ABANDONED").unwrap();
     let result = result.as_array().unwrap();
     assert!(result.contains_key(B("abandoned")));
     assert!(result.contains_key(B("ignore")));
     assert_eq!(
-        Some(&PhpMixed::string(Auditor::ABANDONED_IGNORE.to_owned())),
+        Some(&PhpMixed::string(
+            list_policy_config::AUDIT_IGNORE.to_owned()
+        )),
         result.get(B("abandoned"))
     );
     assert_eq!(
@@ -791,6 +793,386 @@ fn test_audit() {
     assert_eq!(
         Some(&PhpMixed::Bool(false)),
         result.get(B("block-abandoned"))
+    );
+}
+
+fn strings(items: Vec<&BStr>) -> PhpMixed {
+    PhpMixed::List(
+        items
+            .into_iter()
+            .map(|item| PhpMixed::string(BString::from(item)))
+            .collect(),
+    )
+}
+
+fn policy_section(policy: PhpMixed) -> IndexMap<BString, PhpMixed> {
+    config_section(vec![(BStr::new("policy"), policy)])
+}
+
+/// PHP's `[]`, which the port holds either as an empty list or as an empty map.
+fn is_empty_php_array(value: &PhpMixed) -> bool {
+    match value {
+        PhpMixed::List(list) => list.is_empty(),
+        PhpMixed::Array(map) => map.is_empty(),
+        _ => false,
+    }
+}
+
+#[test]
+#[serial_test::serial]
+fn test_policy() {
+    let config = Config::new(true, None);
+    let result = config.get("policy").unwrap();
+
+    assert_eq!(PhpMixed::Bool(true), result);
+
+    config.merge(
+        &policy_section(PhpMixed::Array(map(vec![(
+            BStr::new("advisories"),
+            PhpMixed::Array(map(vec![(
+                BStr::new("ignore"),
+                strings(vec![BStr::new("acme/package")]),
+            )])),
+        )]))),
+        "test",
+    );
+    config.merge(
+        &policy_section(PhpMixed::Array(map(vec![(
+            BStr::new("advisories"),
+            PhpMixed::Array(map(vec![(
+                BStr::new("ignore-severities"),
+                strings(vec![BStr::new("low")]),
+            )])),
+        )]))),
+        "test",
+    );
+    let expected_advisories = PhpMixed::Array(map(vec![
+        (
+            BStr::new("ignore"),
+            strings(vec![BStr::new("acme/package")]),
+        ),
+        (
+            BStr::new("ignore-severities"),
+            strings(vec![BStr::new("low")]),
+        ),
+    ]));
+    let result = config.get("policy").unwrap();
+    assert!(result.as_array().is_some(), "{result:?}");
+    assert_eq!(
+        &expected_advisories,
+        result
+            .get("advisories")
+            .unwrap_or(&PhpMixed::Array(IndexMap::new()))
+    );
+
+    // COMPOSER_POLICY=1 is a no-op when policy is already enabled — the existing
+    // array config is preserved, not flattened back to the `true` shorthand.
+    Platform::put_env("COMPOSER_POLICY", "1").unwrap();
+    let result_with_env_on = config.get("policy").unwrap();
+    Platform::clear_env("COMPOSER_POLICY").unwrap();
+    assert!(
+        result_with_env_on.as_array().is_some(),
+        "{result_with_env_on:?}"
+    );
+    assert_eq!(
+        &expected_advisories,
+        result_with_env_on
+            .get("advisories")
+            .unwrap_or(&PhpMixed::Array(IndexMap::new()))
+    );
+
+    config.merge(&policy_section(PhpMixed::Bool(true)), "test");
+    let result = config.get("policy").unwrap();
+    assert!(result.as_array().is_some(), "{result:?}");
+
+    config.merge(&policy_section(PhpMixed::Bool(false)), "test");
+    assert_eq!(PhpMixed::Bool(false), config.get("policy").unwrap());
+
+    // COMPOSER_POLICY=1 re-enables policy when the config has it disabled.
+    Platform::put_env("COMPOSER_POLICY", "1").unwrap();
+    assert_eq!(PhpMixed::Bool(true), config.get("policy").unwrap());
+    Platform::clear_env("COMPOSER_POLICY").unwrap();
+
+    // The disable path still wins — env var of 0 forces policy off regardless
+    // of any prior array config.
+    Platform::put_env("COMPOSER_POLICY", "0").unwrap();
+    assert_eq!(PhpMixed::Bool(false), config.get("policy").unwrap());
+    Platform::clear_env("COMPOSER_POLICY").unwrap();
+
+    config.merge(&policy_section(PhpMixed::Bool(true)), "test");
+    let result = config.get("policy").unwrap();
+    assert!(is_empty_php_array(&result), "{result:?}");
+}
+
+#[test]
+fn test_policy_list_bool_true_and_empty_object_are_equivalent_in_layering() {
+    let audit_report = || {
+        policy_section(PhpMixed::Array(map(vec![(
+            BStr::new("advisories"),
+            PhpMixed::Array(map(vec![(
+                BStr::new("audit"),
+                PhpMixed::string(BString::from("report")),
+            )])),
+        )])))
+    };
+
+    let config_bool_true = Config::new(false, None);
+    config_bool_true.merge(
+        &policy_section(PhpMixed::Array(map(vec![(
+            BStr::new("advisories"),
+            PhpMixed::Bool(true),
+        )]))),
+        "test",
+    );
+    config_bool_true.merge(&audit_report(), "test");
+
+    let config_empty_obj = Config::new(false, None);
+    config_empty_obj.merge(
+        &policy_section(PhpMixed::Array(map(vec![(
+            BStr::new("advisories"),
+            PhpMixed::Array(IndexMap::new()),
+        )]))),
+        "test",
+    );
+    config_empty_obj.merge(&audit_report(), "test");
+
+    assert_eq!(
+        config_bool_true.get("policy").unwrap(),
+        config_empty_obj.get("policy").unwrap()
+    );
+}
+
+#[test]
+fn test_policy_list_false_overrides_prior_true_or_empty_equally_across_layers() {
+    // Layering `false` on top of either `true` or `{}` must disable the
+    // list — users should not see different outcomes depending on which
+    // "default-equivalent" shorthand the previous layer happened to use.
+    let advisories = |value: PhpMixed| {
+        policy_section(PhpMixed::Array(map(vec![(BStr::new("advisories"), value)])))
+    };
+
+    let config_from_true = Config::new(false, None);
+    config_from_true.merge(&advisories(PhpMixed::Bool(true)), "test");
+    config_from_true.merge(&advisories(PhpMixed::Bool(false)), "test");
+
+    let config_from_empty = Config::new(false, None);
+    config_from_empty.merge(&advisories(PhpMixed::Array(IndexMap::new())), "test");
+    config_from_empty.merge(&advisories(PhpMixed::Bool(false)), "test");
+
+    assert_eq!(
+        config_from_true.get("policy").unwrap(),
+        config_from_empty.get("policy").unwrap()
+    );
+    assert_eq!(
+        Some(&PhpMixed::Bool(false)),
+        config_from_true.get("policy").unwrap().get("advisories")
+    );
+}
+
+#[test]
+fn test_policy_master_true_after_detailed_config_does_not_erase_detail() {
+    // A later layer that does `policy: true` (i.e. "default enabled") must
+    // not erase a previously-stored detailed policy config — that was the
+    // original intent of the special-case in Config::merge and the
+    // canonicalisation must preserve it.
+    let config = Config::new(false, None);
+    config.merge(
+        &policy_section(PhpMixed::Array(map(vec![(
+            BStr::new("advisories"),
+            PhpMixed::Array(map(vec![(BStr::new("block"), PhpMixed::Bool(false))])),
+        )]))),
+        "test",
+    );
+    config.merge(&policy_section(PhpMixed::Bool(true)), "test");
+
+    let result = config.get("policy").unwrap();
+    let result_map = result.as_array().unwrap_or_else(|| panic!("{result:?}"));
+    assert!(result_map.contains_key(B("advisories")));
+    assert_eq!(
+        Some(&PhpMixed::Array(map(vec![(
+            BStr::new("block"),
+            PhpMixed::Bool(false)
+        )]))),
+        result_map.get(B("advisories"))
+    );
+}
+
+#[test]
+fn test_policy_deep_merges_ignore_across_sources() {
+    let config = Config::new(true, None);
+
+    config.merge(
+        &policy_section(PhpMixed::Array(map(vec![(
+            BStr::new("advisories"),
+            PhpMixed::Array(map(vec![
+                (
+                    BStr::new("ignore"),
+                    strings(vec![
+                        BStr::new("vendor/global-1"),
+                        BStr::new("vendor/global-2"),
+                    ]),
+                ),
+                (BStr::new("ignore-id"), strings(vec![BStr::new("CVE-1111")])),
+                (
+                    BStr::new("ignore-severity"),
+                    strings(vec![BStr::new("low")]),
+                ),
+                (BStr::new("block"), PhpMixed::Bool(true)),
+            ])),
+        )]))),
+        "test",
+    );
+    config.merge(
+        &policy_section(PhpMixed::Array(map(vec![(
+            BStr::new("advisories"),
+            PhpMixed::Array(map(vec![
+                (
+                    BStr::new("ignore"),
+                    strings(vec![BStr::new("vendor/project-1")]),
+                ),
+                (BStr::new("ignore-id"), strings(vec![BStr::new("CVE-2222")])),
+                (
+                    BStr::new("ignore-severity"),
+                    strings(vec![BStr::new("medium")]),
+                ),
+                (
+                    BStr::new("audit"),
+                    PhpMixed::string(BString::from("report")),
+                ),
+            ])),
+        )]))),
+        "test",
+    );
+
+    let result = config.get("policy").unwrap();
+    let result_map = result.as_array().unwrap_or_else(|| panic!("{result:?}"));
+    assert!(result_map.contains_key(B("advisories")));
+    let advisories = &result_map[B("advisories")];
+
+    // Deep-merged inner arrays (mirrors audit.ignore behaviour)
+    assert_eq!(
+        Some(&strings(vec![
+            BStr::new("vendor/global-1"),
+            BStr::new("vendor/global-2"),
+            BStr::new("vendor/project-1"),
+        ])),
+        advisories.get("ignore")
+    );
+    assert_eq!(
+        Some(&strings(vec![BStr::new("CVE-1111"), BStr::new("CVE-2222")])),
+        advisories.get("ignore-id")
+    );
+    assert_eq!(
+        Some(&strings(vec![BStr::new("low"), BStr::new("medium")])),
+        advisories.get("ignore-severity")
+    );
+
+    // Sibling scalar keys still merge top-level (later wins, but both retained)
+    assert_eq!(Some(&PhpMixed::Bool(true)), advisories.get("block"));
+    assert_eq!(
+        Some(&PhpMixed::string(BString::from("report"))),
+        advisories.get("audit")
+    );
+}
+
+#[test]
+fn test_policy_deep_merges_ignore_for_malware_and_abandoned_and_custom_list() {
+    let config = Config::new(true, None);
+
+    config.merge(
+        &policy_section(PhpMixed::Array(map(vec![
+            (
+                BStr::new("malware"),
+                PhpMixed::Array(map(vec![
+                    (
+                        BStr::new("ignore"),
+                        strings(vec![BStr::new("vendor/global-malware")]),
+                    ),
+                    (
+                        BStr::new("ignore-source"),
+                        strings(vec![BStr::new("source-global")]),
+                    ),
+                ])),
+            ),
+            (
+                BStr::new("abandoned"),
+                PhpMixed::Array(map(vec![(
+                    BStr::new("ignore"),
+                    strings(vec![BStr::new("vendor/global-abandoned")]),
+                )])),
+            ),
+            (
+                BStr::new("custom-list"),
+                PhpMixed::Array(map(vec![(
+                    BStr::new("ignore"),
+                    strings(vec![BStr::new("vendor/global-custom")]),
+                )])),
+            ),
+        ]))),
+        "test",
+    );
+    config.merge(
+        &policy_section(PhpMixed::Array(map(vec![
+            (
+                BStr::new("malware"),
+                PhpMixed::Array(map(vec![
+                    (
+                        BStr::new("ignore"),
+                        strings(vec![BStr::new("vendor/project-malware")]),
+                    ),
+                    (
+                        BStr::new("ignore-source"),
+                        strings(vec![BStr::new("source-project")]),
+                    ),
+                ])),
+            ),
+            (
+                BStr::new("abandoned"),
+                PhpMixed::Array(map(vec![(
+                    BStr::new("ignore"),
+                    strings(vec![BStr::new("vendor/project-abandoned")]),
+                )])),
+            ),
+            (
+                BStr::new("custom-list"),
+                PhpMixed::Array(map(vec![(
+                    BStr::new("ignore"),
+                    strings(vec![BStr::new("vendor/project-custom")]),
+                )])),
+            ),
+        ]))),
+        "test",
+    );
+
+    let result = config.get("policy").unwrap();
+    assert!(result.as_array().is_some(), "{result:?}");
+    assert_eq!(
+        Some(&strings(vec![
+            BStr::new("vendor/global-malware"),
+            BStr::new("vendor/project-malware"),
+        ])),
+        result.get("malware").and_then(|v| v.get("ignore"))
+    );
+    assert_eq!(
+        Some(&strings(vec![
+            BStr::new("source-global"),
+            BStr::new("source-project"),
+        ])),
+        result.get("malware").and_then(|v| v.get("ignore-source"))
+    );
+    assert_eq!(
+        Some(&strings(vec![
+            BStr::new("vendor/global-abandoned"),
+            BStr::new("vendor/project-abandoned"),
+        ])),
+        result.get("abandoned").and_then(|v| v.get("ignore"))
+    );
+    assert_eq!(
+        Some(&strings(vec![
+            BStr::new("vendor/global-custom"),
+            BStr::new("vendor/project-custom"),
+        ])),
+        result.get("custom-list").and_then(|v| v.get("ignore"))
     );
 }
 
@@ -906,4 +1288,51 @@ fn test_allows_all_plugins_from_local_boolean() {
         "test",
     );
     assert_eq!(PhpMixed::Bool(true), config.get("allow-plugins").unwrap());
+}
+
+#[test]
+fn test_source_fallback_defaults_to_false() {
+    let config = Config::new(false, None);
+    assert_eq!(
+        PhpMixed::Bool(false),
+        config.get("source-fallback").unwrap()
+    );
+}
+
+#[test]
+fn test_source_fallback_can_be_disabled() {
+    let config = Config::new(false, None);
+    config.merge(
+        &config_section(vec![(BStr::new("source-fallback"), PhpMixed::Bool(false))]),
+        "test",
+    );
+    assert_eq!(
+        PhpMixed::Bool(false),
+        config.get("source-fallback").unwrap()
+    );
+}
+
+#[test]
+fn test_source_fallback_can_be_set_from_string() {
+    let config = Config::new(false, None);
+    config.merge(
+        &config_section(vec![(
+            BStr::new("source-fallback"),
+            PhpMixed::string(BString::from("false")),
+        )]),
+        "test",
+    );
+    assert_eq!(
+        PhpMixed::Bool(false),
+        config.get("source-fallback").unwrap()
+    );
+
+    config.merge(
+        &config_section(vec![(
+            BStr::new("source-fallback"),
+            PhpMixed::string(BString::from("true")),
+        )]),
+        "test",
+    );
+    assert_eq!(PhpMixed::Bool(true), config.get("source-fallback").unwrap());
 }
