@@ -1,17 +1,20 @@
-//! ref: composer/tests/Composer/Test/Repository/ComposerRepositoryTest.php sha1:66247b2293fb3020c292dcde7b6341f74371e50c
+//! ref: composer/tests/Composer/Test/Repository/ComposerRepositoryTest.php sha1:f561d4a776abf7d14a6817200d06986207936b35
 
 use crate::http_downloader_mock::{HttpDownloaderMockGuard, expect_full, get_http_downloader_mock};
 use crate::test_case::get_unique_tmp_directory;
 use bstr::{B, BStr, BString};
 use indexmap::IndexMap;
 use shirabe::config::Config;
+use shirabe::filter_list::FilterListEntry;
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::repository::{
     ComposerRepository, ProviderListingEntry, RepositoryInterface, SEARCH_FULLTEXT,
 };
 use shirabe::util::HttpDownloaderMockHandler;
-use shirabe_php_shim::{PhpMixed, ToPhpString, bformat, hash, path_to_bytes, uniqid};
-use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
+use shirabe_php_shim::{
+    PhpMixed, ToPhpString, bformat, display_to_bytes, hash, json_encode, path_to_bytes, uniqid,
+};
+use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint, SimpleConstraint};
 
 // Mirrors PHP's `['url' => .., 'body' => ..]` mock entry (status defaults to 200,
 // options match any executed options).
@@ -58,7 +61,7 @@ fn repo_config(url: &BStr) -> IndexMap<BString, PhpMixed> {
     repo_config
 }
 
-fn json_encode(value: &PhpMixed) -> BString {
+fn json_file_encode(value: &PhpMixed) -> BString {
     shirabe::json::json_file::JsonFile::encode(value)
         .unwrap()
         .to_owned()
@@ -191,7 +194,7 @@ fn test_load_data() {
         let (http_downloader, _http_guard): (_, HttpDownloaderMockGuard) = get_http_downloader_mock(
             vec![http_body(
                 BStr::new("http://example.org/packages.json"),
-                json_encode(&repo_packages),
+                json_file_encode(&repo_packages),
             )],
             true,
             HttpDownloaderMockHandler::default(),
@@ -230,7 +233,7 @@ fn test_what_provides() {
     // HTTP and let the real fetchFile path parse it. fetchFile verifies the body's
     // sha256 against the providerListing hash, so the listing hash is the actual hash
     // of this body.
-    let body = json_encode(&str_kv(&[(
+    let body = json_file_encode(&str_kv(&[(
         BStr::new("packages"),
         PhpMixed::List(vec![
             PhpMixed::List(vec![str_kv(&[
@@ -334,18 +337,18 @@ fn test_search_with_type() {
         vec![
             http_body(
                 BStr::new("http://example.org/packages.json"),
-                json_encode(&str_kv(&[(
+                json_file_encode(&str_kv(&[(
                     BStr::new("search"),
                     PhpMixed::string(BString::from("/search.json?q=%query%&type=%type%")),
                 )])),
             ),
             http_body(
                 BStr::new("http://example.org/search.json?q=foo&type=composer-plugin"),
-                json_encode(&result),
+                json_file_encode(&result),
             ),
             http_body(
                 BStr::new("http://example.org/search.json?q=foo&type=library"),
-                json_encode(&PhpMixed::List(vec![])),
+                json_file_encode(&PhpMixed::List(vec![])),
             ),
         ],
         true,
@@ -392,14 +395,14 @@ fn test_search_with_special_chars() {
         vec![
             http_body(
                 BStr::new("http://example.org/packages.json"),
-                json_encode(&str_kv(&[(
+                json_file_encode(&str_kv(&[(
                     BStr::new("search"),
                     PhpMixed::string(BString::from("/search.json?q=%query%&type=%type%")),
                 )])),
             ),
             http_body(
                 BStr::new("http://example.org/search.json?q=foo+bar&type="),
-                json_encode(&PhpMixed::List(vec![])),
+                json_file_encode(&PhpMixed::List(vec![])),
             ),
         ],
         true,
@@ -448,14 +451,14 @@ fn test_search_with_abandoned_packages() {
         vec![
             http_body(
                 BStr::new("http://example.org/packages.json"),
-                json_encode(&str_kv(&[(
+                json_file_encode(&str_kv(&[(
                     BStr::new("search"),
                     PhpMixed::string(BString::from("/search.json?q=%query%")),
                 )])),
             ),
             http_body(
                 BStr::new("http://example.org/search.json?q=foo"),
-                json_encode(&result),
+                json_file_encode(&result),
             ),
         ],
         true,
@@ -567,7 +570,7 @@ fn test_get_provider_names_will_return_partial_package_names() {
     let (http_downloader, _http_guard): (_, HttpDownloaderMockGuard) = get_http_downloader_mock(
         vec![http_body(
             BStr::new("http://example.org/packages.json"),
-            json_encode(&str_kv(&[
+            json_file_encode(&str_kv(&[
                 (
                     BStr::new("providers-lazy-url"),
                     PhpMixed::string(BString::from("/foo/p/%package%.json")),
@@ -620,7 +623,7 @@ fn test_get_security_advisories_assert_repository_http_options_are_used() {
         vec![
             http_body(
                 BStr::new("https://example.org/packages.json"),
-                json_encode(&str_kv(&[
+                json_file_encode(&str_kv(&[
                     (
                         BStr::new("packages"),
                         str_kv(&[(
@@ -660,7 +663,7 @@ fn test_get_security_advisories_assert_repository_http_options_are_used() {
             ),
             http_body(
                 BStr::new("https://example.org/security-advisories"),
-                json_encode(&str_kv(&[(
+                json_file_encode(&str_kv(&[(
                     BStr::new("advisories"),
                     PhpMixed::List(vec![]),
                 )])),
@@ -795,7 +798,7 @@ fn test_get_security_advisories_assert_repository_advisories_is_zero_indexed_arr
         vec![
             http_body(
                 BStr::new("https://example.org/packages.json"),
-                json_encode(&str_kv(&[
+                json_file_encode(&str_kv(&[
                     (
                         BStr::new("packages"),
                         str_kv(&[(
@@ -835,7 +838,7 @@ fn test_get_security_advisories_assert_repository_advisories_is_zero_indexed_arr
             ),
             http_body(
                 BStr::new("https://example.org/security-advisories"),
-                json_encode(&str_kv(&[(
+                json_file_encode(&str_kv(&[(
                     BStr::new("advisories"),
                     str_kv(&[(
                         package_name,
@@ -876,4 +879,837 @@ fn test_get_security_advisories_assert_repository_advisories_is_zero_indexed_arr
     for (i, expected_id) in expected_advisory_ids.iter().enumerate() {
         assert_eq!(expected_id, actual[i].advisory_id());
     }
+}
+
+fn s(v: &[u8]) -> PhpMixed {
+    PhpMixed::string(v)
+}
+
+fn verify_peer_false() -> IndexMap<BString, PhpMixed> {
+    IndexMap::from([(
+        BString::from("http"),
+        str_kv(&[(BStr::new("verify_peer"), PhpMixed::Bool(false))]),
+    )])
+}
+
+// ['url' => 'https://example.org/packages.json', 'options' => ['http' => ['verify_peer' => false]]]
+fn verify_peer_repo_config() -> IndexMap<BString, PhpMixed> {
+    IndexMap::from([
+        (
+            BString::from("url"),
+            s(B("https://example.org/packages.json")),
+        ),
+        (
+            BString::from("options"),
+            PhpMixed::Array(verify_peer_false()),
+        ),
+    ])
+}
+
+fn exact_constraint_map(pairs: &[(&[u8], &[u8])]) -> IndexMap<BString, AnyConstraint> {
+    pairs
+        .iter()
+        .map(|(name, version)| {
+            (
+                BString::from(*name),
+                SimpleConstraint::new("=", BString::from(*version), None).into(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn test_get_filter_with_matching_lists() {
+    let (config, _home) = create_config();
+
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![
+            expect_full(
+                "https://example.org/packages.json",
+                Some(verify_peer_false()),
+                200,
+                json_file_encode(&str_kv(&[
+                    (
+                        BStr::new("metadata-url"),
+                        s(B("https://example.org/p2/%package%.json")),
+                    ),
+                    (
+                        BStr::new("filter"),
+                        str_kv(&[
+                            (BStr::new("metadata"), PhpMixed::Bool(true)),
+                            (
+                                BStr::new("lists"),
+                                str_kv(&[(
+                                    BStr::new("test"),
+                                    str_kv(&[(BStr::new("enabled"), PhpMixed::Bool(true))]),
+                                )]),
+                            ),
+                        ]),
+                    ),
+                ])),
+                vec![],
+            ),
+            expect_full(
+                "https://example.org/p2/acme/package.json",
+                Some(verify_peer_false()),
+                200,
+                json_file_encode(&str_kv(&[(
+                    BStr::new("filter"),
+                    str_kv(&[(
+                        BStr::new("test"),
+                        PhpMixed::List(vec![str_kv(&[
+                            (BStr::new("constraint"), s(B("*"))),
+                            (
+                                BStr::new("url"),
+                                s(B("https://example.org/acme/package/filters.json")),
+                            ),
+                            (BStr::new("reason"), s(B("Malicious code detected"))),
+                            (BStr::new("id"), s(B("ID-test"))),
+                        ])]),
+                    )]),
+                )])),
+                vec![],
+            ),
+        ],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let repository = ComposerRepository::new(
+        verify_peer_repo_config(),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    let filter = repository
+        .get_filter(
+            &exact_constraint_map(&[(B("acme/package"), B("1.0.0.0"))]),
+            &[BString::from("test")],
+        )
+        .unwrap();
+
+    let constraint: AnyConstraint = MatchAllConstraint::new(Some(BString::from("*"))).into();
+    let expected: IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>> = IndexMap::from([(
+        BString::from("test"),
+        vec![std::rc::Rc::new(FilterListEntry::new(
+            BString::from("acme/package"),
+            constraint,
+            BString::from("test"),
+            Some(BString::from(
+                "https://example.org/acme/package/filters.json",
+            )),
+            Some(BString::from("Malicious code detected")),
+            Some(BString::from("ID-test")),
+            None,
+        ))],
+    )]);
+    // assertEquals() on objects compares every property, which Debug prints.
+    assert_eq!(
+        display_to_bytes(format_args!("{expected:?}")),
+        display_to_bytes(format_args!("{filter:?}"))
+    );
+}
+
+#[test]
+fn test_user_filter_disabled_false_short_circuits_has_filter_and_get_filter_lists() {
+    let (config, _home) = create_config();
+
+    // No HTTP requests should be issued when the user has set `filter: false`,
+    // so we configure the mock with no expectations.
+    let (http_downloader, _http_guard) =
+        get_http_downloader_mock(vec![], true, HttpDownloaderMockHandler::default());
+
+    let repository = ComposerRepository::new(
+        IndexMap::from([
+            (
+                BString::from("url"),
+                s(B("https://example.org/packages.json")),
+            ),
+            (BString::from("filter"), PhpMixed::Bool(false)),
+        ]),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    assert!(!repository.has_filter().unwrap());
+    assert!(repository.get_filter_lists().unwrap().is_empty());
+}
+
+#[test]
+fn test_user_filter_per_list_opt_out() {
+    let (config, _home) = create_config();
+
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![expect_full(
+            "https://example.org/packages.json",
+            Some(verify_peer_false()),
+            200,
+            json_file_encode(&str_kv(&[
+                (
+                    BStr::new("metadata-url"),
+                    s(B("https://example.org/p2/%package%.json")),
+                ),
+                (
+                    BStr::new("filter"),
+                    str_kv(&[
+                        (BStr::new("metadata"), PhpMixed::Bool(true)),
+                        (
+                            BStr::new("lists"),
+                            str_kv(&[
+                                (
+                                    BStr::new("malware"),
+                                    str_kv(&[(BStr::new("enabled"), PhpMixed::Bool(true))]),
+                                ),
+                                (
+                                    BStr::new("typosquatting"),
+                                    str_kv(&[(BStr::new("enabled"), PhpMixed::Bool(true))]),
+                                ),
+                                (
+                                    BStr::new("deprecated"),
+                                    str_kv(&[(BStr::new("enabled"), PhpMixed::Bool(true))]),
+                                ),
+                            ]),
+                        ),
+                    ]),
+                ),
+            ])),
+            vec![],
+        )],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let mut repo_config = verify_peer_repo_config();
+    repo_config.insert(
+        "filter".into(),
+        str_kv(&[
+            (BStr::new("typosquatting"), PhpMixed::Bool(false)),
+            // Opting out of a list this repo doesn't advertise is harmless.
+            (BStr::new("unknown-list"), PhpMixed::Bool(false)),
+        ]),
+    );
+    let repository =
+        ComposerRepository::new(repo_config, null_io(), &config, http_downloader, None).unwrap();
+
+    assert!(repository.has_filter().unwrap());
+    assert_eq!(
+        vec![BString::from("malware"), BString::from("deprecated")],
+        repository.get_filter_lists().unwrap()
+    );
+}
+
+#[test]
+fn test_user_filter_accepts_true_as_no_op() {
+    let (config, _home) = create_config();
+
+    // `true` is undocumented but accepted silently so layered configs can
+    // round-trip a key without losing data; it has no effect because
+    // unmentioned lists are already enabled.
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![expect_full(
+            "https://example.org/packages.json",
+            Some(verify_peer_false()),
+            200,
+            json_file_encode(&str_kv(&[
+                (
+                    BStr::new("metadata-url"),
+                    s(B("https://example.org/p2/%package%.json")),
+                ),
+                (
+                    BStr::new("filter"),
+                    str_kv(&[
+                        (BStr::new("metadata"), PhpMixed::Bool(true)),
+                        (
+                            BStr::new("lists"),
+                            str_kv(&[
+                                (
+                                    BStr::new("malware"),
+                                    str_kv(&[(BStr::new("enabled"), PhpMixed::Bool(true))]),
+                                ),
+                                (
+                                    BStr::new("typosquatting"),
+                                    str_kv(&[(BStr::new("enabled"), PhpMixed::Bool(true))]),
+                                ),
+                            ]),
+                        ),
+                    ]),
+                ),
+            ])),
+            vec![],
+        )],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let mut repo_config = verify_peer_repo_config();
+    repo_config.insert(
+        "filter".into(),
+        str_kv(&[
+            (BStr::new("malware"), PhpMixed::Bool(true)),
+            (BStr::new("typosquatting"), PhpMixed::Bool(false)),
+        ]),
+    );
+    let repository =
+        ComposerRepository::new(repo_config, null_io(), &config, http_downloader, None).unwrap();
+
+    assert!(repository.has_filter().unwrap());
+    assert_eq!(
+        vec![BString::from("malware")],
+        repository.get_filter_lists().unwrap()
+    );
+}
+
+// packages.json advertising a malware list with the given extra filter key
+// (`summary-url` or `api-url`).
+fn malware_packages_json(extra_key: &BStr, extra_value: &[u8]) -> BString {
+    json_file_encode(&str_kv(&[
+        (
+            BStr::new("metadata-url"),
+            s(B("https://example.org/p2/%package%.json")),
+        ),
+        (
+            BStr::new("filter"),
+            str_kv(&[
+                (BStr::new("metadata"), PhpMixed::Bool(true)),
+                (
+                    BStr::new("lists"),
+                    str_kv(&[(
+                        BStr::new("malware"),
+                        str_kv(&[(BStr::new("enabled"), PhpMixed::Bool(true))]),
+                    )]),
+                ),
+                (extra_key, s(extra_value)),
+            ]),
+        ),
+    ]))
+}
+
+// A per-package metadata file holding one malware entry without a "package" field.
+fn malware_metadata_json(reason: &[u8], id: &[u8]) -> BString {
+    json_file_encode(&str_kv(&[(
+        BStr::new("filter"),
+        str_kv(&[(
+            BStr::new("malware"),
+            PhpMixed::List(vec![str_kv(&[
+                (BStr::new("constraint"), s(B("*"))),
+                (
+                    BStr::new("url"),
+                    s(B("https://example.org/evil/pkg/filters.json")),
+                ),
+                (BStr::new("reason"), s(reason)),
+                (BStr::new("id"), s(id)),
+            ])]),
+        )]),
+    )]))
+}
+
+#[test]
+fn test_get_filter_skips_metadata_fetches_for_packages_not_in_summary() {
+    let (config, _home) = create_config();
+
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![
+            expect_full(
+                "https://example.org/packages.json",
+                Some(verify_peer_false()),
+                200,
+                malware_packages_json(BStr::new("summary-url"), B("/lists/all/summary.json")),
+                vec![],
+            ),
+            expect_full(
+                "https://example.org/lists/all/summary.json",
+                Some(verify_peer_false()),
+                200,
+                json_file_encode(&str_kv(&[(
+                    BStr::new("filter"),
+                    str_kv(&[(
+                        BStr::new("malware"),
+                        str_kv(&[(BStr::new("evil/pkg"), s(B("^1.0")))]),
+                    )]),
+                )])),
+                vec![],
+            ),
+            expect_full(
+                "https://example.org/p2/evil/pkg.json",
+                Some(verify_peer_false()),
+                200,
+                malware_metadata_json(B("Confirmed malware"), B("ID-test")),
+                vec![],
+            ),
+        ],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let repository = ComposerRepository::new(
+        verify_peer_repo_config(),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    let filter = repository
+        .get_filter(
+            &exact_constraint_map(&[(B("evil/pkg"), B("1.0.0.0")), (B("safe/pkg"), B("1.0.0.0"))]),
+            &[BString::from("malware")],
+        )
+        .unwrap();
+
+    assert!(filter.contains_key(B("malware")));
+    assert_eq!(1, filter[B("malware")].len());
+    assert_eq!("evil/pkg", filter[B("malware")][0].package_name);
+}
+
+#[test]
+fn test_get_filter_skips_summary_lists_not_in_configured_lists() {
+    let (config, _home) = create_config();
+
+    // typosquatting list is in the summary but not in configuredLists; no metadata fetch should happen.
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![
+            expect_full(
+                "https://example.org/packages.json",
+                Some(verify_peer_false()),
+                200,
+                json_file_encode(&str_kv(&[
+                    (
+                        BStr::new("metadata-url"),
+                        s(B("https://example.org/p2/%package%.json")),
+                    ),
+                    (
+                        BStr::new("filter"),
+                        str_kv(&[
+                            (BStr::new("metadata"), PhpMixed::Bool(true)),
+                            (
+                                BStr::new("lists"),
+                                str_kv(&[
+                                    (
+                                        BStr::new("malware"),
+                                        str_kv(&[(BStr::new("enabled"), PhpMixed::Bool(true))]),
+                                    ),
+                                    (
+                                        BStr::new("typosquatting"),
+                                        str_kv(&[(BStr::new("enabled"), PhpMixed::Bool(true))]),
+                                    ),
+                                ]),
+                            ),
+                            (BStr::new("summary-url"), s(B("/lists/all/summary.json"))),
+                        ]),
+                    ),
+                ])),
+                vec![],
+            ),
+            expect_full(
+                "https://example.org/lists/all/summary.json",
+                Some(verify_peer_false()),
+                200,
+                json_file_encode(&str_kv(&[(
+                    BStr::new("filter"),
+                    str_kv(&[(
+                        BStr::new("typosquatting"),
+                        str_kv(&[(BStr::new("lookalike/pkg"), s(B("*")))]),
+                    )]),
+                )])),
+                vec![],
+            ),
+        ],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let repository = ComposerRepository::new(
+        verify_peer_repo_config(),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    let filter = repository
+        .get_filter(
+            &exact_constraint_map(&[(B("lookalike/pkg"), B("1.0.0.0"))]),
+            &[BString::from("malware")],
+        )
+        .unwrap();
+
+    assert!(filter.is_empty());
+}
+
+#[test]
+fn test_get_filter_skips_packages_with_non_intersecting_summary_constraint() {
+    let (config, _home) = create_config();
+
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![
+            expect_full(
+                "https://example.org/packages.json",
+                Some(verify_peer_false()),
+                200,
+                malware_packages_json(BStr::new("summary-url"), B("/lists/all/summary.json")),
+                vec![],
+            ),
+            expect_full(
+                "https://example.org/lists/all/summary.json",
+                Some(verify_peer_false()),
+                200,
+                json_file_encode(&str_kv(&[(
+                    BStr::new("filter"),
+                    str_kv(&[(
+                        BStr::new("malware"),
+                        str_kv(&[(BStr::new("evil/pkg"), s(B("^1.0")))]),
+                    )]),
+                )])),
+                vec![],
+            ),
+        ],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let repository = ComposerRepository::new(
+        verify_peer_repo_config(),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    // Requested constraint =2.5.0 does not intersect summary constraint ^1.0; no metadata fetch.
+    let filter = repository
+        .get_filter(
+            &exact_constraint_map(&[(B("evil/pkg"), B("2.5.0.0"))]),
+            &[BString::from("malware")],
+        )
+        .unwrap();
+
+    assert!(filter.is_empty());
+}
+
+#[test]
+fn test_get_filter_skips_summary_when_metadata_already_fetched() {
+    let (config, _home) = create_config();
+
+    // Only one fetch of each URL is expected: the second getFilter() call must skip the
+    // summary entirely (freshMetadataUrls is non-empty) and short-circuit the metadata fetch.
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![
+            expect_full(
+                "https://example.org/packages.json",
+                None,
+                200,
+                malware_packages_json(BStr::new("summary-url"), B("/lists/all/summary.json")),
+                vec![BString::from(
+                    "Last-Modified: Tue, 01 Jan 2099 00:00:00 GMT",
+                )],
+            ),
+            expect_full(
+                "https://example.org/lists/all/summary.json",
+                None,
+                200,
+                json_file_encode(&str_kv(&[(
+                    BStr::new("filter"),
+                    str_kv(&[(
+                        BStr::new("malware"),
+                        str_kv(&[(BStr::new("evil/pkg"), s(B("*")))]),
+                    )]),
+                )])),
+                vec![BString::from(
+                    "Last-Modified: Tue, 01 Jan 2099 00:00:00 GMT",
+                )],
+            ),
+            expect_full(
+                "https://example.org/p2/evil/pkg.json",
+                None,
+                200,
+                malware_metadata_json(B("Confirmed malware"), B("ID-test")),
+                vec![BString::from(
+                    "Last-Modified: Tue, 01 Jan 2030 00:00:00 GMT",
+                )],
+            ),
+        ],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let repository = ComposerRepository::new(
+        verify_peer_repo_config(),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    let first_filter = repository
+        .get_filter(
+            &exact_constraint_map(&[(B("evil/pkg"), B("1.0.0.0"))]),
+            &[BString::from("malware")],
+        )
+        .unwrap();
+    assert_eq!(1, first_filter[B("malware")].len());
+
+    // Second call on the same instance: freshMetadataUrls is populated, so no further HTTP requests should be issued.
+    let second_filter = repository
+        .get_filter(
+            &exact_constraint_map(&[(B("evil/pkg"), B("1.0.0.0"))]),
+            &[BString::from("malware")],
+        )
+        .unwrap();
+    assert_eq!(1, second_filter[B("malware")].len());
+    assert_eq!("evil/pkg", second_filter[B("malware")][0].package_name);
+}
+
+#[test]
+fn test_get_filter_reuses_cached_summary_on304() {
+    let (config, _home) = create_config();
+
+    let packages_json_body =
+        malware_packages_json(BStr::new("summary-url"), B("/lists/all/summary.json"));
+    let summary_body = json_file_encode(&str_kv(&[(
+        BStr::new("filter"),
+        str_kv(&[(
+            BStr::new("malware"),
+            str_kv(&[(BStr::new("evil/pkg"), s(B("*")))]),
+        )]),
+    )]));
+    let metadata_body = malware_metadata_json(B("Confirmed malware"), B("ID-test"));
+
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![
+            // First call: fresh fetches, populating the on-disk cache.
+            expect_full(
+                "https://example.org/packages.json",
+                None,
+                200,
+                packages_json_body,
+                vec![BString::from(
+                    "Last-Modified: Tue, 01 Jan 2030 00:00:00 GMT",
+                )],
+            ),
+            expect_full(
+                "https://example.org/lists/all/summary.json",
+                None,
+                200,
+                summary_body,
+                vec![BString::from(
+                    "Last-Modified: Tue, 01 Jan 2030 00:00:00 GMT",
+                )],
+            ),
+            expect_full(
+                "https://example.org/p2/evil/pkg.json",
+                None,
+                200,
+                metadata_body,
+                vec![BString::from(
+                    "Last-Modified: Tue, 01 Jan 2030 00:00:00 GMT",
+                )],
+            ),
+            // Second call: cache age on packages.json keeps it cache-fresh; summary + metadata revalidate via 304.
+            expect_full(
+                "https://example.org/lists/all/summary.json",
+                None,
+                304,
+                "",
+                vec![],
+            ),
+            expect_full(
+                "https://example.org/p2/evil/pkg.json",
+                None,
+                304,
+                "",
+                vec![],
+            ),
+        ],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let first_repo = ComposerRepository::new(
+        verify_peer_repo_config(),
+        null_io(),
+        &config,
+        http_downloader.clone(),
+        None,
+    )
+    .unwrap();
+    let first_filter = first_repo
+        .get_filter(
+            &exact_constraint_map(&[(B("evil/pkg"), B("1.0.0.0"))]),
+            &[BString::from("malware")],
+        )
+        .unwrap();
+    assert_eq!(1, first_filter[B("malware")].len());
+
+    let second_repo = ComposerRepository::new(
+        verify_peer_repo_config(),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+    let second_filter = second_repo
+        .get_filter(
+            &exact_constraint_map(&[(B("evil/pkg"), B("1.0.0.0"))]),
+            &[BString::from("malware")],
+        )
+        .unwrap();
+
+    assert_eq!(1, second_filter[B("malware")].len());
+    assert_eq!("evil/pkg", second_filter[B("malware")][0].package_name);
+}
+
+#[test]
+fn test_get_filter_uses_api_url_instead_of_summary() {
+    let (config, _home) = create_config();
+
+    let expected_api_request_body = json_encode(&str_kv(&[
+        (
+            BStr::new("packages"),
+            PhpMixed::List(vec![
+                s(B("pkg://composer/evil/pkg")),
+                s(B("pkg://composer/safe/pkg")),
+            ]),
+        ),
+        (BStr::new("lists"), PhpMixed::List(vec![s(B("malware"))])),
+    ]))
+    .unwrap();
+
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![
+            expect_full(
+                "https://example.org/packages.json",
+                Some(verify_peer_false()),
+                200,
+                malware_packages_json(BStr::new("api-url"), B("/api/filter")),
+                vec![],
+            ),
+            expect_full(
+                "https://example.org/api/filter",
+                Some(IndexMap::from([(
+                    BString::from("http"),
+                    str_kv(&[
+                        (BStr::new("method"), s(B("POST"))),
+                        (
+                            BStr::new("header"),
+                            PhpMixed::List(vec![s(B("Content-type: application/json"))]),
+                        ),
+                        (BStr::new("timeout"), PhpMixed::Int(10)),
+                        (
+                            BStr::new("content"),
+                            PhpMixed::String(expected_api_request_body),
+                        ),
+                    ]),
+                )])),
+                200,
+                json_file_encode(&str_kv(&[(
+                    BStr::new("filter"),
+                    str_kv(&[(
+                        BStr::new("malware"),
+                        PhpMixed::List(vec![str_kv(&[
+                            (BStr::new("package"), s(B("evil/pkg"))),
+                            (BStr::new("constraint"), s(B("*"))),
+                            (
+                                BStr::new("url"),
+                                s(B("https://example.org/evil/pkg/filters.json")),
+                            ),
+                            (BStr::new("reason"), s(B("Confirmed malware"))),
+                            (BStr::new("id"), s(B("ID-api"))),
+                        ])]),
+                    )]),
+                )])),
+                vec![],
+            ),
+        ],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let repository = ComposerRepository::new(
+        verify_peer_repo_config(),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    let filter = repository
+        .get_filter(
+            &exact_constraint_map(&[(B("evil/pkg"), B("1.0.0.0")), (B("safe/pkg"), B("1.0.0.0"))]),
+            &[BString::from("malware")],
+        )
+        .unwrap();
+
+    assert!(filter.contains_key(B("malware")));
+    assert_eq!(1, filter[B("malware")].len());
+    assert_eq!("evil/pkg", filter[B("malware")][0].package_name);
+    assert_eq!(Some(BString::from("ID-api")), filter[B("malware")][0].id);
+}
+
+#[test]
+fn test_get_filter_skips_api_url_when_metadata_already_fetched() {
+    let (config, _home) = create_config();
+
+    // When per-package metadata has already been fetched in this run, api-url must be
+    // skipped: the existing per-package metadata loop will short-circuit on the cache and
+    // surface the filter entries from there. We simulate that prior fetch by seeding
+    // freshMetadataUrls via reflection.
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![
+            expect_full(
+                "https://example.org/packages.json",
+                Some(verify_peer_false()),
+                200,
+                malware_packages_json(BStr::new("api-url"), B("/api/filter")),
+                vec![],
+            ),
+            expect_full(
+                "https://example.org/p2/evil/pkg.json",
+                Some(verify_peer_false()),
+                200,
+                malware_metadata_json(B("From metadata"), B("ID-meta")),
+                vec![],
+            ),
+        ],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let repository = ComposerRepository::new(
+        verify_peer_repo_config(),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    // Pretend a previous metadata fetch has already happened in this run.
+    repository.__set_fresh_metadata_urls(IndexMap::from([(
+        BString::from("https://example.org/p2/some-other/pkg.json"),
+        true,
+    )]));
+
+    let filter = repository
+        .get_filter(
+            &exact_constraint_map(&[(B("evil/pkg"), B("1.0.0.0"))]),
+            &[BString::from("malware")],
+        )
+        .unwrap();
+
+    // api-url POST is not in the expectations list — strict mode would fail if it was hit.
+    // The filter entry comes from the per-package metadata file, not from api-url.
+    assert_eq!(1, filter[B("malware")].len());
+    assert_eq!(Some(BString::from("ID-meta")), filter[B("malware")][0].id);
 }

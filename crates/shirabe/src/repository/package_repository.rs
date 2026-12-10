@@ -1,13 +1,15 @@
-//! ref: composer/src/Composer/Repository/PackageRepository.php sha1:2a84b144db6dffdf89c90dad295af26658b59b71
+//! ref: composer/src/Composer/Repository/PackageRepository.php sha1:4f092eba3b33e556fec7d6a472f253523bbecddd
 
 use crate::advisory::{AnySecurityAdvisory, PartialSecurityAdvisory};
+use crate::filter_list::FilterListEntry;
 use crate::package::loader::{ArrayLoader, LoaderInterface, ValidatingArrayLoader};
 use crate::package::version::VersionParser;
 use crate::package::{BasePackageHandle, PackageInterfaceHandle};
+use crate::policy::array_entries;
 use crate::repository::{
-    AdvisoryProviderInterface, ArrayRepository, FindPackageConstraint, InvalidRepositoryException,
-    LoadPackagesResult, ProviderInfo, RepositoryInterface, RepositoryInterfaceWeakHandle,
-    SearchResult, SecurityAdvisoryResult,
+    AdvisoryProviderInterface, ArrayRepository, FilterListProviderInterface, FindPackageConstraint,
+    InvalidRepositoryException, LoadPackagesResult, ProviderInfo, RepositoryInterface,
+    RepositoryInterfaceWeakHandle, SearchResult, SecurityAdvisoryResult,
 };
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -22,6 +24,7 @@ pub struct PackageRepository {
     inner: ArrayRepository,
     config: Vec<PhpMixed>,
     security_advisories: IndexMap<BString, PhpMixed>,
+    filter: IndexMap<BString, PhpMixed>,
 }
 
 impl PackageRepository {
@@ -41,11 +44,21 @@ impl PackageRepository {
             _ => IndexMap::new(),
         };
 
+        let filter = match config
+            .get(B("filter"))
+            .cloned()
+            .unwrap_or(PhpMixed::Array(IndexMap::new()))
+        {
+            PhpMixed::Array(map) => map,
+            _ => IndexMap::new(),
+        };
+
         Self {
             inner: ArrayRepository::new(vec![])
                 .expect("ArrayRepository::new with empty vec cannot fail"),
             config: config_list,
             security_advisories,
+            filter,
         }
     }
 
@@ -184,6 +197,10 @@ impl RepositoryInterface for PackageRepository {
         Some(self)
     }
 
+    fn as_filter_list_provider(&self) -> Option<&dyn FilterListProviderInterface> {
+        Some(self)
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
@@ -255,5 +272,43 @@ impl AdvisoryProviderInterface for PackageRepository {
             names_found,
             advisories,
         })
+    }
+}
+
+impl FilterListProviderInterface for PackageRepository {
+    fn has_filter(&self) -> anyhow::Result<bool> {
+        Ok(!self.filter.is_empty())
+    }
+
+    fn get_filter(
+        &self,
+        package_constraint_map: &IndexMap<BString, AnyConstraint>,
+        _configured_lists: &[BString],
+    ) -> anyhow::Result<IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>>> {
+        let parser = VersionParser::new();
+
+        let mut filter: IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>> = IndexMap::new();
+        for (list_name, list_entries) in &self.filter {
+            // TODO(php-semantics): PHP's foreach over a non-array list warns, which Composer's
+            // error handler turns into an exception; it is skipped here.
+            let Some(list_entries) = array_entries(list_entries) else {
+                continue;
+            };
+            for (_, data) in list_entries {
+                let filter_entry = FilterListEntry::create(list_name.as_ref(), data, &parser)?;
+                if package_constraint_map.contains_key(&filter_entry.package_name) {
+                    filter
+                        .entry(list_name.clone())
+                        .or_default()
+                        .push(std::rc::Rc::new(filter_entry));
+                }
+            }
+        }
+
+        Ok(filter)
+    }
+
+    fn get_filter_lists(&self) -> anyhow::Result<Vec<BString>> {
+        Ok(self.filter.keys().cloned().collect())
     }
 }

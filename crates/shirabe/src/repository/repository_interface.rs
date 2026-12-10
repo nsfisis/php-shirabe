@@ -2,8 +2,8 @@
 
 use crate::package::{BasePackageHandle, PackageInterfaceHandle};
 use crate::repository::{
-    AdvisoryProviderInterface, InstalledRepositoryInterface, RepositoryInterfaceWeakHandle,
-    WritableRepositoryInterface,
+    AdvisoryProviderInterface, FilterListProviderInterface, InstalledRepositoryInterface,
+    RepositoryInterfaceWeakHandle, WritableRepositoryInterface,
 };
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -104,6 +104,10 @@ pub trait RepositoryInterface: PhpClass + std::fmt::Debug {
     fn get_repo_name(&self) -> anyhow::Result<BString>;
 
     fn as_advisory_provider(&self) -> Option<&dyn AdvisoryProviderInterface> {
+        None
+    }
+
+    fn as_filter_list_provider(&self) -> Option<&dyn FilterListProviderInterface> {
         None
     }
 

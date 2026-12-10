@@ -1,0 +1,85 @@
+//! ref: composer/tests/Composer/Test/FilterList/FilterListApiClientTest.php sha1:3742e210ee63d48377e994c0f0213c92cec9dd54
+
+use crate::http_downloader_mock::{expect_full, get_http_downloader_mock};
+use bstr::{B, BStr, BString};
+use indexmap::IndexMap;
+use shirabe::filter_list::FilterListApiClient;
+use shirabe::json::JsonFile;
+use shirabe::util::HttpDownloaderMockHandler;
+use shirabe_php_shim::{PhpMixed, json_encode};
+use shirabe_semver::constraint::SimpleConstraint;
+
+fn arr(pairs: Vec<(&[u8], PhpMixed)>) -> PhpMixed {
+    PhpMixed::Array(
+        pairs
+            .into_iter()
+            .map(|(k, v)| (BString::from(k), v))
+            .collect::<IndexMap<_, _>>(),
+    )
+}
+
+#[test]
+fn test_post_purls_sends_packages_and_lists_as_body() {
+    let expected_api_request_body = json_encode(&arr(vec![
+        (
+            B("packages"),
+            PhpMixed::List(vec![
+                PhpMixed::string("pkg://composer/vendor/foo"),
+                PhpMixed::string("pkg://composer/vendor/bar"),
+            ]),
+        ),
+        (
+            B("lists"),
+            PhpMixed::List(vec![
+                PhpMixed::string("malware"),
+                PhpMixed::string("typosquatting"),
+            ]),
+        ),
+    ]))
+    .unwrap();
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![expect_full(
+            "https://example.org/api/filter",
+            Some(IndexMap::from([(
+                BString::from("http"),
+                arr(vec![
+                    (B("method"), PhpMixed::string("POST")),
+                    (
+                        B("header"),
+                        PhpMixed::List(vec![PhpMixed::string("Content-type: application/json")]),
+                    ),
+                    (B("timeout"), PhpMixed::Int(10)),
+                    (B("content"), PhpMixed::String(expected_api_request_body)),
+                ]),
+            )])),
+            200,
+            JsonFile::encode(&arr(vec![(B("filter"), PhpMixed::List(vec![]))])).unwrap(),
+            vec![],
+        )],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let client = FilterListApiClient::new(http_downloader);
+    let response = client
+        .post_purls(
+            BStr::new("https://example.org/api/filter"),
+            &IndexMap::from([
+                (
+                    BString::from("vendor/foo"),
+                    SimpleConstraint::new("=", "1.0.0.0", None).into(),
+                ),
+                (
+                    BString::from("vendor/bar"),
+                    SimpleConstraint::new("=", "2.0.0.0", None).into(),
+                ),
+            ]),
+            &[BString::from("malware"), BString::from("typosquatting")],
+        )
+        .unwrap();
+
+    assert_eq!(
+        arr(vec![(B("filter"), PhpMixed::List(vec![]))]),
+        response.decode_json().unwrap()
+    );
+}
