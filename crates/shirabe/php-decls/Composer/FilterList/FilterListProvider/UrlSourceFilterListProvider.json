@@ -1,0 +1,124 @@
+{
+    "fqcn": "Composer\\FilterList\\FilterListProvider\\UrlSourceFilterListProvider",
+    "rustModule": [
+        "filter_list",
+        "filter_list_provider",
+        "url_source_filter_list_provider"
+    ],
+    "kind": "class",
+    "abstract": false,
+    "parent": null,
+    "interfaces": [
+        "Composer\\Repository\\FilterListProviderInterface"
+    ],
+    "treatment": "stub",
+    "methods": [
+        {
+            "name": "getFilter",
+            "rust": "get_filter",
+            "declaredIn": "Composer\\Repository\\FilterListProviderInterface",
+            "static": false,
+            "params": [
+                {
+                    "name": "packageConstraintMap",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "array",
+                    "docType": null
+                },
+                {
+                    "name": "configuredLists",
+                    "position": 1,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "array",
+                    "docType": null
+                }
+            ],
+            "returnType": "array",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
+            "name": "getFilterLists",
+            "rust": "get_filter_lists",
+            "declaredIn": "Composer\\Repository\\FilterListProviderInterface",
+            "static": false,
+            "params": [],
+            "returnType": "array",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
+            "name": "hasFilter",
+            "rust": "has_filter",
+            "declaredIn": "Composer\\Repository\\FilterListProviderInterface",
+            "static": false,
+            "params": [],
+            "returnType": "bool",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        }
+    ],
+    "constructor": {
+        "declaredIn": "Composer\\FilterList\\FilterListProvider\\UrlSourceFilterListProvider",
+        "public": true,
+        "params": [
+            {
+                "name": "httpDownloader",
+                "position": 0,
+                "byRef": false,
+                "variadic": false,
+                "nullable": false,
+                "type": "\\Composer\\Util\\HttpDownloader",
+                "docType": null
+            },
+            {
+                "name": "source",
+                "position": 1,
+                "byRef": false,
+                "variadic": false,
+                "nullable": false,
+                "type": "\\Composer\\FilterList\\Source\\UrlSource",
+                "docType": null
+            }
+        ],
+        "funcNumArgs": false,
+        "forwarded": true
+    },
+    "properties": [
+        {
+            "name": "apiClient",
+            "declaredIn": "Composer\\FilterList\\FilterListProvider\\UrlSourceFilterListProvider",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "FilterListApiClient"
+        },
+        {
+            "name": "entryBuilder",
+            "declaredIn": "Composer\\FilterList\\FilterListProvider\\UrlSourceFilterListProvider",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "FilterListEntryBuilder"
+        },
+        {
+            "name": "source",
+            "declaredIn": "Composer\\FilterList\\FilterListProvider\\UrlSourceFilterListProvider",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "UrlSource"
+        }
+    ]
+}

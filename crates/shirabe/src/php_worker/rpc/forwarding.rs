@@ -19,6 +19,8 @@ pub(crate) fn construct(class: &BStr, call: &mut Call<'_>) -> Result<u64, PhpThr
         b"Composer\\DependencyResolver\\Operation\\UninstallOperation" => <forwarding::dependency_resolver::operation::uninstall_operation::PhpClass>::construct(call),
         b"Composer\\DependencyResolver\\Operation\\UpdateOperation" => <forwarding::dependency_resolver::operation::update_operation::PhpClass>::construct(call),
         b"Composer\\DependencyResolver\\Transaction" => <forwarding::dependency_resolver::transaction::PhpClass>::construct(call),
+        b"Composer\\FilterList\\FilterListProvider\\FilterListProviderSet" => <forwarding::filter_list::filter_list_provider::filter_list_provider_set::PhpClass>::construct(call),
+        b"Composer\\FilterList\\FilterListProvider\\UrlSourceFilterListProvider" => <forwarding::filter_list::filter_list_provider::url_source_filter_list_provider::PhpClass>::construct(call),
         b"Composer\\IO\\BufferIO" => <forwarding::io::buffer_io::PhpClass>::construct(call),
         b"Composer\\IO\\ConsoleIO" => <forwarding::io::console_io::PhpClass>::construct(call),
         b"Composer\\IO\\NullIO" => <forwarding::io::null_io::PhpClass>::construct(call),
@@ -135,6 +137,21 @@ pub(crate) mod event_dispatcher {
         /// `Composer\EventDispatcher\EventDispatcher`.
         #[derive(Debug)]
         pub(crate) struct PhpClass;
+    }
+}
+
+pub(crate) mod filter_list {
+    pub(crate) mod filter_list_provider {
+        pub(crate) mod filter_list_provider_set {
+            /// `Composer\FilterList\FilterListProvider\FilterListProviderSet`.
+            #[derive(Debug)]
+            pub(crate) struct PhpClass;
+        }
+        pub(crate) mod url_source_filter_list_provider {
+            /// `Composer\FilterList\FilterListProvider\UrlSourceFilterListProvider`.
+            #[derive(Debug)]
+            pub(crate) struct PhpClass;
+        }
     }
 }
 

@@ -362,6 +362,27 @@
             "forwarded": true
         },
         {
+            "name": "setSourceFallback",
+            "rust": "set_source_fallback",
+            "declaredIn": "Composer\\Downloader\\DownloadManager",
+            "static": false,
+            "params": [
+                {
+                    "name": "sourceFallback",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "bool",
+                    "docType": null
+                }
+            ],
+            "returnType": "self",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
             "name": "update",
             "rust": "update",
             "declaredIn": "Composer\\Downloader\\DownloadManager",
@@ -484,6 +505,24 @@
         },
         {
             "name": "preferSource",
+            "declaredIn": "Composer\\Downloader\\DownloadManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "sourceFallback",
+            "declaredIn": "Composer\\Downloader\\DownloadManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "bool"
+        },
+        {
+            "name": "sourceFallbackDeprecationWarned",
             "declaredIn": "Composer\\Downloader\\DownloadManager",
             "visibility": "private",
             "static": false,

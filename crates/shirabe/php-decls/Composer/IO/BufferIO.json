@@ -281,6 +281,27 @@
             "forwarded": true
         },
         {
+            "name": "enableTimestamps",
+            "rust": "enable_timestamps",
+            "declaredIn": "Composer\\IO\\ConsoleIO",
+            "static": false,
+            "params": [
+                {
+                    "name": "format",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "string",
+                    "docType": null
+                }
+            ],
+            "returnType": null,
+            "docReturnType": "void",
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
             "name": "error",
             "rust": "error",
             "declaredIn": "Composer\\IO\\BaseIO",
@@ -1120,6 +1141,15 @@
             "readonly": false,
             "type": null,
             "docType": "OutputInterface"
+        },
+        {
+            "name": "sendTimestamps",
+            "declaredIn": "Composer\\IO\\ConsoleIO",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "string|false"
         },
         {
             "name": "startTime",

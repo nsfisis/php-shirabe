@@ -489,6 +489,7 @@ impl DownloadManager {
 pub trait DownloadManagerInterface: std::fmt::Debug {
     fn set_prefer_source(&self, prefer_source: bool);
     fn set_prefer_dist(&self, prefer_dist: bool);
+    fn set_source_fallback(&self, source_fallback: bool);
     #[php(skip)]
     fn get_downloader_for_package(
         &self,
@@ -540,6 +541,10 @@ impl DownloadManagerInterface for DownloadManager {
 
     fn set_prefer_dist(&self, prefer_dist: bool) {
         self.set_prefer_dist(prefer_dist);
+    }
+
+    fn set_source_fallback(&self, source_fallback: bool) {
+        self.set_source_fallback(source_fallback);
     }
 
     fn get_downloader_for_package(

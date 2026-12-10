@@ -15,7 +15,7 @@ use shirabe_semver::VersionParser;
 
 #[derive(Debug, Clone)]
 pub struct AdvisoriesPolicyConfig {
-    inner: ListPolicyConfigBase,
+    pub(crate) inner: ListPolicyConfigBase,
     pub ignore_id: IndexMap<BString, IgnoreIdRule>,
     pub ignore_severity: IndexMap<BString, IgnoreSeverityRule>,
 }

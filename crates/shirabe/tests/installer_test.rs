@@ -98,6 +98,7 @@ struct StubDownloadManager;
 impl DownloadManagerInterface for StubDownloadManager {
     fn set_prefer_source(&self, _prefer_source: bool) {}
     fn set_prefer_dist(&self, _prefer_dist: bool) {}
+    fn set_source_fallback(&self, _source_fallback: bool) {}
     fn get_downloader_for_package(
         &self,
         _package: PackageInterfaceHandle,

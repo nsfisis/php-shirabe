@@ -52,6 +52,9 @@ The following immutable objects are sent by value rather than as handles:
 * `Composer\Util\Http\Response`, as `HttpDownloader` answers with it, and
   `Composer\ClassMapGenerator\ClassMap`, as `AutoloadGenerator::dump()` returns it. The Rust side
   keeps neither after answering, so the worker owns the rebuilt object.
+* `Composer\Policy\PolicyConfig` with the list configurations and ignore rules it holds, and the
+  `Composer\FilterList\FilterListEntry` and `Composer\FilterList\Source\UrlSource` values of the
+  filter lists, which hold nothing but configuration and data.
 
 These are the classes classified as by-value (see
 [plugin-class-classification.md](./plugin-class-classification.md)), and the worker revives no

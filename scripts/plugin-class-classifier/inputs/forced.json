@@ -1,7 +1,4 @@
 {
-    "Composer\\Advisory\\AuditConfig": {
-        "treatment": "guard"
-    },
     "Composer\\Advisory\\IgnoredSecurityAdvisory": {
         "treatment": "guard"
     },
@@ -38,6 +35,7 @@
             "disablePluginsByDefault": "handoff",
             "disableScriptsByDefault": "handoff",
             "hasPluginCommands": "rust-local",
+            "commandName": "rust-local",
             "logo": "static-config"
         }
     },
@@ -46,6 +44,10 @@
         "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },
     "Composer\\DependencyResolver\\DefaultPolicy": {
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
+    },
+    "Composer\\DependencyResolver\\FilterListPoolFilter": {
         "treatment": "real",
         "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
     },

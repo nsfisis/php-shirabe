@@ -131,6 +131,17 @@
             "forwarded": true
         },
         {
+            "name": "getHttpDownloader",
+            "rust": "get_http_downloader",
+            "declaredIn": "Composer\\Repository\\RepositoryManager",
+            "static": false,
+            "params": [],
+            "returnType": "\\Composer\\Util\\HttpDownloader",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
             "name": "getLocalRepository",
             "rust": "get_local_repository",
             "declaredIn": "Composer\\Repository\\RepositoryManager",

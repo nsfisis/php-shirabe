@@ -11,7 +11,7 @@ use shirabe_semver::VersionParser;
 
 #[derive(Debug, Clone)]
 pub struct AbandonedPolicyConfig {
-    inner: ListPolicyConfigBase,
+    pub(crate) inner: ListPolicyConfigBase,
 }
 
 impl AbandonedPolicyConfig {

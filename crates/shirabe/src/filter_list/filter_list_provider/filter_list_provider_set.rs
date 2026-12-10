@@ -16,7 +16,7 @@ use shirabe_semver::constraint::{AnyConstraint, MultiConstraint, SimpleConstrain
 #[derive(Debug)]
 pub enum FilterListProvider {
     Repository(RepositoryInterfaceHandle),
-    Source(UrlSourceFilterListProvider),
+    Source(std::rc::Rc<UrlSourceFilterListProvider>),
 }
 
 impl FilterListProvider {
@@ -25,7 +25,7 @@ impl FilterListProvider {
             FilterListProvider::Repository(repository) => repository
                 .as_filter_list_provider()
                 .expect("only filter list providers are added"),
-            FilterListProvider::Source(source) => source,
+            FilterListProvider::Source(source) => &**source,
         }
     }
 }
@@ -88,10 +88,10 @@ impl FilterListProviderSet {
             sources
                 .into_iter()
                 .map(|source| {
-                    FilterListProvider::Source(UrlSourceFilterListProvider::new(
+                    FilterListProvider::Source(std::rc::Rc::new(UrlSourceFilterListProvider::new(
                         http_downloader.clone(),
                         source,
-                    ))
+                    )))
                 })
                 .collect(),
         )

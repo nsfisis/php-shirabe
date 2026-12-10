@@ -1,0 +1,139 @@
+{
+    "fqcn": "Composer\\FilterList\\FilterListProvider\\FilterListProviderSet",
+    "rustModule": [
+        "filter_list",
+        "filter_list_provider",
+        "filter_list_provider_set"
+    ],
+    "kind": "class",
+    "abstract": false,
+    "parent": null,
+    "interfaces": [],
+    "treatment": "stub",
+    "methods": [
+        {
+            "name": "create",
+            "rust": "create",
+            "declaredIn": "Composer\\FilterList\\FilterListProvider\\FilterListProviderSet",
+            "static": true,
+            "params": [
+                {
+                    "name": "config",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "\\Composer\\Policy\\PolicyConfig",
+                    "docType": null
+                },
+                {
+                    "name": "repositories",
+                    "position": 1,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "array",
+                    "docType": "array<RepositoryInterface>"
+                },
+                {
+                    "name": "httpDownloader",
+                    "position": 2,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "\\Composer\\Util\\HttpDownloader",
+                    "docType": null
+                }
+            ],
+            "returnType": "self",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": false
+        },
+        {
+            "name": "getMatchingFilterLists",
+            "rust": "get_matching_filter_lists",
+            "declaredIn": "Composer\\FilterList\\FilterListProvider\\FilterListProviderSet",
+            "static": false,
+            "params": [
+                {
+                    "name": "packages",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "array",
+                    "docType": "PackageInterface[]"
+                },
+                {
+                    "name": "configuredLists",
+                    "position": 1,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "array",
+                    "docType": "list<string>"
+                },
+                {
+                    "name": "ignoreUnreachable",
+                    "position": 2,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "bool",
+                    "docType": null
+                }
+            ],
+            "returnType": "array",
+            "docReturnType": "array{filter: array<string, array<FilterListEntry>>, unreachableRepos: array<string>}",
+            "funcNumArgs": false,
+            "forwarded": true
+        }
+    ],
+    "constructor": {
+        "declaredIn": "Composer\\FilterList\\FilterListProvider\\FilterListProviderSet",
+        "public": true,
+        "params": [
+            {
+                "name": "repositories",
+                "position": 0,
+                "byRef": false,
+                "variadic": false,
+                "nullable": false,
+                "type": "array",
+                "docType": "list<RepositoryInterface>"
+            },
+            {
+                "name": "sources",
+                "position": 1,
+                "byRef": false,
+                "variadic": false,
+                "nullable": false,
+                "type": "array",
+                "docType": "list<FilterListProviderInterface>"
+            }
+        ],
+        "funcNumArgs": false,
+        "forwarded": true
+    },
+    "properties": [
+        {
+            "name": "providers",
+            "declaredIn": "Composer\\FilterList\\FilterListProvider\\FilterListProviderSet",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "list<FilterListProviderInterface>"
+        },
+        {
+            "name": "unreachableRepoExceptions",
+            "declaredIn": "Composer\\FilterList\\FilterListProvider\\FilterListProviderSet",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "list<TransportException>"
+        }
+    ]
+}

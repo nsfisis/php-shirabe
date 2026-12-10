@@ -1,0 +1,61 @@
+{
+    "fqcn": "Composer\\Repository\\FilterListProviderInterface",
+    "rustModule": [
+        "repository",
+        "filter_list_provider_interface"
+    ],
+    "kind": "interface",
+    "interfaces": [],
+    "treatment": "real",
+    "methods": [
+        {
+            "name": "getFilter",
+            "rust": "get_filter",
+            "declaredIn": "Composer\\Repository\\FilterListProviderInterface",
+            "static": false,
+            "params": [
+                {
+                    "name": "packageConstraintMap",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "array",
+                    "docType": "array<string, ConstraintInterface>"
+                },
+                {
+                    "name": "configuredLists",
+                    "position": 1,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "array",
+                    "docType": "list<string>"
+                }
+            ],
+            "returnType": "array",
+            "docReturnType": "array{filter: array<string, list<FilterListEntry>>}",
+            "funcNumArgs": false
+        },
+        {
+            "name": "getFilterLists",
+            "rust": "get_filter_lists",
+            "declaredIn": "Composer\\Repository\\FilterListProviderInterface",
+            "static": false,
+            "params": [],
+            "returnType": "array",
+            "docReturnType": "list<string>",
+            "funcNumArgs": false
+        },
+        {
+            "name": "hasFilter",
+            "rust": "has_filter",
+            "declaredIn": "Composer\\Repository\\FilterListProviderInterface",
+            "static": false,
+            "params": [],
+            "returnType": "bool",
+            "docReturnType": null,
+            "funcNumArgs": false
+        }
+    ]
+}

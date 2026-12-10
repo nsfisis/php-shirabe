@@ -5,11 +5,23 @@
 
 use crate::php_worker::codec::{
     decode_class_map_generator_class_map, decode_date_time, decode_date_time_immutable,
-    decode_package_link, decode_semver_constraint_constraint,
+    decode_filter_list_filter_list_entry, decode_filter_list_source_url_source,
+    decode_package_link, decode_policy_abandoned_policy_config,
+    decode_policy_advisories_policy_config, decode_policy_custom_list_policy_config,
+    decode_policy_ignore_id_rule, decode_policy_ignore_package_rule,
+    decode_policy_ignore_severity_rule, decode_policy_ignore_unreachable,
+    decode_policy_list_policy_config, decode_policy_malware_policy_config,
+    decode_policy_policy_config, decode_semver_constraint_constraint,
     decode_semver_constraint_match_all_constraint, decode_semver_constraint_match_none_constraint,
     decode_semver_constraint_multi_constraint, decode_util_http_response,
     encode_class_map_generator_class_map, encode_date_time, encode_date_time_immutable,
-    encode_package_link, encode_semver_constraint_constraint,
+    encode_filter_list_filter_list_entry, encode_filter_list_source_url_source,
+    encode_package_link, encode_policy_abandoned_policy_config,
+    encode_policy_advisories_policy_config, encode_policy_custom_list_policy_config,
+    encode_policy_ignore_id_rule, encode_policy_ignore_package_rule,
+    encode_policy_ignore_severity_rule, encode_policy_ignore_unreachable,
+    encode_policy_list_policy_config, encode_policy_malware_policy_config,
+    encode_policy_policy_config, encode_semver_constraint_constraint,
     encode_semver_constraint_match_all_constraint, encode_semver_constraint_match_none_constraint,
     encode_semver_constraint_multi_constraint, encode_util_http_response,
 };
@@ -20,10 +32,82 @@ const _: () = {
     let _ = decode_class_map_generator_class_map;
 };
 
+/// `Composer\FilterList\FilterListEntry`.
+const _: () = {
+    let _ = encode_filter_list_filter_list_entry;
+    let _ = decode_filter_list_filter_list_entry;
+};
+
+/// `Composer\FilterList\Source\UrlSource`.
+const _: () = {
+    let _ = encode_filter_list_source_url_source;
+    let _ = decode_filter_list_source_url_source;
+};
+
 /// `Composer\Package\Link`.
 const _: () = {
     let _ = encode_package_link;
     let _ = decode_package_link;
+};
+
+/// `Composer\Policy\AbandonedPolicyConfig`.
+const _: () = {
+    let _ = encode_policy_abandoned_policy_config;
+    let _ = decode_policy_abandoned_policy_config;
+};
+
+/// `Composer\Policy\AdvisoriesPolicyConfig`.
+const _: () = {
+    let _ = encode_policy_advisories_policy_config;
+    let _ = decode_policy_advisories_policy_config;
+};
+
+/// `Composer\Policy\CustomListPolicyConfig`.
+const _: () = {
+    let _ = encode_policy_custom_list_policy_config;
+    let _ = decode_policy_custom_list_policy_config;
+};
+
+/// `Composer\Policy\IgnoreIdRule`.
+const _: () = {
+    let _ = encode_policy_ignore_id_rule;
+    let _ = decode_policy_ignore_id_rule;
+};
+
+/// `Composer\Policy\IgnorePackageRule`.
+const _: () = {
+    let _ = encode_policy_ignore_package_rule;
+    let _ = decode_policy_ignore_package_rule;
+};
+
+/// `Composer\Policy\IgnoreSeverityRule`.
+const _: () = {
+    let _ = encode_policy_ignore_severity_rule;
+    let _ = decode_policy_ignore_severity_rule;
+};
+
+/// `Composer\Policy\IgnoreUnreachable`.
+const _: () = {
+    let _ = encode_policy_ignore_unreachable;
+    let _ = decode_policy_ignore_unreachable;
+};
+
+/// `Composer\Policy\ListPolicyConfig`.
+const _: () = {
+    let _ = encode_policy_list_policy_config;
+    let _ = decode_policy_list_policy_config;
+};
+
+/// `Composer\Policy\MalwarePolicyConfig`.
+const _: () = {
+    let _ = encode_policy_malware_policy_config;
+    let _ = decode_policy_malware_policy_config;
+};
+
+/// `Composer\Policy\PolicyConfig`.
+const _: () = {
+    let _ = encode_policy_policy_config;
+    let _ = decode_policy_policy_config;
 };
 
 /// `Composer\Semver\Constraint\Constraint`.

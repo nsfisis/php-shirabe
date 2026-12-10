@@ -10,7 +10,7 @@ use shirabe_semver::VersionParser;
 
 #[derive(Debug, Clone)]
 pub struct CustomListPolicyConfig {
-    inner: ListPolicyConfigBase,
+    pub(crate) inner: ListPolicyConfigBase,
     /// URL sources for custom lists.
     pub sources: Vec<UrlSource>,
 }
