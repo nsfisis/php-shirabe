@@ -2,8 +2,8 @@
 
 mod builtins;
 pub mod codec;
-mod env;
 pub mod frame;
+mod global_state;
 pub mod session;
 mod throw;
 mod transport;

@@ -5,9 +5,9 @@
 use crate::PhpThrow;
 use crate::codec::{FromRpcValue, protocol_value};
 use crate::value::{self, RpcValue};
-use bstr::BString;
+use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{ToPhpString, utf8_text};
+use shirabe_php_shim::{EnvMutation, EnvStorageKind, ToPhpString, os_str_from_bytes, utf8_text};
 use std::io::{Read as _, Write as _};
 
 /// Upper bound for the declared frame length, so a corrupted length header cannot make the
@@ -21,6 +21,7 @@ pub const TAG_NEW_OBJECT: u8 = 0x03;
 pub const TAG_RETURN: u8 = 0x04;
 pub const TAG_THROW: u8 = 0x05;
 pub const TAG_RELEASE_HANDLE: u8 = 0x06;
+pub const TAG_SYNC_GLOBAL_STATE: u8 = 0x07;
 
 #[derive(Debug)]
 pub enum Frame {
@@ -58,6 +59,10 @@ pub enum Frame {
     /// The sender no longer holds the entity `entity_id` names in the receiver's entity table: a
     /// Rust entity id when the PHP side sends it, a PHP entity id when the Rust side does.
     ReleaseHandle { entity_id: u64 },
+    /// The changes the sender made to its process-wide state since the previous one it sent, which
+    /// the receiver applies to its own before it reads the next frame: the writes to the three
+    /// environment storages, in order.
+    SyncGlobalState { env: Vec<EnvMutation> },
 }
 
 impl Frame {
@@ -70,6 +75,7 @@ impl Frame {
             Frame::Return { .. } => TAG_RETURN,
             Frame::Throw { .. } => TAG_THROW,
             Frame::ReleaseHandle { .. } => TAG_RELEASE_HANDLE,
+            Frame::SyncGlobalState { .. } => TAG_SYNC_GLOBAL_STATE,
         }
     }
 
@@ -82,7 +88,7 @@ impl Frame {
             | Frame::NewObject { corr_id, .. }
             | Frame::Return { corr_id, .. }
             | Frame::Throw { corr_id, .. } => *corr_id,
-            Frame::ReleaseHandle { .. } => 0,
+            Frame::ReleaseHandle { .. } | Frame::SyncGlobalState { .. } => 0,
         }
     }
 
@@ -135,8 +141,31 @@ impl Frame {
             ],
             Frame::Throw { throw, .. } => throw.payload_fields(),
             Frame::ReleaseHandle { entity_id } => vec![int_value(*entity_id)],
+            Frame::SyncGlobalState { env } => vec![RpcValue::List(
+                env.iter()
+                    .map(|mutation| {
+                        RpcValue::List(vec![
+                            RpcValue::string(storage_name(mutation.storage)),
+                            RpcValue::String(mutation.key.as_encoded_bytes().into()),
+                            match &mutation.value {
+                                Some(value) => RpcValue::String(value.as_encoded_bytes().into()),
+                                None => RpcValue::Null,
+                            },
+                        ])
+                    })
+                    .collect(),
+            )],
         }
     }
+}
+
+/// The name each environment storage goes by in a `SyncGlobalState` frame.
+fn storage_name(storage: EnvStorageKind) -> &'static BStr {
+    BStr::new(match storage {
+        EnvStorageKind::Process => "process",
+        EnvStorageKind::Env => "_ENV",
+        EnvStorageKind::Server => "_SERVER",
+    })
 }
 
 fn int_value(id: u64) -> RpcValue {
@@ -233,6 +262,9 @@ fn decode_frame(tag: u8, corr_id: u64, payload: &[u8]) -> Frame {
         TAG_RELEASE_HANDLE => Frame::ReleaseHandle {
             entity_id: expect_id(next()),
         },
+        TAG_SYNC_GLOBAL_STATE => Frame::SyncGlobalState {
+            env: expect_env_mutations(next()),
+        },
         _ => panic!("PHP RPC: protocol violation — unknown frame tag {tag:#04x}"),
     }
 }
@@ -257,6 +289,37 @@ fn expect_out_params(value: RpcValue) -> IndexMap<u32, RpcValue> {
                     panic!("PHP RPC: protocol violation — out param key is not a position: {key:?}")
                 });
             (position, item)
+        })
+        .collect()
+}
+
+fn expect_env_mutations(value: RpcValue) -> Vec<EnvMutation> {
+    field::<Vec<RpcValue>>(value)
+        .into_iter()
+        .map(|mutation| {
+            let [storage, key, value]: [RpcValue; 3] = field::<Vec<RpcValue>>(mutation)
+                .try_into()
+                .unwrap_or_else(|mutation| {
+                    panic!("PHP RPC: protocol violation — malformed env mutation: {mutation:?}")
+                });
+            let storage: BString = field(storage);
+            let storage = [
+                EnvStorageKind::Process,
+                EnvStorageKind::Env,
+                EnvStorageKind::Server,
+            ]
+            .into_iter()
+            .find(|kind| storage == storage_name(*kind))
+            .unwrap_or_else(|| {
+                panic!("PHP RPC: protocol violation — unknown env storage {storage:?}")
+            });
+            let key: BString = field(key);
+            let value: Option<BString> = field(value);
+            EnvMutation {
+                storage,
+                key: os_str_from_bytes(&key).to_os_string(),
+                value: value.map(|value| os_str_from_bytes(&value).to_os_string()),
+            }
         })
         .collect()
 }
@@ -388,6 +451,50 @@ mod tests {
         match frame {
             Frame::ReleaseHandle { entity_id } => {
                 assert_eq!(entity_id, 4);
+            }
+            other => panic!("unexpected frame: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn frame_roundtrip_sync_global_state() {
+        let frame = roundtrip(Frame::SyncGlobalState {
+            env: vec![
+                EnvMutation {
+                    storage: EnvStorageKind::Process,
+                    key: "A".into(),
+                    value: Some(os_str_from_bytes(b"x\xff=y").to_os_string()),
+                },
+                EnvMutation {
+                    storage: EnvStorageKind::Server,
+                    key: "B".into(),
+                    value: None,
+                },
+                EnvMutation {
+                    storage: EnvStorageKind::Env,
+                    key: "C".into(),
+                    value: Some("".into()),
+                },
+            ],
+        });
+        match frame {
+            Frame::SyncGlobalState { env } => {
+                let env: Vec<_> = env
+                    .into_iter()
+                    .map(|mutation| (mutation.storage, mutation.key, mutation.value))
+                    .collect();
+                assert_eq!(
+                    env,
+                    vec![
+                        (
+                            EnvStorageKind::Process,
+                            "A".into(),
+                            Some(os_str_from_bytes(b"x\xff=y").to_os_string())
+                        ),
+                        (EnvStorageKind::Server, "B".into(), None),
+                        (EnvStorageKind::Env, "C".into(), Some("".into())),
+                    ]
+                );
             }
             other => panic!("unexpected frame: {other:?}"),
         }

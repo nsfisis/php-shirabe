@@ -1,8 +1,8 @@
 use crate::frame::Frame;
+use crate::session;
 use crate::throw::PhpThrow;
 use crate::value::{PhpEntityHandle, RpcValue};
 use crate::worker::{recv_frame, send_frame};
-use crate::{env, session};
 use bstr::{BStr, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::bformat;
@@ -172,12 +172,7 @@ pub fn call_php_method(
 }
 
 fn rpc_call(request: impl FnOnce(u64) -> Frame) -> anyhow::Result<Result<RpcValue, PhpThrow>> {
-    // Held for the whole logical call; nested calls (issued by a dispatcher handler) re-enter it.
-    let session = session::SessionGuard::enter();
     let dispatcher = session::hooks().dispatcher;
-    if session.is_outermost() {
-        env::flush()?;
-    }
     let my_id = NEXT_CORR_ID.fetch_add(2, std::sync::atomic::Ordering::Relaxed);
     send_frame(&request(my_id))?;
     loop {

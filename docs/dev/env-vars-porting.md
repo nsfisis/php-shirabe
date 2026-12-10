@@ -24,9 +24,10 @@ processes do not see them.
 
 The PHP worker ([php-rpc.md](./php-rpc.md)) is a long-lived process that keeps the environment it
 was started with. Shirabe records every write to the three storages in order, and replays the writes
-the worker has not seen yet before the next call crosses to it. Replaying the writes, rather than
-sending a whole copy, leaves intact the `$_SERVER` entries that belong to the worker itself, such as
-`argv` and `SCRIPT_NAME`.
+the worker has not seen yet before the next frame crosses to it (see
+[php-rpc.md](./php-rpc.md#global-state)), so a call nested in another sees them too. Replaying the
+writes, rather than sending a whole copy, leaves intact the `$_SERVER` entries that belong to the
+worker itself, such as `argv` and `SCRIPT_NAME`.
 
 ## TODOs
 

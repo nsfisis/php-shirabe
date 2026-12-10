@@ -49,6 +49,7 @@ Both sides send every kind of frame:
 | `0x04` | `Return` | `value`, `out_params` |
 | `0x05` | `Throw` | `exception_class`, `message`, `code`, `properties`, `file`, `line`, `parents` |
 | `0x06` | `ReleaseHandle` | `entity_id` |
+| `0x07` | `SyncGlobalState` | `env` |
 
 The Rust side allocates odd correlation ids and the PHP side even ones.
 
@@ -132,6 +133,18 @@ collides with a PHP name.
 The `Return` answering a `CallMethod` from the PHP side carries in `out_params` the final value of
 each by-ref parameter of the called method, keyed by position, and the calling stub assigns them
 back. The worker always answers with an empty `out_params`.
+
+## Global state
+
+Some state belongs to the whole process in PHP but exists separately in each of the two processes.
+The Rust side sends the changes it made to it in a `SyncGlobalState` frame, written ahead of the
+next frame it sends whenever there are any, and the worker applies them before it reads that frame.
+So the worker sees them before it runs anything that frame asks for, whether it starts a call, a
+call nested in another or answers one.
+
+`env` lists the writes to the environment storages (see
+[env-vars-porting.md](./env-vars-porting.md)) in the order they were made, each as the storage
+(`process`, `_ENV` or `_SERVER`), the name and the value, or null for an unset.
 
 ## Promises
 

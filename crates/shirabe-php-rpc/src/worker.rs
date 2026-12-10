@@ -1,5 +1,5 @@
 use crate::frame::{self, Frame};
-use crate::{session, value};
+use crate::{global_state, session, value};
 use bstr::{BStr, BString};
 use shirabe_php_shim::{ToPhpString, bformat, exit, os_str_from_bytes, path_from_bytes, php_str};
 use shirabe_symfony_process::PhpExecutableFinder;
@@ -120,11 +120,15 @@ fn with_worker<T>(f: impl FnOnce(&mut Worker) -> T) -> anyhow::Result<T> {
 }
 
 /// Writes one frame. A `ReleaseHandle` for every PHP entity handle dropped since the previous
-/// write goes out first.
+/// write goes out first, and then the `SyncGlobalState` that brings the worker's process-wide
+/// state up to date.
 pub(crate) fn send_frame(frame: &Frame) -> anyhow::Result<()> {
     with_worker_stream(|stream| {
         for entity_id in value::take_released_php_entity_ids() {
             frame::write_frame(stream, &Frame::ReleaseHandle { entity_id })?;
+        }
+        if let Some(sync) = global_state::outgoing() {
+            frame::write_frame(stream, &sync)?;
         }
         frame::write_frame(stream, frame)
     })

@@ -11,6 +11,7 @@ final class RpcRuntime
     private const TAG_RETURN = 0x04;
     private const TAG_THROW = 0x05;
     private const TAG_RELEASE_HANDLE = 0x06;
+    private const TAG_SYNC_GLOBAL_STATE = 0x07;
 
     private const MAX_FRAME_LEN = 268435456; // 256 MiB, mirrored on the Rust side.
 
@@ -320,6 +321,10 @@ final class RpcRuntime
             case self::TAG_RELEASE_HANDLE:
                 [$entityId] = $fields;
                 PhpEntityTable::release((int) $entityId);
+                break;
+            case self::TAG_SYNC_GLOBAL_STATE:
+                [$env] = $fields;
+                GlobalState::apply($env);
                 break;
             default:
                 self::fail("protocol violation: unexpected frame tag {$tag}");
