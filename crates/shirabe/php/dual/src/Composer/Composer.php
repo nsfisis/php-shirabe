@@ -51,9 +51,9 @@ class Composer extends PartialComposer
      *
      * @see getVersion()
      */
-    public const VERSION = '2.9.8';
+    public const VERSION = '2.10.0';
     public const BRANCH_ALIAS_VERSION = '';
-    public const RELEASE_DATE = '2026-05-13 09:28:38';
+    public const RELEASE_DATE = '2026-05-28 11:22:08';
     public const SOURCE_VERSION = '';
 
     /**
