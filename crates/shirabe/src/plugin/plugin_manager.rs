@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Plugin/PluginManager.php sha1:96ebce86543a37e1b6fa37f7a39732271fcac193
+//! ref: composer/src/Composer/Plugin/PluginManager.php sha1:345c4b25c8dfa1644930885424a1e69581b92331
 
 use crate::autoload::ClassLoader;
 use crate::composer::{ComposerHandle, ComposerWeakHandle, PartialComposerHandle};
@@ -29,9 +29,9 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     CmpOp, E_USER_DEPRECATED, E_WARNING, ErrorException, PhpMixed, RuntimeException, TypeError,
     UnexpectedValueException, bformat, boolval, dirname, display_to_bytes, empty,
-    file_get_contents, get_debug_type, implode, ksort, path_from_bytes, php_regex, preg_is_match,
-    preg_quote, preg_replace_with_limit_and_count, strrpos, strtr_array, substr, trigger_error,
-    trim_chars, var_export, var_export_str, version_compare,
+    file_get_contents, get_debug_type, implode, ksort, path_from_bytes, path_to_bytes, php_regex,
+    preg_is_match, preg_quote, preg_replace_with_limit_and_count, strrpos, strtr_array, substr,
+    trigger_error, trim_chars, var_export, var_export_str, version_compare,
 };
 use shirabe_semver::constraint::SimpleConstraint;
 use shirabe_symfony_console::input::InputValue;
@@ -57,6 +57,7 @@ pub struct PluginManager {
     allow_plugin_rules: Option<IndexMap<BString, bool>>,
     allow_global_plugin_rules: Option<IndexMap<BString, bool>>,
     running_in_global_dir: bool,
+    autoloaded_packages: IndexMap<BString, bool>,
     plugin_api_version_override: Option<BString>,
 }
 
@@ -100,6 +101,7 @@ impl PluginManager {
             allow_plugin_rules,
             allow_global_plugin_rules,
             running_in_global_dir: false,
+            autoloaded_packages: IndexMap::new(),
             plugin_api_version_override: None,
         })
     }
@@ -192,6 +194,17 @@ impl PluginManager {
     }
 
     /// Register a plugin package, activate it etc.
+    fn should_autoload_package(&mut self, package: &PackageInterfaceHandle, path: &BStr) -> bool {
+        let key = bformat!("{}:{}:{}", package.get_name(), package.get_version(), path);
+        if self.autoloaded_packages.contains_key(&key) {
+            return false;
+        }
+
+        self.autoloaded_packages.insert(key, true);
+
+        true
+    }
+
     pub fn register_package(
         &mut self,
         package: PackageInterfaceHandle,
@@ -328,10 +341,13 @@ impl PluginManager {
 
         let generator = composer.get_autoload_generator();
         let root_package_as_package: PackageInterfaceHandle = root_package.clone().into();
-        let mut autoloads: Vec<(PackageInterfaceHandle, Option<std::path::PathBuf>)> = vec![(
-            root_package_as_package.clone(),
-            Some(std::path::PathBuf::new()),
-        )];
+        let mut autoloads: Vec<(PackageInterfaceHandle, Option<std::path::PathBuf>)> = vec![];
+        if self.should_autoload_package(&root_package_as_package, BStr::new("")) {
+            autoloads.push((
+                root_package_as_package.clone(),
+                Some(std::path::PathBuf::new()),
+            ));
+        }
         for (_name, autoload_package) in &autoload_packages {
             if autoload_package.ptr_eq(&root_package_as_package) {
                 continue;
@@ -347,8 +363,19 @@ impl PluginManager {
                 Some(p) => p,
                 None => continue,
             };
-            autoloads.push((autoload_package.clone(), Some(install_path)));
+            // call shouldAutoloadPackage first here to ensure the plugin package gets marked in the autoloadedPackages array
+            if self
+                .should_autoload_package(autoload_package, path_to_bytes(&install_path).as_bstr())
+                || autoload_package.ptr_eq(&package)
+            {
+                autoloads.push((autoload_package.clone(), Some(install_path)));
+            }
         }
+
+        assert!(
+            !autoloads.is_empty(),
+            "At least the plugin package should always be autoloaded for the code below to work"
+        );
 
         let map = generator.parse_autoloads(autoloads, root_package, PhpMixed::Bool(false));
         let vendor_dir = composer.get_config().get_path("vendor-dir")?;
@@ -1047,15 +1074,10 @@ impl PluginManager {
         // an allow-plugins config being present cannot be made.
         if rules.is_none() {
             if !self.io.is_interactive() {
-                self.io.write_error("<warning>For additional security you should declare the allow-plugins config with a list of packages names that are allowed to run code. See https://getcomposer.org/allow-plugins</warning>");
-                self.io.write_error("<warning>This warning will become an exception once you run shirabe update!</warning>");
-
-                let mut m: IndexMap<BString, bool> = IndexMap::new();
-                m.insert(BString::from("{}"), true);
-                *rules = Some(m);
-
-                // if no config is defined we allow all plugins for BC
-                return Ok(true);
+                return Err(RuntimeException::new(BString::from(
+                    "Your composer.lock was generated before the allow-plugins security feature was introduced and your composer.json does not define allow-plugins. Run \"shirabe update --lock\" locally and commit the updated composer.lock, then add an explicit allow-plugins section to composer.json. See https://getcomposer.org/allow-plugins",
+                ))
+                .into());
             }
 
             // keep going and prompt the user

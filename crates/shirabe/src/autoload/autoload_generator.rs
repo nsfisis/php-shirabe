@@ -1,6 +1,6 @@
 //! `composerRequire()` is ported to `__shirabe_composer_require()` in shirabe-php-rpc, not here.
 //!
-//! ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:77752b534c8ad1453f45addaa2adb044eb4dd8be
+//! ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:3ba9c4d7f0dd6a1c8077ac9fafd5fb1537f81de2
 
 use crate::autoload::ClassLoader;
 use crate::config::{Config, PlatformCheck};
@@ -838,7 +838,14 @@ impl AutoloadGenerator {
         filtered_dev_packages: PhpMixed,
     ) -> IndexMap<BString, PhpMixed> {
         let mut package_map = package_map;
-        let root_package_map = array_shift(&mut package_map).unwrap();
+        let root_package_map = if package_map
+            .first()
+            .is_some_and(|(package, _)| package.as_root().is_some())
+        {
+            array_shift(&mut package_map)
+        } else {
+            None
+        };
         let package_map = if is_array(&filtered_dev_packages) {
             let dev_list: Vec<BString> = filtered_dev_packages
                 .as_list()
@@ -858,7 +865,9 @@ impl AutoloadGenerator {
             package_map
         };
         let mut sorted_package_map = self.sort_package_map(package_map);
-        sorted_package_map.push(root_package_map);
+        if let Some(root_package_map) = root_package_map {
+            sorted_package_map.push(root_package_map);
+        }
         let reverse_sorted_map: Vec<(PackageInterfaceHandle, Option<std::path::PathBuf>)> =
             sorted_package_map.iter().rev().cloned().collect();
 
