@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/DownloadManager.php sha1:23dd906e08541a3fa87196c1ecf1446aa1729b08
+//! ref: composer/src/Composer/Downloader/DownloadManager.php sha1:bf966390181adb8d16274eea00ecceadc8f90603
 
 use crate::downloader::DownloaderInterface;
 use crate::exception::IrrecoverableDownloadException;
@@ -26,6 +26,8 @@ pub struct DownloadManager {
     downloaders: PhpProp<
         std::rc::Rc<IndexMap<BString, std::rc::Rc<std::cell::RefCell<dyn DownloaderInterface>>>>,
     >,
+    source_fallback: PhpProp<bool>,
+    source_fallback_deprecation_warned: PhpProp<bool>,
 }
 
 impl DownloadManager {
@@ -43,6 +45,8 @@ impl DownloadManager {
             package_preferences: PhpProp::default(),
             filesystem,
             downloaders: PhpProp::default(),
+            source_fallback: PhpProp::new(false),
+            source_fallback_deprecation_warned: PhpProp::new(false),
         }
     }
 
@@ -59,6 +63,17 @@ impl DownloadManager {
     /// Sets fine tuned preference settings for package level source/dist selection.
     pub fn set_preferences(&self, preferences: IndexMap<BString, BString>) {
         self.package_preferences.set(std::rc::Rc::new(preferences));
+    }
+
+    /// Allow fallback to alternative sources when download fails.
+    pub fn set_source_fallback(&self, source_fallback: bool) {
+        if source_fallback && !self.source_fallback_deprecation_warned.cloned() {
+            self.io.write_error("<warning>The source-fallback option is deprecated and will be removed in Composer 2.11 as automatic fallback between dist and source has security implications.</warning>");
+            self.io.write_error("<warning>If you have a legitimate use case and do not want us to remove it in 2.11, please open an issue at https://github.com/composer/composer/issues to let us know.</warning>");
+            self.source_fallback_deprecation_warned.set(true);
+        }
+
+        self.source_fallback.set(source_fallback);
     }
 
     /// Sets installer downloader for a specific installation type.
@@ -181,7 +196,19 @@ impl DownloadManager {
                     if e.is_instanceof::<RuntimeException>()
                         && !e.is_instanceof::<IrrecoverableDownloadException>()
                     {
-                        if sources.is_empty() {
+                        if sources.is_empty() || !self.source_fallback.cloned() {
+                            if !self.source_fallback.cloned() && !sources.is_empty() {
+                                let message = e
+                                    .catch::<RuntimeException>()
+                                    .unwrap()
+                                    .get_message()
+                                    .to_owned();
+                                self.io.write_error(bformat!(
+                                    "    <warning>Failed to download {} from {source}: {message}</warning>",
+                                    package.get_pretty_name()
+                                ));
+                                self.io.write_error("    <warning>Source fallback is disabled. Not trying alternative sources.</warning>");
+                            }
                             return Err(e);
                         }
 
