@@ -34,6 +34,15 @@ impl<T: Clone> CallRecorder<T> {
     }
 }
 
+// A `hasAuthentication` `willReturnCallback`.
+struct HasAuthenticationCallback(Box<dyn Fn(&bstr::BStr) -> bool>);
+
+impl std::fmt::Debug for HasAuthenticationCallback {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HasAuthenticationCallback")
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct IOStub {
     authentications: PhpProp<
@@ -54,6 +63,7 @@ pub struct IOStub {
     // `hasAuthentication` is keyed: PHPUnit tests usually configure a single bool
     // willReturn that applies to any argument, so a single Option<bool> matches.
     has_authentication: Option<bool>,
+    has_authentication_callback: Option<HasAuthenticationCallback>,
     // `getAuthentication` willReturn is a `['username' => ..., 'password' => ...]` array.
     get_authentication: PhpProp<Option<indexmap::IndexMap<bstr::BString, Option<bstr::BString>>>>,
 
@@ -112,6 +122,13 @@ impl IOStub {
     }
     pub fn with_has_authentication(mut self, value: bool) -> Self {
         self.has_authentication = Some(value);
+        self
+    }
+    pub fn with_has_authentication_callback(
+        mut self,
+        callback: impl Fn(&bstr::BStr) -> bool + 'static,
+    ) -> Self {
+        self.has_authentication_callback = Some(HasAuthenticationCallback(Box::new(callback)));
         self
     }
     pub fn with_get_authentication(
@@ -301,6 +318,9 @@ impl IOInterface for IOStub {
     fn has_authentication(&self, repository_name: &bstr::BStr) -> bool {
         self.has_authentication_calls
             .push(repository_name.to_owned());
+        if let Some(callback) = &self.has_authentication_callback {
+            return (callback.0)(repository_name);
+        }
         match self.has_authentication {
             Some(value) => value,
             None => <Self as BaseIO>::has_authentication(self, repository_name),

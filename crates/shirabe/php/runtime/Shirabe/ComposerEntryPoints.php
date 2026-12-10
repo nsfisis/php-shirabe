@@ -259,7 +259,7 @@ final class ComposerEntryPoints
                 self::enableScriptAutoloader();
                 return true;
             },
-            // ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:77752b534c8ad1453f45addaa2adb044eb4dd8be
+            // ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:3ba9c4d7f0dd6a1c8077ac9fafd5fb1537f81de2
             // The body of \Composer\Autoload\composerRequire (AutoloadGenerator.php), sharing its
             // $GLOBALS guard so files already required by a real Composer autoloader in this process
             // are not required twice.
@@ -301,7 +301,7 @@ final class ComposerEntryPoints
                 }
                 return true;
             },
-            // ref: composer/src/Composer/Factory.php sha1:7a476d1c754885b1552953a806535ddcff25cd94
+            // ref: composer/src/Composer/Factory.php sha1:b12b1b7d1aa6db46e058faa9081ef6c0e3c05909
             // The InstalledVersions part of Factory::createComposer, run once the Composer PHP runtime is
             // loaded into this child. The project's installed.php is loaded only while no
             // InstalledVersions class is defined here yet, as in Composer.

@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/HttpDownloaderTest.php sha1:9bc6a3fab2209e8ba0ad56c89f921f6b42af94ee
+//! ref: composer/tests/Composer/Test/Util/HttpDownloaderTest.php sha1:e688d904e4e8fe2af7d802b8ac5e084b861e36a1
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_mock::{Expectation, get_io_mock};
@@ -56,6 +56,15 @@ fn test_capture_authentication_params_from_url() {
     {
         assert_ne!(200, te.get_code());
     }
+}
+
+#[test]
+#[ignore = "passes a closure as the prevent_url_access_callable option, which StreamContextOptions cannot hold"]
+fn test_prevent_url_access_callable_blocks_download() {
+    // TODO(type-model): StreamContextOptions holds PhpMixed values only, so the
+    // prevent_url_access_callable closure this test passes to HttpDownloader::get() cannot be
+    // expressed, and the native downloader does not honor the option.
+    todo!()
 }
 
 #[test]

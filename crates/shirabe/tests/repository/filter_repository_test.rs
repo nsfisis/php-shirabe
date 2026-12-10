@@ -1,12 +1,12 @@
-//! ref: composer/tests/Composer/Test/Repository/FilterRepositoryTest.php sha1:d3394ae137863043a7a36d660dcb7a8a86a9f124
+//! ref: composer/tests/Composer/Test/Repository/FilterRepositoryTest.php sha1:6026ad2909ed97133aed1eaf4ebe08ee4dd3f68b
 
 use crate::test_case::get_package;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe::package::STABILITIES;
 use shirabe::repository::{
-    AdvisoryProviderInterface, ArrayRepository, FilterRepository, RepositoryInterface,
-    RepositoryInterfaceHandle,
+    AdvisoryProviderInterface, ArrayRepository, FilterListProviderInterface, FilterRepository,
+    RepositoryInterface, RepositoryInterfaceHandle,
 };
 use shirabe_php_shim::{PhpMixed, ToPhpString};
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint};
@@ -130,6 +130,18 @@ fn test_security_advisories_disabled_in_child() {
 
     assert!(result.names_found.is_empty());
     assert!(result.advisories.is_empty());
+}
+
+#[test]
+fn test_filters_disabled_in_child() {
+    let repo = FilterRepository::new(set_up(), config(Some(&[BStr::new("foo/*")]), None)).unwrap();
+
+    assert!(!repo.has_filter().unwrap());
+
+    let mut map: IndexMap<BString, AnyConstraint> = IndexMap::new();
+    map.insert(BString::from("foo/aaa"), match_all());
+    assert!(repo.get_filter(&map, &[]).unwrap().is_empty());
+    assert!(repo.get_filter_lists().unwrap().is_empty());
 }
 
 #[test]

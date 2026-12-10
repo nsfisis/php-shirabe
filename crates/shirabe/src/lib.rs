@@ -1,4 +1,4 @@
-//! ref: composer/bin/composer sha1:ccaa40f848b5fa236d5cd8d824b315e2fea2d819
+//! ref: composer/bin/composer sha1:d44882169a2c2b0cd49f34c9dfbb0fa4acf2e6ff
 
 use bstr::BString;
 use shirabe_php_shim::{path_from_bytes, path_to_bytes, realpath};
@@ -15,6 +15,7 @@ pub mod event_dispatcher;
 pub mod exception;
 pub mod factory;
 pub mod filter;
+pub mod filter_list;
 pub mod installer;
 pub mod io;
 pub mod json;
@@ -23,6 +24,7 @@ pub mod php_worker;
 pub mod phpstan;
 pub mod platform;
 pub mod plugin;
+pub mod policy;
 pub mod question;
 pub mod repository;
 pub mod script;

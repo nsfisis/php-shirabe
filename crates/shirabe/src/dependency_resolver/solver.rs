@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/Solver.php sha1:5b3356dacafa1a7d64590f049ecc236800ef6342
+//! ref: composer/src/Composer/DependencyResolver/Solver.php sha1:e406a4f3f29030a88890aa62461d92ddc6c05ae4
 
 use crate::dependency_resolver::{
     Decisions, GenericRule, LockTransaction, PolicyInterface, Pool, Problem, Request, Rule,
@@ -16,7 +16,7 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     PhpMixed, ToPhpString, array_shift, array_unshift, bformat, microtime, spl_object_hash, sprintf,
 };
-use shirabe_semver::constraint::AnyConstraint;
+use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
 
 #[derive(Debug)]
 pub struct Solver {
@@ -214,6 +214,37 @@ impl Solver {
         Ok(())
     }
 
+    /// Surface a SolverProblemsException for locked packages the pool dropped
+    /// via a policy filter list (typically the malware list at install time).
+    ///
+    /// Each emitted Problem carries a single GenericRule of type
+    /// RULE_LOCKED_FILTER_LIST_REMOVED; Problem::getMissingLockedPackageReason
+    /// renders neutral wording ("Package X 1.0 (in the lock file) was not
+    /// loaded, because it was flagged as malware ..."). RuleSetGeneratorTest
+    /// and ProblemTest lock the wiring in.
+    pub(crate) fn check_for_filter_list_removed_locked_packages(&mut self, request: &Request) {
+        for (_, package) in request.get_locked_packages() {
+            let constraint: AnyConstraint =
+                SimpleConstraint::new("==", package.get_version(), None).into();
+            if !self.pool.borrow().is_filter_list_removed_package_version(
+                package.get_name().as_bstr(),
+                Some(&constraint),
+            ) {
+                continue;
+            }
+
+            let mut problem = Problem::new();
+            problem.add_rule(std::rc::Rc::new(std::cell::RefCell::new(Rule::Generic(
+                GenericRule::new(
+                    Vec::new(),
+                    rule::RULE_LOCKED_FILTER_LIST_REMOVED,
+                    rule::ReasonData::Fixed { package },
+                ),
+            ))));
+            self.problems.push(problem);
+        }
+    }
+
     #[tracing::instrument(skip_all)]
     pub fn solve(
         &mut self,
@@ -232,6 +263,10 @@ impl Solver {
             rule_set_generator.get_rules_for(request, Some(platform_requirement_filter.clone()))?;
         drop(rule_set_generator);
         self.check_for_root_require_problems(request, platform_requirement_filter.as_ref())?;
+        // Must run after RuleSetGenerator: the generator silently skips locked
+        // packages whose pool entry was filter-list-removed, so this check is
+        // what actually surfaces the resulting SolverProblem to the user.
+        self.check_for_filter_list_removed_locked_packages(request);
         self.decisions = Decisions::new(self.pool.clone());
         self.watch_graph = RuleWatchGraph::new();
 

@@ -1,11 +1,15 @@
-//! ref: composer/src/Composer/DependencyResolver/Pool.php sha1:fd2bcf23bdfbe17f39faa20a29acdb1a16433c5b
+//! ref: composer/src/Composer/DependencyResolver/Pool.php sha1:da182f42bc8ff3e318ab0455e78b688b6e9b31c4
 
 use crate::advisory::AnySecurityAdvisory;
+use crate::filter_list::FilterListEntry;
 use crate::package::BasePackageHandle;
 use crate::package::version::VersionParser;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{CmpOp, PhpDisplay, STR_PAD_LEFT, ToPhpString, bformat, bwrite, str_pad};
+use shirabe_php_shim::{
+    CmpOp, PhpDisplay, PhpTruthy as _, STR_PAD_LEFT, ToPhpString, bformat, bwrite, implode,
+    spl_object_hash, str_pad,
+};
 use shirabe_semver::CompilingMatcher;
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
 
@@ -22,6 +26,8 @@ pub struct Pool {
     security_removed_versions:
         IndexMap<BString, IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>>,
     abandoned_removed_versions: IndexMap<BString, IndexMap<BString, BString>>,
+    filter_list_removed_versions:
+        IndexMap<BString, IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>>>,
 }
 
 impl Pool {
@@ -35,6 +41,10 @@ impl Pool {
             IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>,
         >,
         abandoned_removed_versions: IndexMap<BString, IndexMap<BString, BString>>,
+        filter_list_removed_versions: IndexMap<
+            BString,
+            IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>>,
+        >,
     ) -> Self {
         let mut this = Self {
             packages: vec![],
@@ -46,6 +56,7 @@ impl Pool {
             removed_versions_by_package,
             security_removed_versions,
             abandoned_removed_versions,
+            filter_list_removed_versions,
         };
         this.set_packages(packages);
         this
@@ -167,6 +178,88 @@ impl Pool {
         &self,
     ) -> &IndexMap<BString, IndexMap<BString, BString>> {
         &self.abandoned_removed_versions
+    }
+
+    pub fn is_filter_list_removed_package_version(
+        &self,
+        package_name: &BStr,
+        constraint: Option<&AnyConstraint>,
+    ) -> bool {
+        let empty = IndexMap::new();
+        let versions = self
+            .filter_list_removed_versions
+            .get(package_name)
+            .unwrap_or(&empty);
+        for (version, _entries) in versions {
+            if let Some(c) = constraint
+                && c.matches(&SimpleConstraint::new("==", version.clone(), None).into())
+            {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    pub fn get_all_filter_list_removed_package_versions(
+        &self,
+    ) -> &IndexMap<BString, IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>>> {
+        &self.filter_list_removed_versions
+    }
+
+    pub fn get_filter_list_entry_for_package_version(
+        &self,
+        package_name: &BStr,
+        constraint: Option<&AnyConstraint>,
+    ) -> IndexMap<BString, BString> {
+        let mut lists: IndexMap<BString, Vec<BString>> = IndexMap::new();
+        let mut seen: IndexMap<BString, bool> = IndexMap::new();
+        let empty = IndexMap::new();
+        let versions = self
+            .filter_list_removed_versions
+            .get(package_name)
+            .unwrap_or(&empty);
+        for (version, filter_list_entries) in versions {
+            if let Some(c) = constraint
+                && c.matches(&SimpleConstraint::new("==", version.clone(), None).into())
+            {
+                for entry in filter_list_entries {
+                    let entry_key = spl_object_hash(entry.clone());
+                    if seen.contains_key(&entry_key) {
+                        continue;
+                    }
+
+                    seen.insert(entry_key, true);
+
+                    let url = match &entry.url {
+                        Some(url) if url.is_truthy() => bformat!(" (see {url})"),
+                        _ => BString::default(),
+                    };
+                    let reason = match &entry.reason {
+                        Some(reason) if reason.is_truthy() => bformat!(" reason: {reason}"),
+                        _ => BString::default(),
+                    };
+
+                    lists
+                        .entry(entry.list_name.clone())
+                        .or_default()
+                        .push(bformat!("{url}{reason}"));
+                }
+            }
+        }
+
+        let mut result: IndexMap<BString, BString> = IndexMap::new();
+        for (list_name, list_entries) in lists {
+            let action = if list_name == "malware" {
+                "flagged as "
+            } else {
+                "filtered by "
+            };
+            let value = bformat!("{action}{list_name}{}", implode(", ", &list_entries));
+            result.insert(list_name, value);
+        }
+
+        result
     }
 
     fn set_packages(&mut self, packages: Vec<BasePackageHandle>) {

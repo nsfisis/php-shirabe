@@ -1,5 +1,6 @@
-//! ref: composer/src/Composer/Repository/CompositeRepository.php sha1:82c67cb8c06b7f89ad5eee48e22c34772e1f7398
+//! ref: composer/src/Composer/Repository/CompositeRepository.php sha1:55f276e36006b7a24174ba58edb714faf74318f9
 
+use crate::io::{IOInterface, IOInterfaceWrite as _, io_interface};
 use crate::package::{BasePackageHandle, PackageInterfaceHandle};
 use crate::repository::{
     FindPackageConstraint, LoadPackagesResult, ProviderInfo, RepositoryInterface,
@@ -37,6 +38,31 @@ impl CompositeRepository {
             }
         }
         Ok(())
+    }
+
+    pub fn search4(
+        &self,
+        query: BString,
+        mode: i64,
+        r#type: Option<BString>,
+        io: Option<&dyn IOInterface>,
+    ) -> anyhow::Result<Vec<SearchResult>> {
+        let mut matches = vec![];
+        for repository in self.repositories.cloned().iter() {
+            let results = repository.search(query.clone(), mode, r#type.clone())?;
+            if let Some(io) = io {
+                io.write_error_with_verbosity(
+                    bformat!(
+                        "Searched {}, found <info>{}</info> result(s)",
+                        repository.get_repo_name()?,
+                        results.len()
+                    ),
+                    io_interface::VERY_VERBOSE,
+                );
+            }
+            matches.extend(results);
+        }
+        Ok(matches)
     }
 
     pub fn add_repository(&self, repository: RepositoryInterfaceHandle) {
@@ -166,11 +192,7 @@ impl RepositoryInterface for CompositeRepository {
         mode: i64,
         r#type: Option<BString>,
     ) -> anyhow::Result<Vec<SearchResult>> {
-        let mut matches = vec![];
-        for repository in self.repositories.cloned().iter() {
-            matches.extend(repository.search(query.clone(), mode, r#type.clone())?);
-        }
-        Ok(matches)
+        self.search4(query, mode, r#type, None)
     }
 
     fn get_providers(

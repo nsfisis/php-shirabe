@@ -1,24 +1,33 @@
-//! ref: composer/src/Composer/DependencyResolver/SecurityAdvisoryPoolFilter.php sha1:b95e59555186ef17ae5182ef757b8311884d521d
+//! ref: composer/src/Composer/DependencyResolver/SecurityAdvisoryPoolFilter.php sha1:30f92e309d3db6c457dbb31138a76d6bbc5b87d5
 
-use crate::advisory::{AnySecurityAdvisory, AuditConfig, Auditor};
+use crate::advisory::{AnySecurityAdvisory, Auditor};
 use crate::dependency_resolver::{Pool, Request};
+use crate::io::{IOInterface, IOInterfaceWrite as _};
 use crate::package::BasePackageHandle;
+use crate::policy::{ListPolicyConfig as _, PolicyConfig};
 use crate::repository::{PlatformRepository, RepositoryInterfaceHandle, RepositorySet};
-use bstr::BString;
+use bstr::{BStr, BString};
 use indexmap::IndexMap;
+use shirabe_php_shim::bformat;
 use shirabe_semver::constraint::SimpleConstraint;
 
 #[derive(Debug)]
 pub struct SecurityAdvisoryPoolFilter {
     auditor: Auditor,
-    audit_config: AuditConfig,
+    policy_config: PolicyConfig,
+    io: std::rc::Rc<dyn IOInterface>,
 }
 
 impl SecurityAdvisoryPoolFilter {
-    pub fn new(auditor: Auditor, audit_config: AuditConfig) -> Self {
+    pub fn new(
+        auditor: Auditor,
+        policy_config: PolicyConfig,
+        io: std::rc::Rc<dyn IOInterface>,
+    ) -> Self {
         Self {
             auditor,
-            audit_config,
+            policy_config,
+            io,
         }
     }
 
@@ -29,7 +38,10 @@ impl SecurityAdvisoryPoolFilter {
         repositories: Vec<RepositoryInterfaceHandle>,
         request: &Request,
     ) -> anyhow::Result<Pool> {
-        if !self.audit_config.block_insecure {
+        let advisories = &self.policy_config.advisories;
+        let abandoned = &self.policy_config.abandoned;
+
+        if !advisories.block() {
             return Ok(pool);
         }
 
@@ -55,30 +67,43 @@ impl SecurityAdvisoryPoolFilter {
             }
         }
 
+        let ignore_list_for_blocking = advisories.get_ignore_list_for_operation(BStr::new("block"));
+        let ignore_unreachable_update = self.policy_config.ignore_unreachable.update;
+
         let mut all_advisories = repo_set.get_matching_security_advisories(
             packages_for_advisories.clone(),
             true,
-            true,
+            ignore_unreachable_update,
         )?;
-        if self.auditor.needs_complete_advisory_load(
-            &all_advisories.advisories,
-            &self.audit_config.ignore_list_for_blocking,
-        ) {
+        if self
+            .auditor
+            .needs_complete_advisory_load(&all_advisories.advisories, &ignore_list_for_blocking)
+        {
             all_advisories = repo_set.get_matching_security_advisories(
                 packages_for_advisories.clone(),
                 false,
-                true,
+                ignore_unreachable_update,
             )?;
+        }
+
+        if ignore_unreachable_update && !all_advisories.unreachable_repos.is_empty() {
+            self.io.write_error("<warning>Security advisory data could not be fetched from some repositories (ignored per policy.ignore-unreachable); matches may be incomplete:</warning>");
+            for repo in &all_advisories.unreachable_repos {
+                self.io.write_error(bformat!("  - {repo}"));
+            }
         }
 
         let advisory_map = self
             .auditor
             .process_advisories(
                 all_advisories.advisories,
-                &self.audit_config.ignore_list_for_blocking,
-                &self.audit_config.ignore_severity_for_blocking,
+                &ignore_list_for_blocking,
+                &advisories.get_ignore_severity_for_operation(BStr::new("block")),
             )
             .advisories;
+
+        let ignore_abandoned_for_blocking =
+            abandoned.get_flat_ignore_for_operation(BStr::new("block"));
 
         let mut packages: Vec<BasePackageHandle> = vec![];
         let mut security_removed_versions: IndexMap<
@@ -88,12 +113,12 @@ impl SecurityAdvisoryPoolFilter {
         let mut abandoned_removed_versions: IndexMap<BString, IndexMap<BString, BString>> =
             IndexMap::new();
         for package in pool.get_packages() {
-            if self.audit_config.block_abandoned
+            if abandoned.block()
                 && !self
                     .auditor
                     .filter_abandoned_packages(
                         std::slice::from_ref(package),
-                        &self.audit_config.ignore_abandoned_for_blocking,
+                        &ignore_abandoned_for_blocking,
                     )?
                     .is_empty()
             {
@@ -134,6 +159,7 @@ impl SecurityAdvisoryPoolFilter {
             pool.get_all_removed_versions_by_package().clone(),
             security_removed_versions,
             abandoned_removed_versions,
+            IndexMap::new(),
         ))
     }
 

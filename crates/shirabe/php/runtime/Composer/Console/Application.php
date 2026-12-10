@@ -1,6 +1,6 @@
 <?php
 
-// ref: composer/src/Composer/Console/Application.php sha1:9a852708df1cec141ed6fe16e70143ed4a6b8a3f
+// ref: composer/src/Composer/Console/Application.php sha1:5c29e9e46d96cff50f12b172891edea949553091
 //
 // Shirabe's own definition of Composer\Console\Application for the plugin worker. The real
 // class file is never autoloaded in this process: plugin-provided commands run here under a

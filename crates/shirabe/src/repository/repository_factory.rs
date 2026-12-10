@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/RepositoryFactory.php sha1:8d286ef80b8f0cf3ef132033cae5d595a995ee1c
+//! ref: composer/src/Composer/Repository/RepositoryFactory.php sha1:5f079c683e496f063fa634bf32510a4758635d07
 
 use crate::config::Config;
 use crate::event_dispatcher::EventDispatcher;
@@ -8,13 +8,13 @@ use crate::json::JsonFile;
 use crate::repository::{
     FilesystemRepository, RepositoryInterfaceHandle, RepositoryManager, RepositoryManagerInterface,
 };
-use crate::util::{HttpDownloader, ProcessExecutor, StreamContextOptions};
+use crate::util::{HttpDownloader, ProcessExecutor, StreamContextOptions, Url};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     E_USER_DEPRECATED, InvalidArgumentException, PATHINFO_EXTENSION, PhpMixed, ToPhpString,
     UnexpectedValueException, bformat, get_debug_type, json_encode, path_from_bytes, path_to_bytes,
-    pathinfo, php_regex, preg_replace, realpath, strtr, trigger_error,
+    pathinfo, php_regex, preg_replace, realpath, stripos, strtr, trigger_error,
 };
 
 pub struct RepositoryFactory;
@@ -27,7 +27,7 @@ impl RepositoryFactory {
         allow_filesystem: bool,
     ) -> anyhow::Result<IndexMap<BString, PhpMixed>> {
         let repository = repository.as_ref().as_bstr();
-        if repository.starts_with(b"http") {
+        if stripos(repository, "http") == Some(0) {
             let mut repo_config = IndexMap::new();
             repo_config.insert("type".into(), PhpMixed::string(BString::from("composer")));
             repo_config.insert("url".into(), PhpMixed::string(repository));
@@ -78,7 +78,7 @@ impl RepositoryFactory {
             return Ok(repo_config);
         }
 
-        Err(InvalidArgumentException::new(bformat!("Invalid repository url ({repository}) given. Has to be a .json file, an http url or a JSON object."))
+        Err(InvalidArgumentException::new(bformat!("Invalid repository url ({}) given. Has to be a .json file, an http url or a JSON object.", Url::sanitize(repository)))
         .into())
     }
 

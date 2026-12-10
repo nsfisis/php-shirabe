@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/RunScriptCommandTest.php sha1:44e03da3d598f41319e50a07e29a659d0d8b4010
+//! ref: composer/tests/Composer/Test/Command/RunScriptCommandTest.php sha1:7c50bcf593da1c19b4df55a92e1a22018bae9523
 
 use crate::test_case::{RunOptions, get_application_tester, init_temp_composer};
 use bstr::ByteSlice as _;

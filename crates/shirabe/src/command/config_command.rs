@@ -1,6 +1,5 @@
-//! ref: composer/src/Composer/Command/ConfigCommand.php sha1:81de5feaf3b7e975424e4cce2c773869b5283f7b
+//! ref: composer/src/Composer/Command/ConfigCommand.php sha1:15f949e45f927cd2268e6ad1882df54b1bf6ccfd
 
-use crate::advisory::Auditor;
 use crate::command::{BaseCommand, BaseCommandData, BaseConfigCommand, base_command_complete};
 use crate::config::{Config, ConfigSourceInterface, JsonConfigSource};
 use crate::console::input::{InputArgument, InputOption, SuggestedValues};
@@ -9,6 +8,8 @@ use crate::factory::Factory;
 use crate::io::{IOInterfaceWrite, io_interface};
 use crate::json::{JsonEncodeOptions, JsonFile};
 use crate::package::base_package;
+use crate::policy::list_policy_config::{AUDIT_FAIL, AUDIT_IGNORE, AUDIT_REPORT};
+use crate::policy::{IgnoreUnreachable, PolicyConfig};
 use crate::util::{Filesystem, Platform};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -835,15 +836,275 @@ impl Command for ConfigCommand {
         let unique_config_values = build_unique_config_values();
         let multi_config_values = build_multi_config_values();
 
-        // allow unsetting audit config entirely
-        if input.borrow().get_option("unset")?.as_bool() == Some(true) && setting_key == "audit" {
+        // unsetting any audit/policy.* key resolves to the same removeConfigSetting call
+        // (JsonConfigSource handles the cascade-cleanup of empty ancestors for policy.*),
+        // so handle them all in one place rather than repeating the check in each branch below.
+        if input.borrow().get_option("unset")?.as_bool() == Some(true)
+            && (setting_key == "audit"
+                || setting_key == "policy"
+                || strpos(&setting_key, "policy.") == Some(0))
+        {
             self.config_source
                 .borrow_mut()
                 .as_mut()
                 .unwrap()
-                .remove_config_setting(bstr::BStr::new(&setting_key));
+                .remove_config_setting(bstr::BStr::new(&setting_key))?;
 
             return Ok(0);
+        }
+
+        // handle policy.*.ignore / policy.advisories.ignore-id with --json + --merge support (mirrors audit.ignore)
+        let mut policy_json_merge_keys: Vec<BString> = vec!["policy.advisories.ignore-id".into()];
+        for list_name in PolicyConfig::BUILTIN_LIST_NAMES {
+            policy_json_merge_keys.push(bformat!("policy.{list_name}.ignore"));
+        }
+        let non_custom_policy_keys: Vec<&BStr> = PolicyConfig::BUILTIN_LIST_NAMES
+            .into_iter()
+            .chain(PolicyConfig::NON_LIST_KEYS)
+            .collect();
+        // Regex pattern compatibility:
+        // PHP's pattern is '/^policy\.(?!(?:<non-custom policy keys>)$)([^.]+)\.ignore$/'. The
+        // lookahead runs right after "policy.", where a matching subject continues with
+        // "<name>.ignore". None of the keys holds a ".", so a key followed by the end of the
+        // subject never occurs there: the lookahead never rejects a match and is dropped.
+        let custom_ignore_matches =
+            preg_match(php_regex!("/^policy\\.([^.]+)\\.ignore$/"), &setting_key);
+        let is_custom_policy_ignore = custom_ignore_matches.is_some();
+        if policy_json_merge_keys.contains(&setting_key) || is_custom_policy_ignore {
+            if let Some(custom_ignore_matches) = &custom_ignore_matches {
+                let reserved_error = PolicyConfig::get_future_reserved_list_name_error(
+                    custom_ignore_matches.get(1).unwrap(),
+                );
+                if let Some(reserved_error) = reserved_error {
+                    return Err(RuntimeException::new(bformat!(
+                        "Invalid dependency policy name: {reserved_error}"
+                    ))
+                    .into());
+                }
+            }
+
+            let mut value: PhpMixed =
+                PhpMixed::List(values.iter().map(|s| PhpMixed::string(s.clone())).collect());
+            if input.borrow().get_option("json")?.as_bool() == Some(true) {
+                value = JsonFile::parse_json(Some(&values[0]), None)?;
+                if !is_array(&value) {
+                    return Err(RuntimeException::new(bformat!(
+                        "Expected an array or object for {setting_key}"
+                    ))
+                    .into());
+                }
+            }
+
+            if input.borrow().get_option("merge")?.as_bool() == Some(true) {
+                let current_config = config_file.read()?;
+                let mut current_value = current_config
+                    .get("config")
+                    .cloned()
+                    .unwrap_or(PhpMixed::Null);
+                for bit in explode(".", &setting_key) {
+                    match current_value.get(&bit) {
+                        Some(next) if !next.is_null() => current_value = next.clone(),
+                        _ => {
+                            current_value = PhpMixed::Null;
+                            break;
+                        }
+                    }
+                }
+
+                if !current_value.is_null() && is_array(&current_value) && is_array(&value) {
+                    if array_is_list(&current_value) && array_is_list(&value) {
+                        value = array_merge(
+                            PhpMixed::List(current_value.as_list().cloned().unwrap_or_default()),
+                            PhpMixed::List(value.as_list().cloned().unwrap_or_default()),
+                        );
+                    } else if !array_is_list(&current_value) && !array_is_list(&value) {
+                        let mut merged: IndexMap<BString, PhpMixed> =
+                            value.as_array().cloned().unwrap_or_default();
+                        if let Some(cv) = current_value.as_array() {
+                            for (k, v) in cv {
+                                if !merged.contains_key(k) {
+                                    merged.insert(k.clone(), v.clone());
+                                }
+                            }
+                        }
+                        value = PhpMixed::Array(merged);
+                    } else {
+                        return Err(RuntimeException::new(bformat!(
+                            "Cannot merge array and object for {setting_key}"
+                        ))
+                        .into());
+                    }
+                }
+            }
+
+            self.config_source
+                .borrow_mut()
+                .as_mut()
+                .unwrap()
+                .add_config_setting(bstr::BStr::new(&setting_key), value)?;
+
+            return Ok(0);
+        }
+
+        // handle policy.ignore-unreachable array form. Accepts:
+        //   --json '["update","install"]'           (canonical JSON)
+        //   policy.ignore-unreachable update install (positional enum values)
+        // The boolean form (true/false) falls through to $uniqueConfigValues.
+        if setting_key == "policy.ignore-unreachable" {
+            let is_scope = |v: &PhpMixed| {
+                v.as_string()
+                    .is_some_and(|v| IgnoreUnreachable::SCOPES.contains(&v))
+            };
+            let invalid_scope_error = || -> anyhow::Error {
+                RuntimeException::new(bformat!(
+                    "valid values for {setting_key} include: {}",
+                    implode(", ", &IgnoreUnreachable::SCOPES)
+                ))
+                .into()
+            };
+
+            if input.borrow().get_option("json")?.as_bool() == Some(true) {
+                let value = JsonFile::parse_json(Some(&values[0]), None)?;
+                if !is_array(&value) {
+                    return Err(RuntimeException::new(bformat!(
+                        "Expected a boolean or array for {setting_key}"
+                    ))
+                    .into());
+                }
+                let entries: Vec<&PhpMixed> = match &value {
+                    PhpMixed::List(list) => list.iter().collect(),
+                    PhpMixed::Array(map) => map.values().collect(),
+                    _ => unreachable!("is_array() holds"),
+                };
+                for v in entries {
+                    if !is_scope(v) {
+                        return Err(invalid_scope_error());
+                    }
+                }
+
+                self.config_source
+                    .borrow_mut()
+                    .as_mut()
+                    .unwrap()
+                    .add_config_setting(bstr::BStr::new(&setting_key), value)?;
+
+                return Ok(0);
+            }
+
+            // Positional enum values: accept e.g. `composer config policy.ignore-unreachable update install`.
+            // Triggers only when the first value is one of the allowed scope strings, so `true`/`false` still
+            // fall through to the boolean validator below.
+            if !values.is_empty() && IgnoreUnreachable::SCOPES.contains(&values[0].as_bstr()) {
+                for v in &values {
+                    if !IgnoreUnreachable::SCOPES.contains(&v.as_bstr()) {
+                        return Err(invalid_scope_error());
+                    }
+                }
+
+                self.config_source
+                    .borrow_mut()
+                    .as_mut()
+                    .unwrap()
+                    .add_config_setting(
+                        bstr::BStr::new(&setting_key),
+                        PhpMixed::List(
+                            values.iter().map(|s| PhpMixed::string(s.clone())).collect(),
+                        ),
+                    )?;
+
+                return Ok(0);
+            }
+        }
+
+        // handle policy.<list> = true|false (enable/disable an entire list) for built-in and custom lists;
+        // policy.ignore-unreachable is excluded because it already has its own scalar/array handling via $uniqueConfigValues
+        if let Some(matches) = preg_match(php_regex!("/^policy\\.([^.]+)$/"), &setting_key)
+            && !PolicyConfig::NON_LIST_KEYS.contains(&matches.get(1).unwrap())
+        {
+            let reserved_error =
+                PolicyConfig::get_future_reserved_list_name_error(matches.get(1).unwrap());
+            if let Some(reserved_error) = reserved_error {
+                return Err(RuntimeException::new(bformat!(
+                    "Invalid dependency policy name: {reserved_error}"
+                ))
+                .into());
+            }
+            let value0 = PhpMixed::string(values[0].clone());
+            if !boolean_validator(&value0) {
+                return Err(RuntimeException::new(bformat!(
+                    "\"{}\" is an invalid value for {setting_key}, expected a boolean",
+                    values[0]
+                ))
+                .into());
+            }
+            self.config_source
+                .borrow_mut()
+                .as_mut()
+                .unwrap()
+                .add_config_setting(bstr::BStr::new(&setting_key), boolean_normalizer(&value0))?;
+
+            return Ok(0);
+        }
+
+        // handle custom policy lists: policy.<name>.block / policy.<name>.audit
+        if let Some(matches) = preg_match(
+            php_regex!("/^policy\\.([^.]+)\\.(block|audit)$/"),
+            &setting_key,
+        ) && !non_custom_policy_keys.contains(&matches.get(1).unwrap())
+        {
+            let reserved_error =
+                PolicyConfig::get_future_reserved_list_name_error(matches.get(1).unwrap());
+            if let Some(reserved_error) = reserved_error {
+                return Err(RuntimeException::new(bformat!(
+                    "Invalid dependency policy name: {reserved_error}"
+                ))
+                .into());
+            }
+            let value0 = PhpMixed::string(values[0].clone());
+            if matches.get(2) == Some(BStr::new("block")) {
+                if !boolean_validator(&value0) {
+                    return Err(RuntimeException::new(bformat!(
+                        "\"{}\" is an invalid value for {setting_key}, expected a boolean",
+                        values[0]
+                    ))
+                    .into());
+                }
+                self.config_source
+                    .borrow_mut()
+                    .as_mut()
+                    .unwrap()
+                    .add_config_setting(
+                        bstr::BStr::new(&setting_key),
+                        boolean_normalizer(&value0),
+                    )?;
+            } else {
+                if audit_validator(&value0).as_bool() != Some(true) {
+                    return Err(RuntimeException::new(bformat!(
+                        "\"{}\" is an invalid value for {setting_key}, must be one of: ignore, report, fail",
+                        values[0]
+                    ))
+                    .into());
+                }
+                self.config_source
+                    .borrow_mut()
+                    .as_mut()
+                    .unwrap()
+                    .add_config_setting(bstr::BStr::new(&setting_key), value0)?;
+            }
+
+            return Ok(0);
+        }
+
+        // policy.<list>.sources is managed via the dedicated `composer policy` command rather than
+        // `composer config`, since sources have structured shape (type/url) and validation rules.
+        if let Some(matches) =
+            preg_match(php_regex!("/^policy\\.([^.]+)\\.sources$/"), &setting_key)
+        {
+            return Err(RuntimeException::new(bformat!(
+                "Setting dependency policy sources is not supported by `shirabe config`. Use `shirabe policy add-source {} url <https-url>` instead.",
+                matches.get(1).unwrap()
+            ))
+            .into());
         }
 
         if input.borrow().get_option("unset")?.as_bool() == Some(true)
@@ -1548,6 +1809,40 @@ fn boolean_normalizer(val: &PhpMixed) -> PhpMixed {
     PhpMixed::Bool(s != "false" && boolval(&s))
 }
 
+fn audit_validator(val: &PhpMixed) -> PhpMixed {
+    PhpMixed::Bool(in_array_strict(
+        val.clone(),
+        &[
+            PhpMixed::string(AUDIT_IGNORE.to_owned()),
+            PhpMixed::string(AUDIT_REPORT.to_owned()),
+            PhpMixed::string(AUDIT_FAIL.to_owned()),
+        ],
+    ))
+}
+
+fn keep_as_is_normalizer(val: &PhpMixed) -> PhpMixed {
+    val.clone()
+}
+
+fn ignore_severity_validator(vals: &PhpMixed) -> PhpMixed {
+    if !is_array(vals) {
+        return PhpMixed::string(BString::from("array expected"));
+    }
+    if let Some(list) = vals.as_list() {
+        for val in list {
+            if !matches!(
+                val.as_string().unwrap_or_default().as_bytes(),
+                b"low" | b"medium" | b"high" | b"critical"
+            ) {
+                return PhpMixed::string(BString::from(
+                    "valid severities include: low, medium, high, critical",
+                ));
+            }
+        }
+    }
+    PhpMixed::Bool(true)
+}
+
 fn build_unique_config_values() -> IndexMap<BString, (ValidatorFn, NormalizerFn)> {
     let mut m: IndexMap<BString, (ValidatorFn, NormalizerFn)> = IndexMap::new();
 
@@ -1786,6 +2081,10 @@ fn build_unique_config_values() -> IndexMap<BString, (ValidatorFn, NormalizerFn)
         (Box::new(boolean_validator), Box::new(boolean_normalizer)),
     );
     m.insert(
+        "source-fallback".into(),
+        (Box::new(boolean_validator), Box::new(boolean_normalizer)),
+    );
+    m.insert(
         "bump-after-update".into(),
         (
             Box::new(|val| {
@@ -1900,17 +2199,7 @@ fn build_unique_config_values() -> IndexMap<BString, (ValidatorFn, NormalizerFn)
     );
     m.insert(
         "audit.abandoned".into(),
-        (
-            Box::new(|val| {
-                let val = val.as_string().unwrap_or_default();
-                PhpMixed::Bool(
-                    val == Auditor::ABANDONED_IGNORE
-                        || val == Auditor::ABANDONED_REPORT
-                        || val == Auditor::ABANDONED_FAIL,
-                )
-            }),
-            Box::new(|val| val.clone()),
-        ),
+        (Box::new(audit_validator), Box::new(keep_as_is_normalizer)),
     );
     m.insert(
         "audit.ignore-unreachable".into(),
@@ -1922,6 +2211,50 @@ fn build_unique_config_values() -> IndexMap<BString, (ValidatorFn, NormalizerFn)
     );
     m.insert(
         "audit.block-abandoned".into(),
+        (Box::new(boolean_validator), Box::new(boolean_normalizer)),
+    );
+    m.insert(
+        "policy.advisories.block".into(),
+        (Box::new(boolean_validator), Box::new(boolean_normalizer)),
+    );
+    m.insert(
+        "policy.advisories.audit".into(),
+        (Box::new(audit_validator), Box::new(keep_as_is_normalizer)),
+    );
+    m.insert(
+        "policy.malware.block".into(),
+        (Box::new(boolean_validator), Box::new(boolean_normalizer)),
+    );
+    m.insert(
+        "policy.malware.block-scope".into(),
+        (
+            Box::new(|val| {
+                PhpMixed::Bool(in_array_strict(
+                    val.clone(),
+                    &[
+                        PhpMixed::string(BString::from("all")),
+                        PhpMixed::string(BString::from("update")),
+                        PhpMixed::string(BString::from("install")),
+                    ],
+                ))
+            }),
+            Box::new(keep_as_is_normalizer),
+        ),
+    );
+    m.insert(
+        "policy.malware.audit".into(),
+        (Box::new(audit_validator), Box::new(keep_as_is_normalizer)),
+    );
+    m.insert(
+        "policy.abandoned.block".into(),
+        (Box::new(boolean_validator), Box::new(boolean_normalizer)),
+    );
+    m.insert(
+        "policy.abandoned.audit".into(),
+        (Box::new(audit_validator), Box::new(keep_as_is_normalizer)),
+    );
+    m.insert(
+        "policy.ignore-unreachable".into(),
         (Box::new(boolean_validator), Box::new(boolean_normalizer)),
     );
 
@@ -1986,25 +2319,36 @@ fn build_multi_config_values() -> IndexMap<BString, (ValidatorFn, NormalizerFn)>
     m.insert(
         "audit.ignore-severity".into(),
         (
+            Box::new(ignore_severity_validator),
+            Box::new(keep_as_is_normalizer),
+        ),
+    );
+    m.insert(
+        "policy.advisories.ignore-severity".into(),
+        (
+            Box::new(ignore_severity_validator),
+            Box::new(keep_as_is_normalizer),
+        ),
+    );
+    m.insert(
+        "policy.malware.ignore-source".into(),
+        (
             Box::new(|vals| {
                 if !is_array(vals) {
                     return PhpMixed::string(BString::from("array expected"));
                 }
+
                 if let Some(list) = vals.as_list() {
                     for val in list {
-                        if !matches!(
-                            val.as_string().unwrap_or_default().as_bytes(),
-                            b"low" | b"medium" | b"high" | b"critical"
-                        ) {
-                            return PhpMixed::string(BString::from(
-                                "valid severities include: low, medium, high, critical",
-                            ));
+                        if !is_string(val) {
+                            return PhpMixed::string(BString::from("string values expected"));
                         }
                     }
                 }
+
                 PhpMixed::Bool(true)
             }),
-            Box::new(|vals| vals.clone()),
+            Box::new(keep_as_is_normalizer),
         ),
     );
     m

@@ -26,6 +26,7 @@ mod home_command_test;
 mod init_command_test;
 mod install_command_test;
 mod licenses_command_test;
+mod policy_command_test;
 mod reinstall_command_test;
 mod remove_command_test;
 mod repository_command_test;

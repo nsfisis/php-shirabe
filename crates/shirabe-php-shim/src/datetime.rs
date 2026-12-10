@@ -1,4 +1,4 @@
-use crate::{display_to_bytes, utf8_text};
+use crate::{display_to_bytes, php_str, utf8_text};
 use bstr::{BStr, BString};
 
 /// Parse the subset of the strtotime()/date_create() grammar that Composer actually emits.
@@ -60,6 +60,9 @@ where
 #[expect(clippy::disallowed_types, reason = "chrono takes a text format")]
 pub const DATE_RFC3339: &str = "%Y-%m-%dT%H:%M:%S%:z";
 
+/// PHP: \DATE_RFC3339_EXTENDED, as the PHP format string.
+pub const DATE_RFC3339_EXTENDED: &BStr = php_str(b"Y-m-d\\TH:i:s.vP");
+
 /// PHP: \DATE_ATOM (equivalent to \DATE_RFC3339).
 #[expect(clippy::disallowed_types, reason = "chrono takes a text format")]
 pub const DATE_ATOM: &str = DATE_RFC3339;
@@ -74,6 +77,7 @@ pub fn date_format_to_strftime(format: &[u8]) -> &'static str {
         b"Y-m-d Hi" => "%Y-%m-%d %H%M",
         b"Y-m-d" => "%Y-%m-%d",
         b"Ymd" => "%Y%m%d",
+        b"Y-m-d\\TH:i:s.vP" => "%Y-%m-%dT%H:%M:%S%.3f%:z",
         other => panic!("Unsupported PHP date format: {:?}", BStr::new(other)),
     }
 }

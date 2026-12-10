@@ -1,10 +1,10 @@
-//! ref: composer/tests/Composer/Test/IO/BaseIOTest.php sha1:fd31390a3495f20359947a214ca5e552e6f7a07f
+//! ref: composer/tests/Composer/Test/IO/BaseIOTest.php sha1:a0321fafbae110c94481b897f84a86b8beb7e9d6
 
-use bstr::{BStr, BString, ByteSlice as _};
+use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe::config::Config;
 use shirabe::io::{BufferIO, IOInterface};
-use shirabe_php_shim::{Catch as _, PhpMixed, UnexpectedValueException, error_message};
+use shirabe_php_shim::PhpMixed;
 use shirabe_symfony_console::output::VERBOSITY_NORMAL;
 
 fn github_oauth_config(token: &BStr) -> IndexMap<BString, PhpMixed> {
@@ -83,87 +83,6 @@ fn provide_valid_github_tokens() -> Vec<(&'static BStr, &'static BStr)> {
             BStr::new(BStr::new(
                 "github_pat_11ABCDEFG0aB1cD2eF3gH4_n3K9wQ2eL5bV8mY1pX4cZ7aR0fT6sH3uJ8oI2pQ7vR4xL9eK6bN",
             )),
-        ),
-    ]
-}
-
-#[test]
-fn test_load_configuration_rejects_token_with_url_breaking_characters() {
-    for (name, token, offending) in provide_url_breaking_github_tokens() {
-        let io = BufferIO::new(BString::default(), VERBOSITY_NORMAL, None).unwrap();
-        let config = Config::new(false, None);
-        config.merge(&github_oauth_config(token), Config::SOURCE_UNKNOWN);
-
-        match io.load_configuration(&config) {
-            Ok(()) => panic!(
-                "data set {name:?}: Expected loadConfiguration to reject token containing {offending:?}"
-            ),
-            Err(e) if e.catch::<UnexpectedValueException>().is_some() => {
-                // Defect #1: the rejected token must not be echoed back into the
-                // exception message — Symfony Console renders it to stderr and CI
-                // log shippers / GitHub Actions secret masking do not reliably
-                // strip it from the framed error block.
-                assert!(
-                    !error_message(&e).contains_str(token),
-                    "data set {name:?}: Exception message must not leak the rejected token value."
-                );
-            }
-            Err(e) => panic!("data set {name:?}: {e}"),
-        }
-    }
-}
-
-fn provide_url_breaking_github_tokens() -> Vec<(&'static BStr, &'static BStr, &'static BStr)> {
-    vec![
-        (
-            BStr::new("contains @ (userinfo separator)"),
-            BStr::new("ghp_AAAA@evil.example.com"),
-            BStr::new("@"),
-        ),
-        (
-            BStr::new("contains : (basic-auth user:pass split)"),
-            BStr::new("ghp_AAAA:extra"),
-            BStr::new(":"),
-        ),
-        (
-            BStr::new("contains / (path separator)"),
-            BStr::new("ghp_AAA/BBB"),
-            BStr::new("/"),
-        ),
-        (
-            BStr::new("contains backslash"),
-            BStr::new("ghp_AAA\\BBB"),
-            BStr::new("\\"),
-        ),
-        (
-            BStr::new("contains ? (query separator)"),
-            BStr::new("ghp_AAA?x=1"),
-            BStr::new("?"),
-        ),
-        (
-            BStr::new("contains # (fragment)"),
-            BStr::new("ghp_AAA#frag"),
-            BStr::new("#"),
-        ),
-        (
-            BStr::new("contains space"),
-            BStr::new("ghp_AAA BBB"),
-            BStr::new("space"),
-        ),
-        (
-            BStr::new("contains tab"),
-            BStr::new("ghp_AAA\tBBB"),
-            BStr::new("tab"),
-        ),
-        (
-            BStr::new("contains CR"),
-            BStr::new("ghp_AAA\rBBB"),
-            BStr::new("CR"),
-        ),
-        (
-            BStr::new("contains LF (header injection)"),
-            BStr::new("ghp_AAA\nX-Evil: 1"),
-            BStr::new("LF"),
         ),
     ]
 }

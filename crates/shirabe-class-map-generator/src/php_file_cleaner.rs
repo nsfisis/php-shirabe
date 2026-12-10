@@ -1,8 +1,8 @@
-//! ref: composer/vendor/composer/class-map-generator/src/PhpFileCleaner.php sha1:ba515660a7328fb03f89aeba8e77450280a67619
+//! ref: composer/vendor/composer/class-map-generator/src/PhpFileCleaner.php sha1:5352e6c8fbf4853b99dfae37cd97eb8307494a18
 
 use bstr::{BStr, BString, ByteSlice as _, ByteVec as _};
 use indexmap::IndexMap;
-use shirabe_php_shim::{PregMatches, bformat, preg_match};
+use shirabe_php_shim::{PregMatches, bformat, preg_match, strcspn, strspn};
 
 #[derive(Debug, Clone)]
 struct TypeConfigEntry {
@@ -13,7 +13,7 @@ struct TypeConfigEntry {
 
 static TYPE_CONFIG: std::sync::Mutex<Option<IndexMap<u8, TypeConfigEntry>>> =
     std::sync::Mutex::new(None);
-static REST_PATTERN: std::sync::Mutex<Option<BString>> = std::sync::Mutex::new(None);
+static REJECT_CHARS: std::sync::Mutex<Option<BString>> = std::sync::Mutex::new(None);
 
 #[derive(Debug)]
 pub struct PhpFileCleaner {
@@ -49,9 +49,9 @@ impl PhpFileCleaner {
         }
 
         let keys: BString = type_config.keys().map(|&key| key as char).collect();
-        let rest_pattern = bformat!("{{^[^?\"'</{keys}]+}}");
+        let reject_chars = bformat!("?\"'</{keys}");
 
-        *REST_PATTERN.lock().unwrap() = Some(rest_pattern);
+        *REJECT_CHARS.lock().unwrap() = Some(reject_chars);
         *TYPE_CONFIG.lock().unwrap() = Some(type_config);
     }
 
@@ -154,16 +154,16 @@ impl PhpFileCleaner {
                 }
 
                 self.index += 1;
-                let rest_pattern = REST_PATTERN.lock().unwrap().clone();
-                if let Some(rest_pattern) = rest_pattern {
-                    if let Some(r#match) = self.r#match(rest_pattern.as_bstr()) {
-                        let m0 = BString::from(r#match.get(0).unwrap_or_default());
-                        clean.push(char);
-                        clean.extend_from_slice(&m0);
-                        self.index += m0.len();
-                    } else {
-                        clean.push(char);
-                    }
+                let reject_chars = REJECT_CHARS
+                    .lock()
+                    .unwrap()
+                    .clone()
+                    .expect("setTypeConfig() runs before clean()");
+                let skip = strcspn(&self.contents[self.index..], &reject_chars);
+                if skip > 0 {
+                    clean.push(char);
+                    clean.extend_from_slice(&self.contents[self.index..self.index + skip]);
+                    self.index += skip;
                 } else {
                     clean.push(char);
                 }
@@ -185,8 +185,14 @@ impl PhpFileCleaner {
     }
 
     fn skip_string(&mut self, delimiter: u8) {
+        let reject_chars = [b'\\', delimiter];
         self.index += 1;
         while self.index < self.len {
+            self.index += strcspn(&self.contents[self.index..], reject_chars);
+            if self.index >= self.len {
+                break;
+            }
+
             let c = self.contents[self.index];
             if c == b'\\' && (self.peek(b'\\') || self.peek(delimiter)) {
                 self.index += 2;
@@ -205,7 +211,9 @@ impl PhpFileCleaner {
     fn skip_comment(&mut self) {
         self.index += 2;
         while self.index < self.len {
-            if self.contents[self.index] == b'*' && self.peek(b'/') {
+            self.index += strcspn(&self.contents[self.index..], "*");
+
+            if self.peek(b'/') {
                 self.index += 2;
                 break;
             }
@@ -215,14 +223,7 @@ impl PhpFileCleaner {
     }
 
     fn skip_to_newline(&mut self) {
-        while self.index < self.len {
-            let c = self.contents[self.index];
-            if c == b'\r' || c == b'\n' {
-                return;
-            }
-
-            self.index += 1;
-        }
+        self.index += strcspn(&self.contents[self.index..], "\r\n");
     }
 
     fn skip_heredoc(&mut self, delimiter: &BStr) {
@@ -264,14 +265,7 @@ impl PhpFileCleaner {
             self.skip_to_newline();
 
             // skip newlines
-            while self.index < self.len {
-                let c = self.contents[self.index];
-                if c == b'\r' || c == b'\n' {
-                    self.index += 1;
-                } else {
-                    break;
-                }
-            }
+            self.index += strspn(&self.contents[self.index..], "\r\n");
         }
     }
 

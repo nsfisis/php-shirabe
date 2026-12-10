@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/BaseCommand.php sha1:7416f85434a7e81cb09a56a2729ed9987d3386df
+//! ref: composer/src/Composer/Command/BaseCommand.php sha1:aaed26ac8aeba6d520dee8fb681327bab9da1e75
 //! ref: composer/vendor/symfony/console/Command/Command.php sha1:ff5e9f0b654e88fe02d8b81db7b1c7d6f1be8330
 
 use crate::advisory::{AuditConfig, Auditor};
@@ -13,6 +13,7 @@ use crate::filter::platform_requirement_filter::{
 use crate::io::{IOInterface, IOInterfaceWrite, NullIO};
 use crate::package::version::VersionParser;
 use crate::plugin::{PluginEvents, PreCommandRunEvent};
+use crate::policy::PolicyConfig;
 use crate::util::Platform;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -227,10 +228,16 @@ pub trait BaseCommand: Command + std::any::Any {
         opt_name: &BStr,
     ) -> anyhow::Result<BString>;
 
-    /// Creates an AuditConfig from the Config object, optionally overriding security blocking based on input options
-    fn create_audit_config(
+    /// Creates a PolicyConfig from the Config object, applying --no-blocking / --no-security-blocking overrides.
+    fn create_policy_config(
         &self,
         config: &Config,
+        input: Option<std::rc::Rc<std::cell::RefCell<dyn InputInterface>>>,
+    ) -> anyhow::Result<PolicyConfig>;
+
+    /// Creates an AuditConfig from the input options.
+    fn create_audit_config(
+        &self,
         input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>>,
     ) -> anyhow::Result<AuditConfig>;
 }
@@ -256,7 +263,8 @@ macro_rules! delegate_base_command_trait_impls_to_inner {
         shirabe_symfony_console::delegate_to_inner!($field, fn render_table(&self, table: Vec<Vec<bstr::BString>>, output: std::rc::Rc<std::cell::RefCell<dyn shirabe_symfony_console::output::OutputInterface>>) -> anyhow::Result<()>);
         shirabe_symfony_console::delegate_to_inner!($field, fn get_terminal_width(&self) -> i64);
         shirabe_symfony_console::delegate_to_inner!($field, fn get_audit_format(&self, input: std::rc::Rc<std::cell::RefCell<dyn shirabe_symfony_console::input::InputInterface>>, opt_name: &bstr::BStr) -> anyhow::Result<bstr::BString>);
-        shirabe_symfony_console::delegate_to_inner!($field, fn create_audit_config(&self, config: &$crate::config::Config, input: std::rc::Rc<std::cell::RefCell<dyn shirabe_symfony_console::input::InputInterface>>) -> anyhow::Result<$crate::advisory::AuditConfig>);
+        shirabe_symfony_console::delegate_to_inner!($field, fn create_policy_config(&self, config: &$crate::config::Config, input: Option<std::rc::Rc<std::cell::RefCell<dyn shirabe_symfony_console::input::InputInterface>>>) -> anyhow::Result<$crate::policy::PolicyConfig>);
+        shirabe_symfony_console::delegate_to_inner!($field, fn create_audit_config(&self, input: std::rc::Rc<std::cell::RefCell<dyn shirabe_symfony_console::input::InputInterface>>) -> anyhow::Result<$crate::advisory::AuditConfig>);
     };
 }
 
@@ -653,9 +661,36 @@ impl BaseCommand for BaseCommandData {
         Ok(val.as_string().unwrap_or_default().to_owned())
     }
 
-    fn create_audit_config(
+    fn create_policy_config(
         &self,
         config: &Config,
+        input: Option<std::rc::Rc<std::cell::RefCell<dyn InputInterface>>>,
+    ) -> anyhow::Result<PolicyConfig> {
+        let mut policy_config = PolicyConfig::from_config(config)?;
+
+        // --no-blocking / --no-security-blocking: disable ALL blocking (advisories + malware + abandoned + custom)
+        let option_set = |name: &BStr| -> anyhow::Result<bool> {
+            let Some(input) = &input else {
+                return Ok(false);
+            };
+            let input = input.borrow();
+            Ok(input.has_option(name) && input.get_option(name)?.to_bool())
+        };
+        let no_blocking = Platform::get_bool_env("COMPOSER_NO_BLOCKING", Some(false))?
+            == Some(true)
+            || Platform::get_bool_env("COMPOSER_NO_SECURITY_BLOCKING", Some(false))? == Some(true)
+            || option_set(BStr::new("no-security-blocking"))?
+            || option_set(BStr::new("no-blocking"))?;
+
+        if no_blocking {
+            policy_config = policy_config.with_blocking_disabled();
+        }
+
+        Ok(policy_config)
+    }
+
+    fn create_audit_config(
+        &self,
         input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>>,
     ) -> anyhow::Result<AuditConfig> {
         // Handle both --audit and --no-audit flags
@@ -679,34 +714,7 @@ impl BaseCommand for BaseCommandData {
             Auditor::FORMAT_SUMMARY.to_owned()
         };
 
-        let audit_config = AuditConfig::from_config(config, audit, audit_format.as_bstr())?;
-
-        if boolval(&Platform::get_env("COMPOSER_NO_SECURITY_BLOCKING"))
-            || (input.borrow().has_option("no-security-blocking")
-                && input
-                    .borrow()
-                    .get_option("no-security-blocking")?
-                    .as_bool()
-                    .unwrap_or(false))
-        {
-            let audit_config = AuditConfig::new(
-                audit_config.audit,
-                audit_config.audit_format,
-                audit_config.audit_abandoned,
-                false, // blockInsecure
-                audit_config.block_abandoned,
-                audit_config.ignore_unreachable,
-                audit_config.ignore_list_for_audit,
-                audit_config.ignore_list_for_blocking,
-                audit_config.ignore_severity_for_audit,
-                audit_config.ignore_severity_for_blocking,
-                audit_config.ignore_abandoned_for_audit,
-                audit_config.ignore_abandoned_for_blocking,
-            );
-            return Ok(audit_config);
-        }
-
-        Ok(audit_config)
+        Ok(AuditConfig::new(audit, audit_format))
     }
 }
 
@@ -866,6 +874,10 @@ pub fn base_command_initialize(
         (
             BStr::new("COMPOSER_NO_SECURITY_BLOCKING"),
             vec![BStr::new("no-security-blocking")],
+        ),
+        (
+            BStr::new("COMPOSER_NO_BLOCKING"),
+            vec![BStr::new("no-blocking")],
         ),
     ]
     .into_iter()

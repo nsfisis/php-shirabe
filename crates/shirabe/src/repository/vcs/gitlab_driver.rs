@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/GitLabDriver.php sha1:7b294b289a8a66ec427bee5e036bc4f20c294230
+//! ref: composer/src/Composer/Repository/Vcs/GitLabDriver.php sha1:2167b4e1882d9b8fe42e3adfc56af9ac84641e5c
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -7,7 +7,7 @@ use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
 use crate::json::{JsonEncodeOptions, JsonFile};
 use crate::repository::vcs::{GitDriver, VcsDriverBase, VcsDriverInterface};
 use crate::util::http::Response;
-use crate::util::{GitLab, HttpDownloader, ProcessExecutor};
+use crate::util::{GitLab, HttpDownloader, ProcessExecutor, Url};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
@@ -68,7 +68,7 @@ impl GitLabDriver {
     /// SSH urls use https by default. Set "secure-http": false on the repository config to use http instead.
     pub fn initialize(&mut self) -> anyhow::Result<()> {
         let Some(match_) = preg_match(Self::URL_REGEX, &self.inner.url) else {
-            return Err(InvalidArgumentException::new(bformat!("The GitLab repository URL {} is invalid. It must be the HTTP URL of a GitLab project.", self.inner.url.clone()))
+            return Err(InvalidArgumentException::new(bformat!("The GitLab repository URL {} is invalid. It must be the HTTP URL of a GitLab project.", Url::sanitize(&self.inner.url)))
             .into());
         };
 
@@ -103,7 +103,7 @@ impl GitLabDriver {
         let origin = match origin {
             Some(o) => o,
             None => {
-                return Err(LogicException::new(bformat!("It should not be possible to create a gitlab driver with an unparsable origin URL ({})", self.inner.url))
+                return Err(LogicException::new(bformat!("It should not be possible to create a gitlab driver with an unparsable origin URL ({})", Url::sanitize(&self.inner.url)))
                 .into());
             }
         };
@@ -657,7 +657,7 @@ impl GitLabDriver {
             Err(e) => {
                 self.git_driver = None;
 
-                self.inner.io.write_error(bformat!("<error>Failed to clone the {url} repository, try running in interactive mode so that you can enter your credentials</error>"));
+                self.inner.io.write_error(bformat!("<error>Failed to clone the {} repository, try running in interactive mode so that you can enter your credentials</error>", Url::sanitize(&url)));
                 Err(e)
             }
         }
@@ -853,7 +853,7 @@ impl GitLabDriver {
                 git_lab_util.authorize_oauth_interactively(
                     self.scheme.as_bstr(),
                     self.inner.origin_url.as_bstr(),
-                    Some(bformat!("Your credentials are required to fetch private repository metadata (<info>{}</info>)", self.inner.url).as_bstr()),
+                    Some(bformat!("Your credentials are required to fetch private repository metadata (<info>{}</info>)", Url::sanitize(&self.inner.url)).as_bstr()),
                 )?;
 
                 self.inner.get_contents(url)
@@ -922,7 +922,8 @@ impl GitLabDriver {
         if scheme == "https" && !extension_loaded("openssl") {
             io.write_error_with_verbosity(
                 bformat!(
-                    "Skipping GitLab driver for {url} because the OpenSSL PHP extension is missing."
+                    "Skipping GitLab driver for {} because the OpenSSL PHP extension is missing.",
+                    Url::sanitize(url)
                 ),
                 io_interface::VERBOSE,
             );

@@ -1,8 +1,8 @@
-//! ref: composer/src/Composer/Util/Svn.php sha1:49634190b2b4684ef42c9ccf8a263f365d7eb904
+//! ref: composer/src/Composer/Util/Svn.php sha1:fdc976d2c1dc27fc52d752c12341139ec538a10d
 
 use crate::config::Config;
 use crate::io::{IOInterface, IOInterfaceWrite};
-use crate::util::{Platform, ProcessExecutor};
+use crate::util::{Platform, ProcessExecutor, Url};
 use bstr::{B, BStr, BString, ByteSlice as _, ByteVec as _};
 use shirabe_php_shim::{
     LogicException, RuntimeException, bformat, boolval, implode, parse_url, path_to_bytes,
@@ -174,7 +174,7 @@ impl Svn {
 
         self.io.write_error(bformat!(
             "The Subversion server ({}) requested credentials:",
-            self.url
+            Url::sanitize(&self.url)
         ));
 
         self.has_auth = Some(true);

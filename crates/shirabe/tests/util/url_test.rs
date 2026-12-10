@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/UrlTest.php sha1:800df887918797f0a3d414af0a5c000bcb90887a
+//! ref: composer/tests/Composer/Test/Util/UrlTest.php sha1:6ca1da7618e67cba369c8f01c5ff637aff17b75f
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -173,8 +173,17 @@ fn test_sanitize() {
     }
 }
 
+#[test]
+fn test_sanitize_is_idempotent() {
+    for (expected, url) in sanitize_provider() {
+        assert_eq!(expected, Url::sanitize(Url::sanitize(url)));
+    }
+}
+
 fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
     vec![
+        // empty input safe (callers may pass `$x ?? ''` for nullable URLs)
+        (BStr::new(""), BStr::new("")),
         // with scheme
         (
             BStr::new("https://foo:***@example.org/"),
@@ -216,6 +225,14 @@ fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
                 "https://github_pat_1234567890abcdefghijkl_1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVW:x-oauth-basic@github.com/acme/repo",
             ),
         ),
+        (
+            BStr::new("http://abcdefgh***:***@example.org:123/"),
+            BStr::new("http://abcdefghijkl:bar@example.org:123/"),
+        ),
+        (
+            BStr::new("https://abcdefgh***:***@example.org:123/"),
+            BStr::new("https://abcdefghijklmnop:bar@example.org:123/"),
+        ),
         // without scheme
         (
             BStr::new("foo:***@example.org/"),
@@ -238,6 +255,14 @@ fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
         (
             BStr::new("example.org/foo/bar?foo=bar&access_token=***"),
             BStr::new("example.org/foo/bar?foo=bar&access_token=abcdef"),
+        ),
+        (
+            BStr::new("abcdefgh***:***@example.org:123/"),
+            BStr::new("abcdefghijkl:bar@example.org:123/"),
+        ),
+        (
+            BStr::new("abcdefgh***:***@example.org:123/"),
+            BStr::new("abcdefghijklmnop:bar@example.org:123/"),
         ),
     ]
 }

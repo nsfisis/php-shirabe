@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/VcsRepository.php sha1:8d6e08727e0e9867443e4b119468e48a8c419233
+//! ref: composer/src/Composer/Repository/VcsRepository.php sha1:ed989da75c16844c050e3ee9115605db611b2c38
 
 use crate::config::Config;
 use crate::downloader::TransportException;
@@ -282,7 +282,8 @@ impl VcsRepository {
         self.ensure_driver();
         if self.driver.cloned().is_none() {
             return Err(InvalidArgumentException::new(bformat!(
-                "No driver found to handle VCS repository {driver_url}"
+                "No driver found to handle VCS repository {}",
+                Url::sanitize(driver_url)
             ))
             .into());
         }
@@ -358,7 +359,7 @@ impl VcsRepository {
                 "Reading composer.json of <info>{}</info> (<comment>{tag}</comment>)",
                 self.package_name
                     .cloned()
-                    .unwrap_or_else(|| self.url.clone())
+                    .unwrap_or_else(|| Url::sanitize(&self.url))
             );
 
             // strip the release- prefix from tags if present
@@ -586,7 +587,7 @@ impl VcsRepository {
                 "Reading composer.json of <info>{}</info> (<comment>{branch}</comment>)",
                 self.package_name
                     .cloned()
-                    .unwrap_or_else(|| self.url.clone())
+                    .unwrap_or_else(|| Url::sanitize(&self.url))
             );
             if is_very_verbose {
                 self.io.write_error(&msg);
@@ -753,7 +754,7 @@ impl VcsRepository {
         }
 
         if self.inner.get_packages_internal().is_empty() {
-            return Err(InvalidRepositoryException::new(bformat!("No valid composer.json was found in any branch or tag of {}, could not load a package from it.", self.url))
+            return Err(InvalidRepositoryException::new(bformat!("No valid composer.json was found in any branch or tag of {}, could not load a package from it.", Url::sanitize(&self.url)))
             .into());
         }
 
@@ -894,7 +895,7 @@ impl VcsRepository {
                 "Found cached composer.json of <info>{}</info> (<comment>{version}</comment>)",
                 self.package_name
                     .cloned()
-                    .unwrap_or_else(|| self.url.clone())
+                    .unwrap_or_else(|| Url::sanitize(&self.url))
             );
             if is_very_verbose {
                 self.io.write_error(&msg);

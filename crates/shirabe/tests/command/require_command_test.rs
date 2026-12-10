@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/RequireCommandTest.php sha1:da78f27276f9859767d53fdb6cc217b85dda8548
+//! ref: composer/tests/Composer/Test/Command/RequireCommandTest.php sha1:699145737ac37108490bf89958e81fb907e07c17
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester, get_package,
@@ -6,7 +6,7 @@ use crate::test_case::{
 };
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe::json::JsonFile;
-use shirabe_php_shim::{error_message, trim};
+use shirabe_php_shim::{Catch as _, InvalidArgumentException, error_message, trim};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 fn input(pairs: Vec<(&BStr, InputValue)>) -> Vec<(ParameterName, InputValue)> {
@@ -52,6 +52,44 @@ fn test_require_throws_if_none_matches() {
             "Package required/pkg has requirements incompatible with your PHP version, PHP extensions and Composer version:"
         ) && error_message(&err)
             .contains_str("- required/pkg 1.0.0 requires ext-foobar ^1 but it is not present."),
+        "got: {err}"
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_require_throws_on_unquoted_inline_alias() {
+    let _tear_down = init_temp_composer(None, None, None, true);
+
+    let mut app_tester = get_application_tester();
+    let err = app_tester
+        .run(
+            input(vec![
+                (BStr::new("command"), InputValue::from("require")),
+                (BStr::new("--dry-run"), InputValue::from(true)),
+                (BStr::new("--no-audit"), InputValue::from(true)),
+                (
+                    BStr::new("packages"),
+                    InputValue::Array(vec![
+                        "required/pkg".into(),
+                        "dev-main".into(),
+                        "as".into(),
+                        "1.2.x-dev".into(),
+                    ]),
+                ),
+            ]),
+            RunOptions::default(),
+        )
+        .expect_err("expected InvalidArgumentException");
+
+    assert!(
+        err.is_instanceof::<InvalidArgumentException>(),
+        "got: {err}"
+    );
+    assert!(
+        error_message(&err).contains_str(
+            "Cannot use \"as\" as a separate argument. Quote the inline alias as one argument, e.g. \"vendor/package:dev-main as 1.2.x-dev\"."
+        ),
         "got: {err}"
     );
 }

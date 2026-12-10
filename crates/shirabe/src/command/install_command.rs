@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/InstallCommand.php sha1:f259b576a55a58e2be6884e9e4c3bcd97ceec5a2
+//! ref: composer/src/Composer/Command/InstallCommand.php sha1:a3151b7b36bc8457463dbb995e47ed1be8502bf8
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -10,8 +10,8 @@ use crate::delegate_base_command_trait_impls_to_inner;
 use crate::installer::Installer;
 use crate::io::IOInterfaceWrite;
 use crate::plugin::{CommandEvent, PluginEvents};
-use bstr::BStr;
-use shirabe_php_shim::{bformat, impl_php_class, implode};
+use bstr::{BStr, BString};
+use shirabe_php_shim::{InvalidArgumentException, bformat, impl_php_class, implode};
 use shirabe_symfony_console::command::Command;
 use shirabe_symfony_console::input::{InputInterface, InputInterfaceByName, InputValue};
 use shirabe_symfony_console::output::OutputInterface;
@@ -56,7 +56,8 @@ impl Command for InstallCommand {
             InputOption::new("dev", None, Some(InputOption::VALUE_NONE), "DEPRECATED: Enables installation of require-dev packages (enabled by default, only present for BC).", None).unwrap().into(),
             InputOption::new("no-suggest", None, Some(InputOption::VALUE_NONE), "DEPRECATED: This flag does not exist anymore.", None).unwrap().into(),
             InputOption::new("no-dev", None, Some(InputOption::VALUE_NONE), "Disables installation of require-dev packages.", None).unwrap().into(),
-            InputOption::new("no-security-blocking", None, Some(InputOption::VALUE_NONE), "Allows installing packages with security advisories or that are abandoned (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var). Only applies when no lock file is present.", None).unwrap().into(),
+            InputOption::new("no-security-blocking", None, Some(InputOption::VALUE_NONE), "DEPRECATED: use --no-blocking instead. Allows installing packages with security advisories or that are abandoned (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var).", None).unwrap().into(),
+            InputOption::new("no-blocking", None, Some(InputOption::VALUE_NONE), "Disables all policy blocking during this command (can also be set via the COMPOSER_NO_BLOCKING=1 env var).", None).unwrap().into(),
             InputOption::new("no-autoloader", None, Some(InputOption::VALUE_NONE), "Skips autoloader generation", None).unwrap().into(),
             InputOption::new("no-progress", None, Some(InputOption::VALUE_NONE), "Do not output download progress.", None).unwrap().into(),
             InputOption::new("no-install", None, Some(InputOption::VALUE_NONE), "Do not use, only defined here to catch misuse of the install command.", None).unwrap().into(),
@@ -65,6 +66,7 @@ impl Command for InstallCommand {
             InputOption::new("verbose", Some("v|vv|vvv".into()), Some(InputOption::VALUE_NONE), "Shows more details including new commits pulled in when updating packages.", None).unwrap().into(),
             InputOption::new("optimize-autoloader", Some("o".into()), Some(InputOption::VALUE_NONE), "Optimize autoloader during autoloader dump", None).unwrap().into(),
             InputOption::new("classmap-authoritative", Some("a".into()), Some(InputOption::VALUE_NONE), "Autoload classes from the classmap only. Implicitly enables `--optimize-autoloader`.", None).unwrap().into(),
+            InputOption::new("strict-psr-autoloader", None, Some(InputOption::VALUE_NONE), "Return a failed status code (6) if PSR-4 or PSR-0 mapping errors are present. Requires --optimize-autoloader to work.", None).unwrap().into(),
             InputOption::new("apcu-autoloader", None, Some(InputOption::VALUE_NONE), "Use APCu to cache found/not-found classes.", None).unwrap().into(),
             InputOption::new("apcu-autoloader-prefix", None, Some(InputOption::VALUE_REQUIRED), "Use a custom prefix for the APCu autoloader cache. Implicitly enables --apcu-autoloader", None).unwrap().into(),
             InputOption::new("ignore-platform-req", None, Some(InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), "Ignore a specific platform requirement (php & ext- packages).", None).unwrap().into(),
@@ -167,6 +169,20 @@ impl Command for InstallCommand {
                 .unwrap_or(false)
             || config.get_truthy("apcu-autoloader")?;
 
+        if input
+            .borrow()
+            .get_option("strict-psr-autoloader")?
+            .as_bool()
+            .unwrap_or(false)
+            && !optimize
+            && !authoritative
+        {
+            return Err(InvalidArgumentException::new(BString::from(
+                "--strict-psr-autoloader mode only works with optimized autoloader, use --optimize-autoloader or --classmap-authoritative if you want a strict return value.",
+            ))
+            .into());
+        }
+
         composer.get_installation_manager().set_output_progress(
             !input
                 .borrow()
@@ -215,9 +231,19 @@ impl Command for InstallCommand {
             )
             .set_optimize_autoloader(optimize)
             .set_class_map_authoritative(authoritative)
+            .set_strict_psr_autoloader(
+                input
+                    .borrow()
+                    .get_option("strict-psr-autoloader")?
+                    .as_bool()
+                    .unwrap_or(false),
+            )
             .set_apcu_autoloader(apcu, apcu_prefix)
             .set_platform_requirement_filter(self.get_platform_requirement_filter(input.clone())?)
-            .set_audit_config(self.create_audit_config(&composer.get_config(), input.clone())?)
+            .set_policy_config(
+                self.create_policy_config(&composer.get_config(), Some(input.clone()))?,
+            )
+            .set_audit_config(self.create_audit_config(input.clone())?)
             .set_error_on_audit(
                 input
                     .borrow()

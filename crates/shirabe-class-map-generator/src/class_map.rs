@@ -1,4 +1,4 @@
-//! ref: composer/vendor/composer/class-map-generator/src/ClassMap.php sha1:59ee0a8e6b101420a60b859f75c950c97990585c
+//! ref: composer/vendor/composer/class-map-generator/src/ClassMap.php sha1:b5ff64c8cc687226f03aabf5065dd1b7d3450ed3
 
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;

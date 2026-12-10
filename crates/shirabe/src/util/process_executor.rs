@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/ProcessExecutor.php sha1:1852637f6e0380d92e650c6305e11f6c8cbc43ae
+//! ref: composer/src/Composer/Util/ProcessExecutor.php sha1:53d482cdc79a39e9d6cbfaae44f7838e685338a0
 
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
 use crate::signal::SignalSubscription;
@@ -13,7 +13,7 @@ use shirabe_php_shim::{
     in_array_strict, intval, is_dir, is_numeric, path_from_bytes, path_to_bytes, php_regex,
     php_str, preg_is_match, preg_match, preg_replace, preg_replace_callback,
     preg_replace_with_limit_and_count, preg_split, rtrim_chars, str_replace, strcspn, strlen,
-    strpbrk, strtolower, strtr_array, substr_replace, trim,
+    strpbrk, strtolower, strtr_array, substr, substr_replace, trim,
 };
 use shirabe_symfony_process::{
     ExecutableFinder, Process, ProcessMock,
@@ -822,6 +822,12 @@ impl ProcessExecutor {
                 }
                 if preg_is_match(r"{^[a-f0-9]{12,}$}", m.name("user").unwrap_or_default()) {
                     return Ok("://***:***@".into());
+                }
+                if strlen(m.name("user").unwrap_or_default()) >= 12 {
+                    return Ok(bformat!(
+                        "://{}***:***@",
+                        substr(m.name("user").unwrap_or_default(), 0, Some(8))
+                    ));
                 }
 
                 Ok(bformat!("://{}:***@", m.name("user").unwrap_or_default()))

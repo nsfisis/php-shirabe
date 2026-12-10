@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/SvnDriver.php sha1:a7e7457342c2fa9b1796ea31288306a4a74a1815
+//! ref: composer/src/Composer/Repository/Vcs/SvnDriver.php sha1:7d1f282235376d0adb388d77b30f2fee2c2bb74f
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -513,14 +513,14 @@ impl SvnDriver {
             Ok(o) => Ok(o),
             Err(e) => {
                 if self.util.as_mut().unwrap().binary_version()?.is_none() {
-                    return Err(RuntimeException::new(bformat!("Failed to load {}, svn was not found, check that it is installed and in your PATH env.\n\n{}", self.inner.url, self.inner.process.get_error_output()))
+                    return Err(RuntimeException::new(bformat!("Failed to load {}, svn was not found, check that it is installed and in your PATH env.\n\n{}", Url::sanitize(&self.inner.url), self.inner.process.get_error_output()))
                     .into());
                 }
 
                 Err(RuntimeException::new(bformat!(
                     "Repository {} could not be processed, {}",
-                    self.inner.url,
-                    error_message(&e)
+                    Url::sanitize(&self.inner.url),
+                    Url::sanitize(error_message(&e))
                 ))
                 .into())
             }

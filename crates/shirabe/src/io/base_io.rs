@@ -1,15 +1,14 @@
-//! ref: composer/src/Composer/IO/BaseIO.php sha1:a285d0522ebec533868233b23c478b84773d86cd
+//! ref: composer/src/Composer/IO/BaseIO.php sha1:93bd92a09daff3caa1f6186545489775b90af30f
 //! ref: composer/vendor/psr/log/Psr/Log/LogLevel.php sha1:b38b37be0c6622eae7b8928f399d4abeef9cc0b2
 
 use crate::config::Config;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
 use crate::util::ProcessExecutor;
-use bstr::{B, BStr, BString, ByteSlice as _};
+use bstr::{B, BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     JSON_INVALID_UTF8_IGNORE, JSON_UNESCAPED_SLASHES, JSON_UNESCAPED_UNICODE, PhpMixed, PhpProp,
-    UnexpectedValueException, array_merge, bformat, in_array_strict, json_encode_ex, php_regex,
-    php_str, preg_is_match,
+    array_merge, bformat, in_array_strict, json_encode_ex, php_str,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,13 +135,6 @@ pub trait BaseIO: IOInterface {
                 let mut config_outer = IndexMap::new();
                 config_outer.insert("config".into(), PhpMixed::Array(inner));
                 config.merge(&config_outer, "implicit-due-to-auth");
-            }
-
-            if !preg_is_match(php_regex!(r"{^[.A-Za-z0-9_-]+$}"), token_str.as_bstr()) {
-                return Err(UnexpectedValueException::new(bformat!(
-                    "Your github oauth token for {domain} contains invalid characters."
-                ))
-                .into());
             }
 
             self.check_and_set_authentication(

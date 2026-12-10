@@ -1,18 +1,18 @@
 {
     "categories": {
         "value": {
-            "rust-handle": 114,
-            "rust-value": 14,
-            "worker": 131,
+            "rust-handle": 117,
+            "rust-value": 25,
+            "worker": 138,
             "refused": 0
         },
         "treatment": {
-            "stub": 28,
+            "stub": 30,
             "dual": 16,
             "runtime": 4,
-            "by-value": 9,
-            "real": 228,
-            "guard": 5
+            "by-value": 21,
+            "real": 237,
+            "guard": 4
         }
     },
     "classes": [
@@ -20,22 +20,15 @@
             "fqcn": "Composer\\Advisory\\AuditConfig",
             "kind": "class",
             "abstract": false,
-            "reachable": true,
-            "direction": "both",
-            "value": "rust-value",
-            "treatment": "guard",
-            "treatmentSource": "forced",
+            "reachable": false,
+            "direction": null,
+            "value": "worker",
+            "treatment": "real",
+            "treatmentSource": "default",
             "reasons": [
-                "value object: no state referencing living services, all methods pure",
-                "forced: no stub or codec yet"
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
             ],
-            "hardRefs": [
-                {
-                    "member": "parseIgnoreWithApply",
-                    "kind": "new",
-                    "target": "InvalidArgumentException"
-                }
-            ],
+            "hardRefs": [],
             "attributes": {
                 "plugin-constructible": true
             },
@@ -47,14 +40,6 @@
                     "purity": "mutator",
                     "byRefParams": [],
                     "callableParams": []
-                },
-                {
-                    "name": "fromConfig",
-                    "visibility": "public",
-                    "static": true,
-                    "purity": "n/a",
-                    "byRefParams": [],
-                    "callableParams": []
                 }
             ]
         },
@@ -63,7 +48,7 @@
             "kind": "class",
             "abstract": false,
             "reachable": true,
-            "direction": "both",
+            "direction": "consumed",
             "value": "worker",
             "treatment": "real",
             "treatmentSource": "default",
@@ -71,6 +56,11 @@
                 "stateless pure class: no instance state, all methods pure, real code answers identically on both sides"
             ],
             "hardRefs": [
+                {
+                    "member": "audit",
+                    "kind": "new",
+                    "target": "Composer\\FilterList\\FilterListAuditor"
+                },
                 {
                     "member": "audit",
                     "kind": "static",
@@ -125,6 +115,16 @@
                     "member": "getURL",
                     "kind": "static",
                     "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                },
+                {
+                    "member": "outputFilteredPackages",
+                    "kind": "new",
+                    "target": "InvalidArgumentException"
+                },
+                {
+                    "member": "outputFilteredPackages",
+                    "kind": "static",
+                    "target": "Composer\\IO\\ConsoleIO::sanitize"
                 }
             ],
             "attributes": {
@@ -1589,13 +1589,13 @@
                 },
                 {
                     "member": "execute",
-                    "kind": "static",
-                    "target": "Composer\\Advisory\\AuditConfig::fromConfig"
+                    "kind": "new",
+                    "target": "InvalidArgumentException"
                 },
                 {
                     "member": "execute",
-                    "kind": "new",
-                    "target": "InvalidArgumentException"
+                    "kind": "static",
+                    "target": "Composer\\FilterList\\FilterListProvider\\FilterListProviderSet::create"
                 },
                 {
                     "member": "getPackages",
@@ -1754,14 +1754,14 @@
                     "target": "InvalidArgumentException"
                 },
                 {
-                    "member": "createAuditConfig",
+                    "member": "createPolicyConfig",
                     "kind": "static",
-                    "target": "Composer\\Advisory\\AuditConfig::fromConfig"
+                    "target": "Composer\\Policy\\PolicyConfig::fromConfig"
                 },
                 {
-                    "member": "createAuditConfig",
+                    "member": "createPolicyConfig",
                     "kind": "static",
-                    "target": "Composer\\Util\\Platform::getEnv"
+                    "target": "Composer\\Util\\Platform::getBoolEnv"
                 },
                 {
                     "member": "createAuditConfig",
@@ -1791,6 +1791,14 @@
                 },
                 {
                     "name": "createComposerInstance",
+                    "visibility": "protected",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "createPolicyConfig",
                     "visibility": "protected",
                     "static": false,
                     "purity": "pure",
@@ -2651,6 +2659,11 @@
                     "member": "execute",
                     "kind": "static",
                     "target": "Composer\\Util\\Filesystem::isReadable"
+                },
+                {
+                    "member": "execute",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\PolicyConfig::getFutureReservedListNameError"
                 },
                 {
                     "member": "execute",
@@ -4069,6 +4082,11 @@
                 },
                 {
                     "member": "determineRequirements",
+                    "kind": "new",
+                    "target": "InvalidArgumentException"
+                },
+                {
+                    "member": "determineRequirements",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
                 },
@@ -4275,6 +4293,11 @@
                     "member": "execute",
                     "kind": "static",
                     "target": "Composer\\Installer::create"
+                },
+                {
+                    "member": "execute",
+                    "kind": "new",
+                    "target": "InvalidArgumentException"
                 },
                 {
                     "member": "suggestInstalledPackage",
@@ -4625,6 +4648,11 @@
                 },
                 {
                     "member": "determineRequirements",
+                    "kind": "new",
+                    "target": "InvalidArgumentException"
+                },
+                {
+                    "member": "determineRequirements",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
                 },
@@ -4691,6 +4719,102 @@
                 },
                 {
                     "name": "getRepos",
+                    "visibility": "protected",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\Command\\PolicyCommand",
+            "kind": "class",
+            "abstract": false,
+            "reachable": false,
+            "direction": null,
+            "value": "worker",
+            "treatment": "real",
+            "treatmentSource": "default",
+            "reasons": [
+                "two-world (two-world.json): the worker runs its own sibling implementation"
+            ],
+            "hardRefs": [
+                {
+                    "member": null,
+                    "kind": "extends",
+                    "target": "Composer\\Command\\BaseConfigCommand"
+                },
+                {
+                    "member": "configure",
+                    "kind": "new",
+                    "target": "Composer\\Console\\Input\\InputOption"
+                },
+                {
+                    "member": "configure",
+                    "kind": "new",
+                    "target": "Composer\\Console\\Input\\InputArgument"
+                },
+                {
+                    "member": "execute",
+                    "kind": "new",
+                    "target": "RuntimeException"
+                },
+                {
+                    "member": "execute",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
+                    "member": "execute",
+                    "kind": "static",
+                    "target": "Composer\\Json\\JsonFile::parseJson"
+                },
+                {
+                    "member": "execute",
+                    "kind": "new",
+                    "target": "InvalidArgumentException"
+                },
+                {
+                    "member": "assertCustomListName",
+                    "kind": "new",
+                    "target": "RuntimeException"
+                },
+                {
+                    "member": "assertCustomListName",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\PolicyConfig::getFutureReservedListNameError"
+                },
+                {
+                    "member": "validateSourceConfig",
+                    "kind": "new",
+                    "target": "Composer\\FilterList\\Source\\SourceValidator"
+                },
+                {
+                    "member": "suggestListNames",
+                    "kind": "static",
+                    "target": "Composer\\Factory::createConfig"
+                },
+                {
+                    "member": "suggestListNames",
+                    "kind": "new",
+                    "target": "Composer\\Json\\JsonFile"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "configure",
+                    "visibility": "protected",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "execute",
                     "visibility": "protected",
                     "static": false,
                     "purity": "mutator",
@@ -5409,6 +5533,11 @@
                     "member": "getMinimumStability",
                     "kind": "static",
                     "target": "Composer\\Util\\Filesystem::isReadable"
+                },
+                {
+                    "member": "determineRequirements",
+                    "kind": "new",
+                    "target": "InvalidArgumentException"
                 },
                 {
                     "member": "determineRequirements",
@@ -6692,6 +6821,11 @@
                 {
                     "member": "execute",
                     "kind": "static",
+                    "target": "Composer\\Package\\BasePackage::packageNameToRegexp"
+                },
+                {
+                    "member": "execute",
+                    "kind": "static",
                     "target": "Composer\\Semver\\Intervals::haveIntersections"
                 },
                 {
@@ -7235,6 +7369,11 @@
                     "target": "RuntimeException"
                 },
                 {
+                    "member": "get",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::getBoolEnv"
+                },
+                {
                     "member": "process",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replaceCallback"
@@ -7258,6 +7397,11 @@
                     "member": "prohibitUrlByConfig",
                     "kind": "new",
                     "target": "Composer\\Downloader\\TransportException"
+                },
+                {
+                    "member": "prohibitUrlByConfig",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "disableProcessTimeout",
@@ -8062,6 +8206,11 @@
                 {
                     "member": "getDefaultCommands",
                     "kind": "new",
+                    "target": "Composer\\Command\\PolicyCommand"
+                },
+                {
+                    "member": "getDefaultCommands",
+                    "kind": "new",
                     "target": "Composer\\Command\\SelfUpdateCommand"
                 },
                 {
@@ -8726,6 +8875,58 @@
                     "visibility": "public",
                     "static": false,
                     "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\DependencyResolver\\FilterListPoolFilter",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "consumed",
+            "value": "rust-handle",
+            "treatment": "real",
+            "treatmentSource": "forced",
+            "reasons": [
+                "reachable class holding or reaching shared state",
+                "forced: the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
+            ],
+            "hardRefs": [
+                {
+                    "member": "filter",
+                    "kind": "static",
+                    "target": "Composer\\FilterList\\FilterListProvider\\FilterListProviderSet::create"
+                },
+                {
+                    "member": "filter",
+                    "kind": "new",
+                    "target": "Composer\\DependencyResolver\\Pool"
+                },
+                {
+                    "member": "isFilterable",
+                    "kind": "static",
+                    "target": "Composer\\Repository\\PlatformRepository::isPlatformPackage"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "filter",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
                     "byRefParams": [],
                     "callableParams": []
                 }
@@ -9521,6 +9722,16 @@
                     "target": "Composer\\Semver\\Constraint\\Constraint"
                 },
                 {
+                    "member": "isFilterListRemovedPackageVersion",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\Constraint\\Constraint"
+                },
+                {
+                    "member": "getFilterListEntryForPackageVersion",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\Constraint\\Constraint"
+                },
+                {
                     "member": "match",
                     "kind": "static",
                     "target": "Composer\\Semver\\CompilingMatcher::match"
@@ -9563,6 +9774,14 @@
                     "callableParams": []
                 },
                 {
+                    "name": "getAllFilterListRemovedPackageVersions",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
                     "name": "getAllRemovedVersions",
                     "visibility": "public",
                     "static": false,
@@ -9580,6 +9799,14 @@
                 },
                 {
                     "name": "getAllSecurityRemovedPackageVersions",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getFilterListEntryForPackageVersion",
                     "visibility": "public",
                     "static": false,
                     "purity": "pure",
@@ -9628,6 +9855,14 @@
                 },
                 {
                     "name": "isAbandonedRemovedPackageVersion",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "isFilterListRemovedPackageVersion",
                     "visibility": "public",
                     "static": false,
                     "purity": "pure",
@@ -9935,11 +10170,6 @@
             ],
             "hardRefs": [
                 {
-                    "member": "getPrettyString",
-                    "kind": "new",
-                    "target": "LogicException"
-                },
-                {
                     "member": "getSortableString",
                     "kind": "new",
                     "target": "LogicException"
@@ -9995,6 +10225,16 @@
                     "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
                 },
                 {
+                    "member": "getMissingLockedPackageReason",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\Constraint\\Constraint"
+                },
+                {
+                    "member": "getMissingLockedPackageReason",
+                    "kind": "new",
+                    "target": "LogicException"
+                },
+                {
                     "member": "condenseVersionList",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replace"
@@ -10035,6 +10275,14 @@
                 },
                 {
                     "name": "formatDeduplicatedRules",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getMissingLockedPackageReason",
                     "visibility": "public",
                     "static": true,
                     "purity": "n/a",
@@ -10742,6 +10990,11 @@
                 {
                     "member": "addRulesForRequest",
                     "kind": "new",
+                    "target": "Composer\\Semver\\Constraint\\Constraint"
+                },
+                {
+                    "member": "addRulesForRequest",
+                    "kind": "new",
                     "target": "LogicException"
                 },
                 {
@@ -11149,6 +11402,21 @@
                     "target": "Composer\\DependencyResolver\\GenericRule"
                 },
                 {
+                    "member": "checkForFilterListRemovedLockedPackages",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\Constraint\\Constraint"
+                },
+                {
+                    "member": "checkForFilterListRemovedLockedPackages",
+                    "kind": "new",
+                    "target": "Composer\\DependencyResolver\\Problem"
+                },
+                {
+                    "member": "checkForFilterListRemovedLockedPackages",
+                    "kind": "new",
+                    "target": "Composer\\DependencyResolver\\GenericRule"
+                },
+                {
                     "member": "solve",
                     "kind": "static",
                     "target": "Composer\\Filter\\PlatformRequirementFilter\\PlatformRequirementFilterFactory::ignoreNothing"
@@ -11223,6 +11491,14 @@
                 },
                 {
                     "name": "analyze",
+                    "visibility": "protected",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "checkForFilterListRemovedLockedPackages",
                     "visibility": "protected",
                     "static": false,
                     "purity": "mutator",
@@ -11741,6 +12017,14 @@
                     "callableParams": []
                 },
                 {
+                    "name": "setSourceFallback",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
                     "name": "update",
                     "visibility": "public",
                     "static": false,
@@ -11796,6 +12080,10 @@
                 },
                 {
                     "member": "setPreferences",
+                    "kind": "method"
+                },
+                {
+                    "member": "setSourceFallback",
                     "kind": "method"
                 },
                 {
@@ -11940,6 +12228,11 @@
                     "member": "download",
                     "kind": "new",
                     "target": "UnexpectedValueException"
+                },
+                {
+                    "member": "download",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "download",
@@ -15182,6 +15475,439 @@
             ]
         },
         {
+            "fqcn": "Composer\\FilterList\\ComposerRepositoryFilterInformation",
+            "kind": "class",
+            "abstract": false,
+            "reachable": false,
+            "direction": null,
+            "value": "worker",
+            "treatment": "real",
+            "treatmentSource": "default",
+            "reasons": [
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
+            ],
+            "hardRefs": [],
+            "attributes": {
+                "plugin-constructible": false
+            },
+            "methods": [
+                {
+                    "name": "fromData",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": [
+                        1
+                    ]
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\FilterList\\FilterListApiClient",
+            "kind": "class",
+            "abstract": false,
+            "reachable": false,
+            "direction": null,
+            "value": "worker",
+            "treatment": "real",
+            "treatmentSource": "default",
+            "reasons": [
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
+            ],
+            "hardRefs": [],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "postPurls",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\FilterList\\FilterListAuditor",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "consumed",
+            "value": "worker",
+            "treatment": "real",
+            "treatmentSource": "default",
+            "reasons": [
+                "stateless pure class: no instance state, all methods pure, real code answers identically on both sides"
+            ],
+            "hardRefs": [
+                {
+                    "member": "matchingEntries",
+                    "kind": "static",
+                    "target": "Composer\\Package\\BasePackage::packageNamesToRegexp"
+                },
+                {
+                    "member": "matchingEntries",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\Constraint\\Constraint"
+                },
+                {
+                    "member": "matchingEntries",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
+                    "member": "isPackageIgnored",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "collectFilterLists",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getMatchingAuditEntries",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getMatchingBlockEntries",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\FilterList\\FilterListEntry",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-value",
+            "treatment": "by-value",
+            "treatmentSource": "default",
+            "reasons": [
+                "value object: no state referencing living services, all methods pure"
+            ],
+            "hardRefs": [],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "create",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\FilterList\\FilterListEntryBuilder",
+            "kind": "class",
+            "abstract": false,
+            "reachable": false,
+            "direction": null,
+            "value": "worker",
+            "treatment": "real",
+            "treatmentSource": "default",
+            "reasons": [
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
+            ],
+            "hardRefs": [
+                {
+                    "member": "__construct",
+                    "kind": "new",
+                    "target": "Composer\\Package\\Version\\VersionParser"
+                },
+                {
+                    "member": "build",
+                    "kind": "static",
+                    "target": "Composer\\FilterList\\FilterListEntry::create"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "build",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\FilterList\\FilterListProvider\\FilterListProviderSet",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-handle",
+            "treatment": "stub",
+            "treatmentSource": "default",
+            "reasons": [
+                "reachable class holding or reaching shared state"
+            ],
+            "hardRefs": [
+                {
+                    "member": "create",
+                    "kind": "new",
+                    "target": "Composer\\FilterList\\FilterListProvider\\FilterListProviderSet"
+                },
+                {
+                    "member": "create",
+                    "kind": "new",
+                    "target": "Composer\\FilterList\\FilterListProvider\\UrlSourceFilterListProvider"
+                },
+                {
+                    "member": "getMatchingFilterLists",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\Constraint\\MultiConstraint"
+                },
+                {
+                    "member": "getMatchingFilterLists",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\Constraint\\Constraint"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "create",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getMatchingFilterLists",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ],
+            "forwarded": [
+                {
+                    "member": "__construct",
+                    "kind": "constructor"
+                },
+                {
+                    "member": "getMatchingFilterLists",
+                    "kind": "method"
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\FilterList\\FilterListProvider\\UrlSourceFilterListProvider",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-handle",
+            "treatment": "stub",
+            "treatmentSource": "default",
+            "reasons": [
+                "reachable class holding or reaching shared state"
+            ],
+            "hardRefs": [
+                {
+                    "member": "__construct",
+                    "kind": "new",
+                    "target": "Composer\\FilterList\\FilterListApiClient"
+                },
+                {
+                    "member": "__construct",
+                    "kind": "new",
+                    "target": "Composer\\FilterList\\FilterListEntryBuilder"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getFilter",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getFilterLists",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "hasFilter",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ],
+            "forwarded": [
+                {
+                    "member": "__construct",
+                    "kind": "constructor"
+                },
+                {
+                    "member": "getFilter",
+                    "kind": "method"
+                },
+                {
+                    "member": "getFilterLists",
+                    "kind": "method"
+                },
+                {
+                    "member": "hasFilter",
+                    "kind": "method"
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\FilterList\\Source\\SourceValidator",
+            "kind": "class",
+            "abstract": false,
+            "reachable": false,
+            "direction": null,
+            "value": "worker",
+            "treatment": "real",
+            "treatmentSource": "default",
+            "reasons": [
+                "not plugin-reachable: no instance the Rust side owns ever reaches plugin code"
+            ],
+            "hardRefs": [
+                {
+                    "member": "validate",
+                    "kind": "new",
+                    "target": "RuntimeException"
+                },
+                {
+                    "member": "validateUrlSource",
+                    "kind": "new",
+                    "target": "RuntimeException"
+                },
+                {
+                    "member": "validateUrlSource",
+                    "kind": "new",
+                    "target": "Composer\\FilterList\\Source\\UrlSource"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "validate",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\FilterList\\Source\\UrlSource",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-value",
+            "treatment": "by-value",
+            "treatmentSource": "default",
+            "reasons": [
+                "value object: no state referencing living services, all methods pure"
+            ],
+            "hardRefs": [],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
             "fqcn": "Composer\\Filter\\PlatformRequirementFilter\\IgnoreAllPlatformRequirementFilter",
             "kind": "class",
             "abstract": false,
@@ -15481,16 +16207,6 @@
                 "reachable class holding or reaching shared state"
             ],
             "hardRefs": [
-                {
-                    "member": "loadConfiguration",
-                    "kind": "static",
-                    "target": "Composer\\Pcre\\Preg::isMatch"
-                },
-                {
-                    "member": "loadConfiguration",
-                    "kind": "new",
-                    "target": "UnexpectedValueException"
-                },
                 {
                     "member": "loadConfiguration",
                     "kind": "static",
@@ -15900,6 +16616,11 @@
                     "target": "Composer\\IO\\BaseIO"
                 },
                 {
+                    "member": "doWrite",
+                    "kind": "new",
+                    "target": "DateTime"
+                },
+                {
                     "member": "getProgressBar",
                     "kind": "new",
                     "target": "Symfony\\Component\\Console\\Helper\\ProgressBar"
@@ -15986,6 +16707,14 @@
                 },
                 {
                     "name": "enableDebugging",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "enableTimestamps",
                     "visibility": "public",
                     "static": false,
                     "purity": "mutator",
@@ -16120,6 +16849,10 @@
                 },
                 {
                     "member": "enableDebugging",
+                    "kind": "method"
+                },
+                {
+                    "member": "enableTimestamps",
                     "kind": "method"
                 },
                 {
@@ -16709,6 +17442,11 @@
                     "target": "Composer\\Repository\\RepositorySet"
                 },
                 {
+                    "member": "run",
+                    "kind": "static",
+                    "target": "Composer\\FilterList\\FilterListProvider\\FilterListProviderSet::create"
+                },
+                {
                     "member": "doUpdate",
                     "kind": "new",
                     "target": "Composer\\DependencyResolver\\Solver"
@@ -16834,9 +17572,14 @@
                     "target": "Composer\\DependencyResolver\\PoolOptimizer"
                 },
                 {
-                    "member": "getAuditConfig",
+                    "member": "getPolicyConfig",
                     "kind": "static",
-                    "target": "Composer\\Advisory\\AuditConfig::fromConfig"
+                    "target": "Composer\\Policy\\PolicyConfig::fromConfig"
+                },
+                {
+                    "member": "getAuditConfig",
+                    "kind": "new",
+                    "target": "Composer\\Advisory\\AuditConfig"
                 },
                 {
                     "member": "createSecurityAuditPoolFilter",
@@ -16847,6 +17590,16 @@
                     "member": "createSecurityAuditPoolFilter",
                     "kind": "new",
                     "target": "Composer\\Advisory\\Auditor"
+                },
+                {
+                    "member": "createFilterListPoolFilter",
+                    "kind": "new",
+                    "target": "Composer\\DependencyResolver\\FilterListPoolFilter"
+                },
+                {
+                    "member": "createFilterListPoolFilter",
+                    "kind": "new",
+                    "target": "Composer\\FilterList\\FilterListAuditor"
                 },
                 {
                     "member": "setIgnorePlatformRequirements",
@@ -16916,6 +17669,14 @@
                     "visibility": "protected",
                     "static": false,
                     "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getLockTransaction",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
                     "byRefParams": [],
                     "callableParams": []
                 },
@@ -17104,6 +17865,14 @@
                     "callableParams": []
                 },
                 {
+                    "name": "setPolicyConfig",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
                     "name": "setPreferDist",
                     "visibility": "public",
                     "static": false,
@@ -17137,6 +17906,14 @@
                 },
                 {
                     "name": "setRunScripts",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "setStrictPsrAutoloader",
                     "visibility": "public",
                     "static": false,
                     "purity": "mutator",
@@ -19049,6 +19826,11 @@
                 },
                 {
                     "member": "insertRepository",
+                    "kind": "static",
+                    "target": "Composer\\Json\\JsonFile::parseJson"
+                },
+                {
+                    "member": "getCurrentPolicyListBlock",
                     "kind": "static",
                     "target": "Composer\\Json\\JsonFile::parseJson"
                 },
@@ -25848,6 +26630,11 @@
                 },
                 {
                     "member": "registerPackage",
+                    "kind": "new",
+                    "target": "LogicException"
+                },
+                {
+                    "member": "registerPackage",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replace"
                 },
@@ -25880,6 +26667,11 @@
                     "member": "parseAllowedPlugins",
                     "kind": "static",
                     "target": "Composer\\Package\\BasePackage::packageNameToRegexp"
+                },
+                {
+                    "member": "isPluginAllowed",
+                    "kind": "new",
+                    "target": "RuntimeException"
                 },
                 {
                     "member": "isPluginAllowed",
@@ -26541,6 +27333,961 @@
             ]
         },
         {
+            "fqcn": "Composer\\Policy\\AbandonedPolicyConfig",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-value",
+            "treatment": "by-value",
+            "treatmentSource": "default",
+            "reasons": [
+                "value object: no state referencing living services, all methods pure"
+            ],
+            "hardRefs": [
+                {
+                    "member": null,
+                    "kind": "extends",
+                    "target": "Composer\\Policy\\ListPolicyConfig"
+                },
+                {
+                    "member": "fromRawConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\IgnorePackageRule::parseIgnoreMap"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "disabled",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "fromRawConfig",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withAudit",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withBlockingDisabled",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\Policy\\AdvisoriesPolicyConfig",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-value",
+            "treatment": "by-value",
+            "treatmentSource": "default",
+            "reasons": [
+                "value object: no state referencing living services, all methods pure"
+            ],
+            "hardRefs": [
+                {
+                    "member": null,
+                    "kind": "extends",
+                    "target": "Composer\\Policy\\ListPolicyConfig"
+                },
+                {
+                    "member": "withIgnoreSeverity",
+                    "kind": "new",
+                    "target": "Composer\\Policy\\IgnoreSeverityRule"
+                },
+                {
+                    "member": "fromRawConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\IgnorePackageRule::parseIgnoreMap"
+                },
+                {
+                    "member": "fromRawConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\IgnoreIdRule::parseIgnoreIdMap"
+                },
+                {
+                    "member": "fromRawConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\IgnoreSeverityRule::parseIgnoreSeverityMap"
+                },
+                {
+                    "member": "parseLegacySeverityWithApply",
+                    "kind": "new",
+                    "target": "Composer\\Policy\\IgnoreSeverityRule"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "disabled",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "fromRawConfig",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getIgnoreIdForOperation",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getIgnoreListForOperation",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getIgnoreSeverityForOperation",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withAudit",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withBlockingDisabled",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withIgnoreSeverity",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\Policy\\CustomListPolicyConfig",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-value",
+            "treatment": "by-value",
+            "treatmentSource": "default",
+            "reasons": [
+                "value object: no state referencing living services, all methods pure"
+            ],
+            "hardRefs": [
+                {
+                    "member": null,
+                    "kind": "extends",
+                    "target": "Composer\\Policy\\ListPolicyConfig"
+                },
+                {
+                    "member": "fromRawConfig",
+                    "kind": "new",
+                    "target": "Composer\\FilterList\\Source\\SourceValidator"
+                },
+                {
+                    "member": "fromRawConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\IgnorePackageRule::parseIgnoreMap"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "disabled",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "fromRawConfig",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withAudit",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withBlockingDisabled",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\Policy\\IgnoreIdRule",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-value",
+            "treatment": "by-value",
+            "treatmentSource": "default",
+            "reasons": [
+                "value object: no state referencing living services, all methods pure"
+            ],
+            "hardRefs": [
+                {
+                    "member": "parseIgnoreIdMap",
+                    "kind": "new",
+                    "target": "UnexpectedValueException"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "parseIgnoreIdMap",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\Policy\\IgnorePackageRule",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-value",
+            "treatment": "by-value",
+            "treatmentSource": "default",
+            "reasons": [
+                "value object: no state referencing living services, all methods pure"
+            ],
+            "hardRefs": [
+                {
+                    "member": "__construct",
+                    "kind": "static",
+                    "target": "Composer\\Package\\BasePackage::packageNameToRegexp"
+                },
+                {
+                    "member": "parseIgnoreMap",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\VersionParser"
+                },
+                {
+                    "member": "parseIgnoreMap",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\Constraint\\MatchAllConstraint"
+                },
+                {
+                    "member": "parseIgnoreMap",
+                    "kind": "new",
+                    "target": "UnexpectedValueException"
+                },
+                {
+                    "member": "fromRuleObject",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\Constraint\\MatchAllConstraint"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "filterByOperation",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "parseIgnoreMap",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\Policy\\IgnoreSeverityRule",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-value",
+            "treatment": "by-value",
+            "treatmentSource": "default",
+            "reasons": [
+                "value object: no state referencing living services, all methods pure"
+            ],
+            "hardRefs": [
+                {
+                    "member": "parseIgnoreSeverityMap",
+                    "kind": "new",
+                    "target": "UnexpectedValueException"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "parseIgnoreSeverityMap",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\Policy\\IgnoreUnreachable",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-value",
+            "treatment": "by-value",
+            "treatmentSource": "default",
+            "reasons": [
+                "value object: no state referencing living services, all methods pure"
+            ],
+            "hardRefs": [
+                {
+                    "member": "with",
+                    "kind": "new",
+                    "target": "InvalidArgumentException"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "all",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "default",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "forBlockScope",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "fromRawAuditConfig",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "fromRawPolicyConfig",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "none",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "with",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\Policy\\ListPolicyConfig",
+            "kind": "class",
+            "abstract": true,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-value",
+            "treatment": "by-value",
+            "treatmentSource": "default",
+            "reasons": [
+                "value object: no state referencing living services, all methods pure"
+            ],
+            "hardRefs": [
+                {
+                    "member": "getIgnoreForOperation",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\IgnorePackageRule::filterByOperation"
+                },
+                {
+                    "member": "parseLegacyAuditIgnore",
+                    "kind": "new",
+                    "target": "Composer\\Policy\\IgnorePackageRule"
+                },
+                {
+                    "member": "parseLegacyAuditIgnore",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\Constraint\\MatchAllConstraint"
+                },
+                {
+                    "member": "parseLegacyAuditIgnore",
+                    "kind": "new",
+                    "target": "Composer\\Policy\\IgnoreIdRule"
+                },
+                {
+                    "member": "parseLegacyIgnoreWithApply",
+                    "kind": "new",
+                    "target": "Composer\\Policy\\IgnorePackageRule"
+                },
+                {
+                    "member": "parseLegacyIgnoreWithApply",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\Constraint\\MatchAllConstraint"
+                },
+                {
+                    "member": "parseLegacySingleIgnore",
+                    "kind": "new",
+                    "target": "InvalidArgumentException"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": false
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getFlatIgnoreForOperation",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getIgnoreForOperation",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "mergeReason",
+                    "visibility": "protected",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "parseLegacyAuditIgnore",
+                    "visibility": "protected",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "parseLegacyIgnoreWithApply",
+                    "visibility": "protected",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "parseLegacySingleIgnore",
+                    "visibility": "protected",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "shouldBlock",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "supportsInstallBlockScope",
+                    "visibility": "protected",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withAudit",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withBlockingDisabled",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\Policy\\MalwarePolicyConfig",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-value",
+            "treatment": "by-value",
+            "treatmentSource": "default",
+            "reasons": [
+                "value object: no state referencing living services, all methods pure"
+            ],
+            "hardRefs": [
+                {
+                    "member": null,
+                    "kind": "extends",
+                    "target": "Composer\\Policy\\ListPolicyConfig"
+                },
+                {
+                    "member": "fromRawConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\IgnorePackageRule::parseIgnoreMap"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "disabled",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "fromRawConfig",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "shouldBlock",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "supportsInstallBlockScope",
+                    "visibility": "protected",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withAudit",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withBlockingDisabled",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
+            "fqcn": "Composer\\Policy\\PolicyConfig",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": "rust-value",
+            "treatment": "by-value",
+            "treatmentSource": "default",
+            "reasons": [
+                "value object: no state referencing living services, all methods pure"
+            ],
+            "hardRefs": [
+                {
+                    "member": "assertCustomListNameAllowed",
+                    "kind": "new",
+                    "target": "UnexpectedValueException"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\VersionParser"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\AdvisoriesPolicyConfig::disabled"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\MalwarePolicyConfig::disabled"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\AbandonedPolicyConfig::disabled"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\IgnoreUnreachable::all"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\AdvisoriesPolicyConfig::fromRawConfig"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\MalwarePolicyConfig::fromRawConfig"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\AbandonedPolicyConfig::fromRawConfig"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\CustomListPolicyConfig::fromRawConfig"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\IgnoreUnreachable::default"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\IgnoreUnreachable::fromRawPolicyConfig"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "static",
+                    "target": "Composer\\Policy\\IgnoreUnreachable::fromRawAuditConfig"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::getBoolEnv"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "new",
+                    "target": "Composer\\Policy\\AdvisoriesPolicyConfig"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "new",
+                    "target": "Composer\\Policy\\MalwarePolicyConfig"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "new",
+                    "target": "Composer\\Policy\\AbandonedPolicyConfig"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::getEnv"
+                },
+                {
+                    "member": "fromConfig",
+                    "kind": "new",
+                    "target": "RuntimeException"
+                }
+            ],
+            "attributes": {
+                "plugin-constructible": true
+            },
+            "methods": [
+                {
+                    "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "fromConfig",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getActiveAuditFilterListNames",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getActiveAuditFilterLists",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getActiveBlockFilterListNames",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getActiveBlockFilterLists",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getAllLists",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getCustomListsWithSources",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getFutureReservedListNameError",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withAudit",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withBlockingDisabled",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withIgnoreSeverity",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "withIgnoreUnreachable",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
             "fqcn": "Composer\\Question\\StrictConfirmationQuestion",
             "kind": "class",
             "abstract": false,
@@ -27030,17 +28777,17 @@
                 {
                     "member": "__construct",
                     "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "__construct",
+                    "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replace"
                 },
                 {
                     "member": "__construct",
                     "kind": "new",
                     "target": "Composer\\Cache"
-                },
-                {
-                    "member": "__construct",
-                    "kind": "static",
-                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "__construct",
@@ -27056,6 +28803,11 @@
                     "member": "__construct",
                     "kind": "new",
                     "target": "Composer\\Util\\Loop"
+                },
+                {
+                    "member": "parseUserFilterConfig",
+                    "kind": "new",
+                    "target": "UnexpectedValueException"
                 },
                 {
                     "member": "getRepoName",
@@ -27138,6 +28890,36 @@
                     "target": "Composer\\Repository\\PlatformRepository::isPlatformPackage"
                 },
                 {
+                    "member": "getFilter",
+                    "kind": "new",
+                    "target": "Composer\\Downloader\\TransportException"
+                },
+                {
+                    "member": "getFilter",
+                    "kind": "static",
+                    "target": "Composer\\Repository\\PlatformRepository::isPlatformPackage"
+                },
+                {
+                    "member": "getFilterApiClient",
+                    "kind": "new",
+                    "target": "Composer\\FilterList\\FilterListApiClient"
+                },
+                {
+                    "member": "getFilterEntryBuilder",
+                    "kind": "new",
+                    "target": "Composer\\FilterList\\FilterListEntryBuilder"
+                },
+                {
+                    "member": "loadFilterSummary",
+                    "kind": "new",
+                    "target": "Composer\\Downloader\\TransportException"
+                },
+                {
+                    "member": "loadFilterSummary",
+                    "kind": "new",
+                    "target": "UnexpectedValueException"
+                },
+                {
                     "member": "getProviders",
                     "kind": "new",
                     "target": "LogicException"
@@ -27215,12 +28997,27 @@
                 {
                     "member": "loadRootServerFile",
                     "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "loadRootServerFile",
+                    "kind": "static",
                     "target": "Composer\\Package\\BasePackage::packageNameToRegexp"
                 },
                 {
                     "member": "loadRootServerFile",
                     "kind": "new",
                     "target": "UnexpectedValueException"
+                },
+                {
+                    "member": "loadRootServerFile",
+                    "kind": "static",
+                    "target": "Composer\\FilterList\\ComposerRepositoryFilterInformation::fromData"
+                },
+                {
+                    "member": "loadRootServerFile",
+                    "kind": "static",
+                    "target": "Closure::fromCallable"
                 },
                 {
                     "member": "canonicalizeUrl",
@@ -27280,6 +29077,11 @@
                 {
                     "member": "fetchFile",
                     "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "fetchFile",
+                    "kind": "static",
                     "target": "Composer\\Json\\JsonFile::parseJson"
                 },
                 {
@@ -27313,6 +29115,11 @@
                     "target": "Composer\\Json\\JsonFile::encode"
                 },
                 {
+                    "member": "fetchFileIfLastModified",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
                     "member": "asyncFetchFile",
                     "kind": "new",
                     "target": "InvalidArgumentException"
@@ -27336,6 +29143,11 @@
                     "member": "asyncFetchFile",
                     "kind": "static",
                     "target": "Composer\\Json\\JsonFile::encode"
+                },
+                {
+                    "member": "asyncFetchFile",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "asyncFetchFile",
@@ -27406,6 +29218,22 @@
                     "callableParams": []
                 },
                 {
+                    "name": "getFilter",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getFilterLists",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
                     "name": "getPackageNames",
                     "visibility": "public",
                     "static": false,
@@ -27447,6 +29275,14 @@
                 },
                 {
                     "name": "getSecurityAdvisories",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "hasFilter",
                     "visibility": "public",
                     "static": false,
                     "purity": "mutator",
@@ -27826,6 +29662,47 @@
             ]
         },
         {
+            "fqcn": "Composer\\Repository\\FilterListProviderInterface",
+            "kind": "interface",
+            "abstract": false,
+            "reachable": true,
+            "direction": "both",
+            "value": null,
+            "treatment": "real",
+            "treatmentSource": "default",
+            "reasons": [
+                "interfaces and traits have no instances of their own"
+            ],
+            "hardRefs": [],
+            "attributes": [],
+            "methods": [
+                {
+                    "name": "getFilter",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getFilterLists",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "hasFilter",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                }
+            ]
+        },
+        {
             "fqcn": "Composer\\Repository\\FilterRepository",
             "kind": "class",
             "abstract": false,
@@ -27892,6 +29769,22 @@
                     "callableParams": []
                 },
                 {
+                    "name": "getFilter",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getFilterLists",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
                     "name": "getPackages",
                     "visibility": "public",
                     "static": false,
@@ -27925,6 +29818,14 @@
                 },
                 {
                     "name": "getSecurityAdvisories",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "hasFilter",
                     "visibility": "public",
                     "static": false,
                     "purity": "pure",
@@ -28325,6 +30226,16 @@
                     "member": "getSecurityAdvisories",
                     "kind": "new",
                     "target": "RuntimeException"
+                },
+                {
+                    "member": "getFilter",
+                    "kind": "new",
+                    "target": "Composer\\Package\\Version\\VersionParser"
+                },
+                {
+                    "member": "getFilter",
+                    "kind": "static",
+                    "target": "Composer\\FilterList\\FilterListEntry::create"
                 }
             ],
             "attributes": {
@@ -28340,6 +30251,22 @@
                     "callableParams": []
                 },
                 {
+                    "name": "getFilter",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getFilterLists",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
                     "name": "getRepoName",
                     "visibility": "public",
                     "static": false,
@@ -28349,6 +30276,14 @@
                 },
                 {
                     "name": "getSecurityAdvisories",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "hasFilter",
                     "visibility": "public",
                     "static": false,
                     "purity": "pure",
@@ -28445,6 +30380,11 @@
                 {
                     "member": "initialize",
                     "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "initialize",
+                    "kind": "static",
                     "target": "Composer\\Json\\JsonFile::parseJson"
                 },
                 {
@@ -28471,6 +30411,11 @@
                     "member": "getUrlMatches",
                     "kind": "new",
                     "target": "RuntimeException"
+                },
+                {
+                    "member": "getUrlMatches",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 }
             ],
             "attributes": {
@@ -28827,6 +30772,11 @@
                     "target": "Composer\\Json\\JsonFile::parseJson"
                 },
                 {
+                    "member": "configFromString",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
                     "member": "defaultRepos",
                     "kind": "static",
                     "target": "Composer\\Factory::createConfig"
@@ -29105,6 +31055,14 @@
                     "callableParams": []
                 },
                 {
+                    "name": "getHttpDownloader",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
                     "name": "getLocalRepository",
                     "visibility": "public",
                     "static": false,
@@ -29160,6 +31118,10 @@
                 },
                 {
                     "member": "findPackages",
+                    "kind": "method"
+                },
+                {
+                    "member": "getHttpDownloader",
                     "kind": "method"
                 },
                 {
@@ -29540,6 +31502,11 @@
                 },
                 {
                     "member": "initialize",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "initialize",
                     "kind": "new",
                     "target": "Composer\\Package\\Version\\VersionParser"
                 },
@@ -29567,6 +31534,11 @@
                     "member": "initialize",
                     "kind": "new",
                     "target": "Composer\\Repository\\InvalidRepositoryException"
+                },
+                {
+                    "member": "getCachedPackageVersion",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "getCachedPackageVersion",
@@ -29715,6 +31687,11 @@
                     "target": "Composer\\Util\\ForgejoUrl::tryFrom"
                 },
                 {
+                    "member": "supports",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
                     "member": "setupGitDriver",
                     "kind": "new",
                     "target": "Composer\\Repository\\Vcs\\GitDriver"
@@ -29738,6 +31715,11 @@
                     "member": "getContents",
                     "kind": "new",
                     "target": "Composer\\Util\\Http\\Response"
+                },
+                {
+                    "member": "getContents",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 }
             ],
             "attributes": {
@@ -29921,6 +31903,11 @@
                     "target": "RuntimeException"
                 },
                 {
+                    "member": "updateLocalRepo",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
                     "member": "getFileContent",
                     "kind": "new",
                     "target": "RuntimeException"
@@ -30094,6 +32081,11 @@
                 },
                 {
                     "member": "initialize",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "initialize",
                     "kind": "new",
                     "target": "Composer\\Cache"
                 },
@@ -30143,9 +32135,19 @@
                     "target": "RuntimeException"
                 },
                 {
+                    "member": "getRootIdentifier",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
                     "member": "supports",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
+                    "member": "supports",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 }
             ],
             "attributes": {
@@ -30327,12 +32329,12 @@
                 {
                     "member": "initialize",
                     "kind": "static",
-                    "target": "Composer\\Cache::isUsable"
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "initialize",
                     "kind": "static",
-                    "target": "Composer\\Util\\Url::sanitize"
+                    "target": "Composer\\Cache::isUsable"
                 },
                 {
                     "member": "initialize",
@@ -30587,6 +32589,11 @@
                 },
                 {
                     "member": "initialize",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "initialize",
                     "kind": "new",
                     "target": "Composer\\Cache"
                 },
@@ -30636,6 +32643,11 @@
                     "target": "Composer\\Pcre\\Preg::replace"
                 },
                 {
+                    "member": "supports",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
                     "member": "getContents",
                     "kind": "new",
                     "target": "Composer\\Util\\GitHub"
@@ -30649,6 +32661,11 @@
                     "member": "getContents",
                     "kind": "static",
                     "target": "Composer\\Util\\Http\\Response::findHeaderValue"
+                },
+                {
+                    "member": "getContents",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "attemptCloneFallback",
@@ -30868,6 +32885,11 @@
                 },
                 {
                     "member": "initialize",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "initialize",
                     "kind": "new",
                     "target": "LogicException"
                 },
@@ -30907,6 +32929,11 @@
                     "target": "DateTimeImmutable"
                 },
                 {
+                    "member": "attemptCloneFallback",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
                     "member": "setupGitDriver",
                     "kind": "new",
                     "target": "Composer\\Repository\\Vcs\\GitDriver"
@@ -30927,9 +32954,19 @@
                     "target": "Composer\\Util\\GitLab"
                 },
                 {
+                    "member": "getContents",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
                     "member": "supports",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
+                    "member": "supports",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "getNextPage",
@@ -31627,6 +33664,11 @@
                     "member": "execute",
                     "kind": "new",
                     "target": "RuntimeException"
+                },
+                {
+                    "member": "execute",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 }
             ],
             "attributes": {
@@ -32502,6 +34544,11 @@
                 },
                 {
                     "member": "promptAuthIfNeeded",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "promptAuthIfNeeded",
                     "kind": "new",
                     "target": "Composer\\Downloader\\TransportException"
                 },
@@ -32546,6 +34593,14 @@
                     "visibility": "public",
                     "static": false,
                     "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "findAuthOrigin",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
                     "byRefParams": [],
                     "callableParams": []
                 },
@@ -33597,6 +35652,11 @@
                 {
                     "member": "runCommand",
                     "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "runCommand",
+                    "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatchStrictGroups"
                 },
                 {
@@ -33628,6 +35688,11 @@
                     "member": "syncMirror",
                     "kind": "static",
                     "target": "Composer\\Util\\Platform::getEnv"
+                },
+                {
+                    "member": "syncMirror",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "fetchRefOrSyncMirror",
@@ -34056,6 +36121,11 @@
                     "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
+                    "member": "runCommand",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
                     "member": "throwException",
                     "kind": "new",
                     "target": "RuntimeException"
@@ -34447,17 +36517,22 @@
                 {
                     "member": "initDownload",
                     "kind": "new",
+                    "target": "Composer\\Downloader\\TransportException"
+                },
+                {
+                    "member": "initDownload",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "initDownload",
+                    "kind": "new",
                     "target": "RuntimeException"
                 },
                 {
                     "member": "initDownload",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replace"
-                },
-                {
-                    "member": "initDownload",
-                    "kind": "new",
-                    "target": "Composer\\Downloader\\TransportException"
                 },
                 {
                     "member": "initDownload",
@@ -34468,11 +36543,6 @@
                     "member": "initDownload",
                     "kind": "static",
                     "target": "Composer\\Util\\StreamContextFactory::initOptions"
-                },
-                {
-                    "member": "initDownload",
-                    "kind": "static",
-                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "tick",
@@ -34543,6 +36613,11 @@
                     "member": "failResponse",
                     "kind": "new",
                     "target": "Composer\\Downloader\\TransportException"
+                },
+                {
+                    "member": "failResponse",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "checkCurlResult",
@@ -35688,6 +37763,11 @@
                     "target": "RuntimeException"
                 },
                 {
+                    "member": "getBoolEnv",
+                    "kind": "new",
+                    "target": "RuntimeException"
+                },
+                {
                     "member": "expandPath",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
@@ -35742,6 +37822,14 @@
                 },
                 {
                     "name": "expandPath",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getBoolEnv",
                     "visibility": "public",
                     "static": true,
                     "purity": "n/a",
@@ -36632,6 +38720,11 @@
                     "target": "RuntimeException"
                 },
                 {
+                    "member": "doAuthDance",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
                     "member": "getPassword",
                     "kind": "new",
                     "target": "LogicException"
@@ -37209,14 +39302,6 @@
     "backlog": [
         {
             "item": 1,
-            "fqcn": "Composer\\Advisory\\AuditConfig",
-            "value": "rust-value",
-            "reachable": true,
-            "direction": "both",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
             "fqcn": "Composer\\Advisory\\IgnoredSecurityAdvisory",
             "value": "rust-value",
             "reachable": true,
@@ -37249,35 +39334,11 @@
         },
         {
             "item": 2,
-            "fqcn": "Composer\\Command\\BaseCommand",
-            "member": "createAuditConfig",
-            "kind": "static",
-            "target": "Composer\\Advisory\\AuditConfig::fromConfig",
-            "problem": "Composer\\Advisory\\AuditConfig is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Command\\BaseCommand",
-            "member": "createAuditConfig",
-            "kind": "new",
-            "target": "Composer\\Advisory\\AuditConfig",
-            "problem": "Composer\\Advisory\\AuditConfig is guarded"
-        },
-        {
-            "item": 2,
             "fqcn": "Composer\\Filter\\PlatformRequirementFilter\\PlatformRequirementFilterFactory",
             "member": "fromBoolOrList",
             "kind": "new",
             "target": "Composer\\Filter\\PlatformRequirementFilter\\IgnoreListPlatformRequirementFilter",
             "problem": "Composer\\Filter\\PlatformRequirementFilter\\IgnoreListPlatformRequirementFilter is guarded"
-        },
-        {
-            "item": 2,
-            "fqcn": "Composer\\Installer",
-            "member": "getAuditConfig",
-            "kind": "static",
-            "target": "Composer\\Advisory\\AuditConfig::fromConfig",
-            "problem": "Composer\\Advisory\\AuditConfig is guarded"
         },
         {
             "item": 2,
@@ -37310,6 +39371,10 @@
         {
             "item": 4,
             "fqcn": "Composer\\DependencyResolver\\DefaultPolicy"
+        },
+        {
+            "item": 4,
+            "fqcn": "Composer\\DependencyResolver\\FilterListPoolFilter"
         },
         {
             "item": 4,

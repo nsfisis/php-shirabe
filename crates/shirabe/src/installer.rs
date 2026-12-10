@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Installer.php sha1:90decc9845ae09cf84f1117f0b4386e22bc51d57
+//! ref: composer/src/Composer/Installer.php sha1:a1595981e3f8f97dca0095d720d2193367c01b94
 
 mod binary_installer;
 mod binary_presence_interface;
@@ -37,8 +37,9 @@ use crate::config::Config;
 use crate::console::GithubActionError;
 use crate::dependency_resolver::operation::AnyOperation;
 use crate::dependency_resolver::{
-    AnyTransaction, DefaultPolicy, LocalRepoTransaction, LockTransaction, PolicyInterface,
-    PoolOptimizer, Request, SecurityAdvisoryPoolFilter, Solver, UpdateAllowTransitiveDeps,
+    AnyTransaction, DefaultPolicy, FilterListPoolFilter, LocalRepoTransaction, LockTransaction,
+    PolicyInterface, PoolOptimizer, Request, SecurityAdvisoryPoolFilter, Solver,
+    UpdateAllowTransitiveDeps,
 };
 use crate::downloader::{DownloadManagerInterface, TransportException};
 use crate::event_dispatcher::{EventDispatcherInterface, EventFlags};
@@ -46,6 +47,8 @@ use crate::filter::platform_requirement_filter::{
     IgnoreListPlatformRequirementFilter, PlatformRequirementFilterFactory,
     PlatformRequirementFilterInterface,
 };
+use crate::filter_list::FilterListAuditor;
+use crate::filter_list::filter_list_provider::FilterListProviderSet;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
 use crate::package::dumper::ArrayDumper;
 use crate::package::loader::{ArrayLoader, LoaderInterface};
@@ -54,6 +57,7 @@ use crate::package::{
     AliasPackageHandle, CompleteAliasPackageHandle, DisplayMode, Link, LockerInterface,
     PackageInterfaceHandle, RootPackageInterfaceHandle, base_package,
 };
+use crate::policy::{ListPolicyConfig as _, PolicyConfig, list_policy_config};
 use crate::repository::{
     ArrayRepository, CanonicalPackagesTrait, CompositeRepository, InstalledArrayRepository,
     InstalledRepository, InstalledRepositoryInterfaceHandle, LockArrayRepositoryHandle,
@@ -88,6 +92,7 @@ pub struct Installer {
     prefer_dist: bool,
     optimize_autoloader: bool,
     class_map_authoritative: bool,
+    strict_psr_autoloader: bool,
     apcu_autoloader: bool,
     apcu_autoloader_prefix: Option<BString>,
     dev_mode: bool,
@@ -107,6 +112,7 @@ pub struct Installer {
     error_on_audit: bool,
     audit_format: BString,
     audit_config: Option<AuditConfig>,
+    policy_config: Option<PolicyConfig>,
     ignored_types: Vec<BString>,
     allowed_types: Option<Vec<BString>>,
     update_mirrors: bool,
@@ -116,6 +122,7 @@ pub struct Installer {
     platform_requirement_filter: std::rc::Rc<dyn PlatformRequirementFilterInterface>,
     additional_fixed_repository: Option<RepositoryInterfaceHandle>,
     temporary_constraints: IndexMap<BString, AnyConstraint>,
+    lock_transaction: Option<LockTransaction>,
 }
 
 impl Installer {
@@ -126,6 +133,7 @@ impl Installer {
     // used/declared in SolverProblemsException, carried over here for completeness
     pub const ERROR_DEPENDENCY_RESOLUTION_FAILED: i64 = 2;
     pub const ERROR_AUDIT_FAILED: i64 = 5;
+    pub const ERROR_PSR_AUTOLOAD_VIOLATION: i64 = 6;
     // technically exceptions are thrown with various status codes >400, but the process exit code is normalized to 100
     pub const ERROR_TRANSPORT_EXCEPTION: i64 = 100;
 
@@ -162,6 +170,7 @@ impl Installer {
             prefer_dist: false,
             optimize_autoloader: false,
             class_map_authoritative: false,
+            strict_psr_autoloader: false,
             apcu_autoloader: false,
             apcu_autoloader_prefix: None,
             dev_mode: false,
@@ -181,6 +190,7 @@ impl Installer {
             error_on_audit: false,
             audit_format: Auditor::FORMAT_SUMMARY.to_owned(),
             audit_config: None,
+            policy_config: None,
             ignored_types: vec!["php-ext".into(), "php-ext-zend".into()],
             allowed_types: None,
             update_mirrors: false,
@@ -190,6 +200,7 @@ impl Installer {
             platform_requirement_filter,
             additional_fixed_repository: None,
             temporary_constraints: IndexMap::new(),
+            lock_transaction: None,
         }
     }
 
@@ -210,7 +221,17 @@ impl Installer {
 
         // Force update if there is no lock file present
         if !self.update && !self.locker.is_locked() {
-            self.io.write_error("<warning>No composer.lock file present. Updating dependencies to latest instead of installing from lock file. See https://getcomposer.org/install for more information.</warning>");
+            let update_fallback_message = "Updating dependencies to latest instead of installing from lock file. See https://getcomposer.org/install for more information.";
+            if !self.write_lock {
+                // Print more specific warning message when creating the lock file is disabled in config, but still notify the user that the update command is used
+                self.io.write_error(bformat!(
+                    "<warning>Lockfile creation is disabled in config. {update_fallback_message}</warning>"
+                ));
+            } else {
+                self.io.write_error(bformat!(
+                    "<warning>No composer.lock file present. {update_fallback_message}</warning>"
+                ));
+            }
             self.update = true;
         }
 
@@ -345,7 +366,7 @@ impl Installer {
             self.autoload_generator
                 .set_platform_requirement_filter(self.platform_requirement_filter.clone());
             let local_repo_handle = self.repository_manager.get_local_repository();
-            self.autoload_generator.dump(
+            let class_map = self.autoload_generator.dump(
                 &self.config,
                 local_repo_handle,
                 self.package.clone(),
@@ -356,6 +377,10 @@ impl Installer {
                 Some(self.locker.clone()),
                 false,
             )?;
+
+            if self.strict_psr_autoloader && !class_map.get_psr_violations().is_empty() {
+                return Ok(Self::ERROR_PSR_AUTOLOAD_VIOLATION);
+            }
         }
 
         if self.install && self.execute_operations {
@@ -441,18 +466,28 @@ impl Installer {
                     repo_set.add_repository(repo.clone())?;
                 }
 
-                let audit_result = auditor.audit(
-                    &self.io,
-                    &repo_set,
-                    packages,
-                    audit_config.audit_format.as_bstr(),
-                    true,
-                    audit_config.ignore_list_for_audit.clone(),
-                    audit_config.audit_abandoned.as_bstr(),
-                    audit_config.ignore_severity_for_audit.clone(),
-                    audit_config.ignore_unreachable,
-                    audit_config.ignore_abandoned_for_audit.clone(),
-                );
+                let policy_config = self.get_policy_config()?.clone();
+                let audit_result = (|| -> anyhow::Result<i64> {
+                    let filter_list_provider_set = if policy_config.enabled {
+                        Some(FilterListProviderSet::create(
+                            &policy_config,
+                            self.repository_manager.get_repositories(),
+                            self.repository_manager.get_http_downloader(),
+                        )?)
+                    } else {
+                        None
+                    };
+
+                    auditor.audit(
+                        &self.io,
+                        &repo_set,
+                        &policy_config,
+                        packages,
+                        audit_config.audit_format.as_bstr(),
+                        true,
+                        filter_list_provider_set.as_ref(),
+                    )
+                })();
                 match audit_result {
                     Ok(n) => {
                         return Ok(if n > 0 && self.error_on_audit {
@@ -572,6 +607,7 @@ impl Installer {
             self.ignored_types.clone(),
             self.allowed_types.clone(),
             self.create_security_audit_pool_filter()?,
+            self.create_filter_list_pool_filter(list_policy_config::BLOCK_SCOPE_UPDATE)?,
         )?));
 
         self.io.write_error("<info>Updating dependencies</info>");
@@ -579,7 +615,6 @@ impl Installer {
         // solve dependencies
         let mut solver: Option<Solver> =
             Some(Solver::new(policy.clone(), pool.clone(), self.io.clone()));
-        let mut lock_transaction: LockTransaction;
         let rule_set_size;
         match solver
             .as_mut()
@@ -587,7 +622,7 @@ impl Installer {
             .solve(&request, Some(self.platform_requirement_filter.clone()))?
         {
             Ok(t) => {
-                lock_transaction = t;
+                self.lock_transaction = Some(t);
                 rule_set_size = solver.as_ref().unwrap().get_rule_set_size();
                 solver = None;
             }
@@ -633,7 +668,13 @@ impl Installer {
 
         drop(pool);
 
-        if lock_transaction.get_operations().is_empty() {
+        if self
+            .lock_transaction
+            .as_ref()
+            .unwrap()
+            .get_operations()
+            .is_empty()
+        {
             self.io.write_error("Nothing to modify in lock file");
 
             if self.minimal_update
@@ -644,13 +685,16 @@ impl Installer {
             }
         }
 
+        let mut lock_transaction = self.lock_transaction.take().unwrap();
         let exit_code = self.extract_dev_packages(
             &mut lock_transaction,
             &platform_repo,
             &aliases,
             policy.clone(),
             locked_repository.as_ref(),
-        )?;
+        );
+        self.lock_transaction = Some(lock_transaction);
+        let exit_code = exit_code?;
         if exit_code != 0 {
             return Ok(exit_code);
         }
@@ -664,11 +708,17 @@ impl Installer {
 
         let mut installs_updates: Vec<std::rc::Rc<AnyOperation>> = vec![];
         let mut uninstalls: Vec<std::rc::Rc<AnyOperation>> = vec![];
-        if !lock_transaction.get_operations().is_empty() {
+        if !self
+            .lock_transaction
+            .as_ref()
+            .unwrap()
+            .get_operations()
+            .is_empty()
+        {
             let mut install_names: Vec<BString> = vec![];
             let mut update_names: Vec<BString> = vec![];
             let mut uninstall_names: Vec<BString> = vec![];
-            for operation in lock_transaction.get_operations() {
+            for operation in self.lock_transaction.as_ref().unwrap().get_operations() {
                 if let AnyOperation::Install(io) = &**operation {
                     installs_updates.push(operation.clone());
                     install_names.push(bformat!(
@@ -770,7 +820,10 @@ impl Installer {
         }
 
         // Convert aliases (Vec<IndexMap<BString, BString>>) into Vec<IndexMap<BString, PhpMixed>>
-        let aliases_php_mixed: Vec<IndexMap<BString, PhpMixed>> = lock_transaction
+        let aliases_php_mixed: Vec<IndexMap<BString, PhpMixed>> = self
+            .lock_transaction
+            .as_ref()
+            .unwrap()
             .get_aliases(aliases.clone())
             .into_iter()
             .map(|m| {
@@ -785,8 +838,16 @@ impl Installer {
             .into_iter()
             .collect();
         let updated_lock = self.locker.set_lock_data(
-            lock_transaction.get_new_lock_packages(false, self.update_mirrors),
-            Some(lock_transaction.get_new_lock_packages(true, self.update_mirrors)),
+            self.lock_transaction
+                .as_ref()
+                .unwrap()
+                .get_new_lock_packages(false, self.update_mirrors),
+            Some(
+                self.lock_transaction
+                    .as_ref()
+                    .unwrap()
+                    .get_new_lock_packages(true, self.update_mirrors),
+            ),
             platform_reqs,
             platform_dev_reqs,
             aliases_php_mixed,
@@ -988,6 +1049,7 @@ impl Installer {
                 self.ignored_types.clone(),
                 self.allowed_types.clone(),
                 None,
+                self.create_filter_list_pool_filter(list_policy_config::BLOCK_SCOPE_INSTALL)?,
             )?));
 
             // solve dependencies
@@ -1521,13 +1583,17 @@ impl Installer {
         Some(PoolOptimizer::new(policy))
     }
 
+    fn get_policy_config(&mut self) -> anyhow::Result<&PolicyConfig> {
+        if self.policy_config.is_none() {
+            self.policy_config = Some(PolicyConfig::from_config(&self.config)?);
+        }
+
+        Ok(self.policy_config.as_ref().unwrap())
+    }
+
     fn get_audit_config(&mut self) -> anyhow::Result<&AuditConfig> {
         if self.audit_config.is_none() {
-            self.audit_config = Some(AuditConfig::from_config(
-                &self.config,
-                self.audit,
-                self.audit_format.as_bstr(),
-            )?);
+            self.audit_config = Some(AuditConfig::new(self.audit, self.audit_format.clone()));
         }
 
         Ok(self.audit_config.as_ref().unwrap())
@@ -1537,16 +1603,62 @@ impl Installer {
         &mut self,
     ) -> anyhow::Result<Option<SecurityAdvisoryPoolFilter>> {
         let update_mirrors = self.update_mirrors;
-        let audit_config = self.get_audit_config()?;
+        let io = self.io.clone();
+        let policy_config = self.get_policy_config()?;
 
-        if audit_config.block_insecure && !update_mirrors {
+        if policy_config.enabled
+            && policy_config.advisories.should_block(BStr::new("update"))
+            && !update_mirrors
+        {
             return Ok(Some(SecurityAdvisoryPoolFilter::new(
                 Auditor,
-                audit_config.clone(),
+                policy_config.clone(),
+                io,
             )));
         }
 
         Ok(None)
+    }
+
+    fn create_filter_list_pool_filter(
+        &mut self,
+        block_scope: &BStr,
+    ) -> anyhow::Result<Option<FilterListPoolFilter>> {
+        let policy_config = self.get_policy_config()?;
+
+        if !policy_config.enabled {
+            return Ok(None);
+        }
+
+        let has_update_lists = !policy_config
+            .get_active_block_filter_lists(list_policy_config::BLOCK_SCOPE_UPDATE)
+            .is_empty();
+        let has_install_lists = !policy_config
+            .get_active_block_filter_lists(list_policy_config::BLOCK_SCOPE_INSTALL)
+            .is_empty();
+
+        if block_scope == list_policy_config::BLOCK_SCOPE_INSTALL && !has_install_lists {
+            return Ok(None);
+        }
+
+        // For UPDATE scope we may also need install-scope lists for locked
+        // packages (so a malware-flagged dependency in the lock file is still
+        // blocked during a partial update / `update mirrors`).
+        if block_scope == list_policy_config::BLOCK_SCOPE_UPDATE
+            && !has_update_lists
+            && !has_install_lists
+        {
+            return Ok(None);
+        }
+
+        Ok(Some(FilterListPoolFilter::new(
+            policy_config.clone(),
+            FilterListAuditor::new(),
+            self.repository_manager.get_http_downloader(),
+            block_scope,
+            self.repository_manager.get_repositories(),
+            self.io.clone(),
+        )))
     }
 
     /// Create Installer
@@ -1662,6 +1774,13 @@ impl Installer {
     ) -> &mut Self {
         self.apcu_autoloader = apcu_autoloader;
         self.apcu_autoloader_prefix = apcu_autoloader_prefix;
+
+        self
+    }
+
+    /// Whether or not to be strict about PSR violations.
+    pub fn set_strict_psr_autoloader(&mut self, strict_psr: bool) -> &mut Self {
+        self.strict_psr_autoloader = strict_psr;
 
         self
     }
@@ -1813,6 +1932,16 @@ impl Installer {
         self
     }
 
+    /// Sets a custom PolicyConfig to override the default configuration from Config.
+    ///
+    /// Used by commands that need to alter policy at runtime (e.g. --no-blocking
+    /// disabling blocking for malware/custom lists in addition to advisories).
+    pub fn set_policy_config(&mut self, policy_config: PolicyConfig) -> &mut Self {
+        self.policy_config = Some(policy_config);
+
+        self
+    }
+
     /// Disables plugins.
     ///
     /// Call this if you want to ensure that third-party code never gets
@@ -1832,5 +1961,9 @@ impl Installer {
         self.suggested_packages_reporter = suggested_packages_reporter;
 
         self
+    }
+
+    pub fn get_lock_transaction(&self) -> Option<&LockTransaction> {
+        self.lock_transaction.as_ref()
     }
 }

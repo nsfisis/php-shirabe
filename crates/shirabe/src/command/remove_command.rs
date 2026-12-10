@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/RemoveCommand.php sha1:6fc635adbb71d96ddf7e00e7a1373b7d0045bccb
+//! ref: composer/src/Composer/Command/RemoveCommand.php sha1:2caa65f2a30d1a2d498ed9125165d5bf729df799
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -103,7 +103,12 @@ impl Command for RemoveCommand {
         InputOption::new("no-security-blocking",
         None,
         Some(InputOption::VALUE_NONE),
-        "Allows installing packages with security advisories or that are abandoned (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var).",
+        "DEPRECATED: use --no-blocking instead. Allows installing packages with security advisories or that are abandoned (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var).",
+        None).unwrap().into(),
+        InputOption::new("no-blocking",
+        None,
+        Some(InputOption::VALUE_NONE),
+        "Disables all policy blocking during this command (can also be set via the COMPOSER_NO_BLOCKING=1 env var).",
         None).unwrap().into(),
         InputOption::new("update-no-dev",
         None,
@@ -635,7 +640,10 @@ impl Command for RemoveCommand {
         install
             .set_platform_requirement_filter(self.get_platform_requirement_filter(input.clone())?);
         install.set_dry_run(dry_run);
-        install.set_audit_config(self.create_audit_config(&composer.get_config(), input)?);
+        install.set_policy_config(
+            self.create_policy_config(&composer.get_config(), Some(input.clone()))?,
+        );
+        install.set_audit_config(self.create_audit_config(input)?);
         install.set_minimal_update(minimal_changes);
 
         // if no lock is present, we do not do a partial update as

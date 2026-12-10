@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/RepositoryManager.php sha1:067aeb0c42b063e77cbf1be2049a059dec2f144c
+//! ref: composer/src/Composer/Repository/RepositoryManager.php sha1:c24908b299a8ad24b383153c5cef05ae8c5ad378
 
 use crate::config::Config;
 use crate::event_dispatcher::EventDispatcher;
@@ -226,6 +226,10 @@ impl RepositoryManager {
     pub fn get_local_repository(&self) -> RepositoryInterfaceHandle {
         self.local_repository.cloned().unwrap()
     }
+
+    pub fn get_http_downloader(&self) -> std::rc::Rc<HttpDownloader> {
+        self.http_downloader.clone()
+    }
 }
 
 // Composer's PartialComposer::setRepositoryManager() accepts any RepositoryManager subclass, so
@@ -243,6 +247,7 @@ pub trait RepositoryManagerInterface: std::fmt::Debug {
     ) -> anyhow::Result<RepositoryInterfaceHandle>;
     fn add_repository(&self, repository: RepositoryInterfaceHandle);
     fn set_local_repository(&self, repository: RepositoryInterfaceHandle);
+    fn get_http_downloader(&self) -> std::rc::Rc<HttpDownloader>;
 }
 
 impl RepositoryManagerInterface for RepositoryManager {
@@ -269,5 +274,9 @@ impl RepositoryManagerInterface for RepositoryManager {
 
     fn set_local_repository(&self, repository: RepositoryInterfaceHandle) {
         self.set_local_repository(repository);
+    }
+
+    fn get_http_downloader(&self) -> std::rc::Rc<HttpDownloader> {
+        self.get_http_downloader()
     }
 }

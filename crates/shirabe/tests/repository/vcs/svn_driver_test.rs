@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/Vcs/SvnDriverTest.php sha1:ac13898a8c50a3102bfc5b7eed5745566b61effc
+//! ref: composer/tests/Composer/Test/Repository/Vcs/SvnDriverTest.php sha1:1697f21490c67211a60851183f3bef0566722cdd
 
 use crate::http_downloader_mock::{HttpDownloaderMockGuard, get_http_downloader_mock};
 use crate::io_stub::IOStub;
@@ -126,7 +126,7 @@ fn test_wrong_credentials_in_url() {
         .catch::<RuntimeException>()
         .expect("expected RuntimeException");
     assert_eq!(
-        "Repository https://till:secret@corp.svn.local/repo could not be processed, wrong credentials provided (svn: OPTIONS of 'https://corp.svn.local/repo': authorization failed: Could not authenticate to server: rejected Basic challenge (https://corp.svn.local/))",
+        "Repository https://till:***@corp.svn.local/repo could not be processed, wrong credentials provided (svn: OPTIONS of 'https://corp.svn.local/repo': authorization failed: Could not authenticate to server: rejected Basic challenge (https://corp.svn.local/))",
         runtime.get_message()
     );
 }

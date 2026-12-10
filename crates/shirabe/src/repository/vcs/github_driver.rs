@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/GitHubDriver.php sha1:56976c58127fa021b07a4781f6204fc0810790da
+//! ref: composer/src/Composer/Repository/Vcs/GitHubDriver.php sha1:245c7408e7201b9d591184d380092fd3b0bfbb5f
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -7,7 +7,7 @@ use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
 use crate::json::{JsonEncodeOptions, JsonFile};
 use crate::repository::vcs::{GitDriver, VcsDriverBase, VcsDriverInterface};
 use crate::util::http::Response;
-use crate::util::{GitHub, HttpDownloader, ProcessExecutor, StreamContextOptions};
+use crate::util::{GitHub, HttpDownloader, ProcessExecutor, StreamContextOptions, Url};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
@@ -69,7 +69,7 @@ impl GitHubDriver {
         ) else {
             return Err(InvalidArgumentException::new(bformat!(
                 "The GitHub repository URL {} is invalid.",
-                self.inner.url.clone()
+                Url::sanitize(&self.inner.url)
             ))
             .into());
         };
@@ -897,7 +897,8 @@ impl GitHubDriver {
         if !extension_loaded("openssl") {
             io.write_error_with_verbosity(
                 bformat!(
-                    "Skipping GitHub driver for {url} because the OpenSSL PHP extension is missing."
+                    "Skipping GitHub driver for {} because the OpenSSL PHP extension is missing.",
+                    Url::sanitize(url)
                 ),
                 io_interface::VERBOSE,
             );
@@ -997,7 +998,7 @@ impl GitHubDriver {
                         {
                             git_hub_util.authorize_oauth_interactively(
                                 self.inner.origin_url.as_bstr(),
-                                Some(bformat!("Your GitHub credentials are required to fetch private repository metadata (<info>{}</info>)", self.inner.url).as_bstr()),
+                                Some(bformat!("Your GitHub credentials are required to fetch private repository metadata (<info>{}</info>)", Url::sanitize(&self.inner.url)).as_bstr()),
                             )?;
                         }
 
@@ -1033,13 +1034,13 @@ impl GitHubDriver {
                             .has_authentication(self.inner.origin_url.as_bstr())
                         {
                             if !self.inner.io.is_interactive() {
-                                self.inner.io.write_error(bformat!("<error>GitHub API limit exhausted. Failed to get metadata for the {} repository, try running in interactive mode so that you can enter your GitHub credentials to increase the API limit</error>", self.inner.url));
+                                self.inner.io.write_error(bformat!("<error>GitHub API limit exhausted. Failed to get metadata for the {} repository, try running in interactive mode so that you can enter your GitHub credentials to increase the API limit</error>", Url::sanitize(&self.inner.url)));
                                 return Ok(Err(e));
                             }
 
                             git_hub_util.authorize_oauth_interactively(
                                 self.inner.origin_url.as_bstr(),
-                                Some(bformat!("API limit exhausted. Enter your GitHub credentials to get a larger API limit (<info>{}</info>)", self.inner.url).as_bstr()),
+                                Some(bformat!("API limit exhausted. Enter your GitHub credentials to get a larger API limit (<info>{}</info>)", Url::sanitize(&self.inner.url)).as_bstr()),
                             )?;
 
                             return self.inner.get_contents(url);

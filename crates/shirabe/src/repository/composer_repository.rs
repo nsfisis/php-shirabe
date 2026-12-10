@@ -1,10 +1,14 @@
-//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:f071149e14403af3b4808b0950aa4ebc2b212654
+//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:175c57610f54c21f843d77d56a21027cad7789f5
 
 use crate::advisory::{AnySecurityAdvisory, PartialSecurityAdvisory};
 use crate::cache::Cache;
 use crate::config::Config;
 use crate::downloader::TransportException;
 use crate::event_dispatcher::EventDispatcher;
+use crate::filter_list::{
+    ComposerRepositoryFilterInformation, FilterListApiClient, FilterListEntry,
+    FilterListEntryBuilder,
+};
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::json::{JsonEncodeOptions, JsonFile};
 use crate::package::loader::{ArrayLoader, VersionFields};
@@ -13,10 +17,11 @@ use crate::package::{BasePackageHandle, Mirror, PackageInterfaceHandle, base_pac
 use crate::plugin::{
     FileDownloadContext, PluginEvents, PostFileDownloadEvent, PreFileDownloadEvent,
 };
+use crate::policy::{ArrayKey, array_entries};
 use crate::repository::{
     AbandonedInfo, AdvisoryProviderInterface, ArrayRepository, ConfigurableRepositoryInterface,
-    FindPackageConstraint, LoadPackagesResult, PlatformRepository, ProviderInfo,
-    RepositoryInterface, RepositoryInterfaceHandle, RepositoryInterfaceWeakHandle,
+    FilterListProviderInterface, FindPackageConstraint, LoadPackagesResult, PlatformRepository,
+    ProviderInfo, RepositoryInterface, RepositoryInterfaceHandle, RepositoryInterfaceWeakHandle,
     RepositorySecurityException, SEARCH_FULLTEXT, SEARCH_VENDOR, SearchResult,
     SecurityAdvisoryResult,
 };
@@ -48,6 +53,15 @@ pub enum RootData {
 pub struct SecurityAdvisoryConfig {
     pub metadata: bool,
     pub api_url: Option<BString>,
+}
+
+/// PHP's `false|array<string, false>` per-repo user filter config.
+#[derive(Debug, Clone)]
+enum UserFilterConfig {
+    /// `false`: every advertised list from this repo is disabled.
+    Disabled,
+    /// The advertised lists set to `false` to opt out of them.
+    Skipped(Vec<BString>),
 }
 
 #[derive(Debug, Clone)]
@@ -106,6 +120,11 @@ pub struct ComposerRepository {
         PhpProp<Option<std::rc::Rc<IndexMap<BString, Vec<IndexMap<BString, PhpMixed>>>>>>,
     displayed_warning_about_non_matching_package_index: PhpProp<bool>,
     security_advisory_config: PhpProp<Option<SecurityAdvisoryConfig>>,
+    filter_config: PhpProp<Option<ComposerRepositoryFilterInformation>>,
+    /// Per-repo user filter config from the composer.json:
+    /// - `false` disables every advertised list from this repo entirely.
+    /// - An array names advertised lists set to `false` to opt out of them.
+    user_filter_config: UserFilterConfig,
     /// list of package names which are fresh and can be loaded from the cache directly in case loadPackage is called several times
     /// useful for v2 metadata repositories with lazy providers
     fresh_metadata_urls: PhpProp<std::rc::Rc<IndexMap<BString, bool>>>,
@@ -113,6 +132,8 @@ pub struct ComposerRepository {
     /// useful for v2 metadata repositories with lazy providers
     packages_not_found_cache: PhpProp<std::rc::Rc<IndexMap<BString, bool>>>,
     version_parser: VersionParser,
+    filter_api_client: PhpProp<Option<std::rc::Rc<FilterListApiClient>>>,
+    filter_entry_builder: PhpProp<Option<std::rc::Rc<FilterListEntryBuilder>>>,
 }
 
 #[derive(Debug)]
@@ -278,7 +299,8 @@ impl ComposerRepository {
             .is_some_and(|scheme| !scheme.is_empty());
         if url_bits.is_none() || !scheme_present {
             return Err(UnexpectedValueException::new(bformat!(
-                "Invalid url given for Composer repository: {current_url}"
+                "Invalid url given for Composer repository: {}",
+                Url::sanitize(&current_url)
             ))
             .into());
         }
@@ -334,6 +356,7 @@ impl ComposerRepository {
         let loader = ArrayLoader::new(Some(version_parser.clone()), true);
 
         let r#loop = std::rc::Rc::new(Loop::new(http_downloader.clone(), None));
+        let user_filter_config = Self::parse_user_filter_config(repo_config.get(B("filter")))?;
 
         let this = Self {
             inner: inner?,
@@ -368,13 +391,65 @@ impl ComposerRepository {
             partial_packages_by_name: PhpProp::new(None),
             displayed_warning_about_non_matching_package_index: PhpProp::new(false),
             security_advisory_config: PhpProp::new(None),
+            filter_config: PhpProp::new(None),
+            user_filter_config,
             fresh_metadata_urls: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
             packages_not_found_cache: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
             version_parser,
+            filter_api_client: PhpProp::new(None),
+            filter_entry_builder: PhpProp::new(None),
         };
         this.cache
             .update(|cache| cache.set_read_only(config.get_bool("cache-read-only")));
         Ok(this)
+    }
+
+    /// `$rawFilter`: the `filter` value from the user's repo config.
+    fn parse_user_filter_config(raw_filter: Option<&PhpMixed>) -> anyhow::Result<UserFilterConfig> {
+        let raw_filter = raw_filter.unwrap_or(&PhpMixed::Null);
+        if matches!(raw_filter, PhpMixed::Bool(false)) {
+            return Ok(UserFilterConfig::Disabled);
+        }
+
+        if matches!(raw_filter, PhpMixed::Null | PhpMixed::Bool(true)) {
+            return Ok(UserFilterConfig::Skipped(Vec::new()));
+        }
+
+        let Some(entries) = array_entries(raw_filter) else {
+            return Err(UnexpectedValueException::new(BString::from(
+                "Repository \"filter\" must be a boolean or an object mapping advertised list names to false.",
+            ))
+            .into());
+        };
+
+        let mut parsed = Vec::new();
+        for (list_name, value) in entries {
+            let list_name = match list_name {
+                ArrayKey::String(list_name) if !list_name.is_empty() => list_name,
+                _ => {
+                    return Err(UnexpectedValueException::new(BString::from(
+                        "Repository \"filter\" keys must be non-empty list-name strings.",
+                    ))
+                    .into());
+                }
+            };
+            if matches!(value, PhpMixed::Bool(true)) {
+                continue;
+            }
+
+            if !matches!(value, PhpMixed::Bool(false)) {
+                return Err(UnexpectedValueException::new(bformat!(
+                    "Repository \"filter\" entry for \"{}\" must be a boolean; got {}.",
+                    list_name,
+                    var_export(value, true)
+                ))
+                .into());
+            }
+
+            parsed.push(list_name.to_owned());
+        }
+
+        Ok(UserFilterConfig::Skipped(parsed))
     }
 
     pub fn get_repo_name(&self) -> BString {
@@ -1117,6 +1192,292 @@ impl ComposerRepository {
         })
     }
 
+    pub fn has_filter(&self) -> anyhow::Result<bool> {
+        if matches!(self.user_filter_config, UserFilterConfig::Disabled) {
+            return Ok(false);
+        }
+
+        self.load_root_server_file(Some(600))?;
+
+        Ok(self
+            .filter_config
+            .cloned()
+            .is_some_and(|filter_config| filter_config.metadata))
+    }
+
+    pub fn get_filter(
+        &self,
+        package_constraint_map: &IndexMap<BString, AnyConstraint>,
+        configured_lists: &[BString],
+    ) -> anyhow::Result<IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>>> {
+        self.load_root_server_file(Some(600))?;
+        let mut package_constraint_map = package_constraint_map.clone();
+
+        // respect available-package-patterns / available-packages directives from the repo
+        if self.has_available_package_list.cloned() {
+            let names: Vec<BString> = package_constraint_map.keys().cloned().collect();
+            for name in names {
+                if !self.lazy_providers_repo_contains(strtolower(&name).as_bstr())? {
+                    package_constraint_map.shift_remove(&name);
+                }
+            }
+        }
+
+        let filter_config = self.filter_config.cloned();
+
+        // api-url returns the matched filter entries directly: skip the summary + per-package
+        // metadata path entirely. As with summary-url below, fall through to the cached metadata
+        // path if package metadata was already pulled in this run.
+        if let Some(api_url) = filter_config.as_ref().and_then(|c| c.api_url.as_ref())
+            && self.fresh_metadata_urls.cloned().is_empty()
+        {
+            let response = self.get_filter_api_client().post_purls(
+                api_url.as_ref(),
+                &package_constraint_map,
+                configured_lists,
+            )?;
+            let decoded = response.decode_json()?;
+            let filter = match decoded.get("filter") {
+                Some(filter @ (PhpMixed::List(_) | PhpMixed::Array(_))) => filter,
+                _ => {
+                    return Err(TransportException::new(
+                        bformat!(
+                            "Filter api-url {} returned an unexpected response for {}",
+                            api_url,
+                            self.get_repo_name()
+                        ),
+                        0,
+                    )
+                    .into());
+                }
+            };
+
+            return self
+                .get_filter_entry_builder()
+                .build(filter, &package_constraint_map, None);
+        }
+
+        // skip the summary fetch if we already pulled package metadata in this run; per-package
+        // calls below will short-circuit on the cache, so the summary would be wasted work.
+        if filter_config
+            .as_ref()
+            .is_some_and(|c| c.summary_url.is_some())
+            && self.fresh_metadata_urls.cloned().is_empty()
+        {
+            let summary = self.load_filter_summary()?;
+
+            let mut candidates: IndexMap<BString, bool> = IndexMap::new();
+            for list_name in configured_lists {
+                let Some(list_summary) = summary.get(list_name) else {
+                    continue;
+                };
+
+                for (package_name, summary_constraint) in list_summary {
+                    let Some(package_constraint) = package_constraint_map.get(package_name) else {
+                        continue;
+                    };
+
+                    if !matches!(package_constraint, AnyConstraint::MatchAll(_))
+                        && !self
+                            .version_parser
+                            .parse_constraints(summary_constraint)?
+                            .matches(package_constraint)
+                    {
+                        continue;
+                    }
+
+                    candidates.insert(package_name.clone(), true);
+                }
+            }
+            package_constraint_map.retain(|name, _| candidates.contains_key(name));
+        }
+
+        let entry_builder = self.get_filter_entry_builder();
+        let names: Vec<BString> = package_constraint_map
+            .keys()
+            .map(strtolower)
+            // skip platform packages, root package and composer-plugin-api
+            .filter(|name| !PlatformRepository::is_platform_package(name) && name != "__root__")
+            .collect();
+
+        // TODO(async): `PoolBuilder` and `FilterListProviderSet` reach this through the synchronous
+        // `FilterListProviderInterface`, so the fan-out is driven from a bridge here rather than
+        // awaited by the caller (see util/sync_executor.rs).
+        let this: &ComposerRepository = self;
+        let specs: Vec<anyhow::Result<PhpMixed>> = sync_executor::block_on(async {
+            let downloads: futures::stream::FuturesOrdered<_> = names
+                .iter()
+                .map(|name| async move {
+                    this.start_cached_async_download(name.as_bstr(), Some(name.as_bstr()))
+                        .await
+                })
+                .collect();
+            downloads.collect().await
+        });
+
+        let mut filter: IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>> = IndexMap::new();
+        for (name, spec) in names.iter().zip(specs) {
+            // [$response] = $spec;
+            let response = match spec? {
+                PhpMixed::List(mut l) if !l.is_empty() => l.remove(0),
+                _ => PhpMixed::Null,
+            };
+
+            let response_filter = match response.get("filter") {
+                Some(response_filter @ (PhpMixed::List(_) | PhpMixed::Array(_))) => response_filter,
+                _ => continue,
+            };
+
+            for (list_name, entries) in entry_builder.build(
+                response_filter,
+                &package_constraint_map,
+                Some(name.as_bstr()),
+            )? {
+                filter.entry(list_name).or_default().extend(entries);
+            }
+        }
+
+        Ok(filter)
+    }
+
+    fn get_filter_api_client(&self) -> std::rc::Rc<FilterListApiClient> {
+        if let Some(filter_api_client) = self.filter_api_client.cloned() {
+            return filter_api_client;
+        }
+
+        let filter_api_client =
+            std::rc::Rc::new(FilterListApiClient::new(self.http_downloader.clone()));
+        self.filter_api_client.set(Some(filter_api_client.clone()));
+
+        filter_api_client
+    }
+
+    fn get_filter_entry_builder(&self) -> std::rc::Rc<FilterListEntryBuilder> {
+        if let Some(filter_entry_builder) = self.filter_entry_builder.cloned() {
+            return filter_entry_builder;
+        }
+
+        let filter_entry_builder = std::rc::Rc::new(FilterListEntryBuilder::new(Some(
+            self.version_parser.clone(),
+        )));
+        self.filter_entry_builder
+            .set(Some(filter_entry_builder.clone()));
+
+        filter_entry_builder
+    }
+
+    /// Returns list name → package name → constraint
+    fn load_filter_summary(&self) -> anyhow::Result<IndexMap<BString, IndexMap<BString, BString>>> {
+        let Some(summary_url) = self
+            .filter_config
+            .cloned()
+            .and_then(|filter_config| filter_config.summary_url)
+        else {
+            return Ok(IndexMap::new());
+        };
+
+        let cache_key = "filter-summary.json";
+        let mut contents: Option<PhpMixed> = None;
+        let mut last_modified: Option<BString> = None;
+        if let Some(cached) = self.cache.update(|cache| cache.read(cache_key)) {
+            let cached = json_decode_assoc(&cached)?;
+            if matches!(cached, PhpMixed::List(_) | PhpMixed::Array(_)) {
+                last_modified = cached
+                    .get("last-modified")
+                    .and_then(|v| v.as_string())
+                    .map(BString::from);
+                contents = Some(cached);
+            }
+        }
+
+        let response = sync_executor::block_on(self.async_fetch_file(
+            summary_url.as_bstr(),
+            BStr::new(cache_key),
+            last_modified.as_ref().map(|l| l.as_bstr()),
+        ))?;
+        let data = if response.as_bool() == Some(true) {
+            contents.unwrap_or(PhpMixed::Null)
+        } else {
+            response
+        };
+
+        let data_filter = match data.get("filter") {
+            Some(data_filter @ (PhpMixed::List(_) | PhpMixed::Array(_))) => data_filter,
+            _ => {
+                return Err(TransportException::new(
+                    bformat!(
+                        "Filter summary URL {} returned 404 for {}",
+                        summary_url,
+                        self.get_repo_name()
+                    ),
+                    404,
+                )
+                .into());
+            }
+        };
+
+        let mut summary: IndexMap<BString, IndexMap<BString, BString>> = IndexMap::new();
+        for (list_name, packages) in
+            array_entries(data_filter).expect("the filter key holds an array")
+        {
+            let (ArrayKey::String(list_name), Some(packages)) =
+                (&list_name, array_entries(packages))
+            else {
+                let list_name = match list_name {
+                    ArrayKey::String(list_name) => list_name.to_owned(),
+                    ArrayKey::Int(_) => BString::default(),
+                };
+                return Err(UnexpectedValueException::new(bformat!(
+                    "Invalid filter summary received from {}: list \"{}\" must map to an object of package => constraint",
+                    self.get_repo_name(),
+                    list_name
+                ))
+                .into());
+            };
+
+            for (package_name, constraint_string) in packages {
+                let (ArrayKey::String(package_name), PhpMixed::String(constraint_string)) =
+                    (package_name, constraint_string)
+                else {
+                    return Err(UnexpectedValueException::new(bformat!(
+                        "Invalid filter summary received from {}: list \"{}\" entries must be strings",
+                        self.get_repo_name(),
+                        list_name
+                    ))
+                    .into());
+                };
+                summary
+                    .entry(BString::from(*list_name))
+                    .or_default()
+                    .insert(strtolower(package_name), constraint_string.clone());
+            }
+        }
+
+        Ok(summary)
+    }
+
+    pub fn get_filter_lists(&self) -> anyhow::Result<Vec<BString>> {
+        let UserFilterConfig::Skipped(skipped) = &self.user_filter_config else {
+            return Ok(Vec::new());
+        };
+
+        self.load_root_server_file(Some(600))?;
+
+        let Some(filter_config) = self.filter_config.cloned() else {
+            return Ok(Vec::new());
+        };
+
+        if skipped.is_empty() {
+            return Ok(filter_config.lists);
+        }
+
+        Ok(filter_config
+            .lists
+            .into_iter()
+            .filter(|list_name| !skipped.contains(list_name))
+            .collect())
+    }
+
     pub fn get_providers(
         &self,
         package_name: &BStr,
@@ -1681,6 +2042,14 @@ impl ComposerRepository {
         self.providers_url.set(Some(providers_url.into()));
     }
 
+    /// For testing only. Sets the private `freshMetadataUrls` property, mirroring the
+    /// `ReflectionProperty` write in
+    /// `ComposerRepositoryTest::testGetFilterSkipsApiUrlWhenMetadataAlreadyFetched`.
+    pub fn __set_fresh_metadata_urls(&self, fresh_metadata_urls: IndexMap<BString, bool>) {
+        self.fresh_metadata_urls
+            .set(std::rc::Rc::new(fresh_metadata_urls));
+    }
+
     #[tracing::instrument(skip_all)]
     fn load_async_packages(
         &self,
@@ -1990,7 +2359,10 @@ impl ComposerRepository {
             .and_then(|v| v.as_array())
             .is_some_and(|a| a.contains_key(&package_name));
         let has_advisories = response_arr.is_some_and(|a| a.contains_key(B("security-advisories")));
-        if !has_pkg && !has_advisories {
+        let has_filter = response_arr
+            .and_then(|a| a.get(B("filter")))
+            .is_some_and(|v| !v.is_null());
+        if !has_pkg && !has_advisories && !has_filter {
             return Ok(PhpMixed::List(vec![
                 PhpMixed::Null,
                 PhpMixed::string(packages_source),
@@ -2103,7 +2475,7 @@ impl ComposerRepository {
         if !extension_loaded("openssl") && self.url.cloned().starts_with(b"https") {
             return Err(RuntimeException::new(bformat!(
                 "You must enable the openssl extension in your php.ini to load information from {}",
-                self.url.cloned()
+                Url::sanitize(self.url.cloned())
             ))
             .into());
         }
@@ -2361,6 +2733,14 @@ impl ComposerRepository {
                 if api_url.is_none() && !self.has_available_package_list.cloned() {
                     return Err(UnexpectedValueException::new(bformat!("Invalid security advisory configuration on {}: If the repository does not provide a security-advisories.api-url then available-packages or available-package-patterns are required to be provided for performance reason.", self.get_repo_name())).into());
                 }
+            }
+
+            if let Some(filter @ (PhpMixed::List(_) | PhpMixed::Array(_))) = data.get(B("filter")) {
+                let filter_config = ComposerRepositoryFilterInformation::from_data(
+                    filter,
+                    Some(&|url: &BStr| self.canonicalize_url(url)),
+                )?;
+                self.filter_config.set(Some(filter_config));
             }
         }
 
@@ -2881,7 +3261,7 @@ impl ComposerRepository {
                         && let Some(contents) = self.cache.update(|cache| cache.read(ck))
                     {
                         if !self.degraded_mode.cloned() {
-                            self.io.write_error(bformat!("<warning>{} could not be fully loaded ({}), package information was loaded from the local cache and may be out of date</warning>", self.url.cloned(), error_message(&e)));
+                            self.io.write_error(bformat!("<warning>{} could not be fully loaded ({}), package information was loaded from the local cache and may be out of date</warning>", Url::sanitize(self.url.cloned()), error_message(&e)));
                         }
                         self.degraded_mode.set(true);
                         let parsed = JsonFile::parse_json(
@@ -3016,7 +3396,7 @@ impl ComposerRepository {
                 }
 
                 if !self.degraded_mode.cloned() {
-                    self.io.write_error(bformat!("<warning>{} could not be fully loaded ({}), package information was loaded from the local cache and may be out of date</warning>", self.url.cloned(), error_message(&e)));
+                    self.io.write_error(bformat!("<warning>{} could not be fully loaded ({}), package information was loaded from the local cache and may be out of date</warning>", Url::sanitize(self.url.cloned()), error_message(&e)));
                 }
                 self.degraded_mode.set(true);
 
@@ -3192,7 +3572,7 @@ impl ComposerRepository {
         }
 
         if !self.degraded_mode.cloned() {
-            self.io.write_error(bformat!("<warning>{} could not be fully loaded ({}), package information was loaded from the local cache and may be out of date</warning>", self.url.cloned(), error_message(&e)));
+            self.io.write_error(bformat!("<warning>{} could not be fully loaded ({}), package information was loaded from the local cache and may be out of date</warning>", Url::sanitize(self.url.cloned()), error_message(&e)));
         }
         self.degraded_mode.set(true);
 
@@ -3606,12 +3986,34 @@ impl RepositoryInterface for ComposerRepository {
         Some(self)
     }
 
+    fn as_filter_list_provider(&self) -> Option<&dyn FilterListProviderInterface> {
+        Some(self)
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
 
     fn set_self_handle(&self, weak: RepositoryInterfaceWeakHandle) {
         ComposerRepository::set_self_handle(self, weak);
+    }
+}
+
+impl FilterListProviderInterface for ComposerRepository {
+    fn has_filter(&self) -> anyhow::Result<bool> {
+        ComposerRepository::has_filter(self)
+    }
+
+    fn get_filter(
+        &self,
+        package_constraint_map: &IndexMap<BString, AnyConstraint>,
+        configured_lists: &[BString],
+    ) -> anyhow::Result<IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>>> {
+        ComposerRepository::get_filter(self, package_constraint_map, configured_lists)
+    }
+
+    fn get_filter_lists(&self) -> anyhow::Result<Vec<BString>> {
+        ComposerRepository::get_filter_lists(self)
     }
 }
 

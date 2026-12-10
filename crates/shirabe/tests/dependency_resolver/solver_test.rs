@@ -1,12 +1,14 @@
-//! ref: composer/tests/Composer/Test/DependencyResolver/SolverTest.php sha1:610482ab53412620c19a0c0dc15f4ed1023fd1b9
+//! ref: composer/tests/Composer/Test/DependencyResolver/SolverTest.php sha1:3b79d9cf861a1c20cf162a25a40aba162e48cfae
 
 use crate::test_case::{get_alias_package, get_package, get_version_constraint};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::dependency_resolver::operation::AnyOperation;
 use shirabe::dependency_resolver::{
-    DefaultPolicy, PolicyInterface, Pool, Request, SolverProblemsException,
+    DefaultPolicy, PolicyInterface, Pool, RULE_LOCKED_FILTER_LIST_REMOVED, ReasonData, Request,
+    SolverProblemsException,
 };
+use shirabe::filter_list::FilterListEntry;
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::package::{Link, PackageInterfaceHandle};
 use shirabe::repository::{
@@ -121,7 +123,16 @@ fn check_solver_result_repo_set(
     // createSolver()
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
     let pool = repo_set
-        .create_pool(&mut request, io.clone(), None, None, vec![], None, None)
+        .create_pool(
+            &mut request,
+            io.clone(),
+            None,
+            None,
+            vec![],
+            None,
+            None,
+            None,
+        )
         .unwrap();
     let policy: std::rc::Rc<dyn PolicyInterface> =
         std::rc::Rc::new(DefaultPolicy::new(false, false, None));
@@ -215,7 +226,16 @@ fn solve_expecting_problems(
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
     let pool = std::rc::Rc::new(std::cell::RefCell::new(
         repo_set
-            .create_pool(&mut request, io.clone(), None, None, vec![], None, None)
+            .create_pool(
+                &mut request,
+                io.clone(),
+                None,
+                None,
+                vec![],
+                None,
+                None,
+                None,
+            )
             .unwrap(),
     ));
     let policy: std::rc::Rc<dyn PolicyInterface> =
@@ -2609,7 +2629,16 @@ fn test_learn_positive_literal() {
 
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
     let pool = repo_set
-        .create_pool(&mut request, io.clone(), None, None, vec![], None, None)
+        .create_pool(
+            &mut request,
+            io.clone(),
+            None,
+            None,
+            vec![],
+            None,
+            None,
+            None,
+        )
         .unwrap();
     let policy: std::rc::Rc<dyn PolicyInterface> =
         std::rc::Rc::new(DefaultPolicy::new(false, false, None));
@@ -2659,4 +2688,66 @@ fn test_learn_positive_literal() {
     // verify that the code path leading to a negative literal resulting in a positive learned
     // literal is actually executed
     assert!(solver.test_flag_learned_positive_literal);
+}
+
+#[test]
+fn test_solve_surfaces_filter_list_removed_locked_packages_as_problems() {
+    let fixtures = set_up();
+    let package = get_package("vendor/malware", "1.0.0");
+    let pool = Pool::new(
+        vec![],
+        vec![],
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::from([(
+            BString::from("vendor/malware"),
+            IndexMap::from([(
+                BString::from("1.0.0.0"),
+                vec![std::rc::Rc::new(FilterListEntry::new(
+                    BString::from("vendor/malware"),
+                    MatchAllConstraint::new(None).into(),
+                    BString::from("malware"),
+                    None,
+                    None,
+                    None,
+                    None,
+                ))],
+            )]),
+        )]),
+    );
+
+    let mut request = Request::new(Some(fixtures.repo_locked.clone()));
+    request.fix_package(package.clone());
+    request.lock_package(package.clone());
+
+    let policy: std::rc::Rc<dyn PolicyInterface> = std::rc::Rc::new(fixtures.policy);
+    let mut solver = shirabe::dependency_resolver::solver::Solver::new(
+        policy,
+        std::rc::Rc::new(std::cell::RefCell::new(pool)),
+        std::rc::Rc::new(NullIO::new()),
+    );
+
+    match solver.solve(&request, None).unwrap() {
+        Ok(_) => panic!("Expected SolverProblemsException for filter-list-removed package"),
+        Err(e) => {
+            let problems = e.get_problems();
+            assert_eq!(1, problems.len());
+            let reasons = problems[0].get_reasons();
+            assert!(!reasons.is_empty());
+            let first_section = reasons.values().next().unwrap();
+            assert!(!first_section.is_empty());
+            let rule = first_section[0].borrow();
+            assert_eq!(RULE_LOCKED_FILTER_LIST_REMOVED, rule.get_reason());
+            match rule.get_reason_data() {
+                ReasonData::Fixed {
+                    package: reason_package,
+                } => {
+                    assert!(reason_package.ptr_eq(&package))
+                }
+                other => panic!("unexpected reason data: {other:?}"),
+            }
+        }
+    }
 }

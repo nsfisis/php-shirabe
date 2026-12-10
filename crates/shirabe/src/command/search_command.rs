@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/SearchCommand.php sha1:d7a378817f3a2321c5ca4564477de847bb902f13
+//! ref: composer/src/Composer/Command/SearchCommand.php sha1:4cf9bc20af8c3772f000608e083191056ac5991f
 
 use crate::command::{
     BaseCommand, BaseCommandData, base_command_complete, base_command_initialize,
@@ -10,8 +10,8 @@ use crate::io::IOInterfaceWrite;
 use crate::json::JsonFile;
 use crate::plugin::{CommandEvent, PluginEvents};
 use crate::repository::{
-    AbandonedInfo, CompositeRepository, PlatformRepository, RepositoryInterface,
-    RepositoryInterfaceHandle, repository_interface,
+    AbandonedInfo, CompositeRepository, PlatformRepository, RepositoryInterfaceHandle,
+    repository_interface,
 };
 use bstr::BString;
 use indexmap::IndexMap;
@@ -232,7 +232,7 @@ impl Command for SearchCommand {
             query = preg_quote(&query, None);
         }
 
-        let results = repos.search(query, mode, r#type)?;
+        let results = repos.search4(query, mode, r#type, Some(&*io))?;
 
         if !results.is_empty() && format == "text" {
             let width = self.get_terminal_width();

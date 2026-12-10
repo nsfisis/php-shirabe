@@ -573,7 +573,16 @@ fn run_test_pool_builder(
     }
 
     let pool = repository_set
-        .create_pool(&mut request, io.clone(), None, None, vec![], None, None)
+        .create_pool(
+            &mut request,
+            io.clone(),
+            None,
+            None,
+            vec![],
+            None,
+            None,
+            None,
+        )
         .unwrap();
 
     let mut result = get_package_result_set(&pool, &package_ids);

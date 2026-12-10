@@ -29,6 +29,7 @@ class ConsoleIO extends BaseIO
         $pattern = $allowNewlines ? "{{$escapePattern}|[\x01-\x09\x0B\x0C\x0E-\x1A]|\r(?!\n)}u" : "{{$escapePattern}|[\x01-\x1A]}u";
         if (is_string($messages)) {
             $messages = self::ensureValidUtf8($messages);
+
             return Preg::replace($pattern, '', $messages);
         }
 
@@ -69,6 +70,11 @@ class ConsoleIO extends BaseIO
     public function enableDebugging(float $startTime)
     {
         return \Shirabe\RpcRuntime::callRust($this->__entityId, 'enableDebugging', [$startTime]);
+    }
+
+    public function enableTimestamps(string $format = DATE_RFC3339_EXTENDED)
+    {
+        return \Shirabe\RpcRuntime::callRust($this->__entityId, 'enableTimestamps', [$format]);
     }
 
     public function getProgressBar(int $max = 0)

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/RuleWatchGraph.php sha1:41787892024bd13e2d241fc17b03e85bbfa75468
+//! ref: composer/src/Composer/DependencyResolver/RuleWatchGraph.php sha1:93ae0db68a502d8b4bd251c963b150831b1014ff
 
 use crate::dependency_resolver::{Decisions, Rule, RuleWatchChain, RuleWatchNode};
 use indexmap::IndexMap;
@@ -78,18 +78,14 @@ impl RuleWatchGraph {
                 {
                     let rule_literals: Vec<i64> = node.borrow().get_rule().borrow().get_literals();
 
-                    let alternative_literals: Vec<i64> = rule_literals
-                        .into_iter()
-                        .filter(|&rule_literal| {
-                            literal != rule_literal
-                                && other_watch != rule_literal
-                                && !decisions.conflict(rule_literal)
-                        })
-                        .collect();
+                    let alternative_literal = rule_literals.into_iter().find(|&rule_literal| {
+                        rule_literal != literal
+                            && rule_literal != other_watch
+                            && !decisions.conflict(rule_literal)
+                    });
 
-                    if !alternative_literals.is_empty() {
-                        let first_alternative = alternative_literals[0];
-                        self.move_watch(literal, first_alternative, node);
+                    if let Some(alternative_literal) = alternative_literal {
+                        self.move_watch(literal, alternative_literal, node);
                         continue;
                     }
 

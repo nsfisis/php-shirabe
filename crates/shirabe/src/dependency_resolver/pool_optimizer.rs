@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/PoolOptimizer.php sha1:12cd78f3f433fa4ff1891edf6cb0f58d5d9892b3
+//! ref: composer/src/Composer/DependencyResolver/PoolOptimizer.php sha1:227e981be7368e2cac50148d3c1edc60eb590fab
 
 use crate::dependency_resolver::{PolicyInterface, Pool, Request};
 use crate::package::version::VersionParser;
@@ -19,12 +19,6 @@ pub struct PoolOptimizer {
     packages_to_remove: IndexMap<i64, bool>,
     aliases_per_package: IndexMap<i64, Vec<BasePackageHandle>>,
     removed_versions_by_package: IndexMap<BString, IndexMap<BString, BString>>,
-}
-
-#[derive(Debug, Clone)]
-struct IdenticalDefinitionPointers {
-    group_hash: BString,
-    dependency_hash: BString,
 }
 
 impl PoolOptimizer {
@@ -185,6 +179,7 @@ impl PoolOptimizer {
             self.removed_versions_by_package.clone(),
             pool.get_all_security_removed_package_versions().clone(),
             pool.get_all_abandoned_removed_package_versions().clone(),
+            pool.get_all_filter_list_removed_package_versions().clone(),
         )
     }
 
@@ -196,11 +191,7 @@ impl PoolOptimizer {
     ) -> anyhow::Result<()> {
         let mut identical_definitions_per_package: IndexMap<
             BString,
-            IndexMap<BString, IndexMap<BString, Vec<BasePackageHandle>>>,
-        > = IndexMap::new();
-        let mut package_identical_definition_lookup: IndexMap<
-            i64,
-            IndexMap<BString, IdenticalDefinitionPointers>,
+            IndexMap<BString, IndexMap<BString, Vec<i64>>>,
         > = IndexMap::new();
 
         for package in pool.get_packages() {
@@ -280,56 +271,40 @@ impl PoolOptimizer {
                     identical_definitions_per_package
                         .entry(BString::from(&package_name.clone()[..]))
                         .or_default()
-                        .entry(group_hash.clone())
+                        .entry(group_hash)
                         .or_default()
                         .entry(dependency_hash.clone())
                         .or_default()
-                        .push(package.clone());
-                    package_identical_definition_lookup
-                        .entry(package.id())
-                        .or_default()
-                        .insert(
-                            BString::from(&package_name.clone()[..]),
-                            IdenticalDefinitionPointers {
-                                group_hash,
-                                dependency_hash: dependency_hash.clone(),
-                            },
-                        );
+                        .push(package.id());
                 }
             }
         }
 
-        // PHP: foreach ($identicalDefinitionsPerPackage as $constraintGroups)
-        let identical_clone = identical_definitions_per_package.clone();
-        for (_, constraint_groups) in identical_clone.iter() {
+        for (package_name, constraint_groups) in identical_definitions_per_package.iter() {
             for (_, constraint_group) in constraint_groups.iter() {
-                for (_, packages) in constraint_group.iter() {
+                for (_, package_ids) in constraint_group.iter() {
                     // Only one package in this constraint group has the same requirements, we're not allowed to remove that package
-                    if 1 == packages.len() {
-                        self.keep_package(
-                            packages[0].clone(),
-                            &identical_definitions_per_package,
-                            &package_identical_definition_lookup,
+                    if 1 == package_ids.len() {
+                        self.keep_package_in_group(
+                            pool.package_by_id(package_ids[0]),
+                            pool,
+                            package_name.as_bstr(),
+                            package_ids,
                         );
                         continue;
                     }
 
                     // Otherwise we find out which one is the preferred package in this constraint group which is
                     // then not allowed to be removed either
-                    let mut literals: Vec<i64> = vec![];
-
-                    for package in packages {
-                        literals.push(package.id());
-                    }
-
                     for preferred_literal in
                         self.policy
-                            .select_preferred_packages(pool, literals.clone(), None)?
+                            .select_preferred_packages(pool, package_ids.clone(), None)?
                     {
-                        self.keep_package(
+                        self.keep_package_in_group(
                             pool.literal_to_package(preferred_literal),
-                            &identical_definitions_per_package,
-                            &package_identical_definition_lookup,
+                            pool,
+                            package_name.as_bstr(),
+                            package_ids,
                         );
                     }
                 }
@@ -403,115 +378,88 @@ impl PoolOptimizer {
         self.packages_to_remove.insert(id, true);
     }
 
-    fn keep_package(
+    fn keep_package_in_group(
         &mut self,
         package: BasePackageHandle,
-        identical_definitions_per_package: &IndexMap<
-            BString,
-            IndexMap<BString, IndexMap<BString, Vec<BasePackageHandle>>>,
-        >,
-        package_identical_definition_lookup: &IndexMap<
-            i64,
-            IndexMap<BString, IdenticalDefinitionPointers>,
-        >,
+        pool: &Pool,
+        package_name: &BStr,
+        package_ids: &[i64],
     ) {
-        // Already marked to keep
+        let mut versions: IndexMap<BString, BString> = IndexMap::new();
+        for package_id in package_ids {
+            let mut group_package = pool.package_by_id(*package_id);
+            if let Some(alias_pkg) = group_package.as_alias()
+                && alias_pkg.get_pretty_version() == VersionParser::DEFAULT_BRANCH_ALIAS
+            {
+                group_package = alias_pkg.get_alias_of().into();
+            }
+            versions.insert(
+                BString::from(&group_package.get_version()[..]),
+                BString::from(&group_package.get_pretty_version()[..]),
+            );
+        }
+
+        // Always record versions even if already kept — the package may appear in
+        // groups for multiple names (own name + replacement names)
+        self.record_removed_versions_for_package(&package, package_name, &versions);
+
+        // Already marked to keep — version recording done, skip unmarking/alias handling
         if !self.packages_to_remove.contains_key(&package.id()) {
             return;
         }
 
-        self.packages_to_remove.shift_remove(&package.id());
+        self.unmark_package_for_removal(&package);
 
         if let Some(alias_pkg) = package.as_alias() {
-            // recursing here so aliasesPerPackage for the aliasOf can be checked
-            // and all its aliases marked to be kept as well
-            let aliased: BasePackageHandle = alias_pkg.get_alias_of().into();
-            self.keep_package(
-                aliased,
-                identical_definitions_per_package,
-                package_identical_definition_lookup,
-            );
-        }
+            let alias_of: BasePackageHandle = alias_pkg.get_alias_of().into();
+            self.unmark_package_for_removal(&alias_of);
+            self.record_removed_versions_for_package(&alias_of, package_name, &versions);
 
-        // record all the versions of the package group so we can list them later in Problem output
-        for name in package.get_names(false) {
-            if let Some(per_name) = package_identical_definition_lookup.get(&package.id())
-                && let Some(package_group_pointers) = per_name.get(&name)
-            {
-                let package_group = identical_definitions_per_package
-                    .get(&name)
-                    .and_then(|m| m.get(&package_group_pointers.group_hash))
-                    .and_then(|m| m.get(&package_group_pointers.dependency_hash));
-                if let Some(package_group) = package_group {
-                    for pkg in package_group {
-                        let pkg: BasePackageHandle = if let Some(alias_pkg) = pkg.as_alias() {
-                            if alias_pkg.get_pretty_version() == VersionParser::DEFAULT_BRANCH_ALIAS
-                            {
-                                alias_pkg.get_alias_of().into()
-                            } else {
-                                pkg.clone()
-                            }
-                        } else {
-                            pkg.clone()
-                        };
-                        self.removed_versions_by_package
-                            .entry(package.ptr_id().to_php_string())
-                            .or_default()
-                            .insert(
-                                BString::from(&pkg.get_version()[..]),
-                                BString::from(&pkg.get_pretty_version()[..]),
-                            );
-                    }
+            if let Some(aliases) = self.aliases_per_package.get(&alias_of.id()).cloned() {
+                for alias_package in aliases {
+                    self.unmark_package_for_removal(&alias_package);
+                    self.record_removed_versions_for_package(
+                        &alias_package,
+                        package_name,
+                        &versions,
+                    );
                 }
             }
+
+            return;
         }
 
-        let alias_info: Vec<(i64, Vec<BString>)> = self
-            .aliases_per_package
-            .get(&package.id())
-            .map(|aliases| {
-                aliases
-                    .iter()
-                    .map(|a| (a.id(), a.get_names(false)))
-                    .collect()
-            })
-            .unwrap_or_default();
-        for (alias_id, alias_names) in alias_info {
-            self.packages_to_remove.shift_remove(&alias_id);
-
-            // record all the versions of the package group so we can list them later in Problem output
-            for name in alias_names {
-                if let Some(per_name) = package_identical_definition_lookup.get(&alias_id)
-                    && let Some(package_group_pointers) = per_name.get(&name)
-                {
-                    let package_group = identical_definitions_per_package
-                        .get(&name)
-                        .and_then(|m| m.get(&package_group_pointers.group_hash))
-                        .and_then(|m| m.get(&package_group_pointers.dependency_hash));
-                    if let Some(package_group) = package_group {
-                        for pkg in package_group {
-                            let pkg: BasePackageHandle = if let Some(alias_pkg) = pkg.as_alias() {
-                                if alias_pkg.get_pretty_version()
-                                    == VersionParser::DEFAULT_BRANCH_ALIAS
-                                {
-                                    alias_pkg.get_alias_of().into()
-                                } else {
-                                    pkg.clone()
-                                }
-                            } else {
-                                pkg.clone()
-                            };
-                            self.removed_versions_by_package
-                                .entry(bformat!("alias-{alias_id}"))
-                                .or_default()
-                                .insert(
-                                    BString::from(&pkg.get_version()[..]),
-                                    BString::from(&pkg.get_pretty_version()[..]),
-                                );
-                        }
-                    }
-                }
+        if let Some(aliases) = self.aliases_per_package.get(&package.id()).cloned() {
+            for alias_package in aliases {
+                self.unmark_package_for_removal(&alias_package);
+                self.record_removed_versions_for_package(&alias_package, package_name, &versions);
             }
+        }
+    }
+
+    fn unmark_package_for_removal(&mut self, package: &BasePackageHandle) {
+        self.packages_to_remove.shift_remove(&package.id());
+    }
+
+    fn record_removed_versions_for_package(
+        &mut self,
+        package: &BasePackageHandle,
+        package_name: &BStr,
+        versions: &IndexMap<BString, BString>,
+    ) {
+        if !package
+            .get_names(false)
+            .iter()
+            .any(|name| name == package_name)
+        {
+            return;
+        }
+
+        for (version, pretty_version) in versions {
+            self.removed_versions_by_package
+                .entry(package.ptr_id().to_php_string())
+                .or_default()
+                .insert(version.clone(), pretty_version.clone());
         }
     }
 

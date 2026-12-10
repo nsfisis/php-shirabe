@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/GitDriver.php sha1:58609b28d279f7a8df354e7a3f2406781763d1df
+//! ref: composer/src/Composer/Repository/Vcs/GitDriver.php sha1:40a231f0ab13846fe3a17ea8c9bc3b83157b75a9
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -50,7 +50,7 @@ impl GitDriver {
             if !is_dir(path_from_bytes(&self.inner.url)) {
                 return Err(RuntimeException::new(bformat!(
                     "Failed to read package information from {} as the path does not exist",
-                    self.inner.url
+                    Url::sanitize(&self.inner.url)
                 ))
                 .into());
             }
@@ -78,12 +78,12 @@ impl GitDriver {
             fs.ensure_directory_exists(path_from_bytes(&dirname(&self.repo_dir)))?;
 
             if !is_writable(path_from_bytes(&dirname(&self.repo_dir))) {
-                return Err(RuntimeException::new(bformat!("Can not clone {} to access package information. The \"{}\" directory is not writable by the current user.", self.inner.url, dirname(&self.repo_dir)))
+                return Err(RuntimeException::new(bformat!("Can not clone {} to access package information. The \"{}\" directory is not writable by the current user.", Url::sanitize(&self.inner.url), dirname(&self.repo_dir)))
                 .into());
             }
 
             if preg_is_match(php_regex!(r"{^ssh://[^@]+@[^:]+:[^0-9]+}"), &self.inner.url) {
-                return Err(InvalidArgumentException::new(bformat!("The source URL {} is invalid, ssh URLs should have a port number after \":\".\nUse ssh://git@example.com:22/path or just git@example.com:path if you do not want to provide a password or custom port.", self.inner.url))
+                return Err(InvalidArgumentException::new(bformat!("The source URL {} is invalid, ssh URLs should have a port number after \":\".\nUse ssh://git@example.com:22/path or just git@example.com:path if you do not want to provide a password or custom port.", Url::sanitize(&self.inner.url)))
                 .into());
             }
 
@@ -97,11 +97,11 @@ impl GitDriver {
                 if !is_dir(path_from_bytes(&self.repo_dir)) {
                     return Err(RuntimeException::new(bformat!(
                         "Failed to clone {} to read package information from it",
-                        self.inner.url
+                        Url::sanitize(&self.inner.url)
                     ))
                     .into());
                 }
-                self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated</error>", self.inner.url));
+                self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated</error>", Url::sanitize(&self.inner.url)));
             }
 
             cache_url = self.inner.url.clone();

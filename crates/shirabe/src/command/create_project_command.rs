@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/CreateProjectCommand.php sha1:028857d3493a517f6883959aeb89cea1068f369a
+//! ref: composer/src/Composer/Command/CreateProjectCommand.php sha1:f9ff59f0191497167fb7983c7ffad09c2530e8e4
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -31,7 +31,7 @@ use crate::util::{Filesystem, Platform, ProcessExecutor};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
     Catch as _, InvalidArgumentException, PhpMixed, RuntimeException, UnexpectedValueException,
-    array_pop, bformat, chdir, error_message, explode_with_limit, file_exists, getcwd,
+    array_pop, bformat, chdir, error_message, explode, explode_with_limit, file_exists, getcwd,
     impl_php_class, implode, is_dir, is_file, mkdir, path_from_bytes, path_to_bytes, preg_match,
     realpath, rtrim_chars, strtolower, unlink,
 };
@@ -93,6 +93,7 @@ impl CreateProjectCommand {
         platform_requirement_filter: Option<std::rc::Rc<dyn PlatformRequirementFilterInterface>>,
         secure_http: bool,
         add_repository: bool,
+        required_packages: Vec<BString>,
     ) -> anyhow::Result<i64> {
         let old_cwd = Platform::get_cwd(false)?;
 
@@ -145,10 +146,6 @@ impl CreateProjectCommand {
             false
         };
 
-        if repositories.is_some() && add_repository && is_file("composer.lock") {
-            unlink("composer.lock");
-        }
-
         let mut composer_handle = self.create_composer_instance(
             input.clone(),
             io.clone(),
@@ -156,6 +153,7 @@ impl CreateProjectCommand {
             disable_plugins,
             Some(disable_scripts),
         )?;
+        let mut flush_lock_file = false;
 
         // add the repository to the composer.json and use it for the install run later
         if let Some(repos) = repositories.as_ref()
@@ -205,6 +203,7 @@ impl CreateProjectCommand {
                         false,
                     );
                 }
+                flush_lock_file = true;
 
                 composer_handle = self.create_composer_instance(
                     input.clone(),
@@ -214,6 +213,40 @@ impl CreateProjectCommand {
                     None,
                 )?;
             }
+        }
+
+        // add packages to be installed in package.json
+        if !required_packages.is_empty() {
+            let config_source = JsonConfigSource::new(
+                std::rc::Rc::new(JsonFile::new("composer.json", None, None)?),
+                false,
+            );
+            flush_lock_file = true;
+
+            for name_colon_constraint in &required_packages {
+                let mut name_colon_constraint_exploded = explode(":", name_colon_constraint);
+                if name_colon_constraint_exploded.len() < 2 {
+                    name_colon_constraint_exploded.push(BString::from("*"));
+                }
+
+                config_source.add_link(
+                    BStr::new("require"),
+                    name_colon_constraint_exploded[0].as_bstr(),
+                    name_colon_constraint_exploded[1].as_bstr(),
+                )?;
+            }
+
+            composer_handle = self.create_composer_instance(
+                input.clone(),
+                io.clone(),
+                None,
+                disable_plugins,
+                None,
+            )?;
+        }
+
+        if flush_lock_file && is_file("composer.lock") {
+            unlink("composer.lock");
         }
 
         let composer = composer_full(&composer_handle);
@@ -247,7 +280,8 @@ impl CreateProjectCommand {
             let optimize_autoloader = config.get_strict_bool("optimize-autoloader")?;
             let class_map_authoritative = config.get_strict_bool("classmap-authoritative")?;
             let apcu_autoloader = config.get_strict_bool("apcu-autoloader")?;
-            let audit_config = self.create_audit_config(&config, input.clone())?;
+            let policy_config = self.create_policy_config(&config, Some(input.clone()))?;
+            let audit_config = self.create_audit_config(input.clone())?;
 
             let mut installer = Installer::create(io.clone(), &composer_handle);
             installer
@@ -265,6 +299,7 @@ impl CreateProjectCommand {
                 .set_optimize_autoloader(optimize_autoloader)
                 .set_class_map_authoritative(class_map_authoritative)
                 .set_apcu_autoloader(apcu_autoloader, None)
+                .set_policy_config(policy_config)
                 .set_audit_config(audit_config);
 
             if !composer.get_locker().is_locked() {
@@ -755,6 +790,7 @@ impl Command for CreateProjectCommand {
                 InputOption::new("repository", None, Some(InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), "Add custom repositories to look the package up, either by URL or using JSON arrays", None).unwrap().into(),
                 InputOption::new("repository-url", None, Some(InputOption::VALUE_REQUIRED), "DEPRECATED: Use --repository instead.", None).unwrap().into(),
                 InputOption::new("add-repository", None, Some(InputOption::VALUE_NONE), "Add the custom repository in the composer.json. If a lock file is present it will be deleted and an update will be run instead of install.", None).unwrap().into(),
+                InputOption::new("require", None, Some(InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), "Require additional package(s) to composer.json after installing the project. If a lock file is present it will be deleted and an update will be run instead of install.", None).unwrap().into(),
                 InputOption::new("dev", None, Some(InputOption::VALUE_NONE), "Enables installation of require-dev packages (enabled by default, only present for BC).", None).unwrap().into(),
                 InputOption::new("no-dev", None, Some(InputOption::VALUE_NONE), "Disables installation of require-dev packages.", None).unwrap().into(),
                 InputOption::new("no-custom-installers", None, Some(InputOption::VALUE_NONE), "DEPRECATED: Use no-plugins instead.", None).unwrap().into(),
@@ -766,7 +802,8 @@ impl Command for CreateProjectCommand {
                 InputOption::new("no-install", None, Some(InputOption::VALUE_NONE), "Whether to skip installation of the package dependencies.", None).unwrap().into(),
                 InputOption::new("no-audit", None, Some(InputOption::VALUE_NONE), "Whether to skip auditing of the installed package dependencies (can also be set via the COMPOSER_NO_AUDIT=1 env var).", None).unwrap().into(),
                 InputOption::with_suggested_values("audit-format", None, Some(InputOption::VALUE_REQUIRED), "Audit output format. Must be \"table\", \"plain\", \"json\" or \"summary\".", Some(InputValue::from(Auditor::FORMAT_SUMMARY)), SuggestedValues::List(Auditor::FORMATS.iter().map(|s| (*s).to_owned()).collect())).unwrap().into(),
-                InputOption::new("no-security-blocking", None, Some(InputOption::VALUE_NONE), "Allows installing packages with security advisories or that are abandoned (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var).", None).unwrap().into(),
+                InputOption::new("no-security-blocking", None, Some(InputOption::VALUE_NONE), "DEPRECATED: use --no-blocking instead. Allows installing packages with security advisories or that are abandoned (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var).", None).unwrap().into(),
+                InputOption::new("no-blocking", None, Some(InputOption::VALUE_NONE), "Disables all policy blocking during this command (can also be set via the COMPOSER_NO_BLOCKING=1 env var).", None).unwrap().into(),
                 InputOption::new("ignore-platform-req", None, Some(InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), "Ignore a specific platform requirement (php & ext- packages).", None).unwrap().into(),
                 InputOption::new("ignore-platform-reqs", None, Some(InputOption::VALUE_NONE), "Ignore all platform requirements (php & ext- packages).", None).unwrap().into(),
                 InputOption::new("ask", None, Some(InputOption::VALUE_NONE), "Whether to ask for project directory.", None).unwrap().into(),
@@ -910,6 +947,12 @@ impl Command for CreateProjectCommand {
                 .get_option("add-repository")?
                 .as_bool()
                 .unwrap_or(false),
+            input
+                .borrow()
+                .get_option("require")?
+                .as_array()
+                .map(<[BString]>::to_vec)
+                .unwrap_or_default(),
         )
         .await
     }

@@ -71,6 +71,7 @@ mod mock_download_manager {
         impl DownloadManagerInterface for DownloadManager {
             fn set_prefer_source(&self, prefer_source: bool);
             fn set_prefer_dist(&self, prefer_dist: bool);
+            fn set_source_fallback(&self, source_fallback: bool);
             fn get_downloader_for_package(
                 &self,
                 package: PackageInterfaceHandle,
@@ -148,6 +149,10 @@ impl RepositoryManagerInterface for MockRepositoryManager {
 
     fn set_local_repository(&self, repository: RepositoryInterfaceHandle) {
         self.local.set(repository);
+    }
+
+    fn get_http_downloader(&self) -> std::rc::Rc<HttpDownloader> {
+        unimplemented!("not exercised by PluginInstallerTest")
     }
 }
 

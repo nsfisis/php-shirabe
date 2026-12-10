@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Factory.php sha1:7a476d1c754885b1552953a806535ddcff25cd94
+//! ref: composer/src/Composer/Factory.php sha1:b12b1b7d1aa6db46e058faa9081ef6c0e3c05909
 //! ref: composer/tests/Composer/Test/Mock/FactoryMock.php sha1:2672ff591abdd569b7eae115afd9cd3da29a4948
 
 use crate::autoload::AutoloadGenerator;
@@ -969,6 +969,10 @@ impl Factory {
                     })
                     .collect(),
             );
+        }
+
+        if config.get_bool("source-fallback") {
+            dm.set_source_fallback(true);
         }
 
         dm.set_downloader(

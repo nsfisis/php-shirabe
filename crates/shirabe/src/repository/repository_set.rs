@@ -1,8 +1,8 @@
-//! ref: composer/src/Composer/Repository/RepositorySet.php sha1:6ea7dfe98c42ffbf65168a3d034527ef401fb879
+//! ref: composer/src/Composer/Repository/RepositorySet.php sha1:0641d6693a97e40e607be35f8dfad72f57be448e
 
 use crate::advisory::AnySecurityAdvisory;
 use crate::dependency_resolver::{
-    Pool, PoolBuilder, PoolOptimizer, Request, SecurityAdvisoryPoolFilter,
+    FilterListPoolFilter, Pool, PoolBuilder, PoolOptimizer, Request, SecurityAdvisoryPoolFilter,
 };
 use crate::downloader::TransportException;
 use crate::event_dispatcher::EventDispatcherInterface;
@@ -401,6 +401,7 @@ impl RepositorySet {
         ignored_types: Vec<BString>,
         allowed_types: Option<Vec<BString>>,
         security_advisory_pool_filter: Option<SecurityAdvisoryPoolFilter>,
+        filter_list_pool_filter: Option<FilterListPoolFilter>,
     ) -> anyhow::Result<Pool> {
         let root_aliases = self
             .root_aliases
@@ -431,6 +432,7 @@ impl RepositorySet {
             pool_optimizer,
             self.temporary_constraints.clone(),
             security_advisory_pool_filter,
+            filter_list_pool_filter,
         );
         pool_builder.set_ignored_types(ignored_types);
         pool_builder.set_allowed_types(allowed_types);
@@ -514,6 +516,7 @@ impl RepositorySet {
             IndexMap::new(),
             IndexMap::new(),
             IndexMap::new(),
+            IndexMap::new(),
         ))
     }
 
@@ -554,6 +557,7 @@ impl RepositorySet {
             None,
             None,
             vec![],
+            None,
             None,
             None,
         )

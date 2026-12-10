@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Platform.php sha1:49a0644016351e98716ab8029b0d72b12d3f21f0
+//! ref: composer/src/Composer/Util/Platform.php sha1:81bff4fb7d50e763dbf41df1b2b84648a5bfe8f4
 
 use crate::util::ProcessExecutor;
 use bstr::{BStr, BString, ByteSlice as _};
@@ -61,6 +61,36 @@ impl Platform {
         let value = value.or_else(|| getenv(name))?;
 
         Some(BString::from(path_to_bytes(&value)))
+    }
+
+    /// Read a boolean-style env var. Accepts only the literal strings '0' or '1'.
+    ///
+    /// Returns true for '1', false for '0', and $default when the variable is unset.
+    /// Throws \RuntimeException for any other value (including the empty string).
+    pub fn get_bool_env(
+        name: impl AsRef<[u8]>,
+        default: Option<bool>,
+    ) -> anyhow::Result<Option<bool>> {
+        let name = name.as_ref();
+        let value = match Self::get_env(name) {
+            None => return Ok(default),
+            Some(value) if value.is_empty() => return Ok(default),
+            Some(value) => value,
+        };
+
+        if !["0", "1", "false", "true", "off", "on"]
+            .iter()
+            .any(|v| value == *v)
+        {
+            return Err(RuntimeException::new(bformat!(
+                "Invalid value for {}: {}. Expected 0, 1, false, true, off, or on.",
+                name,
+                value
+            ))
+            .into());
+        }
+
+        Ok(Some(["1", "true", "on"].iter().any(|v| value == *v)))
     }
 
     /// putenv() equivalent but updates the runtime global variables too

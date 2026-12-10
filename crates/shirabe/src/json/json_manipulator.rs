@@ -1,16 +1,18 @@
-//! ref: composer/src/Composer/Json/JsonManipulator.php sha1:0839a5737a15817bd43d87e1cbc3b8df934a8dee
+//! ref: composer/src/Composer/Json/JsonManipulator.php sha1:7a8e9054fe8fa2e7cc3da5d6e4f709527f93b7bd
 
 use crate::json::JsonFile;
 use crate::json::json_grammar::{self, ValueKind};
+use crate::policy::array_entries;
 use crate::repository::PlatformRepository;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     InvalidArgumentException, LogicException, PhpMixed, ToPhpString, addcslashes, array_key_exists,
-    array_keys, array_reverse, bformat, boolval, empty, explode, implode, in_array_loose, intval,
-    is_array, is_int, is_numeric, json_decode_assoc, json_decode_obj, php_regex, php_str,
-    preg_is_match, preg_match, preg_quote, preg_replace, preg_replace_with_limit_and_count,
-    rtrim_chars, str_repeat, str_replace, strlen, strnatcmp, strpos, substr, trim_chars, uksort,
+    array_keys, array_reverse, bformat, boolval, empty, explode, explode_limit, implode,
+    in_array_loose, intval, is_array, is_int, is_numeric, json_decode_assoc, json_decode_obj,
+    php_regex, php_str, preg_is_match, preg_match, preg_quote, preg_replace,
+    preg_replace_with_limit_and_count, rtrim_chars, str_repeat, str_replace, strlen, strnatcmp,
+    strpos, substr, substr_count, trim_chars, uksort,
 };
 
 #[derive(Debug)]
@@ -616,11 +618,97 @@ impl JsonManipulator {
         name: impl AsRef<[u8]>,
         value: PhpMixed,
     ) -> anyhow::Result<bool> {
+        let name = name.as_ref();
+        // policy config has one more nesting level than the rest of the config e.g. policy.list-name.key
+        // Rewrite as a policy.<list> update with the merged list block so addSubNode can do a
+        // surgical edit at the list level rather than falling back to a whole-file rewrite.
+        if strpos(name, "policy.") == Some(0) && substr_count(name, ".") >= 2 {
+            let (list_name, field_name) = Self::split_policy_setting_name(name);
+            if field_name.contains_str(".") {
+                return Ok(false);
+            }
+            let mut list_block = self.get_current_policy_list_block(list_name.as_bstr())?;
+            list_block.insert(field_name, value);
+
+            return self.add_sub_node(
+                "config",
+                bformat!("policy.{list_name}"),
+                PhpMixed::Array(list_block),
+                true,
+            );
+        }
+
         self.add_sub_node("config", name, value, true)
     }
 
     pub fn remove_config_setting(&mut self, name: impl AsRef<[u8]>) -> anyhow::Result<bool> {
+        let name = name.as_ref();
+        // policy.<list>.<field>: drop the field from the list block, then either rewrite the
+        // block (surgical) or defer to the whole-file fallback when the block ends up empty so
+        // the cascade-cleanup of empty ancestors can run.
+        if strpos(name, "policy.") == Some(0) && substr_count(name, ".") >= 2 {
+            let (list_name, field_name) = Self::split_policy_setting_name(name);
+            if field_name.contains_str(".") {
+                return Ok(false);
+            }
+
+            let mut list_block = self.get_current_policy_list_block(list_name.as_bstr())?;
+            if !array_key_exists(&field_name, &list_block) {
+                return Ok(true);
+            }
+            list_block.shift_remove(&field_name);
+            if list_block.is_empty() {
+                return self.remove_config_setting(bformat!("policy.{list_name}"));
+            }
+
+            return self.add_sub_node(
+                "config",
+                bformat!("policy.{list_name}"),
+                PhpMixed::Array(list_block),
+                true,
+            );
+        }
+
         self.remove_sub_node("config", name)
+    }
+
+    /// `[$listName, $fieldName] = explode('.', substr($name, 7), 2);`
+    fn split_policy_setting_name(name: &[u8]) -> (BString, BString) {
+        let mut parts = explode_limit(".", substr(name, 7, None), 2).into_iter();
+        let list_name = parts
+            .next()
+            .expect("explode() returns at least one element");
+        let field_name = parts
+            .next()
+            .expect("the name holds a dot after the policy. prefix");
+        (list_name, field_name)
+    }
+
+    fn get_current_policy_list_block(
+        &self,
+        list_name: &BStr,
+    ) -> anyhow::Result<IndexMap<BString, PhpMixed>> {
+        let decoded = JsonFile::parse_json(Some(&self.contents), None)?;
+        if !is_array(&decoded) {
+            return Ok(IndexMap::new());
+        }
+        let policy_section = decoded
+            .get("config")
+            .and_then(|config| config.get("policy"));
+        let Some(policy_section) = policy_section.filter(|section| is_array(section)) else {
+            return Ok(IndexMap::new());
+        };
+        let list_block = policy_section.get(list_name);
+
+        Ok(list_block
+            .and_then(array_entries)
+            .map(|entries| {
+                entries
+                    .into_iter()
+                    .map(|(key, value)| (key.to_php_string(), value.clone()))
+                    .collect()
+            })
+            .unwrap_or_default())
     }
 
     pub fn add_property(

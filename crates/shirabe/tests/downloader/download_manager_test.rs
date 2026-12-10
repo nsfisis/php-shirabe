@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Downloader/DownloadManagerTest.php sha1:beed3b24639e01796f78c002a129c1d4d65fb5d4
+//! ref: composer/tests/Composer/Test/Downloader/DownloadManagerTest.php sha1:b0079f953511d20c6d2522c92429fc05210c29c3
 
 use crate::async_runtime::run;
 use crate::io_stub::IOStub;
@@ -7,7 +7,9 @@ use indexmap::IndexMap;
 use shirabe::downloader::{DownloadManager, DownloaderInterface};
 use shirabe::io::IOInterface;
 use shirabe::package::{CompletePackageHandle, PackageInterfaceHandle};
-use shirabe_php_shim::{PhpMixed, RuntimeException, ToPhpString, impl_php_class, php_str};
+use shirabe_php_shim::{
+    Catch as _, PhpMixed, RuntimeException, ToPhpString, impl_php_class, php_str,
+};
 use shirabe_semver::VersionParser;
 
 // PHP mocks `Composer\Downloader\DownloaderInterface` with getMockBuilder.
@@ -280,6 +282,9 @@ fn test_full_package_download_failover() {
     let manager = create_manager();
     manager.set_downloader("pear", as_dyn(downloader_fail));
     manager.set_downloader("git", as_dyn(downloader_success));
+
+    // Source fallback now defaults to false; opt in to exercise failover.
+    manager.set_source_fallback(true);
 
     run(manager.download(package.clone(), std::path::Path::new("target_dir"), None)).unwrap();
 
@@ -897,5 +902,87 @@ fn test_install_preference_with_match_dist() {
     assert_eq!(
         package.get_installation_source().as_ref(),
         Some(&bstr::BString::from("dist"))
+    );
+}
+
+#[test]
+fn test_download_fails_without_fallback_when_disabled() {
+    let package = make_package(BStr::new("foo/bar"), false);
+    package.__set_source_type(Some(BString::from("git")));
+    package.set_dist_type(Some(BString::from("pear")));
+
+    let mut downloader_fail = downloader_mock(BStr::new("dist"));
+    downloader_fail
+        .expect_download_with_output()
+        .times(1)
+        .withf(|_pkg, path, _prev, _output| path == "target_dir")
+        .returning(|_, _, _, _| Err(RuntimeException::new(BString::from("Foo")).into()));
+
+    let io = std::rc::Rc::new(IOStub::new());
+    let manager = DownloadManager::new(io.clone() as std::rc::Rc<dyn IOInterface>, false, None);
+    manager.set_downloader("pear", as_dyn(downloader_fail));
+
+    // Disable source fallback
+    manager.set_source_fallback(false);
+
+    let err = run(manager.download(package.clone(), std::path::Path::new("target_dir"), None))
+        .expect_err("expected a RuntimeException");
+    let e = err
+        .catch::<RuntimeException>()
+        .expect("expected a RuntimeException");
+    assert_eq!("Foo", e.get_message());
+
+    assert_eq!(2, io.write_error_calls().len());
+
+    // PHP asserts setInstallationSource was called once, with 'dist'. The real package retains
+    // only the last installation source, and the source downloader is never registered, so a
+    // second call would have failed the download with a different exception.
+    assert_eq!(
+        package.get_installation_source().as_ref(),
+        Some(&bstr::BString::from("dist"))
+    );
+}
+
+#[test]
+fn test_download_falls_back_when_enabled() {
+    let package = make_package(BStr::new("foo/bar"), false);
+    package.__set_source_type(Some(BString::from("git")));
+    package.set_dist_type(Some(BString::from("pear")));
+
+    let mut downloader_fail = downloader_mock(BStr::new("dist"));
+    downloader_fail
+        .expect_download_with_output()
+        .times(1)
+        .withf(|_pkg, path, _prev, _output| path == "target_dir")
+        .returning(|_, _, _, _| Err(RuntimeException::new(BString::from("Foo")).into()));
+
+    let mut downloader_success = downloader_mock(BStr::new("source"));
+    downloader_success
+        .expect_download_with_output()
+        .times(1)
+        .withf(|_pkg, path, _prev, _output| path == "target_dir")
+        .returning(|_, _, _, _| Ok(None));
+
+    let io = std::rc::Rc::new(IOStub::new());
+    let manager = DownloadManager::new(io.clone() as std::rc::Rc<dyn IOInterface>, false, None);
+    manager.set_downloader("pear", as_dyn(downloader_fail));
+    manager.set_downloader("git", as_dyn(downloader_success));
+
+    // Explicitly enable source fallback (opt-in, deprecated)
+    manager.set_source_fallback(true);
+
+    run(manager.download(package.clone(), std::path::Path::new("target_dir"), None)).unwrap();
+
+    // 4 writeError calls fire: 2 deprecation warnings, "Failed to download from dist",
+    // and "Now trying to download from source" during the retry.
+    assert_eq!(4, io.write_error_calls().len());
+
+    // PHP asserts setInstallationSource was called with 'dist' then 'source'. As in
+    // test_full_package_download_failover, the real package retains only the final
+    // installation source; the dist step is evidenced by the failing dist downloader's
+    // times(1).
+    assert_eq!(
+        package.get_installation_source().as_ref(),
+        Some(&bstr::BString::from("source"))
     );
 }

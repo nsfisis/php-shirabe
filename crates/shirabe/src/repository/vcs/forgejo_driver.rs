@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/ForgejoDriver.php sha1:1e4271376bf377829d2f11e4743927970dbc005b
+//! ref: composer/src/Composer/Repository/Vcs/ForgejoDriver.php sha1:42c926868ad1f8b9907ecb6a39980c21759ef3ed
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -7,7 +7,9 @@ use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
 use crate::json::{JsonEncodeOptions, JsonFile};
 use crate::repository::vcs::{GitDriver, VcsDriverBase, VcsDriverInterface};
 use crate::util::http::Response;
-use crate::util::{Forgejo, ForgejoRepositoryData, ForgejoUrl, HttpDownloader, ProcessExecutor};
+use crate::util::{
+    Forgejo, ForgejoRepositoryData, ForgejoUrl, HttpDownloader, ProcessExecutor, Url,
+};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
@@ -465,7 +467,10 @@ impl ForgejoDriver {
 
         if !extension_loaded("openssl") {
             io.write_error_with_verbosity(
-                bformat!("Skipping Forgejo driver for {url} because the OpenSSL PHP extension is missing."),
+                bformat!(
+                    "Skipping Forgejo driver for {} because the OpenSSL PHP extension is missing.",
+                    Url::sanitize(url)
+                ),
                 io_interface::VERBOSE,
             );
 
@@ -571,7 +576,7 @@ impl ForgejoDriver {
                     let message = if e.get_code() == 429 {
                         Some(bformat!(
                             "API limit exhausted. Enter your Forgejo credentials to get a larger API limit (<info>{}</info>)",
-                            self.inner.url
+                            Url::sanitize(&self.inner.url)
                         ))
                     } else {
                         None

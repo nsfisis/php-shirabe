@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/RepositoryCommand.php sha1:c02582e37b0040d5cf80534502873f1f61fc16d9
+//! ref: composer/src/Composer/Command/RepositoryCommand.php sha1:ffd72cf5509d2e2d2090e7dfef50ed70b1521a9e
 
 use crate::command::{BaseCommand, BaseCommandData, BaseConfigCommand, base_command_complete};
 use crate::config::{Config, ConfigSourceInterface, JsonConfigSource};

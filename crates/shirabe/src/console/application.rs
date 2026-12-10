@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Console/Application.php sha1:9a852708df1cec141ed6fe16e70143ed4a6b8a3f
+//! ref: composer/src/Composer/Console/Application.php sha1:5c29e9e46d96cff50f12b172891edea949553091
 //! ref: composer/vendor/symfony/console/Application.php sha1:b1f6f6136fb657791ac69b1a42cdc9926c2f2566
 
 use crate::autoload::ClassLoader;
@@ -6,10 +6,10 @@ use crate::command::{
     AboutCommand, ArchiveCommand, AuditCommand, BumpCommand, CheckPlatformReqsCommand,
     ClearCacheCommand, ConfigCommand, CreateProjectCommand, DependsCommand, DiagnoseCommand,
     DumpAutoloadCommand, ExecCommand, FundCommand, GlobalCommand, HomeCommand, InitCommand,
-    InstallCommand, LicensesCommand, OutdatedCommand, ProhibitsCommand, ReinstallCommand,
-    RemoveCommand, RepositoryCommand, RequireCommand, RunScriptCommand, ScriptAliasCommand,
-    SearchCommand, SelfUpdateCommand, ShowCommand, StatusCommand, SuggestsCommand, UpdateCommand,
-    ValidateCommand,
+    InstallCommand, LicensesCommand, OutdatedCommand, PolicyCommand, ProhibitsCommand,
+    ReinstallCommand, RemoveCommand, RepositoryCommand, RequireCommand, RunScriptCommand,
+    ScriptAliasCommand, SearchCommand, SelfUpdateCommand, ShowCommand, StatusCommand,
+    SuggestsCommand, UpdateCommand, ValidateCommand,
 };
 use crate::composer;
 use crate::composer::{ComposerHandle, PartialComposerHandle, composer_full};
@@ -106,6 +106,8 @@ pub struct Application {
     published_worker_console_context: bool,
     disable_plugins_by_default: bool,
     disable_scripts_by_default: bool,
+    /// PHP's `string|false|null`: `None` stands for both `false` and `null`.
+    command_name: Option<BString>,
     /// Store the initial working directory at startup time
     initial_working_directory: Option<std::path::PathBuf>,
     /// For testing only: see [__set_dev_warning_time](Application::__set_dev_warning_time) for
@@ -163,6 +165,7 @@ impl Application {
             published_worker_console_context: false,
             disable_plugins_by_default: false,
             disable_scripts_by_default: false,
+            command_name: Some(BString::default()),
             initial_working_directory,
             dev_warning_time: composer::COMPOSER_DEV_WARNING_TIME,
             me: std::rc::Weak::new(),
@@ -316,6 +319,16 @@ impl Application {
                 io.write_error_with_verbosity(hint, io_interface::QUIET);
             }
         }
+
+        if exception.is_instanceof::<TransportException>()
+            // self-update is online-only, so suggesting offline mode there is nonsensical
+            && self.command_name.as_ref().is_none_or(|name| name != "self-update")
+            && (strpos(&message, "curl error 28 ").is_some() // CURLE_OPERATION_TIMEDOUT
+                || strpos(&message, "Resolving timed out").is_some()
+                || strpos(&message, "Could not resolve host").is_some())
+        {
+            io.write_error_with_verbosity("<warning>If you intend to run Shirabe without connecting to the internet, run the command again prefixed with COMPOSER_DISABLE_NETWORK=1 to make Shirabe run in offline mode.</warning>", io_interface::QUIET);
+        }
     }
 
     pub fn get_composer(
@@ -423,6 +436,7 @@ impl Application {
             std::rc::Rc::new(std::cell::RefCell::new(ReinstallCommand::new())),
             std::rc::Rc::new(std::cell::RefCell::new(BumpCommand::new())),
             std::rc::Rc::new(std::cell::RefCell::new(RepositoryCommand::new())),
+            std::rc::Rc::new(std::cell::RefCell::new(PolicyCommand::new())),
             std::rc::Rc::new(std::cell::RefCell::new(SelfUpdateCommand::new())),
         ];
         commands.extend(composer_commands);
@@ -1922,6 +1936,7 @@ impl ApplicationHandle {
                 }
             }
         }
+        application.borrow_mut().command_name = command_name.clone();
 
         // prompt user for dir change if no composer.json is present in current dir
         let use_parent_dir_if_no_json_available;
@@ -2125,6 +2140,7 @@ impl ApplicationHandle {
             let find_result = application.borrow_mut().find(name.as_ref());
             if let Ok(command) = find_result {
                 command_name = command.borrow().get_name();
+                application.borrow_mut().command_name = command_name.clone();
                 // PHP: $command instanceof Command\BaseCommand && $command->isProxyCommand().
                 // The Symfony `Command` trait exposes `is_proxy_command` (default false) so the
                 // `dyn SymfonyCommand` registry can answer this; Composer proxy commands override it.
@@ -2217,6 +2233,8 @@ impl ApplicationHandle {
                 if let Some(arr) = composer_json.as_array()
                     && let Some(scripts) = arr.get(B("scripts")).and_then(|v| v.as_array())
                 {
+                    let mut project_loader_registered = false;
+                    let mut composer_opt: Option<PartialComposerHandle> = None;
                     for (script, dummy) in scripts {
                         let script_event_const = bformat!(
                             "Composer\\Script\\ScriptEvents::{}",
@@ -2251,31 +2269,38 @@ impl ApplicationHandle {
                                     })
                                     .unwrap_or_default();
 
-                                let composer_opt =
-                                    application.borrow_mut().get_composer(false, None, None)?;
-                                if let Some(ref composer_handle) = composer_opt {
-                                    let composer = composer_full(composer_handle);
-                                    let root_package = composer.get_package();
-                                    let generator = composer.get_autoload_generator().clone();
-                                    let generator = generator;
+                                if !project_loader_registered {
+                                    project_loader_registered = true;
+                                    composer_opt =
+                                        application.borrow_mut().get_composer(false, None, None)?;
+                                    if let Some(ref composer_handle) = composer_opt {
+                                        let composer = composer_full(composer_handle);
+                                        let root_package = composer.get_package();
+                                        let generator = composer.get_autoload_generator().clone();
+                                        let generator = generator;
 
-                                    let installation_manager = composer.get_installation_manager();
-                                    let package_map = generator.build_package_map(
-                                        installation_manager.clone(),
-                                        root_package.clone(),
-                                        vec![],
-                                    )?;
-                                    let map = generator.parse_autoloads(
-                                        package_map,
-                                        root_package.clone(),
-                                        PhpMixed::Bool(false),
-                                    );
+                                        let installation_manager =
+                                            composer.get_installation_manager();
+                                        let package_map = generator.build_package_map(
+                                            installation_manager.clone(),
+                                            root_package.clone(),
+                                            vec![],
+                                        )?;
+                                        let map = generator.parse_autoloads(
+                                            package_map,
+                                            root_package.clone(),
+                                            PhpMixed::Bool(false),
+                                        );
 
-                                    let loader = generator.create_loader(
-                                        &map,
-                                        composer.get_config().get_path("vendor-dir").map(Some)?,
-                                    )?;
-                                    ClassLoader::register(&loader, false);
+                                        let loader = generator.create_loader(
+                                            &map,
+                                            composer
+                                                .get_config()
+                                                .get_path("vendor-dir")
+                                                .map(Some)?,
+                                        )?;
+                                        ClassLoader::register(&loader, false);
+                                    }
                                 }
 
                                 // if the command is not an array of commands, and points to a valid SymfonyCommand subclass, import its details directly

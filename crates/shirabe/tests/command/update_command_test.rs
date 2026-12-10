@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/UpdateCommandTest.php sha1:0781a959603135520ba57851e2cf596b8975d812
+//! ref: composer/tests/Composer/Test/Command/UpdateCommandTest.php sha1:df11bcaf7fc443c77c1cc4a22e356d2e01b3ffb5
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester, get_package,
@@ -76,13 +76,29 @@ fn root_dep_and_transitive_dep() -> serde_json::Value {
     })
 }
 
+fn two_deps_that_must_be_updated_together() -> serde_json::Value {
+    serde_json::json!({
+        "type": "project",
+        "repositories": { "packages": { "type": "package", "package": [
+            { "name": "acme/foo", "version": "1.0.0" },
+            { "name": "acme/foo", "version": "1.2.0" },
+            { "name": "acme/bar", "version": "1.0.0", "require": { "acme/foo": "^1.0.0" } },
+            { "name": "acme/bar", "version": "1.2.0", "require": { "acme/foo": "^1.2.0" } },
+        ] } },
+        "require": {
+            "acme/foo": "^1.0.0",
+            "acme/bar": "^1.0.0",
+        },
+    })
+}
+
 /// ref: UpdateCommandTest::provideUpdates
 fn provide_updates() -> Vec<(
     &'static BStr,
     serde_json::Value,
     Vec<(&'static BStr, InputValue)>,
     &'static BStr,
-    bool,
+    Option<Vec<&'static BStr>>,
 )> {
     vec![
         (
@@ -98,7 +114,7 @@ Installing dependencies from lock file (including require-dev)
 Package operations: 2 installs, 0 updates, 0 removals
   - Installing dep/pkg (1.0.2)
   - Installing root/req (1.0.0)"),
-            false,
+            None,
         ),
         (
             BStr::new("simple update with very verbose output"),
@@ -118,7 +134,7 @@ Package operations: 2 installs, 0 updates, 0 removals
 Installs: dep/pkg:1.0.2, root/req:1.0.0
   - Installing dep/pkg (1.0.2)
   - Installing root/req (1.0.0)"),
-            false,
+            None,
         ),
         (
             BStr::new("update with temporary constraint + --no-install"),
@@ -132,7 +148,7 @@ Updating dependencies
 Lock file operations: 2 installs, 0 updates, 0 removals
   - Locking dep/pkg (1.0.0)
   - Locking root/req (1.0.0)"),
-            false,
+            None,
         ),
         (
             BStr::new("update with temporary constraint failing resolution"),
@@ -145,7 +161,7 @@ Your requirements could not be resolved to an installable set of packages.
   Problem 1
     - Root composer.json requires root/req 1.* -> satisfiable by root/req[1.0.0].
     - root/req 1.0.0 requires dep/pkg ^1 -> found dep/pkg[1.0.0, 1.0.1, 1.0.2] but it conflicts with your temporary update constraint (dep/pkg:^2)."),
-            false,
+            None,
         ),
         (
             BStr::new("update with temporary constraint failing resolution on root package"),
@@ -153,7 +169,7 @@ Your requirements could not be resolved to an installable set of packages.
             vec![(BStr::new("--with"), InputValue::Array(vec!["root/req:^2".into()]))],
             BStr::new("The temporary constraint \"^2\" for \"root/req\" must be a subset of the constraint in your composer.json (1.*)
 Run `shirabe require root/req` or `shirabe require root/req:^2` instead to replace the constraint"),
-            false,
+            None,
         ),
         (
             BStr::new("update & bump"),
@@ -173,7 +189,7 @@ Bumping dependencies
 <warning>If your package is not a library, you can explicitly specify the \"type\" by using \"shirabe config type project\".</warning>
 <warning>Alternatively you can use --bump-after-update=dev to only bump dependencies within \"require-dev\".</warning>
 No requirements to update in ./composer.json."),
-            true,
+            Some(vec![]),
         ),
         (
             BStr::new("update & bump with lock"),
@@ -187,7 +203,7 @@ Updating dependencies
 Nothing to modify in lock file
 Installing dependencies from lock file (including require-dev)
 Nothing to install, update or remove"),
-            true,
+            Some(vec![]),
         ),
         (
             BStr::new("update & bump dev only"),
@@ -204,10 +220,10 @@ Package operations: 2 installs, 0 updates, 0 removals
   - Installing root/req (1.0.0)
 Bumping dependencies
 No requirements to update in ./composer.json."),
-            true,
+            Some(vec![]),
         ),
         (
-            BStr::new("update & dump with failing update"),
+            BStr::new("update & bump with failing update"),
             root_dep_and_transitive_dep(),
             vec![
                 (BStr::new("--with"), InputValue::Array(vec!["dep/pkg:^2".into()])),
@@ -220,7 +236,7 @@ Your requirements could not be resolved to an installable set of packages.
   Problem 1
     - Root composer.json requires root/req 1.* -> satisfiable by root/req[1.0.0].
     - root/req 1.0.0 requires dep/pkg ^1 -> found dep/pkg[1.0.0, 1.0.1, 1.0.2] but it conflicts with your temporary update constraint (dep/pkg:^2)."),
-            false,
+            None,
         ),
         (
             BStr::new("update with replaced name filter fails to resolve"),
@@ -233,7 +249,67 @@ Your requirements could not be resolved to an installable set of packages.
   Problem 1
     - Root composer.json requires root/req 1.* -> satisfiable by root/req[1.0.0].
     - root/req 1.0.0 requires dep/pkg ^1 -> found dep/pkg[1.0.0, 1.0.1, 1.0.2] but it conflicts with your temporary update constraint (replaced/pkg:^2)."),
-            false,
+            None,
+        ),
+        (
+            BStr::new("update & bump without specifying package"),
+            two_deps_that_must_be_updated_together(),
+            vec![(BStr::new("--bump-after-update"), InputValue::from(true))],
+            BStr::new("Loading composer repositories with package information
+Updating dependencies
+Lock file operations: 0 installs, 2 updates, 0 removals
+  - Upgrading acme/bar (1.0.0 => 1.2.0)
+  - Upgrading acme/foo (1.0.0 => 1.2.0)
+Installing dependencies from lock file (including require-dev)
+Package operations: 2 installs, 0 updates, 0 removals
+  - Installing acme/foo (1.2.0)
+  - Installing acme/bar (1.2.0)
+Bumping dependencies
+./composer.json would be updated with:
+ - require.acme/foo: ^1.2.0
+ - require.acme/bar: ^1.2.0"),
+            Some(vec![BStr::new("acme/foo"), BStr::new("acme/bar")]),
+        ),
+        (
+            BStr::new("update & bump of single dependency without \"--with-all-dependencies\""),
+            two_deps_that_must_be_updated_together(),
+            vec![
+                (BStr::new("packages"), InputValue::Array(vec!["acme/bar:^1.2".into()])),
+                (BStr::new("--bump-after-update"), InputValue::from(true)),
+            ],
+            BStr::new("Loading composer repositories with package information
+Updating dependencies
+Your requirements could not be resolved to an installable set of packages.
+
+  Problem 1
+    - Root composer.json requires acme/bar ^1.0.0 -> satisfiable by acme/bar[1.2.0].
+    - acme/bar 1.2.0 requires acme/foo ^1.2.0 -> found acme/foo[1.2.0] but the package is fixed to 1.0.0 (lock file version) by a partial update and that version does not match. Make sure you list it as an argument for the update command.
+
+Use the option --with-all-dependencies (-W) to allow upgrades, downgrades and removals for packages currently locked to specific versions."),
+            Some(vec![BStr::new("acme/foo"), BStr::new("acme/bar")]),
+        ),
+        (
+            BStr::new("update & bump of single dependency with \"--with-all-dependencies\""),
+            two_deps_that_must_be_updated_together(),
+            vec![
+                (BStr::new("packages"), InputValue::Array(vec!["acme/bar:^1.2".into()])),
+                (BStr::new("--bump-after-update"), InputValue::from(true)),
+                (BStr::new("--with-all-dependencies"), InputValue::from(true)),
+            ],
+            BStr::new("Loading composer repositories with package information
+Updating dependencies
+Lock file operations: 0 installs, 2 updates, 0 removals
+  - Upgrading acme/bar (1.0.0 => 1.2.0)
+  - Upgrading acme/foo (1.0.0 => 1.2.0)
+Installing dependencies from lock file (including require-dev)
+Package operations: 2 installs, 0 updates, 0 removals
+  - Installing acme/foo (1.2.0)
+  - Installing acme/bar (1.2.0)
+Bumping dependencies
+./composer.json would be updated with:
+ - require.acme/foo: ^1.2.0
+ - require.acme/bar: ^1.2.0"),
+            Some(vec![BStr::new("acme/foo"), BStr::new("acme/bar")]),
         ),
     ]
 }
@@ -241,11 +317,17 @@ Your requirements could not be resolved to an installable set of packages.
 #[test]
 #[serial_test::serial]
 fn test_update() {
-    for (label, composer_json, command, expected, create_lock) in provide_updates() {
+    for (label, composer_json, command, expected, create_lock_packages) in provide_updates() {
         let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
 
-        if create_lock {
-            create_composer_lock(&[], &[]);
+        if let Some(create_lock_packages) = create_lock_packages {
+            create_composer_lock(
+                &create_lock_packages
+                    .into_iter()
+                    .map(|packages| get_package(packages, "1.0.0"))
+                    .collect::<Vec<_>>(),
+                &[],
+            );
         }
 
         let mut app_tester = get_application_tester();
@@ -609,6 +691,82 @@ fn test_no_security_blocking_allows_insecure_packages() {
 
 #[test]
 #[serial_test::serial]
+fn test_no_blocking_allows_malware_flagged_packages() {
+    let composer_json = serde_json::json!({
+        "repositories": { "packages": {
+            "type": "package",
+            "package": [
+                { "name": "malicious/pkg", "version": "1.0.0" },
+                { "name": "malicious/pkg", "version": "1.1.0" },
+            ],
+            "filter": {
+                "malware": [
+                    {
+                        "package": "malicious/pkg",
+                        "constraint": ">=1.1.0",
+                        "reason": "malware",
+                    },
+                ],
+            },
+        } },
+        "require": { "malicious/pkg": "^1.0" },
+    });
+    let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+
+    // Without --no-blocking, the malware-flagged 1.1.0 must be filtered out.
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(
+            input(vec![
+                (BStr::new("command"), InputValue::from("update")),
+                (BStr::new("--dry-run"), InputValue::from(true)),
+                (BStr::new("--no-audit"), InputValue::from(true)),
+                (BStr::new("--no-install"), InputValue::from(true)),
+            ]),
+            RunOptions::default(),
+        )
+        .unwrap();
+    let display = app_tester.get_display();
+    assert!(
+        display.contains_str("Locking malicious/pkg (1.0.0)"),
+        "got: {}",
+        display.display_lossy()
+    );
+    assert!(
+        !display.contains_str("Locking malicious/pkg (1.1.0)"),
+        "got: {}",
+        display.display_lossy()
+    );
+
+    // With --no-blocking, the malware-flagged 1.1.0 must come through.
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(
+            input(vec![
+                (BStr::new("command"), InputValue::from("update")),
+                (BStr::new("--dry-run"), InputValue::from(true)),
+                (BStr::new("--no-audit"), InputValue::from(true)),
+                (BStr::new("--no-install"), InputValue::from(true)),
+                (BStr::new("--no-blocking"), InputValue::from(true)),
+            ]),
+            RunOptions::default(),
+        )
+        .unwrap();
+    let display = app_tester.get_display();
+    assert!(
+        display.contains_str("Locking malicious/pkg (1.1.0)"),
+        "got: {}",
+        display.display_lossy()
+    );
+    assert!(
+        !display.contains_str("Locking malicious/pkg (1.0.0)"),
+        "got: {}",
+        display.display_lossy()
+    );
+}
+
+#[test]
+#[serial_test::serial]
 fn test_bump_after_update_without_lockfile() {
     let composer_json = serde_json::json!({
         "repositories": { "packages": { "type": "package", "package": [
@@ -645,4 +803,165 @@ Bumping dependencies
         ),
         trim(app_tester.get_display()),
     );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_update_with_temporary_constraint_using_wildcard() {
+    let composer_json = serde_json::json!({
+        "repositories": { "packages": { "type": "package", "package": [
+            { "name": "root/a", "version": "1.0.0" },
+            { "name": "root/a", "version": "2.0.0" },
+            { "name": "root/ab", "version": "1.0.0" },
+            { "name": "root/ab", "version": "2.0.0" },
+            { "name": "root/abc", "version": "1.0.0" },
+            { "name": "root/abc", "version": "2.0.0" },
+        ] } },
+        "require": {
+            "root/a": "^1 || ^2",
+            "root/ab": "^1 || ^2",
+            "root/abc": "^1 || ^2",
+        },
+    });
+    let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+
+    let package = get_package("root/a", "2.0.0");
+    let package2 = get_package("root/ab", "2.0.0");
+    let package3 = get_package("root/abc", "2.0.0");
+    create_composer_lock(&[package, package2, package3], &[]);
+
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(
+            input(vec![
+                (BStr::new("command"), InputValue::from("update")),
+                (BStr::new("--dry-run"), InputValue::from(true)),
+                (BStr::new("--no-audit"), InputValue::from(true)),
+                (BStr::new("--no-install"), InputValue::from(true)),
+                (
+                    BStr::new("--with"),
+                    InputValue::Array(vec!["root/*:^1".into()]),
+                ),
+            ]),
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    let expected = "Loading composer repositories with package information
+Updating dependencies
+Lock file operations: 0 installs, 3 updates, 0 removals
+  - Downgrading root/a (2.0.0 => 1.0.0)
+  - Downgrading root/ab (2.0.0 => 1.0.0)
+  - Downgrading root/abc (2.0.0 => 1.0.0)";
+
+    assert_string_matches_format(trim(expected).as_bstr(), trim(app_tester.get_display()));
+
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(
+            input(vec![
+                (BStr::new("command"), InputValue::from("update")),
+                (BStr::new("--dry-run"), InputValue::from(true)),
+                (BStr::new("--no-audit"), InputValue::from(true)),
+                (BStr::new("--no-install"), InputValue::from(true)),
+                (
+                    BStr::new("--with"),
+                    InputValue::Array(vec!["root/ab*:^1".into()]),
+                ),
+            ]),
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    let expected = "Loading composer repositories with package information
+Updating dependencies
+Lock file operations: 0 installs, 2 updates, 0 removals
+  - Downgrading root/ab (2.0.0 => 1.0.0)
+  - Downgrading root/abc (2.0.0 => 1.0.0)";
+
+    assert_string_matches_format(trim(expected).as_bstr(), trim(app_tester.get_display()));
+}
+
+#[test]
+#[serial_test::serial]
+fn test_update_with_temporary_constraint_wildcard_fails_intersection() {
+    let composer_json = serde_json::json!({
+        "repositories": { "packages": { "type": "package", "package": [
+            { "name": "root/a", "version": "1.0.0" },
+            { "name": "root/a", "version": "2.0.0" },
+            { "name": "root/ab", "version": "1.0.0" },
+            { "name": "root/ab", "version": "2.0.0" },
+        ] } },
+        "require": {
+            "root/a": "^1",
+            "root/ab": "^1",
+        },
+    });
+    let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+
+    let package = get_package("root/a", "1.0.0");
+    let package2 = get_package("root/ab", "1.0.0");
+    create_composer_lock(&[package, package2], &[]);
+
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(
+            input(vec![
+                (BStr::new("command"), InputValue::from("update")),
+                (BStr::new("--dry-run"), InputValue::from(true)),
+                (BStr::new("--no-audit"), InputValue::from(true)),
+                (BStr::new("--no-install"), InputValue::from(true)),
+                (
+                    BStr::new("--with"),
+                    InputValue::Array(vec!["root/*:^2".into()]),
+                ),
+            ]),
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    let expected = "The temporary constraint \"^2\" for \"root/*\" matching \"root/a\" must be a subset of the constraint in your composer.json (^1)";
+
+    assert_string_matches_format(trim(expected).as_bstr(), trim(app_tester.get_display()));
+}
+
+#[test]
+#[serial_test::serial]
+fn test_update_with_temporary_constraint_wildcard_matching_nothing() {
+    let composer_json = serde_json::json!({
+        "repositories": { "packages": { "type": "package", "package": [
+            { "name": "root/a", "version": "1.0.0" },
+            { "name": "root/a", "version": "2.0.0" },
+        ] } },
+        "require": {
+            "root/a": "^1 || ^2",
+        },
+    });
+    let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+
+    let package = get_package("root/a", "2.0.0");
+    create_composer_lock(&[package], &[]);
+
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(
+            input(vec![
+                (BStr::new("command"), InputValue::from("update")),
+                (BStr::new("--dry-run"), InputValue::from(true)),
+                (BStr::new("--no-audit"), InputValue::from(true)),
+                (BStr::new("--no-install"), InputValue::from(true)),
+                (
+                    BStr::new("--with"),
+                    InputValue::Array(vec!["other/*:^1".into()]),
+                ),
+            ]),
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    let expected = "Loading composer repositories with package information
+Updating dependencies
+Nothing to modify in lock file";
+
+    assert_string_matches_format(trim(expected).as_bstr(), trim(app_tester.get_display()));
 }

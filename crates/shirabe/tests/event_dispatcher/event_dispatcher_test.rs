@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/EventDispatcher/EventDispatcherTest.php sha1:a442e982a12ea580c37cef848e294882192c65f5
+//! ref: composer/tests/Composer/Test/EventDispatcher/EventDispatcherTest.php sha1:1a23d3241cb1d81a63170a162d901792d9a36125
 
 use crate::io_mock::{Expectation, get_io_mock};
 use crate::io_stub::IOStub;
@@ -25,7 +25,7 @@ use shirabe::repository::{
     InstalledArrayRepository, RepositoryInterfaceHandle, RepositoryManagerInterface,
 };
 use shirabe::script::{Event as ScriptEvent, ScriptEvents};
-use shirabe::util::{MockHandler, Platform, ProcessExecutor};
+use shirabe::util::{HttpDownloader, MockHandler, Platform, ProcessExecutor};
 use shirabe_class_map_generator::class_map::ClassMap;
 use shirabe_php_shim::{
     Catch as _, PHP_EOL, PhpMixed, RuntimeException, bformat, error_message, getenv, path_to_bytes,
@@ -523,6 +523,7 @@ mod mock_repository_manager {
             ) -> anyhow::Result<RepositoryInterfaceHandle>;
             fn add_repository(&self, repository: RepositoryInterfaceHandle);
             fn set_local_repository(&self, repository: RepositoryInterfaceHandle);
+            fn get_http_downloader(&self) -> std::rc::Rc<HttpDownloader>;
         }
     }
 }

@@ -2,7 +2,7 @@
 
 use crate::config::Config;
 use crate::io::{
-    __php_binding_buffer_io, __php_binding_io_interface, BufferIO, IOInterface, LogLevel,
+    __php_binding_buffer_io, __php_binding_io_interface, BufferIO, ConsoleIO, IOInterface, LogLevel,
 };
 use crate::php_worker::call::PhpCall;
 use crate::php_worker::rpc::entity::Call;
@@ -81,6 +81,7 @@ php_entity! {
             },
         },
         r"Composer\IO\ConsoleIO": {
+            handwritten: { module: self, members: [enableTimestamps] },
             unimplemented: [enableDebugging, getProgressBar, getTable],
         },
         r"Composer\IO\BufferIO": {
@@ -314,6 +315,25 @@ fn load_configuration(
         Ok(())
     })()
     .map_err(call.failed())?;
+    Ok(RpcValue::Null)
+}
+
+/// `ConsoleIO::enableTimestamps()`, which a `BufferIO` inherits.
+fn enable_timestamps(
+    io: &std::rc::Rc<dyn IOInterface>,
+    call: &mut Call<'_>,
+) -> Result<RpcValue, PhpThrow> {
+    let format = call.arg::<BString>(0)?;
+    let io = io.as_any();
+    let console_io = match io.downcast_ref::<ConsoleIO>() {
+        Some(console_io) => console_io,
+        None => {
+            &io.downcast_ref::<BufferIO>()
+                .expect("only a ConsoleIO or a BufferIO crosses as a Composer\\IO\\ConsoleIO")
+                .inner
+        }
+    };
+    console_io.enable_timestamps(Some(format.as_bstr()));
     Ok(RpcValue::Null)
 }
 

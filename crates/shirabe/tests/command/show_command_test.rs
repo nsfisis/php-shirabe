@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/ShowCommandTest.php sha1:449252e87e8f4cba0646a963d493bcc161b4b9cd
+//! ref: composer/tests/Composer/Test/Command/ShowCommandTest.php sha1:d3a6dc07578cdfb14e6e21f5acd9a50e020828d7
 
 use crate::test_case::{
     RunOptions, TearDown, get_application_tester, get_complete_package, get_package,

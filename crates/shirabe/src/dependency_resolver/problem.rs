@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/Problem.php sha1:1ad7bd4a1ebe9e5afea59f7f2c091e65c7997bfc
+//! ref: composer/src/Composer/DependencyResolver/Problem.php sha1:5b4fde9711f1ff2031a1e0308ac186776673d87f
 
 use crate::dependency_resolver::{Pool, Request, Rule, rule};
 use crate::package::version::VersionParser;
@@ -9,9 +9,9 @@ use crate::repository::{
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    CmpOp, LogicException, PhpMixed, ToPhpString, bformat, bwrite, extension_loaded, implode,
-    loosely_compare, php_regex, preg_is_match, preg_match, preg_replace, spl_object_hash, sprintf,
-    str_replace, stripos, strpos, strtolower, substr, substr_count, version_compare,
+    CmpOp, PhpMixed, ToPhpString, bformat, bwrite, extension_loaded, implode, loosely_compare,
+    php_regex, preg_is_match, preg_match, preg_replace, spl_object_hash, sprintf, str_replace,
+    stripos, strpos, strtolower, substr, substr_count, version_compare,
 };
 use shirabe_semver::constraint::{AnyConstraint, MultiConstraint, SimpleConstraint};
 use shirabe_symfony_console::formatter::OutputFormatter;
@@ -76,32 +76,38 @@ impl Problem {
             let rule = reasons[0].clone();
             let rule_ref = rule.borrow();
 
-            if rule_ref.get_reason() != rule::RULE_ROOT_REQUIRE {
-                return Err(LogicException::new(BString::from(
-                    "Single reason problems must contain a root require rule.",
-                ))
-                .into());
-            }
+            if rule_ref.get_reason() == rule::RULE_ROOT_REQUIRE {
+                let reason_data = rule_ref.get_reason_data();
+                let (package_name, constraint): (BString, Option<&AnyConstraint>) =
+                    match reason_data {
+                        rule::ReasonData::RootRequire {
+                            package_name,
+                            constraint,
+                        } => (package_name.clone(), Some(constraint)),
+                        _ => (BString::default(), None),
+                    };
 
-            let reason_data = rule_ref.get_reason_data();
-            let (package_name, constraint): (BString, Option<&AnyConstraint>) = match reason_data {
-                rule::ReasonData::RootRequire {
-                    package_name,
-                    constraint,
-                } => (package_name.clone(), Some(constraint)),
-                _ => (BString::default(), None),
-            };
-
-            let packages = pool.compute_what_provides(package_name.as_ref(), constraint);
-            if packages.is_empty() {
-                let missing = Self::get_missing_package_reason(
-                    repository_set,
-                    request,
-                    pool,
-                    is_verbose,
-                    package_name.as_ref(),
-                    constraint,
-                )?;
+                let packages = pool.compute_what_provides(package_name.as_ref(), constraint);
+                if packages.is_empty() {
+                    let missing = Self::get_missing_package_reason(
+                        repository_set,
+                        request,
+                        pool,
+                        is_verbose,
+                        package_name.as_ref(),
+                        constraint,
+                    )?;
+                    return Ok(bformat!("\n    {}", implode("", &[missing.0, missing.1])));
+                }
+            } else if rule_ref.get_reason() == rule::RULE_LOCKED_FILTER_LIST_REMOVED {
+                // Solver::checkForFilterListRemovedLockedPackages emits these
+                // for locked packages that the policy filter list dropped from
+                // the pool (typically malware blocked at install time).
+                let package = match rule_ref.get_reason_data() {
+                    rule::ReasonData::Fixed { package } => package.clone(),
+                    _ => unreachable!(),
+                };
+                let missing = Self::get_missing_locked_package_reason(pool, package);
                 return Ok(bformat!("\n    {}", implode("", &[missing.0, missing.1])));
             }
         }
@@ -140,10 +146,12 @@ impl Problem {
                 rule::ReasonData::RootRequire { package_name, .. } => package_name.clone(),
                 _ => BString::default(),
             },
-            rule::RULE_FIXED => match rule.get_reason_data() {
-                rule::ReasonData::Fixed { package } => package.get_unique_name(),
-                _ => BString::default(),
-            },
+            rule::RULE_FIXED | rule::RULE_LOCKED_FILTER_LIST_REMOVED => {
+                match rule.get_reason_data() {
+                    rule::ReasonData::Fixed { package } => package.get_unique_name(),
+                    _ => BString::default(),
+                }
+            }
             rule::RULE_PACKAGE_CONFLICT | rule::RULE_PACKAGE_REQUIRES => {
                 let source = rule.get_source_package(pool).unwrap();
                 let link_pretty = match rule.get_reason_data() {
@@ -175,7 +183,7 @@ impl Problem {
 
     fn get_rule_priority(&self, rule: &Rule) -> i64 {
         match rule.get_reason() {
-            rule::RULE_FIXED => 3,
+            rule::RULE_FIXED | rule::RULE_LOCKED_FILTER_LIST_REMOVED => 3,
             rule::RULE_ROOT_REQUIRE => 2,
             rule::RULE_PACKAGE_CONFLICT | rule::RULE_PACKAGE_REQUIRES => 1,
             rule::RULE_PACKAGE_SAME_NAME
@@ -596,22 +604,52 @@ impl Problem {
         let packages = repository_set.find_packages(package_name, constraint.cloned(), 0)?;
         if !packages.is_empty() {
             let root_reqs = repository_set.get_root_requires();
-            if root_reqs.contains_key(package_name) {
-                let filtered: Vec<&BasePackageHandle> = packages
-                    .iter()
-                    .filter(|p| {
-                        root_reqs[package_name]
+            if root_reqs.contains_key(package_name)
+                && !packages.iter().any(|p| {
+                    root_reqs[package_name]
+                        .matches(&SimpleConstraint::new("==", p.get_version(), None).into())
+                })
+            {
+                return Ok((
+                    bformat!(
+                        "- Root composer.json requires {package_name}{}, ",
+                        Self::constraint_to_text(constraint)
+                    ),
+                    bformat!(
+                        "found {} but {} with your root composer.json require ({}).",
+                        Self::get_package_list(
+                            &packages,
+                            is_verbose,
+                            Some(pool),
+                            constraint,
+                            false
+                        ),
+                        if Self::has_multiple_names(&packages) {
+                            "these conflict"
+                        } else {
+                            "it conflicts"
+                        },
+                        root_reqs[package_name].get_pretty_string()
+                    ),
+                ));
+            }
+
+            let temp_reqs = repository_set.get_temporary_constraints();
+            let first_pkg = packages.first().unwrap();
+            for name in first_pkg.get_names(true) {
+                if temp_reqs.contains_key(&name)
+                    && !packages.iter().any(|p| {
+                        temp_reqs[&name]
                             .matches(&SimpleConstraint::new("==", p.get_version(), None).into())
                     })
-                    .collect();
-                if filtered.is_empty() {
+                {
                     return Ok((
                         bformat!(
-                            "- Root composer.json requires {package_name}{}, ",
+                            "- Root composer.json requires {name}{}, ",
                             Self::constraint_to_text(constraint)
                         ),
                         bformat!(
-                            "found {} but {} with your root composer.json require ({}).",
+                            "found {} but {} with your temporary update constraint ({name}:{}).",
                             Self::get_package_list(
                                 &packages,
                                 is_verbose,
@@ -624,61 +662,19 @@ impl Problem {
                             } else {
                                 "it conflicts"
                             },
-                            root_reqs[package_name].get_pretty_string()
+                            temp_reqs[&name].get_pretty_string()
                         ),
                     ));
-                }
-            }
-
-            let temp_reqs = repository_set.get_temporary_constraints();
-            let first_pkg = packages.first().unwrap();
-            for name in first_pkg.get_names(true) {
-                if temp_reqs.contains_key(&name) {
-                    let filtered: Vec<&BasePackageHandle> = packages
-                        .iter()
-                        .filter(|p| {
-                            temp_reqs[&name]
-                                .matches(&SimpleConstraint::new("==", p.get_version(), None).into())
-                        })
-                        .collect();
-                    if filtered.is_empty() {
-                        return Ok((
-                            bformat!(
-                                "- Root composer.json requires {name}{}, ",
-                                Self::constraint_to_text(constraint)
-                            ),
-                            bformat!(
-                                "found {} but {} with your temporary update constraint ({name}:{}).",
-                                Self::get_package_list(
-                                    &packages,
-                                    is_verbose,
-                                    Some(pool),
-                                    constraint,
-                                    false
-                                ),
-                                if Self::has_multiple_names(&packages) {
-                                    "these conflict"
-                                } else {
-                                    "it conflicts"
-                                },
-                                temp_reqs[&name].get_pretty_string()
-                            ),
-                        ));
-                    }
                 }
             }
 
             if let Some(ref lp) = locked_package {
                 let fixed_constraint =
                     AnyConstraint::from(SimpleConstraint::new("==", lp.get_version(), None));
-                let filtered: Vec<&BasePackageHandle> = packages
-                    .iter()
-                    .filter(|p| {
-                        fixed_constraint
-                            .matches(&SimpleConstraint::new("==", p.get_version(), None).into())
-                    })
-                    .collect();
-                if filtered.is_empty() {
+                if !packages.iter().any(|p| {
+                    fixed_constraint
+                        .matches(&SimpleConstraint::new("==", p.get_version(), None).into())
+                }) {
                     return Ok((
                         bformat!(
                             "- Root composer.json requires {package_name}{}, ",
@@ -699,33 +695,6 @@ impl Problem {
                 }
             }
 
-            let non_locked_packages: Vec<&BasePackageHandle> = packages
-                .iter()
-                .filter(|p| {
-                    !p.get_repository()
-                        .is_some_and(|r| r.is::<LockArrayRepository>())
-                })
-                .collect();
-
-            if non_locked_packages.is_empty() {
-                return Ok((
-                    bformat!(
-                        "- Root composer.json requires {package_name}{}, ",
-                        Self::constraint_to_text(constraint)
-                    ),
-                    bformat!(
-                        "found {} in the lock file but not in remote repositories, make sure you avoid updating this package to keep the one from the lock file.",
-                        Self::get_package_list(
-                            &packages,
-                            is_verbose,
-                            Some(pool),
-                            constraint,
-                            false
-                        )
-                    ),
-                ));
-            }
-
             if pool.is_abandoned_removed_package_version(package_name, constraint) {
                 return Ok((
                     bformat!(
@@ -733,7 +702,7 @@ impl Problem {
                         Self::constraint_to_text(constraint)
                     ),
                     bformat!(
-                        "found {} but these were not loaded, because they are abandoned and you configured \"block-abandoned\" to true in your \"audit\" config.",
+                        "found {} but these were not loaded, because they are abandoned and you configured \"policy.abandoned.block\" to true.",
                         Self::get_package_list(
                             &packages,
                             is_verbose,
@@ -751,57 +720,79 @@ impl Problem {
                     false,
                     true,
                 )?;
+                let advisory_ids: Vec<BString>;
                 let advisories_list: Vec<BString> = match advisories.advisories.get(package_name) {
-                    Some(list) if !list.is_empty() => list
-                        .iter()
-                        .map(|advisory| {
-                            let advisory_id = advisory.advisory_id();
-                            let link = advisory
-                                .as_security_advisory()
-                                .and_then(|a| a.link.as_deref());
-                            if let Some(link) = link
-                                && !link.is_empty()
-                            {
-                                return bformat!(
-                                    "<href={}>{advisory_id}</>",
-                                    OutputFormatter::escape(link)
-                                        .expect("OutputFormatter::escape does not fail")
-                                );
-                            }
+                    Some(list) if !list.is_empty() => {
+                        advisory_ids = list
+                            .iter()
+                            .map(|advisory| BString::from(advisory.advisory_id()))
+                            .collect();
+                        list.iter()
+                            .map(|advisory| {
+                                let advisory_id = advisory.advisory_id();
+                                let link = advisory
+                                    .as_security_advisory()
+                                    .and_then(|a| a.link.as_deref());
+                                if let Some(link) = link
+                                    && !link.is_empty()
+                                {
+                                    return bformat!(
+                                        "<href={}>{advisory_id}</>",
+                                        OutputFormatter::escape(link)
+                                            .expect("OutputFormatter::escape does not fail")
+                                    );
+                                }
 
-                            if advisory_id.starts_with(b"PKSA-") {
-                                return bformat!(
+                                if advisory_id.starts_with(b"PKSA-") {
+                                    return bformat!(
                                     "<href={}>{advisory_id}</>",
                                     OutputFormatter::escape(bformat!(
                                         "https://packagist.org/security-advisories/{advisory_id}"
                                     ))
                                     .expect("OutputFormatter::escape does not fail")
                                 );
-                            }
+                                }
 
-                            BString::from(advisory_id)
-                        })
-                        .collect(),
-                    _ => pool
-                        .get_security_advisory_identifiers_for_package_version(
+                                BString::from(advisory_id)
+                            })
+                            .collect()
+                    }
+                    _ => {
+                        advisory_ids = pool.get_security_advisory_identifiers_for_package_version(
                             package_name,
                             constraint,
-                        )
-                        .into_iter()
-                        .map(|advisory_id| {
-                            if advisory_id.starts_with(b"PKSA-") {
-                                return bformat!(
+                        );
+                        advisory_ids
+                            .iter()
+                            .map(|advisory_id| {
+                                if advisory_id.starts_with(b"PKSA-") {
+                                    return bformat!(
                                     "<href={}>{advisory_id}</>",
                                     OutputFormatter::escape(bformat!(
                                         "https://packagist.org/security-advisories/{advisory_id}"
                                     ))
                                     .expect("OutputFormatter::escape does not fail")
                                 );
-                            }
+                                }
 
-                            advisory_id
-                        })
-                        .collect(),
+                                advisory_id.clone()
+                            })
+                            .collect()
+                    }
+                };
+
+                let mut has_packagist_advisories = true;
+                for advisory_id in &advisory_ids {
+                    if !advisory_id.starts_with(b"PKSA-") {
+                        has_packagist_advisories = false;
+                        break;
+                    }
+                }
+
+                let advisory_details_hint = if has_packagist_advisories {
+                    " Go to https://packagist.org/security-advisories/ to find advisory details."
+                } else {
+                    " Review the advisory details above for more information."
                 };
 
                 return Ok((
@@ -810,7 +801,7 @@ impl Problem {
                         Self::constraint_to_text(constraint)
                     ),
                     bformat!(
-                        "found {} but these were not loaded, because they are affected by security advisories (\"{}\"). Go to https://packagist.org/security-advisories/ to find advisory details. To ignore the advisories, add them to the audit \"ignore\" config. To turn the feature off entirely, you can set \"block-insecure\" to false in your \"audit\" config.",
+                        "found {} but these were not loaded, because they are affected by security advisories (\"{}\").{advisory_details_hint} To ignore the advisories, add their IDs to the \"policy.advisories.ignore-id\" config or add the package to \"policy.advisories.ignore\". To turn the feature off entirely, you can set \"policy.advisories.block\" to false.",
                         Self::get_package_list(
                             &packages,
                             is_verbose,
@@ -819,6 +810,66 @@ impl Problem {
                             false
                         ),
                         implode("\", \"", &advisories_list)
+                    ),
+                ));
+            }
+
+            if pool.is_filter_list_removed_package_version(package_name, constraint) {
+                let filters =
+                    pool.get_filter_list_entry_for_package_version(package_name, constraint);
+                let ignore_paths = implode(
+                    " and ",
+                    &filters
+                        .keys()
+                        .map(|list_name| bformat!("\"policy.{list_name}.ignore\""))
+                        .collect::<Vec<_>>(),
+                );
+
+                let off_paths = implode(
+                    " and ",
+                    &filters
+                        .keys()
+                        .map(|list_name| bformat!("\"policy.{list_name}.block\""))
+                        .collect::<Vec<_>>(),
+                );
+
+                return Ok((
+                    bformat!(
+                        "- Root composer.json requires {package_name}{}, ",
+                        Self::constraint_to_text(constraint)
+                    ),
+                    bformat!(
+                        "found {} but these were not loaded, because they were {}. To ignore filters for this package, add the package to the {ignore_paths} config. To turn the feature off entirely, you can set {off_paths} to false.",
+                        Self::get_package_list(
+                            &packages,
+                            is_verbose,
+                            Some(pool),
+                            constraint,
+                            false
+                        ),
+                        implode(", ", &filters.values().cloned().collect::<Vec<_>>())
+                    ),
+                ));
+            }
+
+            if !packages.iter().any(|p| {
+                !p.get_repository()
+                    .is_some_and(|r| r.is::<LockArrayRepository>())
+            }) {
+                return Ok((
+                    bformat!(
+                        "- Root composer.json requires {package_name}{}, ",
+                        Self::constraint_to_text(constraint)
+                    ),
+                    bformat!(
+                        "found {} in the lock file but not in remote repositories, make sure you avoid updating this package to keep the one from the lock file.",
+                        Self::get_package_list(
+                            &packages,
+                            is_verbose,
+                            Some(pool),
+                            constraint,
+                            false
+                        )
                     ),
                 ));
             }
@@ -984,6 +1035,57 @@ impl Problem {
                 "could not be found in any version, there may be a typo in the package name.",
             ),
         ))
+    }
+
+    /// Build the user-facing explanation for a locked package the pool dropped.
+    ///
+    /// Used for problems emitted by Solver::checkForFilterListRemovedLockedPackages.
+    /// Root and platform packages are filtered out before they can land in the
+    /// filter-list-removed map, so any package that reaches this method came
+    /// from the locked repository (composer install, or partial composer update
+    /// with kept locked deps) — hence the "(in the lock file)" hint in the prefix.
+    pub fn get_missing_locked_package_reason(
+        pool: &Pool,
+        package: BasePackageHandle,
+    ) -> (BString, BString) {
+        let package_name = package.get_name();
+        let constraint: AnyConstraint =
+            SimpleConstraint::new("==", package.get_version(), None).into();
+        let prefix = bformat!(
+            "- Package {package_name} {} (in the lock file) ",
+            package.get_pretty_version()
+        );
+
+        if pool.is_filter_list_removed_package_version(package_name.as_bstr(), Some(&constraint)) {
+            let filters = pool.get_filter_list_entry_for_package_version(
+                package_name.as_bstr(),
+                Some(&constraint),
+            );
+            let ignore_paths = implode(
+                " and ",
+                &filters
+                    .keys()
+                    .map(|list_name| bformat!("\"policy.{list_name}.ignore\""))
+                    .collect::<Vec<_>>(),
+            );
+            let off_paths = implode(
+                " and ",
+                &filters
+                    .keys()
+                    .map(|list_name| bformat!("\"policy.{list_name}.block\""))
+                    .collect::<Vec<_>>(),
+            );
+
+            return (
+                prefix,
+                bformat!(
+                    "was not loaded, because it was {}. To ignore filters for this package, add the package to the {ignore_paths} config. To turn the feature off entirely, you can set {off_paths} to false.",
+                    implode(", ", &filters.values().cloned().collect::<Vec<_>>())
+                ),
+            );
+        }
+
+        panic!("Filter list removed locked package must have version removed from pool.");
     }
 
     pub fn get_package_list(

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/UpdateCommand.php sha1:9736a7deae25a549c219cfca41b5a8c128047e9b
+//! ref: composer/src/Composer/Command/UpdateCommand.php sha1:2c0ef7a9a638ecf9d2fdf8842add1564af33ca87
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -10,6 +10,7 @@ use crate::config::BumpAfterUpdate;
 use crate::console::input::{InputArgument, InputOption, SuggestedValues};
 use crate::delegate_base_command_trait_impls_to_inner;
 use crate::dependency_resolver::UpdateAllowTransitiveDeps;
+use crate::dependency_resolver::operation::AnyOperation;
 use crate::installer::Installer;
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::package::loader::RootPackageLoader;
@@ -253,7 +254,8 @@ impl Command for UpdateCommand {
             InputOption::new("no-install", None, Some(InputOption::VALUE_NONE), "Skip the install step after updating the composer.lock file.", None).unwrap().into(),
             InputOption::new("no-audit", None, Some(InputOption::VALUE_NONE), "Skip the audit step after updating the composer.lock file (can also be set via the COMPOSER_NO_AUDIT=1 env var).", None).unwrap().into(),
             InputOption::with_suggested_values("audit-format", None, Some(InputOption::VALUE_REQUIRED), "Audit output format. Must be \"table\", \"plain\", \"json\", or \"summary\".", Some(InputValue::from(Auditor::FORMAT_SUMMARY)), SuggestedValues::List(Auditor::FORMATS.iter().map(|s| (*s).to_owned()).collect())).unwrap().into(),
-            InputOption::new("no-security-blocking", None, Some(InputOption::VALUE_NONE), "Allows installing packages with security advisories or that are abandoned (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var).", None).unwrap().into(),
+            InputOption::new("no-security-blocking", None, Some(InputOption::VALUE_NONE), "DEPRECATED: use --no-blocking instead. Allows installing packages with security advisories or that are abandoned (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var).", None).unwrap().into(),
+            InputOption::new("no-blocking", None, Some(InputOption::VALUE_NONE), "Disables all policy blocking during this command (can also be set via the COMPOSER_NO_BLOCKING=1 env var).", None).unwrap().into(),
             InputOption::new("no-autoloader", None, Some(InputOption::VALUE_NONE), "Skips autoloader generation", None).unwrap().into(),
             InputOption::new("no-suggest", None, Some(InputOption::VALUE_NONE), "DEPRECATED: This flag does not exist anymore.", None).unwrap().into(),
             InputOption::new("no-progress", None, Some(InputOption::VALUE_NONE), "Do not output download progress.", None).unwrap().into(),
@@ -262,6 +264,7 @@ impl Command for UpdateCommand {
             InputOption::new("verbose", Some("v|vv|vvv".into()), Some(InputOption::VALUE_NONE), "Shows more details including new commits pulled in when updating packages.", None).unwrap().into(),
             InputOption::new("optimize-autoloader", Some("o".into()), Some(InputOption::VALUE_NONE), "Optimize autoloader during autoloader dump.", None).unwrap().into(),
             InputOption::new("classmap-authoritative", Some("a".into()), Some(InputOption::VALUE_NONE), "Autoload classes from the classmap only. Implicitly enables `--optimize-autoloader`.", None).unwrap().into(),
+            InputOption::new("strict-psr-autoloader", None, Some(InputOption::VALUE_NONE), "Return a failed status code (6) if PSR-4 or PSR-0 mapping errors are present. Requires --optimize-autoloader to work.", None).unwrap().into(),
             InputOption::new("apcu-autoloader", None, Some(InputOption::VALUE_NONE), "Use APCu to cache found/not-found classes.", None).unwrap().into(),
             InputOption::new("apcu-autoloader-prefix", None, Some(InputOption::VALUE_REQUIRED), "Use a custom prefix for the APCu autoloader cache. Implicitly enables --apcu-autoloader", None).unwrap().into(),
             InputOption::new("ignore-platform-req", None, Some(InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), "Ignore a specific platform requirement (php & ext- packages).", None).unwrap().into(),
@@ -375,14 +378,41 @@ impl Command for UpdateCommand {
         for (package, constraint) in reqs.iter() {
             let package = strtolower(package);
             let parsed_constraint = parser.parse_constraints(constraint)?;
-            temporary_constraints.insert(package.clone(), parsed_constraint.clone());
-            if let Some(root_req) = root_requirements.get(&package)
-                && !Intervals::have_intersections(&parsed_constraint, root_req.get_constraint())?
-            {
-                io.write_error(bformat!("<error>The temporary constraint \"{constraint}\" for \"{package}\" must be a subset of the constraint in your composer.json ({})</error>", root_req.get_pretty_constraint()?));
-                io.write(bformat!("<info>Run `shirabe require {package}` or `shirabe require {package}:{constraint}` instead to replace the constraint</info>"));
 
-                return Ok(FAILURE);
+            // handling wildcard packages will only work for root requirements, not for transient dependencies
+            if package.contains_str("*") {
+                let package_filter_regex = base_package::package_name_to_regexp(&package);
+                for (root_requirement_package_name, root_requirement) in &root_requirements {
+                    if !preg_is_match(&package_filter_regex, root_requirement_package_name) {
+                        continue;
+                    }
+
+                    temporary_constraints.insert(
+                        root_requirement_package_name.clone(),
+                        parsed_constraint.clone(),
+                    );
+                    if !Intervals::have_intersections(
+                        &parsed_constraint,
+                        root_requirement.get_constraint(),
+                    )? {
+                        io.write_error(bformat!("<error>The temporary constraint \"{constraint}\" for \"{package}\" matching \"{root_requirement_package_name}\" must be a subset of the constraint in your composer.json ({})</error>", root_requirement.get_pretty_constraint()?));
+
+                        return Ok(FAILURE);
+                    }
+                }
+            } else {
+                temporary_constraints.insert(package.clone(), parsed_constraint.clone());
+                if let Some(root_req) = root_requirements.get(&package)
+                    && !Intervals::have_intersections(
+                        &parsed_constraint,
+                        root_req.get_constraint(),
+                    )?
+                {
+                    io.write_error(bformat!("<error>The temporary constraint \"{constraint}\" for \"{package}\" must be a subset of the constraint in your composer.json ({})</error>", root_req.get_pretty_constraint()?));
+                    io.write(bformat!("<info>Run `shirabe require {package}` or `shirabe require {package}:{constraint}` instead to replace the constraint</info>"));
+
+                    return Ok(FAILURE);
+                }
             }
         }
 
@@ -535,6 +565,20 @@ impl Command for UpdateCommand {
             .unwrap_or(false)
             || config.get_truthy("update-with-minimal-changes")?;
 
+        if input
+            .borrow()
+            .get_option("strict-psr-autoloader")?
+            .as_bool()
+            .unwrap_or(false)
+            && !optimize
+            && !authoritative
+        {
+            return Err(InvalidArgumentException::new(BString::from(
+                "--strict-psr-autoloader mode only works with optimized autoloader, use --optimize-autoloader or --classmap-authoritative if you want a strict return value.",
+            ))
+            .into());
+        }
+
         let mut update_allow_transitive_dependencies = UpdateAllowTransitiveDeps::UpdateOnlyListed;
         if input
             .borrow()
@@ -587,6 +631,13 @@ impl Command for UpdateCommand {
             )
             .set_optimize_autoloader(optimize)
             .set_class_map_authoritative(authoritative)
+            .set_strict_psr_autoloader(
+                input
+                    .borrow()
+                    .get_option("strict-psr-autoloader")?
+                    .as_bool()
+                    .unwrap_or(false),
+            )
             .set_apcu_autoloader(apcu, apcu_prefix)
             .set_update(true)
             .set_install(
@@ -615,7 +666,10 @@ impl Command for UpdateCommand {
                     .unwrap_or(false),
             )
             .set_temporary_constraints(temporary_constraints)
-            .set_audit_config(self.create_audit_config(&composer.get_config(), input.clone())?)
+            .set_policy_config(
+                self.create_policy_config(&composer.get_config(), Some(input.clone()))?,
+            )
+            .set_audit_config(self.create_audit_config(input.clone())?)
             .set_minimal_update(minimal_changes);
 
         if input
@@ -646,26 +700,35 @@ impl Command for UpdateCommand {
             };
 
             if bump_after_update != BumpAfterUpdate::Disabled {
-                io.write_error("<info>Bumping dependencies</info>");
-                let bump_command = BumpCommand::new();
-                bump_command.set_composer(composer_handle.clone());
-                result = bump_command.do_bump(
-                    io.clone(),
-                    bump_after_update == BumpAfterUpdate::Dev,
-                    bump_after_update == BumpAfterUpdate::NoDev,
-                    input
-                        .borrow()
-                        .get_option("dry-run")?
-                        .as_bool()
-                        .unwrap_or(false),
-                    input
-                        .borrow()
-                        .get_argument("packages")?
-                        .as_array()
-                        .map(<[bstr::BString]>::to_vec)
-                        .unwrap_or_default(),
-                    BString::from("--bump-after-update=dev"),
-                )?;
+                let mut updated_packages: Vec<BString> = vec![];
+                let lock_transaction = install.get_lock_transaction();
+                if let Some(lock_transaction) = lock_transaction {
+                    for operation in lock_transaction.get_operations() {
+                        if let AnyOperation::Install(operation) = &**operation {
+                            updated_packages.push(operation.get_package().get_name());
+                        } else if let AnyOperation::Update(operation) = &**operation {
+                            updated_packages.push(operation.get_target_package().get_name());
+                        }
+                    }
+                }
+
+                if !updated_packages.is_empty() {
+                    io.write_error("<info>Bumping dependencies</info>");
+                    let bump_command = BumpCommand::new();
+                    bump_command.set_composer(composer_handle.clone());
+                    result = bump_command.do_bump(
+                        io.clone(),
+                        bump_after_update == BumpAfterUpdate::Dev,
+                        bump_after_update == BumpAfterUpdate::NoDev,
+                        input
+                            .borrow()
+                            .get_option("dry-run")?
+                            .as_bool()
+                            .unwrap_or(false),
+                        updated_packages,
+                        BString::from("--bump-after-update=dev"),
+                    )?;
+                }
             }
         }
 

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Config.php sha1:7e0a18fcbf536c9e5003f72a666077a4559cb226
+//! ref: composer/src/Composer/Config.php sha1:b818ea4fdfd09116bd3982085e5bc3f7edb997c8
 
 use shirabe_php_shim::{
     E_USER_DEPRECATED, Error, PhpMixed, PhpProp, PregMatches, RuntimeException, ToPhpString,
@@ -18,9 +18,9 @@ use crate::io::{IOInterface, IOInterfaceWrite};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 
-use crate::advisory::Auditor;
 use crate::downloader::TransportException;
-use crate::util::{Platform, ProcessExecutor, StoreAuth};
+use crate::policy::{PolicyConfig, list_policy_config};
+use crate::util::{Platform, ProcessExecutor, StoreAuth, Url};
 use shirabe_php_binding_macros::php_binding;
 
 /// The value of the `discard-changes` setting.
@@ -143,9 +143,10 @@ impl Config {
         audit.insert("ignore".into(), PhpMixed::Array(IndexMap::new()));
         audit.insert(
             "abandoned".into(),
-            PhpMixed::string(Auditor::ABANDONED_FAIL.to_php_string()),
+            PhpMixed::string(list_policy_config::AUDIT_FAIL),
         );
         c.insert("audit".into(), PhpMixed::Array(audit));
+        c.insert("policy".into(), PhpMixed::Bool(true));
         c.insert("notify-on-install".into(), PhpMixed::Bool(true));
         c.insert(
             "github-protocols".into(),
@@ -250,6 +251,7 @@ impl Config {
             PhpMixed::List(vec![PhpMixed::string(BString::from("codeberg.org"))]),
         );
         c.insert("forgejo-token".into(), PhpMixed::Array(IndexMap::new()));
+        c.insert("source-fallback".into(), PhpMixed::Bool(false));
         c
     }
 
@@ -463,6 +465,102 @@ impl Config {
                         if let Some(PhpMixed::Array(audit)) = this_config.get_mut(B("audit")) {
                             audit.insert("ignore".into(), new_ignores);
                         }
+                    } else if key == "policy" {
+                        // The schema accepts `true`, `{}` as equivalent.
+                        // Canonicalise `true` to `[]` here so both shapes share a single merge code path and layer identically across config sources.
+                        let mut val = val.clone();
+                        if matches!(val, PhpMixed::Bool(true)) {
+                            val = PhpMixed::Array(IndexMap::new());
+                        }
+
+                        if matches!(val, PhpMixed::Bool(false)) {
+                            this_config.insert(key.clone(), PhpMixed::Bool(false));
+                        } else if is_array(&val) {
+                            let mut current = match this_config.get(B("policy")) {
+                                Some(PhpMixed::Array(current)) => current.clone(),
+                                Some(PhpMixed::List(current)) => current
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(i, v)| (i.to_php_string(), v.clone()))
+                                    .collect(),
+                                _ => IndexMap::new(),
+                            };
+                            // Inner array keys that must be deep-merged so user ignore rules from
+                            // global + project sources both apply
+                            let deep_merge_keys =
+                                ["ignore", "ignore-id", "ignore-severity", "ignore-source"];
+                            let entries: Vec<(BString, PhpMixed, bool)> = match &val {
+                                PhpMixed::Array(m) => m
+                                    .iter()
+                                    .map(|(k, v)| {
+                                        (k.clone(), v.clone(), canonical_int_key(k).is_none())
+                                    })
+                                    .collect(),
+                                PhpMixed::List(l) => l
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(i, v)| (i.to_php_string(), v.clone(), false))
+                                    .collect(),
+                                _ => unreachable!("checked to be an array"),
+                            };
+                            for (list_name, mut list_config, is_string_key) in entries {
+                                if is_string_key
+                                    && PolicyConfig::NON_LIST_KEYS.iter().any(|k| list_name == *k)
+                                {
+                                    current.insert(list_name, list_config);
+                                    continue;
+                                }
+
+                                // Per-list canonicalisation: `true` ≡ `[]` ≡ "use defaults".
+                                if matches!(list_config, PhpMixed::Bool(true)) {
+                                    list_config = PhpMixed::Array(IndexMap::new());
+                                }
+
+                                let mut existing =
+                                    current.get(&list_name).cloned().unwrap_or(PhpMixed::Null);
+                                if matches!(existing, PhpMixed::Bool(true)) {
+                                    existing = PhpMixed::Array(IndexMap::new());
+                                }
+
+                                if matches!(list_config, PhpMixed::Bool(false)) {
+                                    // Explicit disable always overrides any prior shape.
+                                    current.insert(list_name, PhpMixed::Bool(false));
+                                } else if matches!(existing, PhpMixed::Null | PhpMixed::Bool(false))
+                                {
+                                    // No prior layer (or it was disabled and is being re-enabled);
+                                    // store the new value as-is.
+                                    current.insert(list_name, list_config);
+                                } else if is_array(&existing) && is_array(&list_config) {
+                                    let mut merged =
+                                        array_merge(existing.clone(), list_config.clone());
+                                    for inner_key in deep_merge_keys {
+                                        let existing_inner =
+                                            existing.get(inner_key).filter(|v| is_array(v));
+                                        let incoming_inner =
+                                            list_config.get(inner_key).filter(|v| is_array(v));
+                                        if let (Some(existing_inner), Some(incoming_inner)) =
+                                            (existing_inner, incoming_inner)
+                                            && let Some(merged) = merged.as_array_mut()
+                                        {
+                                            merged.insert(
+                                                inner_key.into(),
+                                                array_merge(
+                                                    existing_inner.clone(),
+                                                    incoming_inner.clone(),
+                                                ),
+                                            );
+                                        }
+                                    }
+                                    current.insert(list_name, merged);
+                                } else {
+                                    // Should not be reachable after the canonicalisations above,
+                                    // but keep a deterministic fallback: incoming wins.
+                                    current.insert(list_name, list_config);
+                                }
+                            }
+                            this_config.insert(key.clone(), PhpMixed::Array(current));
+                        }
+                        self.set_source_of_config_value(&val, key_str, source);
                     } else {
                         this_config.insert(key.clone(), val.clone());
                         self.set_source_of_config_value(&val, key_str, source);
@@ -617,7 +715,7 @@ impl Config {
             // booleans with env var support
             b"cache-read-only" | b"htaccess-protect"
             // booleans without env var support
-            | b"disable-tls" | b"secure-http" | b"use-github-api" | b"lock" => {
+            | b"disable-tls" | b"secure-http" | b"use-github-api" | b"lock" | b"source-fallback" => {
                 Ok(PhpMixed::Bool(self.get_bool(key)))
             }
 
@@ -661,6 +759,7 @@ impl Config {
             }
 
             b"audit" => self.audit(),
+            b"policy" => self.policy(),
 
             _ => self.get_default(key, flags),
         }
@@ -789,7 +888,7 @@ impl Config {
             }
 
             // booleans without env var support
-            b"disable-tls" | b"secure-http" | b"use-github-api" | b"lock" => {
+            b"disable-tls" | b"secure-http" | b"use-github-api" | b"lock" | b"source-fallback" => {
                 // special case for secure-http
                 if key == b"secure-http" && self.get_bool("disable-tls") {
                     return false;
@@ -993,8 +1092,11 @@ impl Config {
     fn audit(&self) -> anyhow::Result<PhpMixed> {
         let mut result = self.raw_value(b"audit");
         if let Some(abandoned_env) = self.get_composer_env("COMPOSER_AUDIT_ABANDONED") {
-            if !Auditor::ABANDONEDS.iter().any(|c| abandoned_env == *c) {
-                let valid_choices: Vec<BString> = Auditor::ABANDONEDS
+            if !list_policy_config::AUDITS
+                .iter()
+                .any(|c| abandoned_env == *c)
+            {
+                let valid_choices: Vec<BString> = list_policy_config::AUDITS
                     .iter()
                     .map(|s| s.to_php_string())
                     .collect();
@@ -1005,16 +1107,40 @@ impl Config {
                 .insert("abandoned".into(), PhpMixed::string(abandoned_env));
         }
 
-        if let Some(env) = self.get_composer_env("COMPOSER_SECURITY_BLOCKING_ABANDONED") {
-            if !matches!(env.as_slice(), b"0" | b"1") {
-                return Err(RuntimeException::new(bformat!("Invalid value for COMPOSER_SECURITY_BLOCKING_ABANDONED: {env}. Expected 0 or 1."))
-                .into());
-            }
-            Self::audit_map(&mut result)?
-                .insert("block-abandoned".into(), PhpMixed::Bool(env == "1"));
+        if self
+            .get_composer_env("COMPOSER_SECURITY_BLOCKING_ABANDONED")
+            .is_some()
+        {
+            let block_abandoned =
+                Platform::get_bool_env("COMPOSER_SECURITY_BLOCKING_ABANDONED", None)?;
+            Self::audit_map(&mut result)?.insert(
+                "block-abandoned".into(),
+                block_abandoned.map_or(PhpMixed::Null, PhpMixed::Bool),
+            );
         }
 
         Ok(result)
+    }
+
+    fn policy(&self) -> anyhow::Result<PhpMixed> {
+        let mut policy_config = self.raw_value(b"policy");
+        // Only the main switch (COMPOSER_POLICY) lives here, since it
+        // can flip the whole config to `false`. Per-list block toggles
+        // (COMPOSER_POLICY_MALWARE_BLOCK, COMPOSER_POLICY_ADVISORIES_BLOCK,
+        // COMPOSER_SECURITY_BLOCKING_ABANDONED, COMPOSER_AUDIT_ABANDONED)
+        // are applied in PolicyConfig::fromConfig against the parsed
+        // objects so the override layer is consistent and we never have
+        // to rewrite the raw array shape.
+        let policy_env = Platform::get_bool_env("COMPOSER_POLICY", None)?;
+        if policy_env == Some(false) {
+            policy_config = PhpMixed::Bool(false);
+        } else if policy_env == Some(true) && matches!(policy_config, PhpMixed::Bool(false)) {
+            // Re-enable a config-disabled policy. Existing array configs
+            // are left untouched — the env var only flips the kill switch.
+            policy_config = PhpMixed::Bool(true);
+        }
+
+        Ok(policy_config)
     }
 
     fn audit_map(result: &mut PhpMixed) -> anyhow::Result<&mut IndexMap<BString, PhpMixed>> {
@@ -1039,12 +1165,6 @@ impl Config {
             }
             _ => Err(Error::new("Cannot use a scalar value as an array").into()),
         }
-    }
-
-    /// `get('audit')` as `AuditConfig::fromConfig()` reads it.
-    pub fn get_audit(&self) -> anyhow::Result<IndexMap<BString, PhpMixed>> {
-        let mut result = self.audit()?;
-        Ok(Self::audit_map(&mut result)?.clone())
     }
 
     /// `$this->config[$key]`, `null` for a missing key.
@@ -1430,20 +1550,22 @@ impl Config {
         repo_options: &IndexMap<BString, PhpMixed>,
     ) -> anyhow::Result<()> {
         // Return right away if the URL is malformed or custom (see issue #5173), but only for non-HTTP(S) URLs
-        if !filter_var_url(url) && !preg_is_match(php_regex!(r"{^https?://}"), url) {
+        if !filter_var_url(url) && !preg_is_match(php_regex!(r"{^https?://}i"), url) {
             return Ok(());
         }
 
         // Extract scheme and throw exception on known insecure protocols
         let parsed = parse_url(url);
-        let scheme = parsed.as_ref().and_then(|parsed| parsed.scheme.clone());
+        let scheme = strtolower(
+            parsed
+                .as_ref()
+                .and_then(|parsed| parsed.scheme.clone())
+                .unwrap_or_default(),
+        );
         let hostname = parsed.and_then(|parsed| parsed.host);
-        if matches!(
-            scheme.as_ref().map(|scheme| scheme.as_slice()),
-            Some(b"http" | b"git" | b"ftp" | b"svn")
-        ) {
+        if matches!(scheme.as_slice(), b"http" | b"git" | b"ftp" | b"svn") {
             if self.get_bool("secure-http") {
-                if scheme.as_ref().is_some_and(|scheme| scheme == "svn") {
+                if scheme == "svn" {
                     if in_array_strict(
                         hostname.map(PhpMixed::string).unwrap_or(PhpMixed::Null),
                         &self.get_list("secure-svn-domains")?,
@@ -1452,14 +1574,14 @@ impl Config {
                     }
 
                     return Err(TransportException::new(
-                        bformat!("Your configuration does not allow connections to {url}. See https://getcomposer.org/doc/06-config.md#secure-svn-domains for details."),
+                        bformat!("Your configuration does not allow connections to {}. See https://getcomposer.org/doc/06-config.md#secure-svn-domains for details.", Url::sanitize(url)),
                         0,
                     )
                     .into());
                 }
 
                 return Err(TransportException::new(
-                    bformat!("Your configuration does not allow connections to {url}. See https://getcomposer.org/doc/06-config.md#secure-http for details."),
+                    bformat!("Your configuration does not allow connections to {}. See https://getcomposer.org/doc/06-config.md#secure-http for details.", Url::sanitize(url)),
                     0,
                 )
                 .into());
@@ -1468,10 +1590,7 @@ impl Config {
                 && let Some(ref hostname) = hostname
             {
                 if !self.warned_hosts.cloned().contains_key(hostname) {
-                    io.write_error(bformat!("<warning>Warning: Accessing {hostname} over {} which is an insecure protocol.</warning>", scheme
-                            .as_ref()
-                            .map_or(B(""), |scheme| scheme.as_slice())
-                            .as_bstr()));
+                    io.write_error(bformat!("<warning>Warning: Accessing {hostname} over {scheme} which is an insecure protocol.</warning>"));
                 }
                 self.warned_hosts
                     .update(|hosts| std::rc::Rc::make_mut(hosts).insert(hostname.clone(), true));

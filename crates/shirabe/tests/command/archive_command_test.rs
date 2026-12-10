@@ -13,7 +13,7 @@ use shirabe::package::{CompletePackageInterfaceHandle, RootPackageHandle};
 use shirabe::repository::{
     InstalledArrayRepository, RepositoryInterfaceHandle, RepositoryManagerInterface,
 };
-use shirabe::util::Platform;
+use shirabe::util::{HttpDownloader, Platform};
 use shirabe_php_shim::{PhpMixed, ToPhpString, path_to_bytes};
 use shirabe_semver::VersionParser;
 use shirabe_symfony_console::command::Command;
@@ -72,6 +72,7 @@ mod mock_repository_manager {
             ) -> anyhow::Result<RepositoryInterfaceHandle>;
             fn add_repository(&self, repository: RepositoryInterfaceHandle);
             fn set_local_repository(&self, repository: RepositoryInterfaceHandle);
+            fn get_http_downloader(&self) -> std::rc::Rc<HttpDownloader>;
         }
     }
 }

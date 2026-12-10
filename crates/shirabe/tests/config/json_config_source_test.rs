@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Config/JsonConfigSourceTest.php sha1:97705eb746c7a88f7083059db9ba74d3e6d0f1ac
+//! ref: composer/tests/Composer/Test/Config/JsonConfigSourceTest.php sha1:40e5b908f469b6a8759387a713eb8f7f69fbe4ae
 
 use crate::test_case::get_unique_tmp_directory;
 use bstr::{BStr, BString};
@@ -177,6 +177,129 @@ fn test_remove_packagist() {
         .unwrap();
 
     assert_file_equals(&fixture_path("composer-empty.json"), &config);
+}
+
+#[test]
+fn test_add_policy_list_field_preserves_formatting() {
+    let tear_down = set_up();
+    let config = tear_down.working_dir().join("composer.json");
+    let original = r#"{
+    "name": "vendor/pkg", "config": {
+        "vendor-dir": "vendor", "sort-packages": true,
+        "policy": {
+            "advisories": {
+                "audit": "report"
+            },
+            "abandoned": {
+                "block": true
+            }
+        }
+    }
+}
+"#;
+    std::fs::write(&config, original).unwrap();
+
+    let json_config_source = json_config_source(&config);
+    json_config_source
+        .add_config_setting(BStr::new("policy.advisories.block"), PhpMixed::Bool(true))
+        .unwrap();
+
+    let expected = r#"{
+    "name": "vendor/pkg", "config": {
+        "vendor-dir": "vendor", "sort-packages": true,
+        "policy": {
+            "advisories": {
+                "audit": "report",
+                "block": true
+            },
+            "abandoned": {
+                "block": true
+            }
+        }
+    }
+}
+"#;
+    assert_eq!(
+        BStr::new(expected),
+        BStr::new(&std::fs::read(&config).unwrap())
+    );
+}
+
+#[test]
+fn test_remove_policy_list_field_preserves_formatting() {
+    let tear_down = set_up();
+    let config = tear_down.working_dir().join("composer.json");
+    let original = r#"{
+    "name": "vendor/pkg", "config": {
+        "vendor-dir": "vendor", "sort-packages": true,
+        "policy": {
+            "advisories": {
+                "audit": "report",
+                "block": true
+            }
+        }
+    }
+}
+"#;
+    std::fs::write(&config, original).unwrap();
+
+    let json_config_source = json_config_source(&config);
+    json_config_source
+        .remove_config_setting(BStr::new("policy.advisories.audit"))
+        .unwrap();
+
+    let expected = r#"{
+    "name": "vendor/pkg", "config": {
+        "vendor-dir": "vendor", "sort-packages": true,
+        "policy": {
+            "advisories": {
+                "block": true
+            }
+        }
+    }
+}
+"#;
+    assert_eq!(
+        BStr::new(expected),
+        BStr::new(&std::fs::read(&config).unwrap())
+    );
+}
+
+#[test]
+fn test_remove_policy_list_field_cascades_empty_ancestors() {
+    let tear_down = set_up();
+    let config = tear_down.working_dir().join("composer.json");
+    let original = r#"{
+    "name": "vendor/pkg", "config": {
+        "vendor-dir": "vendor", "sort-packages": true,
+        "policy": {
+            "advisories": {
+                "block": true
+            }
+        }
+    }
+}
+"#;
+    std::fs::write(&config, original).unwrap();
+
+    let json_config_source = json_config_source(&config);
+    json_config_source
+        .remove_config_setting(BStr::new("policy.advisories.block"))
+        .unwrap();
+
+    let expected = r#"{
+    "name": "vendor/pkg", "config": {
+        "vendor-dir": "vendor",
+        "sort-packages": true,
+        "policy": {
+        }
+    }
+}
+"#;
+    assert_eq!(
+        BStr::new(expected),
+        BStr::new(&std::fs::read(&config).unwrap())
+    );
 }
 
 /// Mirror of provideAddLinkData(): (sourceFile, type, name, value, compareAgainst).

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/PackageDiscoveryTrait.php sha1:3604a040ca3dfd0f6ef6f89c2a93d60e4f7a0861
+//! ref: composer/src/Composer/Command/PackageDiscoveryTrait.php sha1:49f50031b003ba4af0cd54a21824c6251327872e
 
 use crate::command::BaseCommand;
 use crate::factory::Factory;
@@ -20,7 +20,7 @@ use shirabe_php_shim::{
     Catch as _, Exception, InvalidArgumentException, LogicException, PHP_EOL, PhpMixed,
     ToPhpString, array_keys, array_slice, asort, bformat, explode, file_get_contents, implode,
     in_array_strict, intval, is_array, is_file, is_numeric, json_decode_assoc, levenshtein,
-    php_regex, preg_is_match, preg_match, sprintf, strlen, strpos, trim, utf8_text,
+    php_regex, preg_is_match, preg_match, sprintf, strlen, strpos, strtolower, trim, utf8_text,
 };
 use shirabe_symfony_console::input::{InputInterface, InputInterfaceByName, InputValue};
 use shirabe_symfony_console::output::OutputInterface;
@@ -128,6 +128,15 @@ pub trait PackageDiscoveryTrait: BaseCommand {
         fixed: bool,
     ) -> anyhow::Result<Vec<BString>> {
         if !requires.is_empty() {
+            for package in &requires {
+                if strtolower(package) == "as" {
+                    return Err(InvalidArgumentException::new(bformat!(
+                        "Cannot use \"{package}\" as a separate argument. Quote the inline alias as one argument, e.g. \"vendor/package:dev-main as 1.2.x-dev\"."
+                    ))
+                    .into());
+                }
+            }
+
             let requires_norm = self.normalize_requirements(requires.clone())?;
             let mut result: Vec<BString> = vec![];
             let io = self.get_io();

@@ -1,10 +1,11 @@
-//! ref: composer/tests/Composer/Test/DependencyResolver/RuleTest.php sha1:80378af97fa96f3d2903f6d689d0ca8624fb9aaa
+//! ref: composer/tests/Composer/Test/DependencyResolver/RuleTest.php sha1:5ad8a1d83914a991a8370b0ec264f94f44917c4c
 
 use crate::test_case::get_package;
 use bstr::BString;
 use indexmap::IndexMap;
 use shirabe::dependency_resolver::{
-    GenericRule, Pool, RULE_PACKAGE_REQUIRES, RULE_ROOT_REQUIRE, ReasonData, Request, Rule, RuleSet,
+    GenericRule, Pool, RULE_LOCKED_FILTER_LIST_REMOVED, RULE_PACKAGE_REQUIRES, RULE_ROOT_REQUIRE,
+    ReasonData, Request, Rule, RuleSet,
 };
 use shirabe::package::Link;
 use shirabe::repository::RepositorySet;
@@ -110,6 +111,7 @@ fn test_pretty_string() {
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
+        IndexMap::new(),
     );
 
     let repository_set = RepositorySet::new(
@@ -138,6 +140,65 @@ fn test_pretty_string() {
 
     assert_eq!(
         "baz 1.1 relates to foo * -> satisfiable by foo[2.1].",
+        rule.get_pretty_string(
+            &repository_set,
+            &request,
+            &mut pool,
+            false,
+            &IndexMap::new(),
+            &vec![],
+        )
+        .unwrap()
+    );
+}
+
+#[test]
+fn test_get_required_package_for_locked_filter_list_removed_rule() {
+    let package = get_package("vendor/malware", "1.0");
+    let rule = Rule::Generic(GenericRule::new(
+        vec![],
+        RULE_LOCKED_FILTER_LIST_REMOVED,
+        ReasonData::Fixed { package },
+    ));
+
+    assert_eq!(
+        Some(BString::from("vendor/malware")),
+        rule.get_required_package()
+    );
+}
+
+// PHP mocks RepositorySet and Request with the constructor disabled; the
+// RULE_LOCKED_FILTER_LIST_REMOVED branch never consults them, so real minimal instances suffice.
+#[test]
+fn test_pretty_string_for_locked_filter_list_removed_rule() {
+    let package = get_package("vendor/malware", "1.0");
+    let mut pool = Pool::new(
+        vec![package.clone()],
+        vec![],
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+    );
+    let repository_set = RepositorySet::new(
+        "stable",
+        IndexMap::new(),
+        vec![],
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+    );
+    let request = Request::new(None);
+
+    let rule = Rule::Generic(GenericRule::new(
+        vec![],
+        RULE_LOCKED_FILTER_LIST_REMOVED,
+        ReasonData::Fixed { package },
+    ));
+
+    assert_eq!(
+        "vendor/malware 1.0 was removed by a dependency policy (e.g. malware) and cannot be installed.",
         rule.get_pretty_string(
             &repository_set,
             &request,

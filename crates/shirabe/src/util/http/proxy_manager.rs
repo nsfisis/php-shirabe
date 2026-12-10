@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Http/ProxyManager.php sha1:45cc9c51bd1ed998844d08a0b40b59bc854a7d7f
+//! ref: composer/src/Composer/Util/Http/ProxyManager.php sha1:452daa38fcd360ad10647bb5fe54990966a18dad
 
 use crate::downloader::TransportException;
 use crate::util::NoProxyPattern;
@@ -98,10 +98,12 @@ impl ProxyManager {
     }
 
     fn get_proxy_for_scheme(&self, scheme: &[u8]) -> Option<&ProxyItem> {
-        if scheme == b"http" {
+        let scheme = strtolower(scheme);
+
+        if scheme == "http" {
             return self.http_proxy.as_ref();
         }
-        if scheme == b"https" {
+        if scheme == "https" {
             return self.https_proxy.as_ref();
         }
         None

@@ -14,6 +14,7 @@ fn create_pool(packages: Vec<PackageInterfaceHandle>) -> Pool {
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
+        IndexMap::new(),
     )
 }
 

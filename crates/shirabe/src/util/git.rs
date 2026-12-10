@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Git.php sha1:122bf88edc1ff375541af8c8ccf697c0f330408a
+//! ref: composer/src/Composer/Util/Git.php sha1:ff5de4fe4994d42c58b406279cc22570966ed037
 
 use crate::config::Config;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
@@ -179,7 +179,7 @@ impl Git {
         };
 
         if preg_is_match(php_regex!(r"{^ssh://[^@]+@[^:]+:[^0-9]+}"), url) {
-            return Err(InvalidArgumentException::new(bformat!("The source URL {url} is invalid, ssh URLs should have a port number after \":\".\nUse ssh://git@example.com:22/path or just git@example.com:path if you do not want to provide a password or custom port."))
+            return Err(InvalidArgumentException::new(bformat!("The source URL {} is invalid, ssh URLs should have a port number after \":\".\nUse ssh://git@example.com:22/path or just git@example.com:path if you do not want to provide a password or custom port.", Url::sanitize(url)))
             .into());
         }
 
@@ -689,7 +689,8 @@ impl Git {
                 .is_none_or(|v| v != "prime")
         {
             self.io.write_error(bformat!(
-                "<warning>Aborting git mirror sync of {url} as network is disabled</warning>"
+                "<warning>Aborting git mirror sync of {} as network is disabled</warning>",
+                Url::sanitize(url)
             ));
 
             return Ok(false);
@@ -1143,6 +1144,7 @@ impl Git {
         Ok(bformat!("({})", implode("|", &escaped)))
     }
 
+    /// Wraps `message` in `Url::sanitize()` before throwing, so callers do not need to pre-sanitize the URL they pass in.
     fn throw_exception(&mut self, message: &BStr, url: &BStr) -> anyhow::Result<()> {
         // git might delete a directory when it fails and php will not know
         clearstatcache();

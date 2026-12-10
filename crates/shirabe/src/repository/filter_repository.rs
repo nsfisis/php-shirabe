@@ -1,9 +1,11 @@
-//! ref: composer/src/Composer/Repository/FilterRepository.php sha1:63951cee4daa9079d39fa4d0d354c5bce16ef0b6
+//! ref: composer/src/Composer/Repository/FilterRepository.php sha1:80d9a94763b229ebb5da15f6dae3dd16d63489e3
 
+use crate::filter_list::FilterListEntry;
 use crate::package::{BasePackageHandle, PackageInterfaceHandle, base_package};
 use crate::repository::{
-    AdvisoryProviderInterface, FindPackageConstraint, LoadPackagesResult, ProviderInfo,
-    RepositoryInterface, RepositoryInterfaceHandle, SearchResult, SecurityAdvisoryResult,
+    AdvisoryProviderInterface, FilterListProviderInterface, FindPackageConstraint,
+    LoadPackagesResult, ProviderInfo, RepositoryInterface, RepositoryInterfaceHandle, SearchResult,
+    SecurityAdvisoryResult,
 };
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -263,6 +265,10 @@ impl RepositoryInterface for FilterRepository {
         }
     }
 
+    fn as_filter_list_provider(&self) -> Option<&dyn FilterListProviderInterface> {
+        Some(self)
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
@@ -291,6 +297,39 @@ impl AdvisoryProviderInterface for FilterRepository {
                 advisories: IndexMap::new(),
             })
         }
+    }
+}
+
+impl FilterListProviderInterface for FilterRepository {
+    fn has_filter(&self) -> anyhow::Result<bool> {
+        let Some(filter_repo) = self.repo.as_filter_list_provider() else {
+            return Ok(false);
+        };
+
+        filter_repo.has_filter()
+    }
+
+    fn get_filter(
+        &self,
+        package_constraint_map: &IndexMap<BString, AnyConstraint>,
+        configured_lists: &[BString],
+    ) -> anyhow::Result<IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>>> {
+        let Some(filter_repo) = self.repo.as_filter_list_provider() else {
+            return Ok(IndexMap::new());
+        };
+
+        let mut package_constraint_map = package_constraint_map.clone();
+        package_constraint_map.retain(|name, _| self.is_allowed(name.as_bstr()));
+
+        filter_repo.get_filter(&package_constraint_map, configured_lists)
+    }
+
+    fn get_filter_lists(&self) -> anyhow::Result<Vec<BString>> {
+        let Some(filter_repo) = self.repo.as_filter_list_provider() else {
+            return Ok(Vec::new());
+        };
+
+        filter_repo.get_filter_lists()
     }
 }
 
