@@ -1,5 +1,6 @@
 pub mod decisions;
 pub mod default_policy;
+pub mod filter_list_pool_filter;
 pub mod generic_rule;
 pub mod local_repo_transaction;
 pub mod lock_transaction;
@@ -27,6 +28,7 @@ pub mod transaction;
 
 pub use decisions::*;
 pub use default_policy::*;
+pub use filter_list_pool_filter::*;
 pub use generic_rule::*;
 pub use local_repo_transaction::*;
 pub use lock_transaction::*;

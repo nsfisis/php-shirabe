@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/RuleSetGenerator.php sha1:b6b559c8eb0f7567b8051d1f23943f17c850d01e
+//! ref: composer/src/Composer/DependencyResolver/RuleSetGenerator.php sha1:67b446da3dfe4654682d19d50c0d0d42330f763d
 
 use crate::dependency_resolver::{
     GenericRule, MultiConflictRule, PolicyInterface, Pool, Request, Rule, Rule2Literals, RuleSet,
@@ -12,6 +12,7 @@ use crate::package::PackageInterfaceHandle;
 use bstr::{BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{LogicException, bformat};
+use shirabe_semver::constraint::SimpleConstraint;
 
 #[derive(Debug)]
 pub struct RuleSetGenerator {
@@ -301,6 +302,25 @@ impl RuleSetGenerator {
         platform_requirement_filter: &dyn PlatformRequirementFilterInterface,
     ) -> anyhow::Result<()> {
         for package in request.get_fixed_packages().values() {
+            // Locked package was dropped from this pool by a policy filter list
+            // (e.g. malware). Solver::checkForFilterListRemovedLockedPackages
+            // surfaces a SolverProblemsException for it; here we simply skip
+            // adding rules for the now-missing pool member.
+            //
+            // We must dispatch on the filter-list-removed map directly rather
+            // than `$package->id === -1` because the package object retains a
+            // stale positive id from any prior Pool it was part of (Pool only
+            // re-assigns ids for packages it actually contains, so removed
+            // entries keep their previous id).
+            if request.is_locked_package(package.clone())
+                && self.pool.borrow().is_filter_list_removed_package_version(
+                    package.get_name().as_bstr(),
+                    Some(&SimpleConstraint::new("==", package.get_version(), None).into()),
+                )
+            {
+                continue;
+            }
+
             if package.get_id() == -1 {
                 // fixed package was not added to the pool as it did not pass the stability requirements, this is fine
                 if self

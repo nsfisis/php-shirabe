@@ -1,6 +1,8 @@
-//! ref: composer/src/Composer/DependencyResolver/PoolBuilder.php sha1:11ae156bf9d4644c5b5ba938fa3957b6ded56ec6
+//! ref: composer/src/Composer/DependencyResolver/PoolBuilder.php sha1:85847cd2b4f2c978557d012c6fb00b8b1c83c0d3
 
-use crate::dependency_resolver::{Pool, PoolOptimizer, Request, SecurityAdvisoryPoolFilter};
+use crate::dependency_resolver::{
+    FilterListPoolFilter, Pool, PoolOptimizer, Request, SecurityAdvisoryPoolFilter,
+};
 use crate::event_dispatcher::EventDispatcherInterface;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
 use crate::package::version::StabilityFilter;
@@ -61,6 +63,7 @@ pub struct PoolBuilder {
     update_allow_warned: IndexMap<BString, bool>,
     index_counter: i64,
     security_advisory_pool_filter: Option<SecurityAdvisoryPoolFilter>,
+    filter_list_pool_filter: Option<FilterListPoolFilter>,
 }
 
 impl PoolBuilder {
@@ -77,6 +80,7 @@ impl PoolBuilder {
         pool_optimizer: Option<PoolOptimizer>,
         temporary_constraints: IndexMap<BString, AnyConstraint>,
         security_advisory_pool_filter: Option<SecurityAdvisoryPoolFilter>,
+        filter_list_pool_filter: Option<FilterListPoolFilter>,
     ) -> Self {
         Self {
             acceptable_stabilities,
@@ -88,6 +92,7 @@ impl PoolBuilder {
             io,
             temporary_constraints,
             security_advisory_pool_filter,
+            filter_list_pool_filter,
             alias_map: IndexMap::new(),
             packages_to_load: IndexMap::new(),
             loaded_packages: IndexMap::new(),
@@ -333,6 +338,7 @@ impl PoolBuilder {
             IndexMap::new(),
             IndexMap::new(),
             IndexMap::new(),
+            IndexMap::new(),
         );
 
         self.alias_map = IndexMap::new();
@@ -350,6 +356,7 @@ impl PoolBuilder {
         // filter vulnerable packages before optimizing the pool otherwise we may end up with inconsistent state where the optimizer took away versions
         // that were not vulnerable and now suddenly the vulnerable ones are removed and we are missing some versions to make it solvable
         pool = self.run_security_advisory_filter(pool, &repositories, request)?;
+        pool = self.run_filter_list_filter(pool, request)?;
         pool = self.run_optimizer(request, pool)?;
 
         Intervals::clear();
@@ -1092,6 +1099,39 @@ impl PoolBuilder {
         );
         self.io.write_with_verbosity(
             bformat!("<info>Found {} package versions referenced in your dependency graph. {} ({}%) were optimized away.</info>", number_format(total, 0, ".", ","), number_format(filtered, 0, ".", ","), display_to_bytes(round(100.0 / total * filtered, 0))),
+            io_interface::VERY_VERBOSE,
+        );
+
+        Ok(pool)
+    }
+
+    fn run_filter_list_filter(&mut self, pool: Pool, request: &Request) -> anyhow::Result<Pool> {
+        let Some(filter_list_pool_filter) = &self.filter_list_pool_filter else {
+            return Ok(pool);
+        };
+
+        self.io.debug("Running filter list pool filter.", &[]);
+
+        let before = microtime();
+        let total = pool.get_packages().len() as f64;
+
+        let pool = filter_list_pool_filter.filter(pool, request)?;
+
+        let filtered = total - (pool.get_packages().len() as f64);
+
+        if 0.0 == filtered {
+            return Ok(pool);
+        }
+
+        self.io.write_with_verbosity(
+            sprintf(
+                "Filter list pool filter completed in %.3f seconds",
+                &[PhpMixed::Float(microtime() - before)],
+            ),
+            io_interface::VERY_VERBOSE,
+        );
+        self.io.write_with_verbosity(
+            bformat!("<info>Found {} package versions referenced in your dependency graph. {} ({}%) were filtered away by dependency policies.</info>", number_format(total, 0, ".", ","), number_format(filtered, 0, ".", ","), display_to_bytes(round(100.0 / total * filtered, 0))),
             io_interface::VERY_VERBOSE,
         );
 

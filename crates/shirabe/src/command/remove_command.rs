@@ -635,6 +635,9 @@ impl Command for RemoveCommand {
         install
             .set_platform_requirement_filter(self.get_platform_requirement_filter(input.clone())?);
         install.set_dry_run(dry_run);
+        install.set_policy_config(
+            self.create_policy_config(&composer.get_config(), Some(input.clone()))?,
+        );
         install.set_audit_config(self.create_audit_config(&composer.get_config(), input)?);
         install.set_minimal_update(minimal_changes);
 

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/Rule.php sha1:1450490f3c739a8fb736d211069f5cfb49130e1e
+//! ref: composer/src/Composer/DependencyResolver/Rule.php sha1:ce0121febc35a59ccbb6f03a272b0181369012c2
 
 use crate::dependency_resolver::{
     GenericRule, MultiConflictRule, Pool, Problem, Request, Rule2Literals,
@@ -24,6 +24,8 @@ pub enum ReasonData {
         package_name: BString,
         constraint: AnyConstraint,
     },
+    /// `array{package: BasePackage}`, the reason data of both `RULE_FIXED` and
+    /// `RULE_LOCKED_FILTER_LIST_REMOVED`.
     Fixed {
         package: BasePackageHandle,
     },
@@ -38,6 +40,7 @@ pub const RULE_PACKAGE_SAME_NAME: i64 = 10;
 pub const RULE_LEARNED: i64 = 12;
 pub const RULE_PACKAGE_ALIAS: i64 = 13;
 pub const RULE_PACKAGE_INVERSE_ALIAS: i64 = 14;
+pub const RULE_LOCKED_FILTER_LIST_REMOVED: i64 = 15;
 
 // bitfield defs
 pub const BITFIELD_TYPE: i64 = 0;
@@ -138,10 +141,12 @@ impl Rule {
                 ReasonData::RootRequire { package_name, .. } => Some(package_name.clone()),
                 _ => None,
             },
-            r if r == RULE_FIXED => match self.get_reason_data() {
-                ReasonData::Fixed { package } => Some(package.get_name()),
-                _ => None,
-            },
+            r if r == RULE_FIXED || r == RULE_LOCKED_FILTER_LIST_REMOVED => {
+                match self.get_reason_data() {
+                    ReasonData::Fixed { package } => Some(package.get_name()),
+                    _ => None,
+                }
+            }
             r if r == RULE_PACKAGE_REQUIRES => match self.get_reason_data() {
                 ReasonData::Link(link) => Some(BString::from(link.get_target())),
                 _ => None,
@@ -361,6 +366,19 @@ impl Rule {
 
                 bformat!(
                     "{} is present at version {} and cannot be modified by Composer",
+                    package.get_pretty_name(),
+                    package.get_pretty_version()
+                )
+            }
+
+            r if r == RULE_LOCKED_FILTER_LIST_REMOVED => {
+                let package_in = match self.get_reason_data() {
+                    ReasonData::Fixed { package } => package.clone(),
+                    _ => return Ok(BString::default()),
+                };
+                let package = self.deduplicate_default_branch_alias(package_in);
+                bformat!(
+                    "{} {} was removed by a dependency policy (e.g. malware) and cannot be installed.",
                     package.get_pretty_name(),
                     package.get_pretty_version()
                 )

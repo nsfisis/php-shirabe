@@ -615,6 +615,9 @@ impl Command for UpdateCommand {
                     .unwrap_or(false),
             )
             .set_temporary_constraints(temporary_constraints)
+            .set_policy_config(
+                self.create_policy_config(&composer.get_config(), Some(input.clone()))?,
+            )
             .set_audit_config(self.create_audit_config(&composer.get_config(), input.clone())?)
             .set_minimal_update(minimal_changes);
 

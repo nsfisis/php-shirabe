@@ -27,6 +27,7 @@ fn set_up() -> (Pool, Rules) {
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
+        IndexMap::new(),
     );
 
     let mut rules: Rules = IndexMap::new();

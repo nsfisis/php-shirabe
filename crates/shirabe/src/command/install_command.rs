@@ -217,6 +217,9 @@ impl Command for InstallCommand {
             .set_class_map_authoritative(authoritative)
             .set_apcu_autoloader(apcu, apcu_prefix)
             .set_platform_requirement_filter(self.get_platform_requirement_filter(input.clone())?)
+            .set_policy_config(
+                self.create_policy_config(&composer.get_config(), Some(input.clone()))?,
+            )
             .set_audit_config(self.create_audit_config(&composer.get_config(), input.clone())?)
             .set_error_on_audit(
                 input

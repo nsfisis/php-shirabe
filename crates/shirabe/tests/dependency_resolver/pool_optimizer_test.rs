@@ -1,17 +1,18 @@
-//! ref: composer/tests/Composer/Test/DependencyResolver/PoolOptimizerTest.php sha1:03d43302268d6664f350b63398ce191085833df9
+//! ref: composer/tests/Composer/Test/DependencyResolver/PoolOptimizerTest.php sha1:700d003e0794325c4cf3f2646207ba186d6b6576
 
 use crate::ignored_fixtures::IgnoredFixtures;
+use crate::test_case::{get_alias_package, get_package};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::dependency_resolver::{DefaultPolicy, Pool, PoolOptimizer, Request};
 use shirabe::json::JsonFile;
-use shirabe::package::BasePackageHandle;
 use shirabe::package::loader::{ArrayLoader, LoaderInterface};
 use shirabe::package::version::VersionParser;
+use shirabe::package::{BasePackageHandle, Link};
 use shirabe::repository::{LockArrayRepository, LockArrayRepositoryHandle};
 use shirabe_php_shim::{
-    PhpMixed, bformat, file_get_contents, path_from_bytes, path_to_bytes, php_regex, preg_is_match,
-    preg_split_delim_capture, str_replace,
+    PhpMixed, ToPhpString, bformat, file_get_contents, path_from_bytes, path_to_bytes, php_regex,
+    preg_is_match, preg_split_delim_capture, str_replace,
 };
 
 fn load_package(package_data: &PhpMixed) -> BasePackageHandle {
@@ -231,6 +232,7 @@ fn run_test_pool_optimizer(
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
+        IndexMap::new(),
     );
     let mut pool_optimizer = PoolOptimizer::new(std::rc::Rc::new(DefaultPolicy::new(
         prefer_stable,
@@ -245,6 +247,166 @@ fn run_test_pool_optimizer(
         reduce_packages_info_for_comparison(pool.get_packages()),
         "{}",
         message.as_bstr().display_lossy()
+    );
+}
+
+/// When a package replaces another name, it appears in identical-dependency groups for both
+/// its own name and the replacement name. The kept package's removedVersionsByPackage should
+/// contain versions from all name groups it participates in.
+///
+/// Setup: package/a and package/c both replace package/b with the same constraint.
+/// This creates two groups:
+///   - 'package/a' group: [pkg/a 1.0, pkg/a 1.1]
+///   - 'package/b' group: [pkg/a 1.0, pkg/a 1.1, pkg/c 1.5, pkg/c 1.6]
+///
+/// The kept pkg/a 1.1 should record versions from both groups.
+#[test]
+fn test_removed_versions_by_package_includes_versions_from_replacement_name_groups() {
+    let locked_repo = LockArrayRepositoryHandle::new(LockArrayRepository::new(vec![]).unwrap());
+    let mut request = Request::new(Some(locked_repo));
+    let parser = VersionParser::new();
+    let replace_constraint = parser.parse_constraints("^1.0").unwrap();
+    request
+        .require_name(
+            BStr::new("package/a"),
+            Some(parser.parse_constraints("^1.0").unwrap()),
+        )
+        .unwrap();
+    request
+        .require_name(
+            BStr::new("package/b"),
+            Some(parser.parse_constraints("^1.0").unwrap()),
+        )
+        .unwrap();
+
+    let replaces = |source: &[u8]| {
+        IndexMap::from([(
+            BString::from("package/b"),
+            Link::new(
+                BString::from(source),
+                BString::from("package/b"),
+                replace_constraint.clone(),
+                Some(Link::TYPE_REPLACE.to_owned()),
+                None,
+            ),
+        )])
+    };
+
+    // package/a 1.0.0 and 1.1.0 both replace package/b
+    let package_a100 = get_package("package/a", "1.0.0");
+    package_a100.__set_replaces(replaces(b"package/a"));
+    let package_a110 = get_package("package/a", "1.1.0");
+    package_a110.__set_replaces(replaces(b"package/a"));
+
+    // package/c 1.5.0 and 1.6.0 also replace package/b (same constraint, same deps = same group under 'package/b')
+    let package_c150 = get_package("package/c", "1.5.0");
+    package_c150.__set_replaces(replaces(b"package/c"));
+    let package_c160 = get_package("package/c", "1.6.0");
+    package_c160.__set_replaces(replaces(b"package/c"));
+
+    let pool = Pool::new(
+        vec![
+            package_a100.clone(),
+            package_a110.clone(),
+            package_c150.clone(),
+            package_c160.clone(),
+        ],
+        vec![],
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+    );
+    let mut pool_optimizer =
+        PoolOptimizer::new(std::rc::Rc::new(DefaultPolicy::new(false, false, None)));
+    let optimized_pool = pool_optimizer.optimize(&request, &pool).unwrap();
+
+    let removed_versions = optimized_pool
+        .get_removed_versions_by_package(package_a110.ptr_id().to_php_string().as_bstr());
+
+    // Versions from 'package/a' name group
+    assert!(
+        removed_versions.contains_key(&package_a100.get_version()),
+        "Should contain package/a 1.0.0 from package/a name group"
+    );
+    assert!(
+        removed_versions.contains_key(&package_a110.get_version()),
+        "Should contain package/a 1.1.0 from package/a name group"
+    );
+    // Versions from 'package/b' name group (via replacement — includes package/c versions)
+    assert!(
+        removed_versions.contains_key(&package_c150.get_version()),
+        "Should contain package/c 1.5.0 from package/b name group"
+    );
+    assert!(
+        removed_versions.contains_key(&package_c160.get_version()),
+        "Should contain package/c 1.6.0 from package/b name group"
+    );
+}
+
+#[test]
+fn test_keeping_an_alias_records_removed_versions_for_alias_of_and_sibling_aliases() {
+    let locked_repo = LockArrayRepositoryHandle::new(LockArrayRepository::new(vec![]).unwrap());
+
+    let mut request = Request::new(Some(locked_repo));
+    let parser = VersionParser::new();
+    request
+        .require_name(
+            BStr::new("package/a"),
+            Some(parser.parse_constraints("^1.1").unwrap()),
+        )
+        .unwrap();
+
+    let package110 = get_package("package/a", "1.1.0");
+    let package110_alias = get_alias_package(&package110, "1.1.x-dev");
+    let package110_sibling_alias = get_alias_package(&package110, "1.1.x-dev");
+    let package111 = get_package("package/a", "1.1.1");
+    let package111_alias = get_alias_package(&package111, "1.1.x-dev");
+
+    let pool = Pool::new(
+        vec![
+            package110.clone(),
+            package110_alias.clone(),
+            package110_sibling_alias.clone(),
+            package111.clone(),
+            package111_alias,
+        ],
+        vec![],
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+    );
+    let mut pool_optimizer =
+        PoolOptimizer::new(std::rc::Rc::new(DefaultPolicy::new(false, false, None)));
+    let optimized_pool = pool_optimizer.optimize(&request, &pool).unwrap();
+
+    let mut expected_versions: IndexMap<BString, BString> = IndexMap::new();
+    expected_versions.insert(package110.get_version(), package110.get_pretty_version());
+    expected_versions.insert(
+        package110_alias.get_version(),
+        package110_alias.get_pretty_version(),
+    );
+    expected_versions.insert(package111.get_version(), package111.get_pretty_version());
+    // assertSame() on arrays also compares the key order.
+    let expected_versions: Vec<(BString, BString)> = expected_versions.into_iter().collect();
+
+    let removed_versions_by_package = |package: &BasePackageHandle| -> Vec<(BString, BString)> {
+        optimized_pool
+            .get_removed_versions_by_package(package.ptr_id().to_php_string().as_bstr())
+            .into_iter()
+            .collect()
+    };
+    assert_eq!(
+        expected_versions,
+        removed_versions_by_package(&package110_alias)
+    );
+    assert_eq!(expected_versions, removed_versions_by_package(&package110));
+    assert_eq!(
+        expected_versions,
+        removed_versions_by_package(&package110_sibling_alias)
     );
 }
 

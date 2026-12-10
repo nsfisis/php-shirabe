@@ -54,6 +54,7 @@ use crate::package::{
     AliasPackageHandle, CompleteAliasPackageHandle, DisplayMode, Link, LockerInterface,
     PackageInterfaceHandle, RootPackageInterfaceHandle, base_package,
 };
+use crate::policy::{ListPolicyConfig as _, PolicyConfig};
 use crate::repository::{
     ArrayRepository, CanonicalPackagesTrait, CompositeRepository, InstalledArrayRepository,
     InstalledRepository, InstalledRepositoryInterfaceHandle, LockArrayRepositoryHandle,
@@ -107,6 +108,7 @@ pub struct Installer {
     error_on_audit: bool,
     audit_format: BString,
     audit_config: Option<AuditConfig>,
+    policy_config: Option<PolicyConfig>,
     ignored_types: Vec<BString>,
     allowed_types: Option<Vec<BString>>,
     update_mirrors: bool,
@@ -181,6 +183,7 @@ impl Installer {
             error_on_audit: false,
             audit_format: Auditor::FORMAT_SUMMARY.to_owned(),
             audit_config: None,
+            policy_config: None,
             ignored_types: vec!["php-ext".into(), "php-ext-zend".into()],
             allowed_types: None,
             update_mirrors: false,
@@ -572,6 +575,9 @@ impl Installer {
             self.ignored_types.clone(),
             self.allowed_types.clone(),
             self.create_security_audit_pool_filter()?,
+            // TODO(port): `createFilterListPoolFilter(ListPolicyConfig::BLOCK_SCOPE_UPDATE)` is not
+            // ported, so no filter list pool filter is applied.
+            None,
         )?));
 
         self.io.write_error("<info>Updating dependencies</info>");
@@ -987,6 +993,9 @@ impl Installer {
                 None,
                 self.ignored_types.clone(),
                 self.allowed_types.clone(),
+                None,
+                // TODO(port): `createFilterListPoolFilter(ListPolicyConfig::BLOCK_SCOPE_INSTALL)` is not
+                // ported, so no filter list pool filter is applied.
                 None,
             )?));
 
@@ -1521,6 +1530,14 @@ impl Installer {
         Some(PoolOptimizer::new(policy))
     }
 
+    fn get_policy_config(&mut self) -> anyhow::Result<&PolicyConfig> {
+        if self.policy_config.is_none() {
+            self.policy_config = Some(PolicyConfig::from_config(&self.config)?);
+        }
+
+        Ok(self.policy_config.as_ref().unwrap())
+    }
+
     fn get_audit_config(&mut self) -> anyhow::Result<&AuditConfig> {
         if self.audit_config.is_none() {
             self.audit_config = Some(AuditConfig::from_config(
@@ -1537,12 +1554,17 @@ impl Installer {
         &mut self,
     ) -> anyhow::Result<Option<SecurityAdvisoryPoolFilter>> {
         let update_mirrors = self.update_mirrors;
-        let audit_config = self.get_audit_config()?;
+        let io = self.io.clone();
+        let policy_config = self.get_policy_config()?;
 
-        if audit_config.block_insecure && !update_mirrors {
+        if policy_config.enabled
+            && policy_config.advisories.should_block(BStr::new("update"))
+            && !update_mirrors
+        {
             return Ok(Some(SecurityAdvisoryPoolFilter::new(
                 Auditor,
-                audit_config.clone(),
+                policy_config.clone(),
+                io,
             )));
         }
 
@@ -1807,6 +1829,15 @@ impl Installer {
     }
 
     /// Sets a custom AuditConfig to override the default configuration from Config
+    /// Sets a custom PolicyConfig to override the default configuration from Config.
+    ///
+    /// When not set, the PolicyConfig will be created from the Config object.
+    pub fn set_policy_config(&mut self, policy_config: PolicyConfig) -> &mut Self {
+        self.policy_config = Some(policy_config);
+
+        self
+    }
+
     pub fn set_audit_config(&mut self, audit_config: AuditConfig) -> &mut Self {
         self.audit_config = Some(audit_config);
 

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/Request.php sha1:c8a4e75003a06a91be3c4094db2da07abbd23147
+//! ref: composer/src/Composer/DependencyResolver/Request.php sha1:06e74684f6b21653af9b2a255f9c421f1a365061
 
 use crate::package::BasePackageHandle;
 use crate::repository::{LockArrayRepositoryHandle, RepositoryInterface};
@@ -132,8 +132,13 @@ impl Request {
             .contains_key(package.ptr_id().to_php_string().as_slice())
     }
 
-    pub fn get_locked_packages(&self) -> &IndexMap<BString, BasePackageHandle> {
-        &self.locked_packages
+    pub fn get_locked_packages(&self) -> IndexMap<BString, BasePackageHandle> {
+        // array_merge() of string-keyed arrays
+        let mut merged = self.locked_packages.clone();
+        for (hash, package) in &self.fixed_locked_packages {
+            merged.insert(hash.clone(), package.clone());
+        }
+        merged
     }
 
     pub fn is_locked_package(&self, package: BasePackageHandle) -> bool {

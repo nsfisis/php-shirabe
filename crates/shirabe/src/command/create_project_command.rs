@@ -247,6 +247,7 @@ impl CreateProjectCommand {
             let optimize_autoloader = config.get_strict_bool("optimize-autoloader")?;
             let class_map_authoritative = config.get_strict_bool("classmap-authoritative")?;
             let apcu_autoloader = config.get_strict_bool("apcu-autoloader")?;
+            let policy_config = self.create_policy_config(&config, Some(input.clone()))?;
             let audit_config = self.create_audit_config(&config, input.clone())?;
 
             let mut installer = Installer::create(io.clone(), &composer_handle);
@@ -265,6 +266,7 @@ impl CreateProjectCommand {
                 .set_optimize_autoloader(optimize_autoloader)
                 .set_class_map_authoritative(class_map_authoritative)
                 .set_apcu_autoloader(apcu_autoloader, None)
+                .set_policy_config(policy_config)
                 .set_audit_config(audit_config);
 
             if !composer.get_locker().is_locked() {
