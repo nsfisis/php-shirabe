@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Json/ComposerSchemaTest.php sha1:97e1586fd6c3f40789aba5b2541947eade15981d
+//! ref: composer/tests/Composer/Test/Json/ComposerSchemaTest.php sha1:9a5687ad2f0d55da05e21d47425bc0e2ef72f5ef
 //!
 //! WORDING NOTE: the upstream PHP tests assert justinrainbow's structured
 //! `{property, message, constraint}` error arrays (e.g. "Does not match the regex pattern …",
@@ -164,4 +164,59 @@ fn test_minimum_stability_values() {
             "expected {stability} to be valid"
         );
     }
+}
+
+fn reserved_policy_list_name_provider() -> Vec<(&'static BStr, &'static BStr)> {
+    vec![
+        (BStr::new("ignore- prefix"), BStr::new("ignore-foo")),
+        (
+            BStr::new("ignore prefix without dash"),
+            BStr::new("ignoremalware"),
+        ),
+        (BStr::new("package"), BStr::new("package")),
+        (BStr::new("license"), BStr::new("license")),
+        (BStr::new("security"), BStr::new("security")),
+        (
+            BStr::new("minimum-release-age"),
+            BStr::new("minimum-release-age"),
+        ),
+    ]
+}
+
+#[test]
+fn test_reserved_policy_custom_list_names_are_rejected() {
+    for (data_set, list_name) in reserved_policy_list_name_provider() {
+        let json = bformat!(
+            "{{\"name\": \"vendor/package\", \"description\": \"description\", \"config\": {{\"policy\": {{\"{list_name}\": {{\"block\": true}}}}}}}}"
+        );
+        let result = check(json.as_bstr());
+        assert!(
+            !result.is_empty(),
+            "{}: Expected schema validation to reject reserved policy list name \"{}\"",
+            data_set.display_lossy(),
+            list_name.display_lossy()
+        );
+        assert!(
+            result.iter().any(|error| error.contains_str(list_name)),
+            "{}: {:?}",
+            data_set.display_lossy(),
+            result
+        );
+    }
+}
+
+#[test]
+fn test_regular_policy_custom_list_name_is_accepted() {
+    let json = BStr::new(
+        r#"{"name": "vendor/package", "description": "description", "config": {"policy": {"company-policy": {"block": true}}}}"#,
+    );
+    assert!(check(json).is_empty());
+}
+
+#[test]
+fn test_ignore_unreachable_policy_key_is_accepted() {
+    let json = BStr::new(
+        r#"{"name": "vendor/package", "description": "description", "config": {"policy": {"ignore-unreachable": true}}}"#,
+    );
+    assert!(check(json).is_empty());
 }

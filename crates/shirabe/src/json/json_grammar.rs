@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Json/JsonManipulator.php sha1:0839a5737a15817bd43d87e1cbc3b8df934a8dee
+//! ref: composer/src/Composer/Json/JsonManipulator.php sha1:7a8e9054fe8fa2e7cc3da5d6e4f709527f93b7bd
 //!
 //! Hand-written port of the recursive JSON grammar that `JsonManipulator` expresses in PHP via a
 //! PCRE `(?(DEFINE) ... )` block with `(?&json)` subroutine calls. The `regex` crate cannot express

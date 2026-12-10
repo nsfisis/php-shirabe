@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Json/JsonManipulatorTest.php sha1:22e193835cce967c353ad34d5743dcfc5c3e326b
+//! ref: composer/tests/Composer/Test/Json/JsonManipulatorTest.php sha1:db70beba4140f71aec1ffa105022f668e16c852e
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -4090,6 +4090,144 @@ fn test_add_root_setting_does_not_break_dots() {
 }
 "#,
         manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_add_config_setting_policy_list_field_does_surgical_edit() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "name": "vendor/pkg",
+    "config": {
+        "vendor-dir": "vendor",
+        "policy": {
+            "advisories": {
+                "audit": "report"
+            },
+            "abandoned": {
+                "block": true
+            }
+        },
+        "sort-packages": true
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .add_config_setting("policy.advisories.block", PhpMixed::Bool(true))
+            .unwrap()
+    );
+    assert_eq!(
+        r#"{
+    "name": "vendor/pkg",
+    "config": {
+        "vendor-dir": "vendor",
+        "policy": {
+            "advisories": {
+                "audit": "report",
+                "block": true
+            },
+            "abandoned": {
+                "block": true
+            }
+        },
+        "sort-packages": true
+    }
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_add_config_setting_policy_list_field_creates_missing_list() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "config": {
+        "policy": {
+        }
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .add_config_setting("policy.advisories.block", PhpMixed::Bool(false))
+            .unwrap()
+    );
+    assert_eq!(
+        r#"{
+    "config": {
+        "policy": {
+            "advisories": {
+                "block": false
+            }
+        }
+    }
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_remove_config_setting_policy_list_field_does_surgical_edit() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "config": {
+        "policy": {
+            "advisories": {
+                "audit": "report",
+                "block": true
+            }
+        }
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .remove_config_setting("policy.advisories.audit")
+            .unwrap()
+    );
+    assert_eq!(
+        r#"{
+    "config": {
+        "policy": {
+            "advisories": {
+                "block": true
+            }
+        }
+    }
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_remove_config_setting_policy_list_field_no_op_when_absent() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "config": {
+        "policy": {
+            "advisories": {
+                "audit": "report"
+            }
+        }
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .remove_config_setting("policy.advisories.block")
+            .unwrap()
     );
 }
 

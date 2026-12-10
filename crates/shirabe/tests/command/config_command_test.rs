@@ -1,8 +1,8 @@
-//! ref: composer/tests/Composer/Test/Command/ConfigCommandTest.php sha1:8ce0a50b7daa739dbb09c9460556d5b63a2db11d
+//! ref: composer/tests/Composer/Test/Command/ConfigCommandTest.php sha1:ca17017823860d8fb38ef7d5792152dcd694a1e1
 
 use crate::test_case::{RunOptions, get_application_tester, init_temp_composer};
 use bstr::{BStr, ByteSlice as _};
-use shirabe_php_shim::{error_message, trim};
+use shirabe_php_shim::{Catch as _, RuntimeException, error_message, trim};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 /// `['command' => 'config'] + $command`, with the command name prepended.
@@ -337,6 +337,387 @@ fn test_config_updates() {
             ],
             expected: serde_json::json!({"config": {"audit": {}}}),
         },
+        UpdateCase {
+            name: BStr::new("unset policy"),
+            before: serde_json::json!({"config": {"policy": {"advisories": false}}}),
+            command: vec![key(BStr::new("policy")), flag(BStr::new("--unset"))],
+            expected: serde_json::json!({"config": {}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.advisories.block false via 0"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.advisories.block")),
+                value(&[BStr::new("0")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"block": false}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.advisories.block true via 1"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.advisories.block")),
+                value(&[BStr::new("1")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"block": true}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.advisories.audit"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.advisories.audit")),
+                value(&[BStr::new("report")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"audit": "report"}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.malware.block false"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.malware.block")),
+                value(&[BStr::new("false")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"malware": {"block": false}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.malware.block-scope"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.malware.block-scope")),
+                value(&[BStr::new("install")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"malware": {"block-scope": "install"}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.malware.audit"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.malware.audit")),
+                value(&[BStr::new("ignore")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"malware": {"audit": "ignore"}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.abandoned.block true"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.abandoned.block")),
+                value(&[BStr::new("true")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"abandoned": {"block": true}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.abandoned.audit"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.abandoned.audit")),
+                value(&[BStr::new("fail")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"abandoned": {"audit": "fail"}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.ignore-unreachable bool true"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.ignore-unreachable")),
+                value(&[BStr::new("true")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"ignore-unreachable": true}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.ignore-unreachable bool false"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.ignore-unreachable")),
+                value(&[BStr::new("false")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"ignore-unreachable": false}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.ignore-unreachable positional single enum value"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.ignore-unreachable")),
+                value(&[BStr::new("update")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"ignore-unreachable": ["update"]}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.ignore-unreachable positional multi enum values"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.ignore-unreachable")),
+                value(&[BStr::new("update"), BStr::new("install")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"ignore-unreachable": ["update", "install"]}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.ignore-unreachable via --json array form"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.ignore-unreachable")),
+                value(&[BStr::new("[\"update\",\"install\"]")]),
+                flag(BStr::new("--json")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"ignore-unreachable": ["update", "install"]}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.advisories.block alongside existing audit setting"),
+            before: serde_json::json!({"config": {"policy": {"advisories": {"audit": "report"}}}}),
+            command: vec![
+                key(BStr::new("policy.advisories.block")),
+                value(&[BStr::new("false")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"audit": "report", "block": false}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.malware.block alongside existing advisories"),
+            before: serde_json::json!({"config": {"policy": {"advisories": {"block": false}}}}),
+            command: vec![
+                key(BStr::new("policy.malware.block")),
+                value(&[BStr::new("true")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"block": false}, "malware": {"block": true}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set custom policy list block"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.my-list.block")),
+                value(&[BStr::new("true")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"my-list": {"block": true}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set custom policy list audit"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.my-list.audit")),
+                value(&[BStr::new("report")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"my-list": {"audit": "report"}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("unset policy.advisories.block leaves siblings"),
+            before: serde_json::json!({"config": {"policy": {"advisories": {"block": false, "audit": "fail"}}}}),
+            command: vec![
+                key(BStr::new("policy.advisories.block")),
+                flag(BStr::new("--unset")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"audit": "fail"}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("unset policy.ignore-unreachable leaves siblings"),
+            before: serde_json::json!({"config": {"policy": {"ignore-unreachable": true, "advisories": {"block": true}}}}),
+            command: vec![
+                key(BStr::new("policy.ignore-unreachable")),
+                flag(BStr::new("--unset")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"block": true}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("unset last policy list sub-key removes the list"),
+            before: serde_json::json!({"config": {"policy": {"advisories": {"block": false}}}}),
+            command: vec![
+                key(BStr::new("policy.advisories.block")),
+                flag(BStr::new("--unset")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {}}}),
+        },
+        UpdateCase {
+            name: BStr::new("unset last sub-key of list keeps sibling lists"),
+            before: serde_json::json!({"config": {"policy": {"advisories": {"block": false}, "malware": {"block": true}}}}),
+            command: vec![
+                key(BStr::new("policy.advisories.block")),
+                flag(BStr::new("--unset")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"malware": {"block": true}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("unset only policy.ignore-unreachable"),
+            before: serde_json::json!({"config": {"policy": {"ignore-unreachable": true}}}),
+            command: vec![
+                key(BStr::new("policy.ignore-unreachable")),
+                flag(BStr::new("--unset")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.advisories.ignore as array"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.advisories.ignore")),
+                value(&[BStr::new("[\"CVE-2024-1234\"]")]),
+                flag(BStr::new("--json")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"ignore": ["CVE-2024-1234"]}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.advisories.ignore as object"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.advisories.ignore")),
+                value(&[BStr::new("{\"CVE-2024-1234\":\"False positive\"}")]),
+                flag(BStr::new("--json")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"ignore": {"CVE-2024-1234": "False positive"}}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("merge policy.advisories.ignore array"),
+            before: serde_json::json!({"config": {"policy": {"advisories": {"ignore": ["CVE-2024-1234"]}}}}),
+            command: vec![
+                key(BStr::new("policy.advisories.ignore")),
+                value(&[BStr::new("[\"CVE-2024-5678\"]")]),
+                flag(BStr::new("--json")),
+                flag(BStr::new("--merge")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"ignore": ["CVE-2024-1234", "CVE-2024-5678"]}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("merge policy.advisories.ignore object"),
+            before: serde_json::json!({"config": {"policy": {"advisories": {"ignore": {"CVE-2024-1234": "Old reason"}}}}}),
+            command: vec![
+                key(BStr::new("policy.advisories.ignore")),
+                value(&[BStr::new("{\"CVE-2024-5678\":\"New advisory\"}")]),
+                flag(BStr::new("--json")),
+                flag(BStr::new("--merge")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"ignore": {"CVE-2024-5678": "New advisory", "CVE-2024-1234": "Old reason"}}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.advisories.ignore-severity"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.advisories.ignore-severity")),
+                value(&[BStr::new("low"), BStr::new("medium")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"ignore-severity": ["low", "medium"]}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.advisories.ignore-id as array"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.advisories.ignore-id")),
+                value(&[BStr::new("[\"CVE-2024-1234\",\"GHSA-xxxx-yyyy\"]")]),
+                flag(BStr::new("--json")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"ignore-id": ["CVE-2024-1234", "GHSA-xxxx-yyyy"]}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.malware.ignore as array"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.malware.ignore")),
+                value(&[BStr::new("[\"vendor/pkg\"]")]),
+                flag(BStr::new("--json")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"malware": {"ignore": ["vendor/pkg"]}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.malware.ignore-source"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.malware.ignore-source")),
+                value(&[BStr::new("source-a"), BStr::new("source-b")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"malware": {"ignore-source": ["source-a", "source-b"]}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.abandoned.ignore as array"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.abandoned.ignore")),
+                value(&[BStr::new("[\"vendor/pkg\"]")]),
+                flag(BStr::new("--json")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"abandoned": {"ignore": ["vendor/pkg"]}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.ignore-unreachable as array via json"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.ignore-unreachable")),
+                value(&[BStr::new("[\"install\",\"update\"]")]),
+                flag(BStr::new("--json")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"ignore-unreachable": ["install", "update"]}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set custom policy list ignore"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.my-list.ignore")),
+                value(&[BStr::new("[\"vendor/pkg\"]")]),
+                flag(BStr::new("--json")),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"my-list": {"ignore": ["vendor/pkg"]}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.malware false disables whole list"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.malware")),
+                value(&[BStr::new("false")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"malware": false}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.advisories true via 1 enables whole list"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.advisories")),
+                value(&[BStr::new("1")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": true}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.abandoned false"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.abandoned")),
+                value(&[BStr::new("false")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"abandoned": false}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.<list> false overwrites existing object"),
+            before: serde_json::json!({"config": {"policy": {"malware": {"block": true, "audit": "fail"}}}}),
+            command: vec![
+                key(BStr::new("policy.malware")),
+                value(&[BStr::new("false")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"malware": false}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.<builtin> false preserves sibling lists"),
+            before: serde_json::json!({"config": {"policy": {"advisories": {"block": true, "audit": "fail"}, "malware": {"block": true}, "ignore-unreachable": true}}}),
+            command: vec![
+                key(BStr::new("policy.advisories")),
+                value(&[BStr::new("false")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"advisories": false, "malware": {"block": true}, "ignore-unreachable": true}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set custom policy list false"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.my-custom")),
+                value(&[BStr::new("false")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"my-custom": false}}}),
+        },
+        UpdateCase {
+            name: BStr::new("unset policy.<list> removes the list entry"),
+            before: serde_json::json!({"config": {"policy": {"malware": false, "advisories": {"block": true}}}}),
+            command: vec![key(BStr::new("policy.malware")), flag(BStr::new("--unset"))],
+            expected: serde_json::json!({"config": {"policy": {"advisories": {"block": true}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("unset only policy.<list>"),
+            before: serde_json::json!({"config": {"policy": {"malware": false}}}),
+            command: vec![key(BStr::new("policy.malware")), flag(BStr::new("--unset"))],
+            expected: serde_json::json!({"config": {"policy": {}}}),
+        },
     ];
 
     for case in cases {
@@ -535,4 +916,150 @@ fn test_config_throws_when_merging_array_with_object() {
         "got: {:?}",
         err
     );
+}
+
+fn run_config_expecting_runtime_exception(
+    before: serde_json::Value,
+    command: Vec<(ParameterName, InputValue)>,
+) -> anyhow::Error {
+    let _tear_down = init_temp_composer(Some(&before), None, None, false);
+
+    let mut app_tester = get_application_tester();
+    let err = app_tester
+        .run(config_input(command), RunOptions::default())
+        .expect_err("expected RuntimeException");
+    assert!(err.is_instanceof::<RuntimeException>(), "got: {:?}", err);
+    err
+}
+
+#[test]
+#[serial_test::serial]
+fn test_config_throws_when_merging_policy_array_with_object() {
+    let err = run_config_expecting_runtime_exception(
+        serde_json::json!({"config": {"policy": {"advisories": {"ignore": ["CVE-2024-1234"]}}}}),
+        vec![
+            key(BStr::new("policy.advisories.ignore")),
+            value(&[BStr::new("{\"CVE-2024-5678\":\"reason\"}")]),
+            flag(BStr::new("--json")),
+            flag(BStr::new("--merge")),
+        ],
+    );
+    assert!(
+        error_message(&err).contains_str("Cannot merge array and object"),
+        "got: {:?}",
+        err
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_config_throws_for_invalid_policy_audit_mode() {
+    run_config_expecting_runtime_exception(
+        serde_json::json!({}),
+        vec![
+            key(BStr::new("policy.advisories.audit")),
+            value(&[BStr::new("bogus")]),
+        ],
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_config_throws_for_invalid_policy_block_scope() {
+    run_config_expecting_runtime_exception(
+        serde_json::json!({}),
+        vec![
+            key(BStr::new("policy.malware.block-scope")),
+            value(&[BStr::new("bogus")]),
+        ],
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_config_throws_for_invalid_policy_ignore_severity() {
+    let err = run_config_expecting_runtime_exception(
+        serde_json::json!({}),
+        vec![
+            key(BStr::new("policy.advisories.ignore-severity")),
+            value(&[BStr::new("low"), BStr::new("bogus")]),
+        ],
+    );
+    assert!(
+        error_message(&err).contains_str("valid severities include: low, medium, high, critical"),
+        "got: {:?}",
+        err
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_config_throws_for_invalid_policy_ignore_unreachable_value() {
+    run_config_expecting_runtime_exception(
+        serde_json::json!({}),
+        vec![
+            key(BStr::new("policy.ignore-unreachable")),
+            value(&[BStr::new("[\"bogus\"]")]),
+            flag(BStr::new("--json")),
+        ],
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_config_throws_for_invalid_policy_list_bool_value() {
+    let err = run_config_expecting_runtime_exception(
+        serde_json::json!({}),
+        vec![
+            key(BStr::new("policy.malware")),
+            value(&[BStr::new("bogus")]),
+        ],
+    );
+    assert!(
+        error_message(&err).contains_str("expected a boolean"),
+        "got: {:?}",
+        err
+    );
+}
+
+fn reserved_policy_list() -> Vec<(&'static BStr, &'static BStr, &'static BStr)> {
+    vec![
+        (
+            BStr::new("reserved prefix \"ignore\""),
+            BStr::new("policy.ignore-foo"),
+            BStr::new("true"),
+        ),
+        (
+            BStr::new("reserved prefix \"ignore\""),
+            BStr::new("policy.ignore-foo.block"),
+            BStr::new("true"),
+        ),
+        (
+            BStr::new("reserved for future use"),
+            BStr::new("policy.support.audit"),
+            BStr::new("fail"),
+        ),
+        (
+            BStr::new("reserved prefix \"ignore\""),
+            BStr::new("policy.ignore-foo.ignore"),
+            BStr::new("[\"CVE-2024-1234\"]"),
+        ),
+    ]
+}
+
+#[test]
+#[serial_test::serial]
+fn test_config_throws_policy_list_reserved() {
+    for (expected_message, setting_key, setting_value) in reserved_policy_list() {
+        let err = run_config_expecting_runtime_exception(
+            serde_json::json!({}),
+            vec![key(setting_key), value(&[setting_value])],
+        );
+        assert!(
+            error_message(&err).contains_str(expected_message),
+            "{}: got: {:?}",
+            setting_key.display_lossy(),
+            err
+        );
+    }
 }

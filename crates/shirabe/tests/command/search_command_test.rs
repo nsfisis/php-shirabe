@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/SearchCommandTest.php sha1:94362ef761078fdebc57ef6dfaaf2f902d3231b8
+//! ref: composer/tests/Composer/Test/Command/SearchCommandTest.php sha1:7b6fa30569b9d023bd81d9a42c85912ba8412254
 
 use crate::test_case::{RunOptions, get_application_tester, init_temp_composer};
 use bstr::{BStr, ByteSlice as _};
@@ -184,4 +184,57 @@ fn test_invalid_flags() {
         "got: {:?}",
         err
     );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_verbose_output() {
+    let _tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "repositories": [
+                { "packagist.org": false },
+                {
+                    "type": "package",
+                    "package": [
+                        { "name": "vendor-1/package-1", "description": "generic description", "version": "1.0.0" },
+                        { "name": "vendor-1/package-2", "description": "another package", "version": "1.0.0" },
+                        { "name": "foo/bar", "description": "generic description", "version": "1.0.0" },
+                    ],
+                },
+            ],
+        })),
+        None,
+        None,
+        true,
+    );
+
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(
+            vec![
+                (ParameterName::of("command"), InputValue::from("search")),
+                (
+                    ParameterName::of("tokens"),
+                    InputValue::Array(vec!["vendor-1".into()]),
+                ),
+                (ParameterName::of("-vvv"), InputValue::from(true)),
+            ],
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    let output = app_tester.get_display();
+    for expected in [
+        "Searched installed array repo (defining 0 package), found 0 result(s)",
+        "Searched platform repo, found 0 result(s)",
+        "Searched package repo (defining 3 packages), found 2 result(s)",
+        "vendor-1/package-1",
+        "vendor-1/package-2",
+    ] {
+        assert!(
+            output.contains_str(expected),
+            "{expected:?} not found in: {}",
+            output.display_lossy()
+        );
+    }
 }
