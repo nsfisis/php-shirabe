@@ -1,0 +1,9 @@
+/scripts/plugin-class-classifier/report.json     linguist-generated
+
+/crates/shirabe/php-decls/**                     linguist-generated
+/crates/shirabe/php/dual/**                      linguist-generated
+/crates/shirabe/php/guards/**                    linguist-generated
+/crates/shirabe/php/stubs/**                     linguist-generated
+/crates/shirabe/src/php_worker/by_value.rs       linguist-generated
+/crates/shirabe/src/php_worker/pushed_statics.rs linguist-generated
+/crates/shirabe/src/php_worker/rpc/forwarding.rs linguist-generated
