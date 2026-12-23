@@ -3,8 +3,6 @@
 ## Unreleased
 
 * Follows Composer 2.10.0
-* Supports Composer 2.10's `policy` config and command: filter lists block malware and other flagged package versions on `update` and `install`, and `audit` reports them.
-* Falling back to a source checkout when a dist download fails is disabled unless the `source-fallback` config is enabled, as in Composer 2.10.
 * PHP warnings and notices raised by plugins and scripts are turned into exceptions, and deprecation notices are reported, as in Composer.
 * HTTP downloads honor the proxy settings, the TLS options, and `COMPOSER_IPRESOLVE`.
 * Environment variables and the working directory that plugins and scripts set are synchronized with Shirabe as well.
