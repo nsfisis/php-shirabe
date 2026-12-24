@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/DiagnoseCommand.php sha1:f9cd23e91c2cdf466e049cd93542938924b16d30
+//! ref: composer/src/Composer/Command/DiagnoseCommand.php sha1:a20d565104d4519bf8f0fba64be87a2af5967638
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -16,7 +16,7 @@ use crate::package::{LockerInterface, RootPackage, RootPackageHandle};
 use crate::php_worker::bundle;
 use crate::php_worker::diagnostics::get_diagnostics;
 use crate::plugin::{CommandEvent, PluginEvents};
-use crate::policy::list_policy_config;
+use crate::policy::{ListPolicyConfig as _, PolicyConfig, list_policy_config};
 use crate::repository::{
     ComposerRepository, FilesystemRepository, FindPackageConstraint, PlatformRepository,
     RepositoryInterface, RepositoryInterfaceHandle, RepositorySet,
@@ -636,8 +636,19 @@ impl DiagnoseCommand {
         )?);
         repo_set.add_repository(composer_repo_as_repo)?;
         let policy_config = self.create_policy_config(config, None)?;
-        let policy_config =
-            policy_config.with_audit(Some(list_policy_config::AUDIT_IGNORE.to_owned()));
+        let policy_config = PolicyConfig::new(
+            policy_config.enabled,
+            policy_config
+                .advisories
+                .with_audit(list_policy_config::AUDIT_FAIL.to_owned()),
+            policy_config.malware,
+            policy_config
+                .abandoned
+                .with_audit(list_policy_config::AUDIT_IGNORE.to_owned()),
+            policy_config.cooldown,
+            policy_config.custom_lists,
+            policy_config.ignore_unreachable,
+        );
 
         let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(BufferIO::new(
             BString::default(),

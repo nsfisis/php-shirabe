@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/AuditCommand.php sha1:29a4bfb71b2de6a23b659e315dd75291251201a3
+//! ref: composer/src/Composer/Command/AuditCommand.php sha1:ddd22fcbd1f6cd4f34ec276a7b72b6f1e141f050
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -304,6 +304,9 @@ impl Command for AuditCommand {
 
         let mut policy_config =
             self.create_policy_config(&composer.get_config(), Some(input.clone()))?;
+        if !policy_config.enabled {
+            self.get_io().write_error("<warning>Dependency policies are disabled (via the \"policy\" config or COMPOSER_POLICY env var), so the audit does not check anything.</warning>");
+        }
         if abandoned.is_some() {
             policy_config = policy_config.with_audit(abandoned);
         }

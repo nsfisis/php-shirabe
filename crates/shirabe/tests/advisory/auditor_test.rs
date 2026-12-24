@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Advisory/AuditorTest.php sha1:cd05a839721788bf85b34cf5bc0d076680c02f88
+//! ref: composer/tests/Composer/Test/Advisory/AuditorTest.php sha1:c80bc8dabd0df122576dd9445985da683c28f5e2
 
 use crate::io_mock::{Expectation, get_io_mock};
 use crate::test_case::{get_complete_package, get_package};
@@ -403,6 +403,7 @@ fn test_audit() {
     struct Case {
         packages: Vec<PackageInterfaceHandle>,
         warning_only: bool,
+        advisories: &'static BStr,
         abandoned: &'static BStr,
         format: &'static BStr,
         ignore_abandoned: IndexMap<BString, Option<BString>>,
@@ -431,6 +432,7 @@ fn test_audit() {
                 get_package("vendor3/package1", "9.0.0"),
             ],
             warning_only: true,
+            advisories: list_policy_config::AUDIT_FAIL,
             abandoned: list_policy_config::AUDIT_IGNORE,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: IndexMap::new(),
@@ -444,6 +446,7 @@ fn test_audit() {
                 get_package("vendor3/package1", "9.0.0"),
             ],
             warning_only: true,
+            advisories: list_policy_config::AUDIT_FAIL,
             abandoned: list_policy_config::AUDIT_IGNORE,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: IndexMap::new(),
@@ -468,8 +471,121 @@ Affected versions: >=8,<8.2.2|>=1,<2.5.6
 Reported at: 2022-05-25T13:21:00+00:00"),
         },
         Case {
+            packages: vec![get_package("vendor1/package1", "8.2.1")],
+            warning_only: true,
+            advisories: list_policy_config::AUDIT_REPORT,
+            abandoned: list_policy_config::AUDIT_IGNORE,
+            format: Auditor::FORMAT_PLAIN,
+            ignore_abandoned: IndexMap::new(),
+            expected: Auditor::STATUS_OK,
+            output: BStr::new("<warning>Found 2 security vulnerability advisories affecting 1 package:</warning>
+Package: vendor1/package1
+Severity: high
+Advisory ID: ID4
+CVE: CVE3
+Title: advisory4
+URL: https://advisory.example.com/advisory4
+Affected versions: >=8,<8.2.2|>=1,<2.5.6
+Reported at: 2022-05-25T13:21:00+00:00
+--------
+Package: vendor1/package1
+Severity: medium
+Advisory ID: ID5
+CVE: \nTitle: advisory5
+URL: https://advisory.example.com/advisory5
+Affected versions: >=8,<8.2.2|>=1,<2.5.6
+Reported at: 2022-05-25T13:21:00+00:00"),
+        },
+        Case {
+            packages: vec![get_package("vendor1/package1", "8.2.1")],
+            warning_only: false,
+            advisories: list_policy_config::AUDIT_FAIL,
+            abandoned: list_policy_config::AUDIT_IGNORE,
+            format: Auditor::FORMAT_PLAIN,
+            ignore_abandoned: IndexMap::new(),
+            expected: Auditor::STATUS_FAILED,
+            output: BStr::new("Found 2 security vulnerability advisories affecting 1 package:
+Package: vendor1/package1
+Severity: high
+Advisory ID: ID4
+CVE: CVE3
+Title: advisory4
+URL: https://advisory.example.com/advisory4
+Affected versions: >=8,<8.2.2|>=1,<2.5.6
+Reported at: 2022-05-25T13:21:00+00:00
+--------
+Package: vendor1/package1
+Severity: medium
+Advisory ID: ID5
+CVE: \nTitle: advisory5
+URL: https://advisory.example.com/advisory5
+Affected versions: >=8,<8.2.2|>=1,<2.5.6
+Reported at: 2022-05-25T13:21:00+00:00"),
+        },
+        Case {
+            packages: vec![get_package("vendor1/package1", "8.2.1")],
+            warning_only: false,
+            advisories: list_policy_config::AUDIT_REPORT,
+            abandoned: list_policy_config::AUDIT_IGNORE,
+            format: Auditor::FORMAT_PLAIN,
+            ignore_abandoned: IndexMap::new(),
+            expected: Auditor::STATUS_OK,
+            output: BStr::new("<warning>Found 2 security vulnerability advisories affecting 1 package:</warning>
+Package: vendor1/package1
+Severity: high
+Advisory ID: ID4
+CVE: CVE3
+Title: advisory4
+URL: https://advisory.example.com/advisory4
+Affected versions: >=8,<8.2.2|>=1,<2.5.6
+Reported at: 2022-05-25T13:21:00+00:00
+--------
+Package: vendor1/package1
+Severity: medium
+Advisory ID: ID5
+CVE: \nTitle: advisory5
+URL: https://advisory.example.com/advisory5
+Affected versions: >=8,<8.2.2|>=1,<2.5.6
+Reported at: 2022-05-25T13:21:00+00:00"),
+        },
+        Case {
+            packages: vec![get_package("vendor1/package1", "8.2.1")],
+            warning_only: false,
+            advisories: list_policy_config::AUDIT_IGNORE,
+            abandoned: list_policy_config::AUDIT_IGNORE,
+            format: Auditor::FORMAT_PLAIN,
+            ignore_abandoned: IndexMap::new(),
+            expected: Auditor::STATUS_OK,
+            output: BStr::new(""),
+        },
+        Case {
+            packages: vec![get_package("vendor1/package1", "8.2.1")],
+            warning_only: false,
+            advisories: list_policy_config::AUDIT_IGNORE,
+            abandoned: list_policy_config::AUDIT_IGNORE,
+            format: Auditor::FORMAT_JSON,
+            ignore_abandoned: IndexMap::new(),
+            expected: Auditor::STATUS_OK,
+            output: BStr::new("{
+    \"abandoned\": [],
+    \"filter\": [],
+    \"cooldown\": []
+}"),
+        },
+        Case {
+            packages: vec![get_package("vendor1/package1", "8.2.1")],
+            warning_only: false,
+            advisories: list_policy_config::AUDIT_IGNORE,
+            abandoned: list_policy_config::AUDIT_IGNORE,
+            format: Auditor::FORMAT_SUMMARY,
+            ignore_abandoned: IndexMap::new(),
+            expected: Auditor::STATUS_OK,
+            output: BStr::new(""),
+        },
+        Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: false,
+            advisories: list_policy_config::AUDIT_FAIL,
             abandoned: list_policy_config::AUDIT_IGNORE,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: IndexMap::new(),
@@ -479,6 +595,7 @@ Reported at: 2022-05-25T13:21:00+00:00"),
         Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: false,
+            advisories: list_policy_config::AUDIT_FAIL,
             abandoned: list_policy_config::AUDIT_FAIL,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: ignore_list(vec![(BStr::new("vendor/*"), None)]),
@@ -488,6 +605,7 @@ Reported at: 2022-05-25T13:21:00+00:00"),
         Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: false,
+            advisories: list_policy_config::AUDIT_FAIL,
             abandoned: list_policy_config::AUDIT_FAIL,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: ignore_list(vec![
@@ -500,6 +618,7 @@ Reported at: 2022-05-25T13:21:00+00:00"),
         Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: false,
+            advisories: list_policy_config::AUDIT_FAIL,
             abandoned: list_policy_config::AUDIT_FAIL,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: ignore_list(vec![(BStr::new("acme/test"), Some(BStr::new("ignoring because yolo")))]),
@@ -512,6 +631,7 @@ vendor/abandoned2 is abandoned. No replacement was suggested."),
         Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: true,
+            advisories: list_policy_config::AUDIT_FAIL,
             abandoned: list_policy_config::AUDIT_REPORT,
             format: Auditor::FORMAT_PLAIN,
             ignore_abandoned: IndexMap::new(),
@@ -524,6 +644,7 @@ vendor/abandoned2 is abandoned. No replacement was suggested."),
         Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: false,
+            advisories: list_policy_config::AUDIT_FAIL,
             abandoned: list_policy_config::AUDIT_FAIL,
             format: Auditor::FORMAT_TABLE,
             ignore_abandoned: IndexMap::new(),
@@ -544,6 +665,7 @@ Found 2 abandoned packages:
                 abandoned_no_replacement(),
             ],
             warning_only: false,
+            advisories: list_policy_config::AUDIT_FAIL,
             abandoned: list_policy_config::AUDIT_FAIL,
             format: Auditor::FORMAT_TABLE,
             ignore_abandoned: IndexMap::new(),
@@ -580,6 +702,7 @@ Found 2 abandoned packages:
         Case {
             packages: vec![abandoned_with_replacement(), abandoned_no_replacement()],
             warning_only: false,
+            advisories: list_policy_config::AUDIT_FAIL,
             abandoned: list_policy_config::AUDIT_FAIL,
             format: Auditor::FORMAT_JSON,
             ignore_abandoned: IndexMap::new(),
@@ -609,6 +732,7 @@ Found 2 abandoned packages:
             IndexMap::new(),
             vec![],
             case.ignore_abandoned.clone(),
+            case.advisories,
         );
         let auditor = Auditor::new(None);
         let result = auditor
@@ -845,6 +969,7 @@ fn test_audit_with_ignore() {
             case.ignored_ids.clone(),
             vec![],
             IndexMap::new(),
+            list_policy_config::AUDIT_FAIL,
         );
         let result = auditor
             .audit(
@@ -954,6 +1079,7 @@ fn test_audit_with_ignore_unreachable() {
                     IndexMap::new(),
                     vec![],
                     IndexMap::new(),
+                    list_policy_config::AUDIT_FAIL,
                 ),
                 packages.clone(),
                 bstr::BStr::new(Auditor::FORMAT_PLAIN),
@@ -982,6 +1108,7 @@ fn test_audit_with_ignore_unreachable() {
                     IndexMap::new(),
                     vec![],
                     IndexMap::new(),
+                    list_policy_config::AUDIT_FAIL,
                 ),
                 packages.clone(),
                 bstr::BStr::new(Auditor::FORMAT_PLAIN),
@@ -1018,6 +1145,7 @@ fn test_audit_with_ignore_unreachable() {
                     IndexMap::new(),
                     vec![],
                     IndexMap::new(),
+                    list_policy_config::AUDIT_FAIL,
                 ),
                 packages,
                 bstr::BStr::new(Auditor::FORMAT_JSON),
@@ -1114,6 +1242,7 @@ fn test_audit_with_ignore_severity() {
             IndexMap::new(),
             case.ignored_severities.keys().cloned().collect(),
             IndexMap::new(),
+            list_policy_config::AUDIT_FAIL,
         );
         let result = auditor
             .audit(
@@ -1325,6 +1454,7 @@ fn test_audit_skips_dev_branches_but_matches_their_branch_aliases() {
         IndexMap::new(),
         vec![],
         IndexMap::new(),
+        list_policy_config::AUDIT_FAIL,
     );
 
     let auditor = Auditor::new(None);
@@ -1385,6 +1515,7 @@ fn test_audit_outputs_partial_advisories() {
             IndexMap::new(),
             vec![],
             IndexMap::new(),
+            list_policy_config::AUDIT_FAIL,
         ),
         vec![PackageHandle::new("acme/lib".into(), "1.0.0.0".into(), "1.0.0".into()).into()],
         Auditor::FORMAT_PLAIN,
@@ -1411,6 +1542,7 @@ fn create_policy_config(
     ignore_advisories: IndexMap<BString, Option<BString>>,
     ignore_severities: Vec<BString>,
     ignore_abandoned: IndexMap<BString, Option<BString>>,
+    advisories_audit: &BStr,
 ) -> PolicyConfig {
     let mut custom_lists: IndexMap<BString, CustomListPolicyConfig> = IndexMap::new();
     if let Some(filtered_audit) = filtered_audit {
@@ -1454,7 +1586,7 @@ fn create_policy_config(
     }
     let advisories = AdvisoriesPolicyConfig::new(
         false,
-        list_policy_config::AUDIT_FAIL.to_owned(),
+        advisories_audit.to_owned(),
         package_rules,
         id_rules,
         severity_rules,
