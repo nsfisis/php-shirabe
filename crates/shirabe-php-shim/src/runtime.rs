@@ -212,6 +212,10 @@ impl<T: ?Sized> HasAddress for std::rc::Rc<T> {
     }
 }
 
+pub fn spl_object_id<T: HasAddress>(object: T) -> i64 {
+    object.address() as i64
+}
+
 pub fn spl_object_hash<T: HasAddress>(object: T) -> BString {
     use std::io::Write as _;
     let mut out = BString::default();

@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/DependencyResolver/ProblemTest.php sha1:d2cb51db10d15c8992709f3ac0ec4555426e077f
+//! ref: composer/tests/Composer/Test/DependencyResolver/ProblemTest.php sha1:9074fa10120794a0b4749cbf170c4722ac6dcedd
 
 use crate::test_case::get_package;
 use bstr::{BString, ByteSlice as _};
@@ -17,7 +17,7 @@ fn test_get_missing_locked_package_reason_for_filter_list_removed_package() {
         Some(BString::from("https://example.org/malware/vendor-malware")),
         Some(BString::from("looks suspicious")),
         Some(BString::from("PKG-1")),
-        None,
+        Some(BString::from("aikido")),
     );
     let pool = Pool::new(
         vec![],
@@ -36,7 +36,10 @@ fn test_get_missing_locked_package_reason_for_filter_list_removed_package() {
 
     assert_eq!("- Package vendor/malware 1.0.0 (in the lock file) ", prefix);
 
-    assert!(suffix.contains_str("flagged as malware"), "{suffix:?}");
+    assert!(
+        suffix.contains_str("flagged as malware reported by aikido"),
+        "{suffix:?}"
+    );
     assert!(
         suffix.contains_str("https://example.org/malware/vendor-malware"),
         "{suffix:?}"

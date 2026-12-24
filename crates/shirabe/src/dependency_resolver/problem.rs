@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/Problem.php sha1:5b4fde9711f1ff2031a1e0308ac186776673d87f
+//! ref: composer/src/Composer/DependencyResolver/Problem.php sha1:f4be62f7c4ae0d5bf094bf05537c38e0e36be486
 
 use crate::dependency_resolver::{Pool, Request, Rule, rule};
 use crate::package::version::VersionParser;
@@ -10,7 +10,7 @@ use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     CmpOp, PhpMixed, ToPhpString, bformat, bwrite, extension_loaded, implode, loosely_compare,
-    php_regex, preg_is_match, preg_match, preg_replace, spl_object_hash, sprintf, str_replace,
+    php_regex, preg_is_match, preg_match, preg_replace, spl_object_id, sprintf, str_replace,
     stripos, strpos, strtolower, substr, substr_count, version_compare,
 };
 use shirabe_semver::constraint::{AnyConstraint, MultiConstraint, SimpleConstraint};
@@ -20,7 +20,7 @@ use shirabe_symfony_console::formatter::OutputFormatter;
 #[derive(Debug)]
 pub struct Problem {
     /// A map containing the id of each rule part of this problem as a key
-    reason_seen: IndexMap<BString, bool>,
+    reason_seen: IndexMap<i64, bool>,
 
     /// A set of reasons for the problem, each is a rule or a root require and a rule
     reasons: IndexMap<i64, Vec<std::rc::Rc<std::cell::RefCell<Rule>>>>,
@@ -45,7 +45,7 @@ impl Problem {
 
     /// Add a rule as a reason
     pub fn add_rule(&mut self, rule: std::rc::Rc<std::cell::RefCell<Rule>>) {
-        let id = spl_object_hash(rule.clone());
+        let id = spl_object_id(rule.clone());
         self.add_reason(id, rule);
     }
 
@@ -61,7 +61,7 @@ impl Problem {
         request: &Request,
         pool: &mut Pool,
         is_verbose: bool,
-        installed_map: &IndexMap<BString, BasePackageHandle>,
+        installed_map: &IndexMap<i64, BasePackageHandle>,
         learned_pool: &Vec<Vec<std::rc::Rc<std::cell::RefCell<Rule>>>>,
     ) -> anyhow::Result<BString> {
         // TODO doesn't this entirely defeat the purpose of the problem sections? what's the point of sections?
@@ -204,7 +204,7 @@ impl Problem {
         request: &Request,
         pool: &mut Pool,
         is_verbose: bool,
-        installed_map: &IndexMap<BString, BasePackageHandle>,
+        installed_map: &IndexMap<i64, BasePackageHandle>,
         learned_pool: &Vec<Vec<std::rc::Rc<std::cell::RefCell<Rule>>>>,
     ) -> anyhow::Result<BString> {
         let mut messages: Vec<BString> = Vec::new();
@@ -248,9 +248,9 @@ impl Problem {
                     .or_default()
                     .insert(version_key, m2.clone());
                 let source_package = rule_ref.get_source_package(pool).unwrap();
-                for (version, pretty_version) in pool.get_removed_versions_by_package(
-                    source_package.ptr_id().to_php_string().as_bstr(),
-                ) {
+                for (version, pretty_version) in
+                    pool.get_removed_versions_by_package(source_package.ptr_id())
+                {
                     templates
                         .get_mut(&template)
                         .unwrap()
@@ -358,7 +358,7 @@ impl Problem {
     }
 
     /// Store a reason descriptor but ignore duplicates
-    fn add_reason(&mut self, id: BString, reason: std::rc::Rc<std::cell::RefCell<Rule>>) {
+    fn add_reason(&mut self, id: i64, reason: std::rc::Rc<std::cell::RefCell<Rule>>) {
         // TODO: if a rule is part of a problem description in two sections, isn't this going to remove a message
         // that is important to understand the issue?
 
@@ -528,7 +528,7 @@ impl Problem {
         }
 
         let mut locked_package: Option<BasePackageHandle> = None;
-        for (_key, package) in request.get_locked_packages() {
+        for package in request.get_locked_packages() {
             if package.get_name() == package_name {
                 locked_package = Some(package.clone());
                 if pool.is_unacceptable_fixed_or_locked_package(package.clone()) {
@@ -1132,7 +1132,7 @@ impl Problem {
                 && use_removed_version_group
             {
                 for (version, pretty_version) in
-                    pool.get_removed_versions_by_package(package.ptr_id().to_php_string().as_bstr())
+                    pool.get_removed_versions_by_package(package.ptr_id())
                 {
                     entry.versions.insert(version, pretty_version);
                 }

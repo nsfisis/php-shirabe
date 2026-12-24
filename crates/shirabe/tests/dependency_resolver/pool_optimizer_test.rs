@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/DependencyResolver/PoolOptimizerTest.php sha1:700d003e0794325c4cf3f2646207ba186d6b6576
+//! ref: composer/tests/Composer/Test/DependencyResolver/PoolOptimizerTest.php sha1:83b81ee5c1fe1896c051dd70b3ea54f48c136b44
 
 use crate::ignored_fixtures::IgnoredFixtures;
 use crate::test_case::{get_alias_package, get_package};
@@ -11,8 +11,8 @@ use shirabe::package::version::VersionParser;
 use shirabe::package::{BasePackageHandle, Link};
 use shirabe::repository::{LockArrayRepository, LockArrayRepositoryHandle};
 use shirabe_php_shim::{
-    PhpMixed, ToPhpString, bformat, file_get_contents, path_from_bytes, path_to_bytes, php_regex,
-    preg_is_match, preg_split_delim_capture, str_replace,
+    PhpMixed, bformat, file_get_contents, path_from_bytes, path_to_bytes, php_regex, preg_is_match,
+    preg_split_delim_capture, str_replace,
 };
 
 fn load_package(package_data: &PhpMixed) -> BasePackageHandle {
@@ -322,8 +322,7 @@ fn test_removed_versions_by_package_includes_versions_from_replacement_name_grou
         PoolOptimizer::new(std::rc::Rc::new(DefaultPolicy::new(false, false, None)));
     let optimized_pool = pool_optimizer.optimize(&request, &pool).unwrap();
 
-    let removed_versions = optimized_pool
-        .get_removed_versions_by_package(package_a110.ptr_id().to_php_string().as_bstr());
+    let removed_versions = optimized_pool.get_removed_versions_by_package(package_a110.ptr_id());
 
     // Versions from 'package/a' name group
     assert!(
@@ -395,7 +394,7 @@ fn test_keeping_an_alias_records_removed_versions_for_alias_of_and_sibling_alias
 
     let removed_versions_by_package = |package: &BasePackageHandle| -> Vec<(BString, BString)> {
         optimized_pool
-            .get_removed_versions_by_package(package.ptr_id().to_php_string().as_bstr())
+            .get_removed_versions_by_package(package.ptr_id())
             .into_iter()
             .collect()
     };

@@ -1,11 +1,12 @@
-//! ref: composer/src/Composer/Package/Loader/ValidatingArrayLoader.php sha1:c064c5b6cf74d78ae28998f286ff4184e499b6d2
+//! ref: composer/src/Composer/Package/Loader/ValidatingArrayLoader.php sha1:1f681bf2a89182526627b79e7f0273b85f150c80
 
 use crate::exception::SecurityException;
 use crate::package::loader::{InvalidPackageException, LoaderInterface};
 use crate::package::version::VersionParser;
 use crate::package::{PackageInterfaceHandle, STABILITIES, SUPPORTED_LINK_TYPES};
 use crate::repository::PlatformRepository;
-use bstr::{B, BStr, BString};
+use crate::util::Perforce;
+use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     CmpOp, E_USER_DEPRECATED, PHP_EOL, PhpMixed, ToPhpString, array_intersect_key, array_values,
@@ -111,6 +112,19 @@ impl ValidatingArrayLoader {
                 ))
                 .into());
             }
+        }
+
+        // A perforce source.url ends up as the p4 client's P4PORT, and a "rsh:"/"jsh:" endpoint
+        // there makes the client execute the rest of the value as a local command instead of
+        // connecting to a server (GHSA-rvx4-ffvw-m9q3), so only accept network endpoints.
+        if package.get_source_type().is_some_and(|t| t == "perforce")
+            && let Some(source_url) = package.get_source_url()
+            && !Perforce::is_valid_port(source_url.as_bstr())
+        {
+            return Err(SecurityException::new(bformat!(
+                "{name} has an invalid source.url, it must be a Perforce port of the form [tcp|ssl:][host:]port: {source_url}"
+            ))
+            .into());
         }
 
         // Bin paths are resolved relative to the package install dir and then chmod'd (and
@@ -1503,6 +1517,15 @@ impl LoaderInterface for ValidatingArrayLoader {
                             "{src_type}.url : must not start with a \"-\", \"{url_str}\" given"
                         ));
                     }
+                }
+                // a perforce url is passed to the p4 client as P4PORT, where rsh:/jsh: endpoints
+                // mean "run this command locally" (GHSA-rvx4-ffvw-m9q3)
+                if src_type == "source"
+                    && section.get(B("type")).and_then(|v| v.as_string()) == Some("perforce".into())
+                    && let Some(url) = section.get(B("url")).and_then(|v| v.as_string())
+                    && !Perforce::is_valid_port(url)
+                {
+                    self.errors.borrow_mut().push(bformat!("{src_type}.url : invalid Perforce port (\"{url}\"), it must be of the form [tcp|ssl:][host:]port"));
                 }
             }
         }

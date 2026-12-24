@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/ForgejoDriver.php sha1:42c926868ad1f8b9907ecb6a39980c21759ef3ed
+//! ref: composer/src/Composer/Repository/Vcs/ForgejoDriver.php sha1:254fc430536c258ed548600692124259481024df
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -88,6 +88,15 @@ impl ForgejoDriver {
         let resource_url = bformat!("{api_url}/contents/{file}?ref={}", urlencode(identifier));
         let response = self.get_contents(resource_url.as_bstr(), false)??;
         let mut resource = response.decode_json()?;
+
+        let is_empty_array = match &resource {
+            PhpMixed::List(list) => list.is_empty(),
+            PhpMixed::Array(map) => map.is_empty(),
+            _ => false,
+        };
+        if is_empty_array {
+            return Ok(Some("[]".into()));
+        }
 
         // The Forgejo contents API only returns files up to 1MB as base64 encoded files;
         // larger files either need be fetched with a raw accept header or by using the git blob endpoint.
@@ -204,6 +213,9 @@ impl ForgejoDriver {
             while let Some(url) = resource {
                 let response = self.get_contents(url.as_bstr(), false)??;
                 let branch_data = response.decode_json()?;
+                if branch_data.is_null() {
+                    break;
+                }
                 if let PhpMixed::List(ref list) = branch_data {
                     for branch in list {
                         if let PhpMixed::Array(ref arr) = *branch {
@@ -245,6 +257,9 @@ impl ForgejoDriver {
             while let Some(url) = resource {
                 let response = self.get_contents(url.as_bstr(), false)??;
                 let tags_data = response.decode_json()?;
+                if tags_data.is_null() {
+                    break;
+                }
                 if let PhpMixed::List(ref list) = tags_data {
                     for tag in list {
                         if let PhpMixed::Array(ref arr) = *tag {

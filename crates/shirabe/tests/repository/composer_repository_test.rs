@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/ComposerRepositoryTest.php sha1:f561d4a776abf7d14a6817200d06986207936b35
+//! ref: composer/tests/Composer/Test/Repository/ComposerRepositoryTest.php sha1:496b1e9eae4d2c5a925b15d3d9c7361cb6cf345f
 
 use crate::http_downloader_mock::{HttpDownloaderMockGuard, expect_full, get_http_downloader_mock};
 use crate::test_case::get_unique_tmp_directory;
@@ -1599,6 +1599,7 @@ fn test_get_filter_uses_api_url_instead_of_summary() {
                 Some(IndexMap::from([(
                     BString::from("http"),
                     str_kv(&[
+                        (BStr::new("verify_peer"), PhpMixed::Bool(false)),
                         (BStr::new("method"), s(B("POST"))),
                         (
                             BStr::new("header"),

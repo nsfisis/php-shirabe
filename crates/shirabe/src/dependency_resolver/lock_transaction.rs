@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/LockTransaction.php sha1:cbef50f67134c642498d5c8169d2605da0bd0b8a
+//! ref: composer/src/Composer/DependencyResolver/LockTransaction.php sha1:d033acc3e4cf6e5fc95cf6b82d11223837261e6d
 
 use crate::dependency_resolver::operation::AnyOperation;
 use crate::dependency_resolver::{Decisions, Pool, Transaction};
@@ -6,16 +6,14 @@ use crate::package::PackageInterfaceHandle;
 use crate::package::loader::ValidatingArrayLoader;
 use bstr::{BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe_php_shim::{
-    PregMatches, ToPhpString, bformat, php_regex, preg_is_match, preg_replace_callback,
-};
+use shirabe_php_shim::{PregMatches, bformat, php_regex, preg_is_match, preg_replace_callback};
 
 #[derive(Debug)]
 pub struct LockTransaction {
     inner: Transaction,
     /// packages in current lock file, platform repo or otherwise present
-    /// Indexed by spl_object_hash
-    present_map: IndexMap<BString, PackageInterfaceHandle>,
+    /// Indexed by spl_object_id
+    present_map: IndexMap<i64, PackageInterfaceHandle>,
     /// Packages which cannot be mapped, platform repo, root package, other fixed repos
     /// Indexed by package id
     unlockable_map: IndexMap<i64, PackageInterfaceHandle>,
@@ -25,7 +23,7 @@ pub struct LockTransaction {
 impl LockTransaction {
     pub fn new(
         pool: &Pool,
-        present_map: IndexMap<BString, PackageInterfaceHandle>,
+        present_map: IndexMap<i64, PackageInterfaceHandle>,
         unlockable_map: IndexMap<i64, PackageInterfaceHandle>,
         decisions: &Decisions,
     ) -> anyhow::Result<Self> {
@@ -133,11 +131,7 @@ impl LockTransaction {
                 continue;
             }
 
-            if update_mirrors
-                && !self
-                    .present_map
-                    .contains_key(package.ptr_id().to_php_string().as_bytes())
-            {
+            if update_mirrors && !self.present_map.contains_key(&package.ptr_id()) {
                 let updated = self.update_mirror_and_urls(package.clone());
                 packages.push(updated);
             } else {

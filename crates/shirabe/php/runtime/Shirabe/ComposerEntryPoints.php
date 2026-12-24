@@ -83,7 +83,7 @@ final class ComposerEntryPoints
                 }
                 return $paths;
             },
-            // ref: composer/src/Composer/Repository/PlatformRepository.php sha1:0bf0ef70b423a02ec1928d6f4987614af7e3ab6a
+            // ref: composer/src/Composer/Repository/PlatformRepository.php sha1:9440eda5e552bafb40f87d124855c0e987e34323
             // The names reported on arrive with the query: constants as ltrim($class.'::'.$constant, ':'),
             // classes, and the extensions whose info() output is reported when they are loaded.
             '__shirabe_platform' => static function ($args) {
@@ -107,7 +107,8 @@ final class ComposerEntryPoints
                 $constants = [];
                 foreach ($query['constants'] as $constant) {
                     if (defined($constant)) {
-                        $constants[$constant] = constant($constant);
+                        // MB_ONIGURUMA_VERSION is deprecated as of PHP 8.6.
+                        $constants[$constant] = @constant($constant);
                     }
                 }
 
@@ -224,7 +225,7 @@ final class ComposerEntryPoints
                 ini_set('phar.require_hash', '1');
                 return $read === $bundleId;
             },
-            // ref: composer/src/Composer/EventDispatcher/EventDispatcher.php sha1:7ee457208f3d134d389add482cdffa5fce71d424
+            // ref: composer/src/Composer/EventDispatcher/EventDispatcher.php sha1:2bfbcd6927d1862ffba7b7c5cf96a58bde4ac4fa
             // Hosts a `scripts` Command class in a throwaway, bare Symfony Application (not
             // Composer's), as EventDispatcher::doDispatch does, and reports how the run ended.
             '__shirabe_run_command_script' => static function ($args) {
@@ -259,7 +260,7 @@ final class ComposerEntryPoints
                 self::enableScriptAutoloader();
                 return true;
             },
-            // ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:3ba9c4d7f0dd6a1c8077ac9fafd5fb1537f81de2
+            // ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:9cb7053d0837e52238f57b2cd00bb272bb2084a7
             // The body of \Composer\Autoload\composerRequire (AutoloadGenerator.php), sharing its
             // $GLOBALS guard so files already required by a real Composer autoloader in this process
             // are not required twice.

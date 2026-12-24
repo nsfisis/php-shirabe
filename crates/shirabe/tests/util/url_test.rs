@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/UrlTest.php sha1:7842eca9d32be325e502ef756bdeb43349a92e0d
+//! ref: composer/tests/Composer/Test/Util/UrlTest.php sha1:bb8913160e8b329deaa3c4d2de507cc1090d28ea
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -167,6 +167,59 @@ fn dist_refs_provider() -> Vec<(
 }
 
 #[test]
+fn test_get_origin() {
+    for (expected, url, gitlab_domain) in get_origin_provider() {
+        let config = Config::new(false, None);
+        let mut merged: IndexMap<BString, PhpMixed> = IndexMap::new();
+        merged.insert(
+            "config".into(),
+            PhpMixed::Array(conf(&[(BStr::new("gitlab-domains"), &[gitlab_domain])])),
+        );
+        config.merge(&merged, "test");
+
+        assert_eq!(expected, Url::get_origin(&config, url).unwrap());
+    }
+}
+
+/// The last element is the only domain merged on top of the default gitlab.com.
+fn get_origin_provider() -> Vec<(&'static BStr, &'static BStr, &'static BStr)> {
+    vec![
+        // a host that is only a shorter prefix of a configured domain must not resolve to it
+        (
+            BStr::new("gitlab.example.co"),
+            BStr::new("https://gitlab.example.co/foo/bar/repository/archive.zip"),
+            BStr::new("gitlab.example.com"),
+        ),
+        (
+            BStr::new("gitlab.example.co"),
+            BStr::new("https://gitlab.example.co/foo/bar/repository/archive.zip"),
+            BStr::new("gitlab.example.co.uk/gitlab"),
+        ),
+        (
+            BStr::new("gitlab.example.com"),
+            BStr::new("https://gitlab.example.com/foo/bar/repository/archive.zip"),
+            BStr::new("gitlab.example.com"),
+        ),
+        (
+            BStr::new("gitlab.example.com/gitlab"),
+            BStr::new("https://gitlab.example.com/foo/bar/repository/archive.zip"),
+            BStr::new("gitlab.example.com/gitlab"),
+        ),
+        // a configured domain may spell out a port the URL omits
+        (
+            BStr::new("gitlab.example.com:443"),
+            BStr::new("https://gitlab.example.com/foo/bar/repository/archive.zip"),
+            BStr::new("gitlab.example.com:443"),
+        ),
+        (
+            BStr::new("gitlab.example.com:443/gitlab"),
+            BStr::new("https://gitlab.example.com/foo/bar/repository/archive.zip"),
+            BStr::new("gitlab.example.com:443/gitlab"),
+        ),
+    ]
+}
+
+#[test]
 fn test_sanitize() {
     for (expected, url) in sanitize_provider() {
         assert_eq!(expected, Url::sanitize(url));
@@ -325,6 +378,109 @@ fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
         (
             BStr::new("abc***@example.org:123/"),
             BStr::new("abcdefghijklmnop@example.org:123/"),
+        ),
+        // anywhere in the string, as URLs usually reach sanitize() embedded in a longer message
+        (
+            BStr::new(
+                "Failed to execute git clone --mirror -- https://foo:***@example.org/private/repo.git /cache/repo",
+            ),
+            BStr::new(
+                "Failed to execute git clone --mirror -- https://foo:bar@example.org/private/repo.git /cache/repo",
+            ),
+        ),
+        (
+            BStr::new("tried https://foo:***@example.org/a and https://baz:***@example.com/b"),
+            BStr::new("tried https://foo:bar@example.org/a and https://baz:qux@example.com/b"),
+        ),
+        (
+            BStr::new("fatal: unable to access 'https://gitlab-ci-token:***@example.org/g/r.git/'"),
+            BStr::new(
+                "fatal: unable to access 'https://gitlab-ci-token:realtoken@example.org/g/r.git/'",
+            ),
+        ),
+        // passwords/usernames containing @ are masked up to the last @ of the authority
+        (
+            BStr::new("https://foo:***@example.org/repo.git"),
+            BStr::new("https://foo:bar@baz@example.org/repo.git"),
+        ),
+        (
+            BStr::new("https://use***:***@example.org/repo.git"),
+            BStr::new("https://user@corp.example:realtoken@example.org/repo.git"),
+        ),
+        // empty user slot, e.g. https://:TOKEN@host
+        (
+            BStr::new("https://:***@example.org/"),
+            BStr::new("https://:realtoken@example.org/"),
+        ),
+        // schemes containing + . -
+        (
+            BStr::new("git+ssh://foo:***@example.org/repo.git"),
+            BStr::new("git+ssh://foo:bar@example.org/repo.git"),
+        ),
+        (
+            BStr::new("svn+ssh://foo:***@example.org/repo"),
+            BStr::new("svn+ssh://foo:bar@example.org/repo"),
+        ),
+        // @ without credentials in front of it is left alone
+        (
+            BStr::new(
+                "fatal: unable to access 'https://example.org/private/repo.git/': Could not resolve host",
+            ),
+            BStr::new(
+                "fatal: unable to access 'https://example.org/private/repo.git/': Could not resolve host",
+            ),
+        ),
+        (
+            BStr::new("https://example.org/foo/bar@2x.png"),
+            BStr::new("https://example.org/foo/bar@2x.png"),
+        ),
+    ]
+}
+
+#[test]
+fn test_strip_credentials() {
+    for (expected, url) in strip_credentials_provider() {
+        assert_eq!(expected, Url::strip_credentials(url));
+    }
+}
+
+fn strip_credentials_provider() -> Vec<(&'static BStr, &'static BStr)> {
+    vec![
+        (
+            BStr::new("https://example.org/repo.git"),
+            BStr::new("https://user:pass@example.org/repo.git"),
+        ),
+        // a bare token in the user slot is a credential too, and has no colon to key off
+        (
+            BStr::new("https://github.com/acme/repo.git"),
+            BStr::new(
+                "https://ghp_1234567890abcdefghijklmnopqrstuvwxyzAB@github.com/acme/repo.git",
+            ),
+        ),
+        (
+            BStr::new("https://example.org/repo.git"),
+            BStr::new("https://user:pa@ss@example.org/repo.git"),
+        ),
+        (
+            BStr::new("https://example.org:8080/repo.git"),
+            BStr::new("https://user:pass@example.org:8080/repo.git"),
+        ),
+        (
+            BStr::new("https://example.org/repo.git?ref=a@b"),
+            BStr::new("https://user:pass@example.org/repo.git?ref=a@b"),
+        ),
+        // nothing to strip
+        (
+            BStr::new("https://example.org/repo.git"),
+            BStr::new("https://example.org/repo.git"),
+        ),
+        (
+            BStr::new("https://example.org/@scope/repo.git"),
+            BStr::new("https://example.org/@scope/repo.git"),
+        ),
+        (
+            BStr::new("git@example.org:acme/repo.git"),
+            BStr::new("git@example.org:acme/repo.git"),
         ),
     ]
 }

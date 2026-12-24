@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/RemoteFilesystem.php sha1:2bae484f95e64c47d4e7883d25c9391e2f623373
+//! ref: composer/src/Composer/Util/RemoteFilesystem.php sha1:72a0ec83feb1b31a3d590c31614917b1f0ff43c0
 //!
 //! Reads `file://` URLs and plain local paths for `HttpDownloader`, which Composer hands to
 //! `RemoteFilesystem` along with every other request curl does not take. It reproduces what
@@ -181,8 +181,9 @@ impl LocalFilesystem {
             && r.len() as i64 >= max
         {
             return Err(MaxFileSizeExceededException::new(bformat!(
-                "Maximum allowed download size reached. Downloaded {} of allowed {max} bytes",
-                r.len()
+                "Maximum allowed download size reached. Downloaded {} of allowed {max} bytes for {}",
+                r.len(),
+                Url::sanitize(&file_url)
             ))
             .into());
         }

@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Advisory/AuditorTest.php sha1:32ee6522aab51569eaa22be1ba19499a91c8e697
+//! ref: composer/tests/Composer/Test/Advisory/AuditorTest.php sha1:700b4824870afd446e6cd2fc24f3f2355f5d6034
 
 use crate::io_mock::{Expectation, get_io_mock};
 use crate::test_case::{get_complete_package, get_package};

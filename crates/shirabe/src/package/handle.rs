@@ -1312,9 +1312,9 @@ macro_rules! impl_handle_common {
                 Self(rc)
             }
 
-            /// Stable identity usable as a map key (PHP `spl_object_hash`).
-            pub fn ptr_id(&self) -> usize {
-                std::rc::Rc::as_ptr(&self.0) as *const () as usize
+            /// Stable identity usable as a map key (PHP `spl_object_id`).
+            pub fn ptr_id(&self) -> i64 {
+                std::rc::Rc::as_ptr(&self.0) as *const () as i64
             }
 
             /// PHP `===` (reference identity).

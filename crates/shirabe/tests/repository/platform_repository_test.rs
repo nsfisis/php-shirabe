@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/PlatformRepositoryTest.php sha1:4638d19f83e64fc350f85b702e6768b44b7b2d05
+//! ref: composer/tests/Composer/Test/Repository/PlatformRepositoryTest.php sha1:e54ef4718c6c381b8577eb0f6200bedd004ce478
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -461,6 +461,68 @@ curl.cainfo => no value => no value"),
 curl
 
 cURL support => enabled
+cURL Information => 8.16.0
+Age => 11
+Features
+AsynchDNS => Yes
+IDN => Yes
+IPv6 => Yes
+Largefile => Yes
+SSL => Yes
+SSPI => Yes
+Protocols => dict, file, ftp, ftps, gopher, gophers, http, https, imap, imaps, ldap, ldaps, mqtt, pop3, pop3s, rtsp, scp, sftp, smb, smbs, smtp, smtps, telnet, tftp, ws, wss
+Host => x86_64-pc-win32
+SSL Version => Schannel
+ZLib Version => 1.3.2
+libSSH Version => libssh2/1.11.1
+
+Directive => Local Value => Master Value
+curl.cainfo => /etc/ssl/certs/ca-certificates.crt => /etc/ssl/certs/ca-certificates.crt"),
+            ),
+            expectations: vec![
+                (BStr::new("lib-curl"), Exp::Version(BStr::new("8.16.0"))),
+                (BStr::new("lib-curl-openssl"), Exp::Missing),
+                (BStr::new("lib-curl-schannel"), Exp::Missing),
+                (BStr::new("lib-curl-zlib"), Exp::Version(BStr::new("1.3.2"))),
+                (BStr::new("lib-curl-libssh2"), Exp::Version(BStr::new("1.11.1"))),
+            ],
+            functions: vec![curl(BStr::new("8.16.0"))],
+            constants: vec![],
+            class_definitions: vec![],
+        },
+        LibCase {
+            extensions: vec![BStr::new("curl")],
+            info: Some(
+                BStr::new("
+curl
+
+cURL support => enabled
+cURL Information => 8.16.0
+Host => x86_64-pc-linux-gnu
+SSL Version => OpenSSL/3.0.16
+ZLib Version => 1.3.2
+libSSH Version => Unknown
+
+Directive => Local Value => Master Value
+curl.cainfo => /etc/ssl/certs/ca-certificates.crt => /etc/ssl/certs/ca-certificates.crt"),
+            ),
+            expectations: vec![
+                (BStr::new("lib-curl"), Exp::Version(BStr::new("8.16.0"))),
+                (BStr::new("lib-curl-openssl"), Exp::Version(BStr::new("3.0.16"))),
+                (BStr::new("lib-curl-zlib"), Exp::Version(BStr::new("1.3.2"))),
+                (BStr::new("lib-curl-libssh2"), Exp::Missing),
+            ],
+            functions: vec![curl(BStr::new("8.16.0"))],
+            constants: vec![],
+            class_definitions: vec![],
+        },
+        LibCase {
+            extensions: vec![BStr::new("curl")],
+            info: Some(
+                BStr::new("
+curl
+
+cURL support => enabled
 cURL Information => 7.38.0
 Age => 3
 Features
@@ -744,6 +806,29 @@ ZLib Version => 1.2.11"),
                     BStr::new("lib-curl-securetransport"),
                     Exp::Full(BStr::new("2.8.3"), vec![BStr::new("lib-curl-libressl")], vec![]),
                 ),
+                (BStr::new("lib-curl-zlib"), Exp::Version(BStr::new("1.2.11"))),
+            ],
+            functions: vec![curl(BStr::new("8.1.2"))],
+            constants: vec![],
+            class_definitions: vec![],
+        },
+        LibCase {
+            extensions: vec![BStr::new("curl")],
+            info: Some(
+                BStr::new("
+curl
+
+cURL support => enabled
+cURL Information => 8.1.2
+MULTI_SSL => Yes
+Host => x86_64-pc-win32
+SSL Version => (Schannel) OpenSSL/3.0.5
+ZLib Version => 1.2.11"),
+            ),
+            expectations: vec![
+                (BStr::new("lib-curl"), Exp::Version(BStr::new("8.1.2"))),
+                (BStr::new("lib-curl-openssl"), Exp::Missing),
+                (BStr::new("lib-curl-schannel"), Exp::Missing),
                 (BStr::new("lib-curl-zlib"), Exp::Version(BStr::new("1.2.11"))),
             ],
             functions: vec![curl(BStr::new("8.1.2"))],

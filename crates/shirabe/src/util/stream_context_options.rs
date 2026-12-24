@@ -15,8 +15,8 @@
 use bstr::{B, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    PhpMixed, ToPhpString, TypeError, array_replace_recursive, bformat, get_debug_type,
-    implode_mixed,
+    PhpMixed, ToPhpString, TypeError, array_is_list, array_replace_recursive, array_values_mixed,
+    bformat, get_debug_type, implode_mixed,
 };
 
 #[derive(Debug, Clone, Default)]
@@ -320,7 +320,17 @@ impl HttpOptions {
             && !header.is_null()
             && !matches!(header, PhpMixed::List(_) | PhpMixed::Array(_))
         {
-            *header = PhpMixed::List(vec![std::mem::take(header)]);
+            *header = match std::mem::take(header) {
+                PhpMixed::Object(properties) => {
+                    let array = PhpMixed::Array(properties);
+                    if array_is_list(&array) {
+                        PhpMixed::List(array_values_mixed(&array))
+                    } else {
+                        array
+                    }
+                }
+                scalar => PhpMixed::List(vec![scalar]),
+            };
         }
     }
 

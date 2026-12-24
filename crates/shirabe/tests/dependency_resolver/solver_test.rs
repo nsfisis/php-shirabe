@@ -147,7 +147,7 @@ fn check_solver_result_repo_set(
     // Build readable (unique-name) and identity (ptr) representations of the result and
     // the expectation, mirroring the dual assertEquals in the PHP helper.
     let mut result_readable: Vec<(BString, bstr::BString)> = Vec::new();
-    let mut result_ids: Vec<(BString, Vec<usize>)> = Vec::new();
+    let mut result_ids: Vec<(BString, Vec<i64>)> = Vec::new();
     for operation in transaction.get_operations() {
         if let AnyOperation::Update(update) = &**operation {
             let from = update.get_initial_package();
@@ -172,7 +172,7 @@ fn check_solver_result_repo_set(
     }
 
     let mut expected_readable: Vec<(BString, bstr::BString)> = Vec::new();
-    let mut expected_ids: Vec<(BString, Vec<usize>)> = Vec::new();
+    let mut expected_ids: Vec<(BString, Vec<i64>)> = Vec::new();
     for job in &expected {
         match job {
             ExpectedJob::Single { job, package } => {

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/Solver.php sha1:e406a4f3f29030a88890aa62461d92ddc6c05ae4
+//! ref: composer/src/Composer/DependencyResolver/Solver.php sha1:c041edb401311dc352cd0e4545cdbbb4fc4f3c31
 
 use crate::dependency_resolver::{
     Decisions, GenericRule, LockTransaction, PolicyInterface, Pool, Problem, Request, Rule,
@@ -11,10 +11,10 @@ use crate::filter::platform_requirement_filter::{
 };
 use crate::io::{DEBUG, IOInterface, IOInterfaceWrite, VERBOSE};
 use crate::package::BasePackageHandle;
-use bstr::{BString, ByteSlice as _};
+use bstr::ByteSlice as _;
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    PhpMixed, ToPhpString, array_shift, array_unshift, bformat, microtime, spl_object_hash, sprintf,
+    PhpMixed, ToPhpString, array_shift, array_unshift, bformat, microtime, spl_object_id, sprintf,
 };
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
 
@@ -34,7 +34,7 @@ pub struct Solver {
     branches: Vec<(Vec<i64>, i64)>,
     problems: Vec<Problem>,
     learned_pool: Vec<Vec<std::rc::Rc<std::cell::RefCell<Rule>>>>,
-    learned_why: IndexMap<BString, i64>,
+    learned_why: IndexMap<i64, i64>,
 
     pub test_flag_learned_positive_literal: bool,
 
@@ -223,7 +223,7 @@ impl Solver {
     /// loaded, because it was flagged as malware ..."). RuleSetGeneratorTest
     /// and ProblemTest lock the wiring in.
     pub(crate) fn check_for_filter_list_removed_locked_packages(&mut self, request: &Request) {
-        for (_, package) in request.get_locked_packages() {
+        for package in request.get_locked_packages() {
             let constraint: AnyConstraint =
                 SimpleConstraint::new("==", package.get_version(), None).into();
             if !self.pool.borrow().is_filter_list_removed_package_version(
@@ -422,7 +422,7 @@ impl Solver {
             self.rules.add(new_rule.clone(), RuleSet::TYPE_LEARNED)?;
 
             self.learned_why
-                .insert(spl_object_hash(new_rule.clone()), why);
+                .insert(spl_object_id(new_rule.clone()), why);
 
             let rule_node = std::rc::Rc::new(std::cell::RefCell::new(RuleWatchNode::new(
                 new_rule.clone(),
@@ -630,17 +630,17 @@ impl Solver {
         &self,
         problem: &mut Problem,
         conflict_rule: std::rc::Rc<std::cell::RefCell<Rule>>,
-        rule_seen: &mut IndexMap<BString, bool>,
+        rule_seen: &mut IndexMap<i64, bool>,
     ) {
-        let why = spl_object_hash(conflict_rule.clone());
-        rule_seen.insert(why.clone(), true);
+        let why = spl_object_id(conflict_rule.clone());
+        rule_seen.insert(why, true);
 
         if conflict_rule.borrow().get_type() == RuleSet::TYPE_LEARNED {
-            let learned_why = self.learned_why[why.as_bytes()];
+            let learned_why = self.learned_why[&why];
             let problem_rules = self.learned_pool[learned_why as usize].clone();
 
             for problem_rule in problem_rules {
-                if !rule_seen.contains_key(bstr::B(&spl_object_hash(problem_rule.clone()))) {
+                if !rule_seen.contains_key(&spl_object_id(problem_rule.clone())) {
                     self.analyze_unsolvable_rule(problem, problem_rule, rule_seen);
                 }
             }
@@ -661,7 +661,7 @@ impl Solver {
         let mut problem = Problem::new();
         problem.add_rule(conflict_rule.clone());
 
-        let mut rule_seen: IndexMap<BString, bool> = IndexMap::new();
+        let mut rule_seen: IndexMap<i64, bool> = IndexMap::new();
 
         self.analyze_unsolvable_rule(&mut problem, conflict_rule.clone(), &mut rule_seen);
 

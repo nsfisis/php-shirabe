@@ -74,7 +74,7 @@
             "static": false,
             "readonly": false,
             "type": null,
-            "docType": "array<string, PackageInterface>"
+            "docType": "array<int, PackageInterface>"
         },
         {
             "name": "resultPackagesByName",

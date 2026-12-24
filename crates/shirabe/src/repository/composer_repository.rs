@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:cbde6bc4bff675f998187cb9b74b7f48b76165f3
+//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:9779df21fcb2a9827c5de82a6196dd341fbb5f75
 
 use crate::advisory::{AnySecurityAdvisory, PartialSecurityAdvisory};
 use crate::cache::Cache;
@@ -1369,8 +1369,10 @@ impl ComposerRepository {
             return filter_api_client;
         }
 
-        let filter_api_client =
-            std::rc::Rc::new(FilterListApiClient::new(self.http_downloader.clone()));
+        let filter_api_client = std::rc::Rc::new(FilterListApiClient::new(
+            self.http_downloader.clone(),
+            self.options.clone(),
+        ));
         self.filter_api_client.set(Some(filter_api_client.clone()));
 
         filter_api_client
@@ -3209,7 +3211,7 @@ impl ComposerRepository {
                     }
 
                     // TODO use scarier wording once we know for sure it doesn't do false positives anymore
-                    return Err(RepositorySecurityException::new(bformat!("The contents of {filename} do not match its signature. This could indicate a man-in-the-middle attack or e.g. antivirus software corrupting files. Try running composer again and report this if you think it is a mistake.")).into());
+                    return Err(RepositorySecurityException::new(bformat!("The contents of {} do not match its signature. This could indicate a man-in-the-middle attack or e.g. antivirus software corrupting files. Try running composer again and report this if you think it is a mistake.", Url::sanitize(&filename))).into());
                 }
 
                 if let Some(dispatcher) = self.event_dispatcher.as_ref() {

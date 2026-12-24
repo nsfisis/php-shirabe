@@ -83,7 +83,7 @@ impl PerforceDriver {
             repo_dir,
             self.inner.process.clone(),
             self.inner.io.clone(),
-        )));
+        )?));
 
         Ok(())
     }

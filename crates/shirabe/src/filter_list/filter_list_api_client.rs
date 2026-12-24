@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/FilterList/FilterListApiClient.php sha1:7d9d25f64ff6a3271a58dd13094bb4cbee1c13df
+//! ref: composer/src/Composer/FilterList/FilterListApiClient.php sha1:b579f12f12e09242dd6df992743bf096cc246812
 
 use crate::util::http::Response;
 use crate::util::{HttpDownloader, StreamContextOptions};
@@ -10,11 +10,19 @@ use shirabe_semver::constraint::AnyConstraint;
 #[derive(Debug)]
 pub struct FilterListApiClient {
     http_downloader: std::rc::Rc<HttpDownloader>,
+    options: StreamContextOptions,
 }
 
 impl FilterListApiClient {
-    pub fn new(http_downloader: std::rc::Rc<HttpDownloader>) -> Self {
-        Self { http_downloader }
+    /// `options` are the stream context options, e.g. https://www.php.net/manual/en/context.http.php
+    pub fn new(
+        http_downloader: std::rc::Rc<HttpDownloader>,
+        options: StreamContextOptions,
+    ) -> Self {
+        Self {
+            http_downloader,
+            options,
+        }
     }
 
     /// POST a list of PURLs (and optionally configured list names) to a remote filter list endpoint.
@@ -42,7 +50,7 @@ impl FilterListApiClient {
             ),
         );
 
-        let mut options = StreamContextOptions::default();
+        let mut options = self.options.clone();
         let http = options.http_mut();
         http.set_method("POST");
         http.cast_header_to_array();

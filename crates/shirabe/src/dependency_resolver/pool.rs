@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/Pool.php sha1:da182f42bc8ff3e318ab0455e78b688b6e9b31c4
+//! ref: composer/src/Composer/DependencyResolver/Pool.php sha1:a67a6be062c923cd2886119d527c7f4c086d8439
 
 use crate::advisory::AnySecurityAdvisory;
 use crate::filter_list::FilterListEntry;
@@ -8,7 +8,7 @@ use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     CmpOp, PhpDisplay, PhpTruthy as _, STR_PAD_LEFT, ToPhpString, bformat, bwrite, implode,
-    spl_object_hash, str_pad,
+    spl_object_id, str_pad,
 };
 use shirabe_semver::CompilingMatcher;
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
@@ -22,7 +22,7 @@ pub struct Pool {
     provider_cache: IndexMap<BString, IndexMap<BString, Vec<BasePackageHandle>>>,
     unacceptable_fixed_or_locked_packages: Vec<BasePackageHandle>,
     removed_versions: IndexMap<BString, IndexMap<BString, BString>>,
-    removed_versions_by_package: IndexMap<BString, IndexMap<BString, BString>>,
+    removed_versions_by_package: IndexMap<i64, IndexMap<BString, BString>>,
     security_removed_versions:
         IndexMap<BString, IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>>,
     abandoned_removed_versions: IndexMap<BString, IndexMap<BString, BString>>,
@@ -35,7 +35,7 @@ impl Pool {
         packages: Vec<BasePackageHandle>,
         unacceptable_fixed_or_locked_packages: Vec<BasePackageHandle>,
         removed_versions: IndexMap<BString, IndexMap<BString, BString>>,
-        removed_versions_by_package: IndexMap<BString, IndexMap<BString, BString>>,
+        removed_versions_by_package: IndexMap<i64, IndexMap<BString, BString>>,
         security_removed_versions: IndexMap<
             BString,
             IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>,
@@ -85,11 +85,8 @@ impl Pool {
         &self.removed_versions
     }
 
-    pub fn get_removed_versions_by_package(
-        &self,
-        object_hash: &BStr,
-    ) -> IndexMap<BString, BString> {
-        let Some(versions) = self.removed_versions_by_package.get(bstr::B(object_hash)) else {
+    pub fn get_removed_versions_by_package(&self, object_id: i64) -> IndexMap<BString, BString> {
+        let Some(versions) = self.removed_versions_by_package.get(&object_id) else {
             return IndexMap::new();
         };
 
@@ -98,7 +95,7 @@ impl Pool {
 
     pub fn get_all_removed_versions_by_package(
         &self,
-    ) -> &IndexMap<BString, IndexMap<BString, BString>> {
+    ) -> &IndexMap<i64, IndexMap<BString, BString>> {
         &self.removed_versions_by_package
     }
 
@@ -213,7 +210,7 @@ impl Pool {
         constraint: Option<&AnyConstraint>,
     ) -> IndexMap<BString, BString> {
         let mut lists: IndexMap<BString, Vec<BString>> = IndexMap::new();
-        let mut seen: IndexMap<BString, bool> = IndexMap::new();
+        let mut seen: IndexMap<i64, bool> = IndexMap::new();
         let empty = IndexMap::new();
         let versions = self
             .filter_list_removed_versions
@@ -224,13 +221,17 @@ impl Pool {
                 && c.matches(&SimpleConstraint::new("==", version.clone(), None).into())
             {
                 for entry in filter_list_entries {
-                    let entry_key = spl_object_hash(entry.clone());
+                    let entry_key = spl_object_id(entry.clone());
                     if seen.contains_key(&entry_key) {
                         continue;
                     }
 
                     seen.insert(entry_key, true);
 
+                    let source = match &entry.source {
+                        Some(source) if source.is_truthy() => bformat!(" reported by {source}"),
+                        _ => BString::default(),
+                    };
                     let url = match &entry.url {
                         Some(url) if url.is_truthy() => bformat!(" (see {url})"),
                         _ => BString::default(),
@@ -243,7 +244,7 @@ impl Pool {
                     lists
                         .entry(entry.list_name.clone())
                         .or_default()
-                        .push(bformat!("{url}{reason}"));
+                        .push(bformat!("{source}{url}{reason}"));
                 }
             }
         }
@@ -343,11 +344,11 @@ impl Pool {
     pub fn literal_to_pretty_string(
         &self,
         literal: i64,
-        installed_map: &IndexMap<BString, BasePackageHandle>,
+        installed_map: &IndexMap<i64, BasePackageHandle>,
     ) -> BString {
         let package = self.literal_to_package(literal);
 
-        let prefix = if installed_map.contains_key(bstr::B(&package.id().to_php_string())) {
+        let prefix = if installed_map.contains_key(&package.id()) {
             if literal > 0 { "keep" } else { "remove" }
         } else {
             if literal > 0 {

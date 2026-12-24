@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/FileDownloader.php sha1:dd86384935c13a5d0648ffcfbc6fc0bf6e5559f6
+//! ref: composer/src/Composer/Downloader/FileDownloader.php sha1:bd07d932bba64199c7e7e8644567bfd364452e65
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -10,6 +10,7 @@ use crate::downloader::{
 };
 use crate::event_dispatcher::EventDispatcher;
 use crate::exception::IrrecoverableDownloadException;
+use crate::installer::BinaryInstaller;
 use crate::io::{IOInterface, IOInterfaceWrite, NullIO, VERY_VERBOSE, io_interface};
 use crate::package::comparer::Comparer;
 use crate::package::{DisplayMode, PackageInterfaceHandle};
@@ -26,7 +27,7 @@ use shirabe_php_shim::{
     RuntimeException, ToPhpString, UnexpectedValueException, bformat, chmod, dirname,
     error_message, explode, extension_loaded, file_exists, filesize, get_class, hash, hash_file,
     impl_php_class, is_dir, is_executable, parse_url, path_from_bytes, path_to_bytes, pathinfo,
-    realpath, rtrim_chars, spl_object_hash, strlen, strpos, strtr, trim, umask, usleep,
+    realpath, rtrim_chars, strlen, strpos, strtr, trim, umask, usleep,
 };
 
 pub static DOWNLOAD_METADATA: std::sync::LazyLock<std::sync::Mutex<IndexMap<BString, PhpMixed>>> =
@@ -262,11 +263,7 @@ impl FileDownloader {
                 self.config.get_path("vendor-dir")?,
                 hash(
                     "md5",
-                    bformat!(
-                        "{}{}",
-                        package.to_php_string(),
-                        spl_object_hash(&PhpMixed::Null)
-                    )
+                    bformat!("{}{}", package.to_php_string(), package.ptr_id())
                 )
             ),
             ".",
@@ -726,9 +723,15 @@ impl DownloaderInterface for FileDownloader {
         // so we make sure if the file is a binary that it is executable
         for bin in package.get_binaries().iter() {
             let bin_path = std::path::PathBuf::from(path_from_bytes(&bformat!("{path}/{bin}")));
-            if file_exists(&bin_path) && !is_executable(&bin_path) {
-                chmod(&bin_path, 0o777 & !umask());
+            if !file_exists(&bin_path) || is_executable(&bin_path) {
+                continue;
             }
+            // a bin resolving outside of the package would let it chmod an arbitrary host file, this
+            // is reported by BinaryInstaller later in the same install (GHSA-96h3-5x6v-m776)
+            if !BinaryInstaller::is_bin_path_inside_package(path, &bin_path) {
+                continue;
+            }
+            chmod(&bin_path, 0o777 & !umask());
         }
 
         Ok(Some(PhpMixed::Null))

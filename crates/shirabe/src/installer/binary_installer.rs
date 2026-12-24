@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Installer/BinaryInstaller.php sha1:098d10272c26a2dcf2ef4bf287922b35ca147bdc
+//! ref: composer/src/Composer/Installer/BinaryInstaller.php sha1:eb3392fa123d18eed5e6911d6019595c083cfdfd
 
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::package::PackageInterfaceHandle;
@@ -89,6 +89,13 @@ impl BinaryInstaller {
             }
             if is_dir(&bin_path) {
                 self.io.write_error(bformat!("    <warning>Skipped installation of bin {bin} for package {}: found a directory at that path</warning>", package.get_name()));
+                continue;
+            }
+            // A malicious package can pass the ".." bin metadata check yet ship the bin as a symlink
+            // pointing outside the package (e.g. to ../../../victim.sh), following it here would let
+            // the package chmod/proxy an arbitrary host file (GHSA-96h3-5x6v-m776).
+            if !Self::is_bin_path_inside_package(install_path, &bin_path) {
+                self.io.write_error(bformat!("    <warning>Skipped installation of bin {bin} for package {}: the bin resolves to a path outside of the package directory</warning>", package.get_name()));
                 continue;
             }
             if !self.filesystem.is_absolute_path(&bin_path) {
@@ -186,6 +193,28 @@ impl BinaryInstaller {
         }
 
         BString::from("php")
+    }
+
+    /// Checks that a bin file resolves to a path inside the package's own install directory
+    ///
+    /// A bin escaping the package, either via ".." metadata or by being a symlink pointing out of it,
+    /// would let the package chmod/proxy an arbitrary host file, see GHSA-gjfg-22fp-rrxx and
+    /// GHSA-96h3-5x6v-m776.
+    pub fn is_bin_path_inside_package(
+        install_path: &std::path::Path,
+        bin_path: &std::path::Path,
+    ) -> bool {
+        // fail closed if either path cannot be resolved
+        let (Some(real_bin_path), Some(real_install_path)) =
+            (realpath(bin_path), realpath(install_path))
+        else {
+            return false;
+        };
+
+        path_to_bytes(&real_bin_path).starts_with(&bformat!(
+            "{real_install_path}{}",
+            std::path::MAIN_SEPARATOR_STR
+        ))
     }
 
     fn get_binaries(&self, package: PackageInterfaceHandle) -> Vec<BString> {
