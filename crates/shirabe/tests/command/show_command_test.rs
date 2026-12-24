@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/ShowCommandTest.php sha1:30150d04ef5e0707b7164ca3f7dcff135f0e95cf
+//! ref: composer/tests/Composer/Test/Command/ShowCommandTest.php sha1:de6b2edd08a089a400ec5f1727f9403b208cee33
 
 use crate::test_case::{
     RunOptions, TearDown, get_application_tester, get_complete_package, get_package,
@@ -2022,6 +2022,88 @@ fn test_outdated_treats_an_installed_version_still_in_the_cooldown_period_as_up_
     assert_eq!(0, exit_code);
     assert!(!display.contains_str("1.0.0"), "{display:?}");
     assert!(!display.contains_str("[none matched]"), "{display:?}");
+}
+
+/// ref: ShowCommandTest::provideRangeOnlyOptions
+fn provide_range_only_options() -> [&'static BStr; 2] {
+    [BStr::new("--minor-only"), BStr::new("--patch-only")]
+}
+
+/// `$versions` is a list of package definitions.
+fn init_project_with_dev_branch_and_cooldown_period(versions: serde_json::Value) -> TearDown {
+    init_temp_composer(
+        Some(&serde_json::json!({
+            "repositories": {
+                "packages": {
+                    "type": "package",
+                    "package": versions,
+                },
+            },
+            "require": { "vendor/package": "^1.0" },
+            "minimum-stability": "dev",
+            "prefer-stable": true,
+            "config": { "policy": { "cooldown": { "period": "1 week" } } },
+        })),
+        None,
+        None,
+        true,
+    )
+}
+
+#[test]
+#[serial_test::serial]
+fn test_outdated_range_only_does_not_offer_the_dev_branch_when_the_installed_version_is_still_in_the_cooldown_period()
+ {
+    for option in provide_range_only_options() {
+        let _tear_down = init_project_with_dev_branch_and_cooldown_period(serde_json::json!([
+            { "name": "vendor/package", "description": "generic description", "version": "1.0.0", "published-time": "2020-01-01T00:00:00+00:00" },
+            { "name": "vendor/package", "description": "generic description", "version": "1.1.0", "published-time": "2999-01-01T00:00:00+00:00" },
+            { "name": "vendor/package", "description": "generic description", "version": "1.1.1", "published-time": "2999-02-01T00:00:00+00:00" },
+            { "name": "vendor/package", "description": "generic description", "version": "1.1.x-dev" },
+        ]));
+        create_installed_json(&[get_package("vendor/package", "1.1.0")], &[], true);
+
+        // no stable release in range is installable yet, so prefer-stable falls back to 1.1.x-dev, which is no update
+        let (exit_code, display) = outdated(vec![
+            (BStr::new("--strict"), InputValue::from(true)),
+            (option, InputValue::from(true)),
+        ]);
+        assert_eq!(0, exit_code, "{option:?}");
+        assert!(
+            !display.contains_str("1.1.x-dev"),
+            "{option:?}: {display:?}"
+        );
+        assert!(
+            preg_is_match(
+                php_regex!(r"{^vendor/package 1\.1\.0 c 1\.1\.1 \(\d+d(?: \d+h)? left\)}m"),
+                &display
+            ),
+            "{option:?}: {display:?}"
+        );
+    }
+}
+
+#[test]
+#[serial_test::serial]
+fn test_outdated_range_only_offers_the_dev_branch_when_the_installed_version_is_gone() {
+    for option in provide_range_only_options() {
+        let _tear_down = init_project_with_dev_branch_and_cooldown_period(serde_json::json!([
+            { "name": "vendor/package", "description": "generic description", "version": "1.1.1", "published-time": "2999-02-01T00:00:00+00:00" },
+            { "name": "vendor/package", "description": "generic description", "version": "1.1.x-dev" },
+        ]));
+        create_installed_json(&[get_package("vendor/package", "1.1.0")], &[], true);
+
+        // update would move to 1.1.x-dev, and the withheld 1.1.1 is older than it so it is not mentioned
+        let (exit_code, display) = outdated(vec![
+            (BStr::new("--strict"), InputValue::from(true)),
+            (option, InputValue::from(true)),
+        ]);
+        assert_eq!(1, exit_code, "{option:?}");
+        assert!(
+            display.contains_str("vendor/package 1.1.0 <highlight>! 1.1.x-dev</highlight>\n"),
+            "{option:?}: {display:?}"
+        );
+    }
 }
 
 #[test]

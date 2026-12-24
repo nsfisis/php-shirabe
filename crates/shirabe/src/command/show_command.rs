@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/ShowCommand.php sha1:959d23c3ea403af66c63a79661c0ee4e5ae306a8
+//! ref: composer/src/Composer/Command/ShowCommand.php sha1:2c642867720c968f845867d9f5105cfee604c0d9
 
 use crate::cache::Cache;
 use crate::command::{
@@ -1394,13 +1394,17 @@ impl ShowCommand {
         if let Some(cooldown) = cooldown
             && !package.get_version().starts_with(b"dev-")
         {
-            // a waiting release is only worth mentioning if it is newer than what can be installed already
-            let baseline = latest
-                .as_ref()
-                .filter(|latest| {
-                    version_compare(latest.get_version(), package.get_version(), CmpOp::Gt)
-                })
-                .unwrap_or(&package);
+            // with prefer-stable, a less stable version is only selected when every stable one in range
+            // was withheld or rejected
+            let is_stability_fallback = latest.as_ref().is_some_and(|latest| {
+                composer_ref.get_package().get_prefer_stable()
+                    && base_package::stability_priority(latest.get_stability())
+                        > base_package::stability_priority(package.get_stability())
+            });
+            let mut withheld_candidates: Vec<(
+                PackageInterfaceHandle,
+                chrono::DateTime<chrono::FixedOffset>,
+            )> = vec![];
             let mut installed_is_withheld = false;
             for withheld_candidate in version_selector.get_withheld_candidates() {
                 let mut withheld_package = withheld_candidate.package.clone();
@@ -1410,6 +1414,28 @@ impl ShowCommand {
                 if withheld_package.get_version() == package.get_version() {
                     installed_is_withheld = true;
                 }
+                withheld_candidates.push((withheld_package, withheld_candidate.release_date));
+            }
+
+            // the installed version is itself still in the cooldown period, e.g. the period was configured after
+            // installing it, so the older releases the selector fell back to are no update either
+            if installed_is_withheld
+                && latest.as_ref().is_none_or(|latest| {
+                    is_stability_fallback
+                        || version_compare(latest.get_version(), package.get_version(), CmpOp::Lt)
+                })
+            {
+                latest = Some(package.clone());
+            }
+
+            // a waiting release is only worth mentioning if it is newer than what can be installed already
+            let baseline = latest
+                .as_ref()
+                .filter(|latest| {
+                    version_compare(latest.get_version(), package.get_version(), CmpOp::Gt)
+                })
+                .unwrap_or(&package);
+            for (withheld_package, release_date) in withheld_candidates {
                 // the first release to clear the cooldown period among those newer than the baseline,
                 // a withheld backport to an older branch is no update
                 if !version_compare(
@@ -1421,28 +1447,18 @@ impl ShowCommand {
                 }
                 if withheld
                     .as_ref()
-                    .is_none_or(|withheld| withheld_candidate.release_date < withheld.release_date)
+                    .is_none_or(|withheld| release_date < withheld.release_date)
                 {
                     withheld = Some(WithheldRelease {
                         package: withheld_package,
-                        release_date: withheld_candidate.release_date,
+                        release_date,
                         available_in: cooldown.format_time_until_available(
-                            &withheld_candidate.release_date,
+                            &release_date,
                             &date_time_immutable_now(),
                             false,
                         ),
                     });
                 }
-            }
-
-            // the installed version is itself still in the cooldown period, e.g. the period was configured after
-            // installing it, so the older releases the selector fell back to are no update either
-            if installed_is_withheld
-                && latest.as_ref().is_none_or(|latest| {
-                    version_compare(latest.get_version(), package.get_version(), CmpOp::Lt)
-                })
-            {
-                latest = Some(package);
             }
         }
 
