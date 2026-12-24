@@ -1,11 +1,11 @@
-//! ref: composer/src/Composer/Installer/SuggestedPackagesReporter.php sha1:c89042e970ee94b6d0b3847f3d9bafd83f40d89d
+//! ref: composer/src/Composer/Installer/SuggestedPackagesReporter.php sha1:2d4b63d02fe95eff0242dd99b2c6bf3f97a89a10
 
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::package::PackageInterfaceHandle;
 use crate::repository::{InstalledRepository, RepositoryInterface};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{bformat, php_regex, preg_replace, str_repeat, str_replace};
+use shirabe_php_shim::{bformat, php_regex, preg_replace, str_repeat, str_replace, strtolower};
 use shirabe_symfony_console::formatter::OutputFormatter;
 
 #[derive(Debug)]
@@ -163,12 +163,18 @@ impl SuggestedPackagesReporter {
         only_dependents_of: Option<PackageInterfaceHandle>,
     ) -> anyhow::Result<Vec<IndexMap<BString, BString>>> {
         let suggested_packages = self.get_packages();
-        let mut installed_names: Vec<BString> = Vec::new();
+        let mut installed_names: IndexMap<BString, Vec<BString>> = IndexMap::new();
         if let Some(installed_repo) = installed_repo
             && !suggested_packages.is_empty()
         {
             for package in installed_repo.get_packages()? {
-                installed_names.extend(package.get_names(true));
+                let package_name = package.get_name();
+                for name in package.get_names(true) {
+                    installed_names
+                        .entry(name)
+                        .or_default()
+                        .push(BString::from(&package_name[..]));
+                }
             }
         }
 
@@ -186,7 +192,20 @@ impl SuggestedPackagesReporter {
 
         let mut suggestions: Vec<IndexMap<BString, BString>> = Vec::new();
         for suggestion in suggested_packages {
-            if installed_names.contains(&suggestion[b"target".as_slice()])
+            // Only treat a suggestion as fulfilled when a package other than the
+            // one making it provides the target, so a package that both provides
+            // and suggests a name (e.g. an extension polyfill) does not hide its
+            // own suggestion.
+            let provided_by_others = installed_names
+                .get(&suggestion[b"target".as_slice()])
+                .is_some_and(|provider_names| {
+                    let source = strtolower(&suggestion[b"source".as_slice()]);
+                    provider_names
+                        .iter()
+                        .any(|provider_name| *provider_name != source)
+                });
+
+            if provided_by_others
                 || (!source_filter.is_empty()
                     && !source_filter.contains(&suggestion[b"source".as_slice()]))
             {

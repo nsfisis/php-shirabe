@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Installer/SuggestedPackagesReporterTest.php sha1:fc222e6961d3734db2ce476fed031ff247b74127
+//! ref: composer/tests/Composer/Test/Installer/SuggestedPackagesReporterTest.php sha1:a6480e22ebae618b4439b6eabb4518189d26ce0d
 
 use crate::io_mock::{Expectation, IOMock, IOMockGuard, get_io_mock};
 use crate::test_case::get_package;
@@ -6,7 +6,9 @@ use bstr::BString;
 use indexmap::IndexMap;
 use shirabe::installer::SuggestedPackagesReporter;
 use shirabe::io::{IOInterface, NullIO, io_interface};
+use shirabe::package::Link;
 use shirabe::repository::{InstalledRepository, LockArrayRepository, RepositoryInterfaceHandle};
+use shirabe_semver::constraint::MatchAllConstraint;
 
 /// ref: SuggestedPackagesReporterTest::setUp.
 ///
@@ -236,6 +238,53 @@ fn test_output_skip_installed_packages() {
         vec![
             Expectation::text("source package suggests:"),
             Expectation::text(" - target: because reasons"),
+            Expectation::text(""),
+        ],
+        true,
+    )
+    .unwrap();
+
+    reporter
+        .output(
+            SuggestedPackagesReporter::MODE_BY_PACKAGE,
+            Some(&repository),
+            None,
+        )
+        .unwrap();
+}
+
+#[test]
+fn test_output_shows_suggestion_provided_by_suggesting_package_itself() {
+    let (mock, mut reporter, _guard) = set_up();
+
+    // PHP mocks a PackageInterface returning getNames() ['acme/polyfill-foo', 'ext-foo']; a real
+    // package gets the second name from a provide link.
+    let package = get_package("acme/polyfill-foo", "1.0.0");
+    let mut provides = IndexMap::new();
+    provides.insert(
+        BString::from("ext-foo"),
+        Link::new(
+            BString::from("acme/polyfill-foo"),
+            BString::from("ext-foo"),
+            MatchAllConstraint::new(None).into(),
+            Some(BString::from(Link::TYPE_PROVIDE)),
+            Some(BString::from("*")),
+        ),
+    );
+    package.__set_provides(provides);
+    let installed = LockArrayRepository::new(vec![package]).unwrap();
+    let repository = InstalledRepository::new(vec![RepositoryInterfaceHandle::new(installed)]);
+
+    reporter.add_package(
+        BString::from("acme/polyfill-foo"),
+        BString::from("ext-foo"),
+        BString::from("install the native extension for better performance"),
+    );
+
+    mock.expects(
+        vec![
+            Expectation::text("acme/polyfill-foo suggests:"),
+            Expectation::text(" - ext-foo: install the native extension for better performance"),
             Expectation::text(""),
         ],
         true,
