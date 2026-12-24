@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/RemoteFilesystem.php sha1:2bae484f95e64c47d4e7883d25c9391e2f623373
+//! ref: composer/src/Composer/Util/RemoteFilesystem.php sha1:72a0ec83feb1b31a3d590c31614917b1f0ff43c0
 //!
 //! The real `Composer\Util\RemoteFilesystem`, running in the PHP worker: every method forwards
 //! to an instance there. `HttpDownloader` reaches for it last, for the requests neither

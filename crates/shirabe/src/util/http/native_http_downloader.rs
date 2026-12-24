@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:df47c676a912519b3ee1f86e8f1210907db1fecb
+//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:174860205d86145d14aae369f54d4111918e3ab4
 //!
 //! The downloader `HttpDownloader` hands http(s) requests to, in the place of Composer's
 //! `CurlDownloader`. It performs the requests in-process over reqwest instead of libcurl, so it
@@ -754,7 +754,7 @@ impl NativeHttpDownloader {
             headers_out.push(bformat!("{}: {}", k.as_str(), v.as_bytes()));
         }
 
-        let body = Self::read_body_with_limit(resp, max_file_size, filename)
+        let body = Self::read_body_with_limit(resp, url.into(), max_file_size, filename)
             .await
             .map_err(|(message, is_max_file_size)| TransportError {
                 message,
@@ -774,6 +774,7 @@ impl NativeHttpDownloader {
     /// The `bool` in the error is `true` when the failure is a max_file_size violation.
     async fn read_body_with_limit(
         mut resp: reqwest::Response,
+        url: &BStr,
         max_file_size: Option<u64>,
         filename: Option<&std::path::Path>,
     ) -> Result<Body, (BString, bool)> {
@@ -805,7 +806,8 @@ impl NativeHttpDownloader {
             {
                 return Err((
                     bformat!(
-                        "Maximum allowed download size reached. Downloaded {written} of allowed {max} bytes"
+                        "Maximum allowed download size reached. Downloaded {written} of allowed {max} bytes for {}",
+                        Url::sanitize(url)
                     ),
                     true,
                 ));

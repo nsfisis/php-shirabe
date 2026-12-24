@@ -195,9 +195,11 @@ impl Url {
         // e.g. https://api.github.com/repositories/9999999999?access_token=github_token
         let url = preg_replace(php_regex!(r"{([&?]access_token=)[^&]+}"), "$1***", url);
 
+        // matches every scheme://user:pass@ in the string as URLs are usually embedded in a longer
+        // message, plus a scheme-less one at the very start for URLs passed in on their own
         preg_replace_callback(
             php_regex!(
-                r"{^(?P<prefix>[a-z0-9]+://)?(?P<user>[^:/\s@]+)(?::(?P<password>[^@\s/]+))?@}i"
+                r"{(?:(?P<prefix>[a-z0-9][a-z0-9+.-]*://)|\A)(?P<user>[^:/\s?#]*)(?::(?P<password>[^\s/?#]+))?@}i"
             ),
             |m| {
                 let user = Self::sanitize_username(m.name("user").unwrap_or_default());
@@ -211,6 +213,13 @@ impl Url {
             &url,
         )
         .expect("the replacement callback cannot fail")
+    }
+
+    /// Removes the credentials from a URL entirely, for URLs which get persisted somewhere (e.g. in a git remote)
+    ///
+    /// Unlike sanitize() this also drops the username, as a bare token in the user slot is a credential too.
+    pub fn strip_credentials(url: impl AsRef<[u8]>) -> BString {
+        preg_replace(php_regex!(r"{://[^/\s?#]+@}"), "://", url)
     }
 
     /// Returns a display-safe version of the user/token part of a URL's userinfo.

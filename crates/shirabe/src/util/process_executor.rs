@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/ProcessExecutor.php sha1:bb82e37db007e98c8311c8280403d8b45714b52e
+//! ref: composer/src/Composer/Util/ProcessExecutor.php sha1:0295779bcd8ea803d7b70dffb0601f888fd28425
 
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
 use crate::signal::SignalSubscription;
@@ -8,12 +8,11 @@ use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
-    Catch as _, LogicException, PHP_EOL, PhpMixed, PhpProp, PregMatches, RuntimeException,
-    array_intersect, array_map, bformat, display_to_bytes, escapeshellarg, explode, implode,
-    in_array_strict, intval, is_dir, is_numeric, path_from_bytes, path_to_bytes, php_regex,
-    php_str, preg_is_match, preg_match, preg_replace, preg_replace_callback,
-    preg_replace_with_limit_and_count, preg_split, rtrim_chars, str_replace, strcspn, strlen,
-    strpbrk, strtolower, strtr_array, substr_replace, trim,
+    Catch as _, LogicException, PHP_EOL, PhpMixed, PhpProp, RuntimeException, array_intersect,
+    array_map, bformat, display_to_bytes, escapeshellarg, explode, implode, in_array_strict,
+    intval, is_dir, is_numeric, path_from_bytes, path_to_bytes, php_regex, php_str, preg_is_match,
+    preg_match, preg_replace, preg_replace_with_limit_and_count, preg_split, rtrim_chars,
+    str_replace, strcspn, strlen, strpbrk, strtolower, strtr_array, substr_replace, trim,
 };
 use shirabe_symfony_process::{
     ExecutableFinder, Process, ProcessMock,
@@ -810,19 +809,7 @@ impl ProcessExecutor {
             CommandLine::Shell(command) => command.clone(),
             CommandLine::Args(args) => implode(" ", &array_map(|arg| Self::escape(arg), args)),
         };
-        let safe_command = preg_replace_callback(
-            php_regex!(r"{://(?P<user>[^:/\s@]+)(?::(?P<password>[^@\s/]+))?@}i"),
-            |m: &PregMatches| -> anyhow::Result<BString> {
-                let user = Url::sanitize_username(m.name("user").unwrap_or_default());
-                if !m.name("password").unwrap_or_default().is_empty() {
-                    return Ok(bformat!("://{user}:***@"));
-                }
-
-                Ok(bformat!("://{user}@"))
-            },
-            &command_string,
-        )
-        .expect("the replacement callback cannot fail");
+        let safe_command = Url::sanitize(command_string);
         let safe_command = preg_replace(
             php_regex!(r"{--password (.*[^\\]') }"),
             "--password '***' ",

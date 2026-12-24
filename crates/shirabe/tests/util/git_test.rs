@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/GitTest.php sha1:86ded931da91943a22fedb9168568216fe944720
+//! ref: composer/tests/Composer/Test/Util/GitTest.php sha1:5332827053cd4f9385def55987d1b7b8b643d5ed
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::http_downloader_mock::{expect_full, get_http_downloader_mock};
@@ -546,6 +546,12 @@ fn test_run_command_private_bitbucket_repository_not_initial_clone_interactive_w
 
 #[test]
 fn test_sync_mirror_sanitizes_url_after_initial_clone() {
+    for url in credential_url_provider() {
+        run_sync_mirror_sanitizes_url_after_initial_clone(url);
+    }
+}
+
+fn run_sync_mirror_sanitizes_url_after_initial_clone(url: &BStr) {
     let non_existent_dir = std::env::temp_dir()
         .join(path_from_bytes(&bformat!(
             "composer-test-nonexistent-{}",
@@ -563,7 +569,7 @@ fn test_sync_mirror_sanitizes_url_after_initial_clone() {
                     BStr::new("clone"),
                     BStr::new("--mirror"),
                     BStr::new("--"),
-                    BStr::new("https://user:secret@example.com/repo.git"),
+                    url,
                     non_existent_dir.as_bstr(),
                 ],
                 0,
@@ -592,13 +598,20 @@ fn test_sync_mirror_sanitizes_url_after_initial_clone() {
     let mut git = build_git(IOStub::new(), config, process);
 
     let result = git
-        .sync_mirror(
-            "https://user:secret@example.com/repo.git".into(),
-            path_from_bytes(&non_existent_dir),
-        )
+        .sync_mirror(url, path_from_bytes(&non_existent_dir))
         .unwrap();
 
     assert!(result);
+}
+
+fn credential_url_provider() -> Vec<&'static BStr> {
+    vec![
+        BStr::new("https://user:secret@example.com/repo.git"),
+        // a bare token in the user slot has no colon to key off
+        BStr::new("https://ghp_1234567890abcdefghijklmnopqrstuvwxyzAB@example.com/repo.git"),
+        // a password containing @ must not leave its tail behind
+        BStr::new("https://user:sec@ret@example.com/repo.git"),
+    ]
 }
 
 #[test]

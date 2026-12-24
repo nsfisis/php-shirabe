@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Git.php sha1:518a6274eb601da72f9ae5e75af1f4a06537cd3d
+//! ref: composer/src/Composer/Util/Git.php sha1:2d7263aa67a777779b3d774107a98fb5b5afee25
 
 use crate::config::Config;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
@@ -88,10 +88,7 @@ impl Git {
             callables.push(Box::new(move |url: &BStr| -> CommandLine {
                 let mut map: IndexMap<BString, BString> = IndexMap::new();
                 map.insert("%url%".into(), url.to_owned());
-                map.insert(
-                    "%sanitizedUrl%".into(),
-                    preg_replace(php_regex!(r"{://([^@]+?):(.+?)@}"), "://", url),
-                );
+                map.insert("%sanitizedUrl%".into(), Url::strip_credentials(url));
 
                 CommandLine::Args(array_map(
                     |value: &BString| map.get(value).cloned().unwrap_or_else(|| value.clone()),
@@ -681,6 +678,24 @@ impl Git {
         Ok(())
     }
 
+    /// What a PHP `try`/`finally` ends with: an exception thrown in the `finally` block replaces
+    /// the one pending from the `try` block, which becomes its previous exception.
+    fn outcome_of_try_finally(
+        try_result: anyhow::Result<()>,
+        finally_result: anyhow::Result<()>,
+    ) -> anyhow::Result<()> {
+        let Err(mut thrown) = finally_result else {
+            return try_result;
+        };
+        if let Some(pending) = try_result.err().map(std::sync::Arc::new)
+            && let Some(exception) = thrown.downcast_mut::<AnyThrowable>()
+        {
+            exception.set_previous(pending);
+        }
+
+        Err(thrown)
+    }
+
     pub fn sync_mirror(&mut self, url: &BStr, dir: &std::path::Path) -> anyhow::Result<bool> {
         let composer_disable_network = Platform::get_env("COMPOSER_DISABLE_NETWORK");
         if boolval(&composer_disable_network)
@@ -746,19 +761,8 @@ impl Git {
                 false,
                 (),
             );
-            let outcome = match finally_result {
-                Ok(()) => try_result,
-                Err(mut thrown) => {
-                    if let Some(pending) = try_result.err().map(std::sync::Arc::new)
-                        && let Some(exception) = thrown.downcast_mut::<AnyThrowable>()
-                    {
-                        exception.set_previous(pending);
-                    }
-                    Err(thrown)
-                }
-            };
 
-            if let Err(e) = outcome {
+            if let Err(e) = Self::outcome_of_try_finally(try_result, finally_result) {
                 self.io.write_error_with_verbosity(
                     bformat!("<error>Sync mirror failed: {}</error>", error_message(&e)),
                     io_interface::DEBUG,
@@ -1041,17 +1045,26 @@ impl Git {
                         "show".into(),
                         "origin".into(),
                     ],
-                    vec![
+                ];
+
+                // PHP try/finally
+                let try_result =
+                    self.run_commands(commands, url, Some(dir), false, &mut output_mixed);
+                let finally_result = self.run_commands(
+                    vec![vec![
                         "git".into(),
                         "remote".into(),
                         "set-url".into(),
                         "origin".into(),
                         "--".into(),
                         "%sanitizedUrl%".into(),
-                    ],
-                ];
-
-                self.run_commands(commands, url, Some(dir), false, &mut output_mixed)?;
+                    ]],
+                    url,
+                    Some(dir),
+                    false,
+                    (),
+                );
+                Self::outcome_of_try_finally(try_result, finally_result)?;
             }
 
             let lines = self

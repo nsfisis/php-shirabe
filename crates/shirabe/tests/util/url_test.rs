@@ -326,5 +326,108 @@ fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
             BStr::new("abc***@example.org:123/"),
             BStr::new("abcdefghijklmnop@example.org:123/"),
         ),
+        // anywhere in the string, as URLs usually reach sanitize() embedded in a longer message
+        (
+            BStr::new(
+                "Failed to execute git clone --mirror -- https://foo:***@example.org/private/repo.git /cache/repo",
+            ),
+            BStr::new(
+                "Failed to execute git clone --mirror -- https://foo:bar@example.org/private/repo.git /cache/repo",
+            ),
+        ),
+        (
+            BStr::new("tried https://foo:***@example.org/a and https://baz:***@example.com/b"),
+            BStr::new("tried https://foo:bar@example.org/a and https://baz:qux@example.com/b"),
+        ),
+        (
+            BStr::new("fatal: unable to access 'https://gitlab-ci-token:***@example.org/g/r.git/'"),
+            BStr::new(
+                "fatal: unable to access 'https://gitlab-ci-token:realtoken@example.org/g/r.git/'",
+            ),
+        ),
+        // passwords/usernames containing @ are masked up to the last @ of the authority
+        (
+            BStr::new("https://foo:***@example.org/repo.git"),
+            BStr::new("https://foo:bar@baz@example.org/repo.git"),
+        ),
+        (
+            BStr::new("https://use***:***@example.org/repo.git"),
+            BStr::new("https://user@corp.example:realtoken@example.org/repo.git"),
+        ),
+        // empty user slot, e.g. https://:TOKEN@host
+        (
+            BStr::new("https://:***@example.org/"),
+            BStr::new("https://:realtoken@example.org/"),
+        ),
+        // schemes containing + . -
+        (
+            BStr::new("git+ssh://foo:***@example.org/repo.git"),
+            BStr::new("git+ssh://foo:bar@example.org/repo.git"),
+        ),
+        (
+            BStr::new("svn+ssh://foo:***@example.org/repo"),
+            BStr::new("svn+ssh://foo:bar@example.org/repo"),
+        ),
+        // @ without credentials in front of it is left alone
+        (
+            BStr::new(
+                "fatal: unable to access 'https://example.org/private/repo.git/': Could not resolve host",
+            ),
+            BStr::new(
+                "fatal: unable to access 'https://example.org/private/repo.git/': Could not resolve host",
+            ),
+        ),
+        (
+            BStr::new("https://example.org/foo/bar@2x.png"),
+            BStr::new("https://example.org/foo/bar@2x.png"),
+        ),
+    ]
+}
+
+#[test]
+fn test_strip_credentials() {
+    for (expected, url) in strip_credentials_provider() {
+        assert_eq!(expected, Url::strip_credentials(url));
+    }
+}
+
+fn strip_credentials_provider() -> Vec<(&'static BStr, &'static BStr)> {
+    vec![
+        (
+            BStr::new("https://example.org/repo.git"),
+            BStr::new("https://user:pass@example.org/repo.git"),
+        ),
+        // a bare token in the user slot is a credential too, and has no colon to key off
+        (
+            BStr::new("https://github.com/acme/repo.git"),
+            BStr::new(
+                "https://ghp_1234567890abcdefghijklmnopqrstuvwxyzAB@github.com/acme/repo.git",
+            ),
+        ),
+        (
+            BStr::new("https://example.org/repo.git"),
+            BStr::new("https://user:pa@ss@example.org/repo.git"),
+        ),
+        (
+            BStr::new("https://example.org:8080/repo.git"),
+            BStr::new("https://user:pass@example.org:8080/repo.git"),
+        ),
+        (
+            BStr::new("https://example.org/repo.git?ref=a@b"),
+            BStr::new("https://user:pass@example.org/repo.git?ref=a@b"),
+        ),
+        // nothing to strip
+        (
+            BStr::new("https://example.org/repo.git"),
+            BStr::new("https://example.org/repo.git"),
+        ),
+        (
+            BStr::new("https://example.org/@scope/repo.git"),
+            BStr::new("https://example.org/@scope/repo.git"),
+        ),
+        (
+            BStr::new("git@example.org:acme/repo.git"),
+            BStr::new("git@example.org:acme/repo.git"),
+        ),
     ]
 }

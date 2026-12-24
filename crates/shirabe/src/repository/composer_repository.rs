@@ -3209,7 +3209,7 @@ impl ComposerRepository {
                     }
 
                     // TODO use scarier wording once we know for sure it doesn't do false positives anymore
-                    return Err(RepositorySecurityException::new(bformat!("The contents of {filename} do not match its signature. This could indicate a man-in-the-middle attack or e.g. antivirus software corrupting files. Try running composer again and report this if you think it is a mistake.")).into());
+                    return Err(RepositorySecurityException::new(bformat!("The contents of {} do not match its signature. This could indicate a man-in-the-middle attack or e.g. antivirus software corrupting files. Try running composer again and report this if you think it is a mistake.", Url::sanitize(&filename))).into());
                 }
 
                 if let Some(dispatcher) = self.event_dispatcher.as_ref() {
