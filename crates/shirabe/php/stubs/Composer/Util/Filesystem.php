@@ -69,11 +69,9 @@ class Filesystem implements \Shirabe\RustStub
 
     public static function trimTrailingSlash(string $path)
     {
-        if (!Preg::isMatch('{^[/\\\\]+$}', $path)) {
-            $path = rtrim($path, '/\\');
-        }
+        $trimmed = rtrim($path, '/\\');
 
-        return $path;
+        return $trimmed === '' ? $path : $trimmed;
     }
 
     public static function isLocalPath(string $path)
@@ -93,7 +91,7 @@ class Filesystem implements \Shirabe\RustStub
             $path = Preg::replace('{^(?:file:///([a-z]):?/)}i', 'file://$1:/', $path);
         }
 
-        return Preg::replace('{^file://}i', '', $path);
+        return strncasecmp($path, 'file://', 7) === 0 ? substr($path, 7) : $path;
     }
 
     public static function isReadable(string $path)

@@ -21194,11 +21194,6 @@
                     "target": "Composer\\Pcre\\Preg::replaceCallback"
                 },
                 {
-                    "member": "removeSubNode",
-                    "kind": "new",
-                    "target": "ArrayObject"
-                },
-                {
                     "member": "addListItem",
                     "kind": "static",
                     "target": "Composer\\Json\\JsonFile::parseJson"
@@ -31325,7 +31320,7 @@
                     "target": "Composer\\Pcre\\Preg::replace"
                 },
                 {
-                    "member": "dumpToPhpCode",
+                    "member": "appendPhpCode",
                     "kind": "new",
                     "target": "UnexpectedValueException"
                 },
@@ -33290,21 +33285,6 @@
                     "target": "Composer\\Util\\ProcessExecutor"
                 },
                 {
-                    "member": "__construct",
-                    "kind": "new",
-                    "target": "InvalidArgumentException"
-                },
-                {
-                    "member": "__construct",
-                    "kind": "static",
-                    "target": "Composer\\Util\\Url::sanitize"
-                },
-                {
-                    "member": "__construct",
-                    "kind": "static",
-                    "target": "Composer\\Package\\BasePackage::packageNamesToRegexp"
-                },
-                {
                     "member": "getRepoName",
                     "kind": "static",
                     "target": "Composer\\Util\\Url::sanitize"
@@ -33353,6 +33333,21 @@
                     "member": "filterBranches",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
+                    "member": "createBranchFilterRegex",
+                    "kind": "new",
+                    "target": "InvalidArgumentException"
+                },
+                {
+                    "member": "createBranchFilterRegex",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "createBranchFilterRegex",
+                    "kind": "static",
+                    "target": "Composer\\Package\\BasePackage::packageNamesToRegexp"
                 },
                 {
                     "member": "getCachedPackageVersion",
@@ -33539,6 +33534,11 @@
                     "member": "getContents",
                     "kind": "static",
                     "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "attemptCloneFallback",
+                    "kind": "new",
+                    "target": "RuntimeException"
                 }
             ],
             "attributes": {
@@ -33939,6 +33939,11 @@
                     "target": "Composer\\Util\\Http\\Response"
                 },
                 {
+                    "member": "attemptCloneFallback",
+                    "kind": "new",
+                    "target": "RuntimeException"
+                },
+                {
                     "member": "setupFallbackDriver",
                     "kind": "new",
                     "target": "Composer\\Repository\\Vcs\\GitDriver"
@@ -34184,6 +34189,11 @@
                     "member": "initialize",
                     "kind": "new",
                     "target": "Composer\\Util\\Git"
+                },
+                {
+                    "member": "initialize",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Git::fetchUpdatesMirrorHead"
                 },
                 {
                     "member": "initialize",
@@ -34756,6 +34766,11 @@
                     "member": "getChangeDate",
                     "kind": "new",
                     "target": "DateTimeImmutable"
+                },
+                {
+                    "member": "attemptCloneFallback",
+                    "kind": "new",
+                    "target": "RuntimeException"
                 },
                 {
                     "member": "attemptCloneFallback",
@@ -36413,6 +36428,16 @@
                     "target": "Composer\\Util\\Bitbucket"
                 },
                 {
+                    "member": "stripCredentialHeadersOnRedirect",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::split"
+                },
+                {
+                    "member": "stripCredentialHeadersOnRedirect",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
                     "member": "applyAuthentication",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
@@ -36490,6 +36515,14 @@
                     "visibility": "public",
                     "static": false,
                     "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "stripCredentialHeadersOnRedirect",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
                     "byRefParams": [],
                     "callableParams": []
                 }
@@ -36904,11 +36937,6 @@
                     "member": "normalizePath",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replaceCallback"
-                },
-                {
-                    "member": "trimTrailingSlash",
-                    "kind": "static",
-                    "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
                     "member": "isLocalPath",
@@ -37686,6 +37714,14 @@
                     "callableParams": []
                 },
                 {
+                    "name": "fetchUpdatesMirrorHead",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
                     "name": "getGitHubDomainsRegex",
                     "visibility": "public",
                     "static": true,
@@ -38355,6 +38391,11 @@
                 {
                     "member": "__construct",
                     "kind": "static",
+                    "target": "Composer\\Util\\Platform::getEnv"
+                },
+                {
+                    "member": "__construct",
+                    "kind": "static",
                     "target": "Composer\\Util\\Http\\ProxyManager::getInstance"
                 },
                 {
@@ -38366,6 +38407,11 @@
                     "member": "initDownload",
                     "kind": "static",
                     "target": "Composer\\Util\\Platform::getEnv"
+                },
+                {
+                    "member": "initDownload",
+                    "kind": "new",
+                    "target": "InvalidArgumentException"
                 },
                 {
                     "member": "initDownload",
@@ -38456,6 +38502,11 @@
                     "member": "tick",
                     "kind": "static",
                     "target": "Composer\\Util\\Http\\ResponseWarnings::output"
+                },
+                {
+                    "member": "tick",
+                    "kind": "static",
+                    "target": "Composer\\Util\\AuthHelper::stripCredentialHeadersOnRedirect"
                 },
                 {
                     "member": "checkCertificateChain",
@@ -40580,6 +40631,11 @@
                     "member": "handleRedirect",
                     "kind": "static",
                     "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "handleRedirect",
+                    "kind": "static",
+                    "target": "Composer\\Util\\AuthHelper::stripCredentialHeadersOnRedirect"
                 },
                 {
                     "member": "decodeResult",
