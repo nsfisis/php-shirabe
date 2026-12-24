@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Json/JsonManipulatorTest.php sha1:0de6598bd62f58cbfc46475e2aa84588b99b5f3a
+//! ref: composer/tests/Composer/Test/Json/JsonManipulatorTest.php sha1:68db64849c28336062a8d107ad2d53ca2c6ae8eb
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -4802,6 +4802,126 @@ fn test_remove_main_key() {
     assert!(manipulator.remove_main_key("require-dev").unwrap());
     assert_eq!(
         r#"{
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+/// ref: JsonManipulatorTest::provideRemoveLink
+fn provide_remove_link() -> Vec<(
+    &'static BStr,
+    &'static BStr,
+    &'static BStr,
+    &'static BStr,
+    &'static BStr,
+)> {
+    vec![
+        (
+            BStr::new("removes the key when emptied"),
+            BStr::new(
+                r#"{
+    "require": {
+        "foo/bar": "^1"
+    },
+    "require-dev": {
+        "baz/qux": "^1"
+    }
+}"#,
+            ),
+            BStr::new("require-dev"),
+            BStr::new("baz/qux"),
+            BStr::new(
+                r#"{
+    "require": {
+        "foo/bar": "^1"
+    }
+}
+"#,
+            ),
+        ),
+        (
+            BStr::new("keeps the key when not emptied"),
+            BStr::new(
+                r#"{
+    "require-dev": {
+        "baz/qux": "^1",
+        "foo/bar": "^1"
+    }
+}"#,
+            ),
+            BStr::new("require-dev"),
+            BStr::new("baz/qux"),
+            BStr::new(
+                r#"{
+    "require-dev": {
+        "foo/bar": "^1"
+    }
+}
+"#,
+            ),
+        ),
+        (
+            BStr::new("keeps an already empty key"),
+            BStr::new(
+                r#"{
+    "require": {
+        "foo/bar": "^1"
+    },
+    "require-dev": {
+    }
+}"#,
+            ),
+            BStr::new("require-dev"),
+            BStr::new("baz/qux"),
+            BStr::new(
+                r#"{
+    "require": {
+        "foo/bar": "^1"
+    },
+    "require-dev": {
+    }
+}
+"#,
+            ),
+        ),
+    ]
+}
+
+#[test]
+fn test_remove_link() {
+    for (label, json, r#type, package, expected) in provide_remove_link() {
+        let mut manipulator = JsonManipulator::new(json).unwrap();
+
+        assert!(
+            manipulator.remove_link(r#type, package).unwrap(),
+            "case: {}",
+            label.display_lossy()
+        );
+        assert_eq!(
+            expected,
+            manipulator.get_contents(),
+            "case: {}",
+            label.display_lossy()
+        );
+    }
+}
+
+#[test]
+fn test_remove_repository_keeps_already_empty_key() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "repositories": [
+    ]
+}"#,
+    )
+    .unwrap();
+
+    assert!(manipulator.remove_repository("baz").unwrap());
+    assert_eq!(
+        r#"{
+    "repositories": [
+    ]
 }
 "#,
         manipulator.get_contents()

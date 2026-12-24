@@ -1,14 +1,15 @@
-//! ref: composer/src/Composer/Util/Platform.php sha1:243b13099150c4d23d9600354c9e2b9d3bcdc564
+//! ref: composer/src/Composer/Util/Platform.php sha1:d174f0f519f64d3c8cf1f5798206c4599024bb0e
 
 use crate::util::ProcessExecutor;
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
     PHP_ENV, PHP_SERVER, PhpMixed, PhpResource, PregMatches, RuntimeException, STDOUT, bformat,
-    boolval, defined, explode, file_exists, file_get_contents, function_exists, getcwd, getenv,
-    ini_get, is_readable, ltrim_chars, mb_strlen, os_str_from_bytes, path_to_bytes, php_os_family,
-    php_regex, php_str, posix_geteuid, posix_getpwuid, posix_getuid, preg_is_match, preg_replace,
-    preg_replace_callback, putenv, realpath, str_replace, stream_isatty, stripos, strlen,
-    strtolower, strtoupper, strtr, substr, trim, trim_chars, usleep,
+    boolval, defined, dirname, explode, file_exists, file_get_contents, function_exists, getcwd,
+    getenv, ini_get, is_readable, ltrim_chars, mb_strlen, os_str_from_bytes, path_from_bytes,
+    path_to_bytes, php_os_family, php_regex, php_str, posix_geteuid, posix_getpwuid, posix_getuid,
+    preg_is_match, preg_replace, preg_replace_callback, putenv, realpath, rtrim_chars, str_replace,
+    stream_isatty, stripcslashes, stripos, strlen, strtolower, strtoupper, strtr, substr, trim,
+    trim_chars, usleep,
 };
 
 /// Platform helper for uniform platform-specific tests.
@@ -377,6 +378,64 @@ impl Platform {
         }
 
         cached.unwrap()
+    }
+
+    /// Whether the path is on a Windows drive mounted into WSL (e.g. /mnt/c), where filesystem IO is very slow
+    pub fn is_windows_mount_in_wsl(path: impl AsRef<[u8]>) -> bool {
+        let mut path = BString::from(path.as_ref());
+
+        // relative paths would end up resolving against the CWD below
+        if !path.starts_with(b"/")
+            || !Self::is_windows_subsystem_for_linux()
+            || !is_readable("/proc/mounts")
+        {
+            return false;
+        }
+
+        // resolve symlinks, walking up to the closest existing parent if the dir does not exist yet
+        let real_path = loop {
+            if let Some(real_path) = realpath(path_from_bytes(&path)) {
+                break real_path;
+            }
+            let parent = dirname(&path);
+            if parent == path {
+                return false;
+            }
+            path = parent;
+        };
+
+        Self::is_drvfs_mount(
+            path_to_bytes(&real_path),
+            file_get_contents("/proc/mounts").unwrap_or_default(),
+        )
+    }
+
+    /// `real_path` is an absolute path with symlinks resolved, and `proc_mounts` the contents of /proc/mounts
+    pub fn is_drvfs_mount(real_path: impl AsRef<[u8]>, proc_mounts: impl AsRef<[u8]>) -> bool {
+        let real_path = real_path.as_ref();
+        let mut best_match = BString::default();
+        let mut is_drvfs = false;
+        for line in explode("\n", proc_mounts) {
+            let parts = explode(" ", line);
+            if parts.len() < 4 {
+                continue;
+            }
+            // /proc/mounts octal-escapes spaces and other special chars
+            let mount_point = stripcslashes(&parts[1]);
+            // >= as a later entry for the same mount point is mounted over the earlier one
+            if mount_point.len() >= best_match.len()
+                && (mount_point == real_path
+                    || real_path.starts_with(&bformat!("{}/", rtrim_chars(&mount_point, "/"))))
+            {
+                best_match = mount_point;
+                // WSL1 uses drvfs, WSL2 drvfs over 9p; otherwise (e.g. virtiofs) a drive letter device gives it away
+                is_drvfs = parts[2] == "drvfs"
+                    || (parts[2] == "9p" && parts[3].contains_str("aname=drvfs"))
+                    || preg_is_match(php_regex!(r"{^[a-z]:\\}i"), stripcslashes(&parts[0]));
+            }
+        }
+
+        is_drvfs
     }
 
     pub fn is_windows() -> bool {

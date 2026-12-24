@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Json/JsonManipulator.php sha1:621039ddacb3a6a3416b9b7b7e2d55ef956de104
+//! ref: composer/src/Composer/Json/JsonManipulator.php sha1:195ac470c1481de40d082ec2f037c6d8f1683ac8
 
 use crate::json::JsonFile;
 use crate::json::json_grammar::{self, ValueKind};
@@ -163,6 +163,19 @@ impl JsonManipulator {
         self.contents = bformat!("{start}{property}{links}{end}");
 
         Ok(true)
+    }
+
+    /// Removes a link, and the link type key if this removal emptied it (an already empty key is kept)
+    pub fn remove_link(
+        &mut self,
+        r#type: impl AsRef<[u8]>,
+        package: impl AsRef<[u8]>,
+    ) -> anyhow::Result<bool> {
+        let r#type = r#type.as_ref();
+        let contents = self.contents.clone();
+
+        Ok(self.remove_sub_node(r#type, package)?
+            && (contents == self.contents || self.remove_main_key_if_empty(r#type)?))
     }
 
     /// Sorts packages by importance (platform packages first, then PHP dependencies) and alphabetically.
@@ -522,8 +535,11 @@ impl JsonManipulator {
     }
 
     pub fn remove_repository(&mut self, name: impl AsRef<[u8]>) -> anyhow::Result<bool> {
+        let contents = self.contents.clone();
+
+        // only drop the key if this removal emptied it
         Ok(self.do_remove_repository(BStr::new(name.as_ref()))?
-            && self.remove_main_key_if_empty("repositories")?)
+            && (contents == self.contents || self.remove_main_key_if_empty("repositories")?))
     }
 
     fn do_remove_repository(&mut self, name: &BStr) -> anyhow::Result<bool> {

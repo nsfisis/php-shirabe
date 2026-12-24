@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/PlatformTest.php sha1:e28b1946d14d14434d7be6d81576c12116b68789
+//! ref: composer/tests/Composer/Test/Util/PlatformTest.php sha1:5561862e5682645ef9adc34d07e51a25a7712fd8
 
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe::util::Platform;
@@ -88,6 +88,82 @@ fn test_expand_path() {
         ),
         Platform::expand_path("~/test")
     );
+}
+
+/// ref: PlatformTest::drvfsMountProvider
+fn drvfs_mount_provider() -> Vec<(&'static BStr, bool, &'static BStr)> {
+    vec![
+        (
+            BStr::new("WSL2 9p drvfs mount"),
+            true,
+            BStr::new("/mnt/c/Users/foo/cache"),
+        ),
+        (BStr::new("mount point itself"), true, BStr::new("/mnt/c")),
+        (
+            BStr::new("WSL1 drvfs mount"),
+            true,
+            BStr::new("/mnt/d/cache"),
+        ),
+        (
+            BStr::new("drive letter device on other fs type"),
+            true,
+            BStr::new("/mnt/e/cache"),
+        ),
+        (
+            BStr::new("linux root fs"),
+            false,
+            BStr::new("/home/foo/.cache/composer"),
+        ),
+        (
+            BStr::new("prefix of mount point name only"),
+            false,
+            BStr::new("/mnt/cache"),
+        ),
+        (
+            BStr::new("non-drvfs 9p mount"),
+            false,
+            BStr::new("/usr/lib/wsl/drivers/foo"),
+        ),
+        (
+            BStr::new("nested ext4 mount with escaped space"),
+            false,
+            BStr::new("/mnt/c/linux disk/cache"),
+        ),
+        (
+            BStr::new("drvfs mount overmounted by ext4"),
+            false,
+            BStr::new("/mnt/f/cache"),
+        ),
+        (
+            BStr::new("ext4 mount overmounted by drvfs"),
+            true,
+            BStr::new("/mnt/g/cache"),
+        ),
+    ]
+}
+
+#[test]
+fn test_is_drvfs_mount() {
+    let mounts = r"none /mnt/wsl tmpfs rw,relatime 0 0
+drivers /usr/lib/wsl/drivers 9p ro,nosuid,nodev,noatime,aname=drivers;fmask=222;dmask=222 0 0
+/dev/sdc / ext4 rw,relatime,discard,errors=remount-ro,data=ordered 0 0
+C:\134 /mnt/c 9p rw,noatime,aname=drvfs;path=C:\;uid=1000;gid=1000;symlinkroot=/mnt/ 0 0
+D:\134 /mnt/d drvfs rw,noatime,uid=1000,gid=1000 0 0
+E:\134 /mnt/e virtiofs rw,relatime 0 0
+/dev/sdd /mnt/c/linux\040disk ext4 rw,relatime 0 0
+F:\134 /mnt/f 9p rw,noatime,aname=drvfs;path=F:\ 0 0
+/dev/sde /mnt/f ext4 rw,relatime 0 0
+/dev/sdf /mnt/g ext4 rw,relatime 0 0
+G:\134 /mnt/g 9p rw,noatime,aname=drvfs;path=G:\ 0 0";
+
+    for (label, expected, path) in drvfs_mount_provider() {
+        assert_eq!(
+            expected,
+            Platform::is_drvfs_mount(path, mounts),
+            "case: {}",
+            label.display_lossy()
+        );
+    }
 }
 
 #[test]

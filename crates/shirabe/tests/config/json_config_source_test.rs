@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Config/JsonConfigSourceTest.php sha1:fc857027050e4c19da4c33d649773deeabff1cab
+//! ref: composer/tests/Composer/Test/Config/JsonConfigSourceTest.php sha1:8359649e48606c49faafda2e7d4c02bd20b46539
 
 use crate::test_case::get_unique_tmp_directory;
 use bstr::{BStr, BString};

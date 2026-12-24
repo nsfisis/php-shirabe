@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Console/Application.php sha1:975fe0b49a767b817a8236815d551be259e6f009
+//! ref: composer/src/Composer/Console/Application.php sha1:38057e89c8cf494a49c7d7737b03ab9c9d7b88b2
 //! ref: composer/vendor/symfony/console/Application.php sha1:b1f6f6136fb657791ac69b1a42cdc9926c2f2566
 
 use crate::autoload::ClassLoader;
@@ -642,6 +642,45 @@ impl Application {
         let config = Factory::create_config(Some(self.io.clone()), None)?;
 
         config.get_use_parent_dir()
+    }
+
+    fn warn_if_cache_dir_is_on_windows_drive(
+        &self,
+        io: std::rc::Rc<dyn IOInterface>,
+    ) -> anyhow::Result<()> {
+        // reuse the loaded Composer instance if any so project-level config is taken into account
+        let config = match &self.composer {
+            Some(composer) => composer.get_config(),
+            None => std::rc::Rc::new(Factory::create_config(Some(io.clone()), None)?),
+        };
+        let cache_dir = config.get_path("cache-dir")?;
+        if !Platform::is_windows_mount_in_wsl(&cache_dir) {
+            return Ok(());
+        }
+
+        // ~/.cache is no fix if the home dir itself is on the Windows drive
+        let suggested_dir = if Platform::get_env("HOME")
+            .is_some_and(|home| !home.is_empty() && !Platform::is_windows_mount_in_wsl(&home))
+        {
+            "~/.cache/shirabe"
+        } else {
+            "/path/on/wsl/filesystem"
+        };
+        // point at wherever the value comes from, as env and project config override the global config
+        let source = config.get_source_of_value("cache-dir")?;
+        let fix = if source == "COMPOSER_CACHE_DIR" {
+            bformat!("by changing the COMPOSER_CACHE_DIR env var to e.g. {suggested_dir}")
+        } else if is_file(path_from_bytes(&source))
+            && realpath(path_from_bytes(&dirname(&source)))
+                != realpath(path_from_bytes(&config.get_home()?))
+        {
+            bformat!("by changing the cache-dir config in {source} to e.g. {suggested_dir}")
+        } else {
+            bformat!("e.g. by running: shirabe config --global cache-dir {suggested_dir}")
+        };
+        io.write_error(bformat!("<warning>Your Shirabe cache directory ({cache_dir}) is on a Windows drive while Shirabe runs in WSL, which makes filesystem operations very slow. Move it to the WSL filesystem for better performance, {fix}</warning>"));
+
+        Ok(())
     }
 
     fn is_running_as_root(&self) -> bool {
@@ -2508,6 +2547,15 @@ impl ApplicationHandle {
             }
 
             let result = self.base_do_run(input.clone(), output.clone()).await?;
+
+            if !is_proxy_command
+                && command_name.as_ref().is_none_or(|name| name != "_complete")
+                && Platform::is_windows_subsystem_for_linux()
+            {
+                application
+                    .borrow()
+                    .warn_if_cache_dir_is_on_windows_drive(io.clone())?;
+            }
 
             if input
                 .borrow()

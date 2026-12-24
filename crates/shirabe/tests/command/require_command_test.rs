@@ -1,13 +1,15 @@
-//! ref: composer/tests/Composer/Test/Command/RequireCommandTest.php sha1:18c1fc4efe124df60bc39706ec390ac8e43a34ed
+//! ref: composer/tests/Composer/Test/Command/RequireCommandTest.php sha1:57427b71ac9705510ff4176695d664c8d73038ca
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester, get_package,
     init_temp_composer,
 };
 use bstr::{BStr, BString, ByteSlice as _};
+use indexmap::IndexMap;
 use shirabe::json::JsonFile;
 use shirabe_php_shim::{
-    Catch as _, InvalidArgumentException, date_utc, error_message, time, trim, utf8_text,
+    Catch as _, InvalidArgumentException, PhpMixed, bformat, date_utc, error_message, time, trim,
+    utf8_text,
 };
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
@@ -401,6 +403,82 @@ fn test_require() {
             );
         }
     }
+}
+
+/// ref: RequireCommandTest::provideRequireKeepsEmptyRemoveKey
+fn provide_require_keeps_empty_remove_key() -> Vec<(&'static BStr, bool)> {
+    vec![
+        (BStr::new("require"), false),
+        (BStr::new("require --dev"), true),
+    ]
+}
+
+#[test]
+#[serial_test::serial]
+fn test_require_keeps_empty_remove_key() {
+    for (label, is_dev) in provide_require_keeps_empty_remove_key() {
+        let require_key = if is_dev { "require-dev" } else { "require" };
+        let remove_key = if is_dev { "require" } else { "require-dev" };
+
+        let tear_down = init_temp_composer(
+            Some(&serde_json::json!({
+                "repositories": { "packages": { "type": "package", "package": [
+                    { "name": "required/pkg", "version": "1.0.0" },
+                ] } },
+                remove_key: {},
+            })),
+            None,
+            None,
+            true,
+        );
+        let composer_json = tear_down.working_dir().join("composer.json");
+
+        let mut app_tester = get_application_tester();
+        app_tester
+            .run(
+                input(vec![
+                    (BStr::new("command"), InputValue::from("require")),
+                    (BStr::new("--no-audit"), InputValue::from(true)),
+                    (BStr::new("--no-install"), InputValue::from(true)),
+                    (BStr::new("--dev"), InputValue::from(is_dev)),
+                    (
+                        BStr::new("packages"),
+                        InputValue::Array(vec!["required/pkg".into()]),
+                    ),
+                ]),
+                RunOptions::default(),
+            )
+            .unwrap();
+
+        let contents = std::fs::read(&composer_json).unwrap();
+        assert!(
+            contents.contains_str(bformat!("\"{remove_key}\": {{}}")),
+            "case: {label}\ngot: {}",
+            contents.as_bstr().display_lossy(),
+            label = label.display_lossy()
+        );
+        let content = JsonFile::new(composer_json, None, None)
+            .unwrap()
+            .read()
+            .unwrap();
+        assert_eq!(
+            Some(&PhpMixed::Array(IndexMap::from([(
+                "required/pkg".into(),
+                PhpMixed::string("^1.0"),
+            )]))),
+            content.get(require_key),
+            "case: {label}",
+            label = label.display_lossy()
+        );
+    }
+}
+
+// TODO(mock): lowers pcre.backtrack_limit to make the JsonManipulator regexes fail. The port of
+// JsonManipulator does not use PCRE, so nothing can make it fail on this input.
+#[test]
+#[ignore = "requires JsonManipulator to fail by lowering pcre.backtrack_limit"]
+fn test_update_file_fallback_matches_manipulator() {
+    todo!()
 }
 
 /// ref: RequireCommandTest::provideInconsistentRequireKeys

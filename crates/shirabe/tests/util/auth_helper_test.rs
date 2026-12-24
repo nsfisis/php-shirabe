@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:132c93f1825655c250e95f6b0877e37af328cbe3
+//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:11a0f3d0bdc3f8b6d6492cb9638694e301dfc28e
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_mock::{Expectation, IOMock, IOMockGuard, get_io_mock};
@@ -111,6 +111,11 @@ fn test_add_authentication_header_with_bearer_password() {
     let origin = BStr::new("http://example.org");
     let url = "file://example";
     expects_authentication(&f.io, origin, BStr::new("my_username"), BStr::new("bearer"));
+    f.io.expects(
+        vec![Expectation::text("Using Bearer token authentication")],
+        false,
+    )
+    .unwrap();
 
     let options = f
         .auth_helper
@@ -215,33 +220,129 @@ fn test_add_authentication_options_for_client_certificate() {
 }
 
 /// ref: AuthHelperTest::gitlabAuthenticationProvider
-fn gitlab_authentication_provider()
--> Vec<(&'static BStr, &'static BStr, &'static BStr, &'static BStr)> {
+fn gitlab_authentication_provider() -> Vec<(
+    &'static BStr,
+    &'static BStr,
+    &'static BStr,
+    &'static BStr,
+    &'static BStr,
+    &'static BStr,
+)> {
     vec![
         (
+            BStr::new("oauth token"),
             BStr::new("my_token"),
             BStr::new("oauth2"),
             BStr::new("Using GitLab OAuth token authentication"),
             BStr::new("Authorization: Bearer my_token"),
+            BStr::new(
+                "https://gitlab.com/api/v4/projects/foo%2Fbar/repository/archive.zip?sha=abc",
+            ),
         ),
         (
+            BStr::new("private token"),
             BStr::new("my_token"),
             BStr::new("private-token"),
             BStr::new("Using GitLab private token authentication"),
             BStr::new("PRIVATE-TOKEN: my_token"),
+            BStr::new(
+                "https://gitlab.com/api/v4/projects/foo%2Fbar/repository/archive.zip?sha=abc",
+            ),
         ),
+        // GitLab's Composer package registry only accepts job tokens via basic auth
         (
+            BStr::new("CI job token, registry"),
             BStr::new("gitlab-ci-token"),
             BStr::new("my_token"),
-            BStr::new("Using GitLab CI job token authentication"),
-            BStr::new("JOB-TOKEN: my_token"),
+            BStr::new("Using HTTP basic authentication with username \"gitlab-ci-token\""),
+            BStr::new("Authorization: Basic Z2l0bGFiLWNpLXRva2VuOm15X3Rva2Vu"),
+            BStr::new("https://gitlab.com/api/v4/group/123/-/packages/composer/packages.json"),
         ),
         // GitLab::authorize_oauth swaps the slots, so both orderings must work
         (
+            BStr::new("CI job token, slots swapped, registry"),
+            BStr::new("my_token"),
+            BStr::new("gitlab-ci-token"),
+            BStr::new("Using HTTP basic authentication with username \"gitlab-ci-token\""),
+            BStr::new("Authorization: Basic Z2l0bGFiLWNpLXRva2VuOm15X3Rva2Vu"),
+            BStr::new(
+                "https://gitlab.com/api/v4/projects/123/packages/composer/archives/foo/bar.zip?sha=abc",
+            ),
+        ),
+        (
+            BStr::new("CI job token, registry on sub-path install"),
+            BStr::new("gitlab-ci-token"),
+            BStr::new("my_token"),
+            BStr::new("Using HTTP basic authentication with username \"gitlab-ci-token\""),
+            BStr::new("Authorization: Basic Z2l0bGFiLWNpLXRva2VuOm15X3Rva2Vu"),
+            BStr::new(
+                "https://gitlab.com/gitlab/api/v4/group/123/-/packages/composer/p2/foo/bar.json",
+            ),
+        ),
+        (
+            BStr::new("CI job token, project registry root"),
+            BStr::new("gitlab-ci-token"),
+            BStr::new("my_token"),
+            BStr::new("Using HTTP basic authentication with username \"gitlab-ci-token\""),
+            BStr::new("Authorization: Basic Z2l0bGFiLWNpLXRva2VuOm15X3Rva2Vu"),
+            BStr::new("https://gitlab.com/api/v4/projects/123/packages/composer"),
+        ),
+        // everywhere else GitLab accepts job tokens via the JOB-TOKEN header
+        (
+            BStr::new("CI job token, repository API"),
+            BStr::new("gitlab-ci-token"),
+            BStr::new("my_token"),
+            BStr::new("Using GitLab CI job token authentication"),
+            BStr::new("JOB-TOKEN: my_token"),
+            BStr::new(
+                "https://gitlab.com/api/v4/projects/foo%2Fbar/repository/archive.zip?sha=abc",
+            ),
+        ),
+        (
+            BStr::new("CI job token, slots swapped, repository API"),
             BStr::new("my_token"),
             BStr::new("gitlab-ci-token"),
             BStr::new("Using GitLab CI job token authentication"),
             BStr::new("JOB-TOKEN: my_token"),
+            BStr::new(
+                "https://gitlab.com/api/v4/projects/foo%2Fbar/repository/files/composer%2Ejson/raw?ref=abc",
+            ),
+        ),
+        (
+            BStr::new("CI job token, repository API on sub-path install"),
+            BStr::new("gitlab-ci-token"),
+            BStr::new("my_token"),
+            BStr::new("Using GitLab CI job token authentication"),
+            BStr::new("JOB-TOKEN: my_token"),
+            BStr::new("https://gitlab.com/gitlab/api/v4/projects/123/repository/tags?per_page=100"),
+        ),
+        (
+            BStr::new("CI job token, job artifacts"),
+            BStr::new("gitlab-ci-token"),
+            BStr::new("my_token"),
+            BStr::new("Using GitLab CI job token authentication"),
+            BStr::new("JOB-TOKEN: my_token"),
+            BStr::new(
+                "https://gitlab.com/api/v4/projects/123/jobs/artifacts/main/download?job=build",
+            ),
+        ),
+        (
+            BStr::new("CI job token, registry-like query string"),
+            BStr::new("gitlab-ci-token"),
+            BStr::new("my_token"),
+            BStr::new("Using GitLab CI job token authentication"),
+            BStr::new("JOB-TOKEN: my_token"),
+            BStr::new(
+                "https://gitlab.com/api/v4/projects/123/repository/files/foo/raw?ref=/api/v4/projects/x/packages/composer/",
+            ),
+        ),
+        (
+            BStr::new("CI job token, project root"),
+            BStr::new("gitlab-ci-token"),
+            BStr::new("my_token"),
+            BStr::new("Using GitLab CI job token authentication"),
+            BStr::new("JOB-TOKEN: my_token"),
+            BStr::new("https://gitlab.com/api/v4/projects/foo%2Fbar"),
         ),
     ]
 }
@@ -251,6 +352,7 @@ fn add_authentication_header_with_gitlab_token(
     password: &BStr,
     expected_message: &BStr,
     expected_header: &BStr,
+    url: &BStr,
 ) {
     let config = ConfigStubBuilder::new()
         .with(
@@ -263,7 +365,6 @@ fn add_authentication_header_with_gitlab_token(
         .unwrap();
     let options = http_options_with_headers();
     let origin = BStr::new("gitlab.com");
-    let url = "https://api.gitlab.com/";
     expects_authentication(&f.io, origin, username, password);
 
     let options = f
@@ -288,13 +389,16 @@ fn add_authentication_header_with_gitlab_token(
 
 #[test]
 fn test_add_authentication_header_with_gitlab_token() {
-    for (username, password, expected_message, expected_header) in gitlab_authentication_provider()
+    for (label, username, password, expected_message, expected_header, url) in
+        gitlab_authentication_provider()
     {
+        eprintln!("case: {}", label.display_lossy());
         add_authentication_header_with_gitlab_token(
             username,
             password,
             expected_message,
             expected_header,
+            url,
         );
     }
 }
@@ -986,6 +1090,71 @@ fn test_add_authentication_header_with_custom_headers() {
         f.auth_helper
             .add_authentication_header(headers, BStr::new(origin), BStr::new(url))
             .unwrap()
+    );
+}
+
+#[test]
+fn test_add_authentication_options_warns_and_ignores_non_string_custom_headers() {
+    use crate::io_stub::IOStub;
+
+    let origin = BStr::new("example.org");
+    let io = std::rc::Rc::new(
+        IOStub::new()
+            .with_has_authentication(true)
+            .with_get_authentication(IndexMap::from([
+                (
+                    BString::from("username"),
+                    Some(BString::from(r#"{"X-Foo": 1, "X-Bar": ["a"]}"#)),
+                ),
+                (
+                    BString::from("password"),
+                    Some(BString::from("custom-headers")),
+                ),
+            ])),
+    );
+    let mut auth_helper = AuthHelper::new(
+        io.clone() as std::rc::Rc<dyn IOInterface>,
+        ConfigStubBuilder::new().build_shared(),
+    );
+
+    let options = auth_helper
+        .add_authentication_options(
+            IndexMap::new().try_into().unwrap(),
+            origin,
+            BStr::new("https://example.org/packages.json"),
+        )
+        .unwrap()
+        .into_array();
+    auth_helper
+        .add_authentication_options(
+            IndexMap::new().try_into().unwrap(),
+            origin,
+            BStr::new("https://example.org/p2/foo/bar.json"),
+        )
+        .unwrap();
+
+    assert_eq!(
+        Some(&PhpMixed::List(vec![])),
+        options.get(B("http")).and_then(|http| http.get("header"))
+    );
+
+    // Mirrors the `expects(...)->method(...)->with(...)` verification of the PHPUnit mock.
+    assert_eq!(
+        vec![(
+            BString::from(
+                "<warning>Ignoring custom-headers authentication for example.org as it is not a list of header strings</warning>"
+            ),
+            true
+        )],
+        io.write_error_calls()
+    );
+    assert_eq!(
+        vec![BString::from(origin), BString::from(origin)],
+        io.has_authentication_calls()
+    );
+    assert_eq!(
+        vec![BString::from(origin), BString::from(origin)],
+        io.get_authentication_calls()
     );
 }
 

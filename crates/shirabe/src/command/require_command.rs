@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/RequireCommand.php sha1:832e62d2a42618e10747f9e53af9b8b1e41dcf44
+//! ref: composer/src/Composer/Command/RequireCommand.php sha1:c4df619a4312c691921e8e0329219a8862effc66
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -6,6 +6,7 @@ use crate::command::{
     base_command_initialize,
 };
 use crate::composer::composer_full;
+use crate::config::JsonConfigSource;
 use crate::console::ProgramStatus;
 use crate::console::input::{InputArgument, InputOption, SuggestedValues};
 use crate::delegate_base_command_trait_impls_to_inner;
@@ -560,19 +561,17 @@ impl RequireCommand {
             if let Some(section) = composer_definition
                 .get_mut(B(remove_key))
                 .and_then(|v| v.as_array_mut())
+                && section.get(B(package)).is_some_and(|v| !v.is_null())
             {
                 section.shift_remove(B(package));
-            }
-            let remove_empty = composer_definition
-                .get(B(remove_key))
-                .and_then(|v| v.as_array())
-                .map(|m| m.is_empty())
-                .unwrap_or(false);
-            if remove_empty && composer_definition.contains_key(B(remove_key)) {
-                composer_definition.shift_remove(B(remove_key));
+                if section.is_empty() {
+                    composer_definition.shift_remove(B(remove_key));
+                }
             }
         }
-        let _ = json.write(PhpMixed::Array(composer_definition));
+        let mut composer_definition = PhpMixed::Array(composer_definition);
+        JsonConfigSource::restore_empty_objects(&mut composer_definition);
+        let _ = json.write(composer_definition);
     }
 
     fn update_file_cleanly(
@@ -598,14 +597,12 @@ impl RequireCommand {
                 return false;
             }
             if !manipulator
-                .remove_sub_node(remove_key, package)
+                .remove_link(remove_key, package)
                 .unwrap_or(false)
             {
                 return false;
             }
         }
-
-        let _ = manipulator.remove_main_key_if_empty(remove_key);
 
         Filesystem::safe_file_put_contents(json.get_path(), manipulator.get_contents());
 

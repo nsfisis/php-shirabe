@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Loader/ValidatingArrayLoader.php sha1:0322c4b5a249f91ebe5419495125db14b0bf0b36
+//! ref: composer/src/Composer/Package/Loader/ValidatingArrayLoader.php sha1:8153bedcb1958883949764f2a6a19ada7e24a9ea
 
 use crate::exception::SecurityException;
 use crate::installer::BinaryInstaller;
@@ -82,7 +82,13 @@ impl ValidatingArrayLoader {
         // The root package's name/metadata is locally controlled and already validated by
         // RootPackageLoader (and its "__root__" placeholder name would be a false positive here).
         // RootPackageInterface covers both RootPackage and RootAliasPackage.
-        if package.as_root().is_some() {
+        // Platform packages are built locally from the runtime, and extension names can be
+        // arbitrary strings which do not always map to a valid platform package name.
+        if package.as_root().is_some()
+            || package
+                .get_repository()
+                .is_some_and(|repository| repository.as_platform_repository().is_some())
+        {
             return Ok(());
         }
 
