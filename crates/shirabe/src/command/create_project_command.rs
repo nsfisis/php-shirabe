@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/CreateProjectCommand.php sha1:f9ff59f0191497167fb7983c7ffad09c2530e8e4
+//! ref: composer/src/Composer/Command/CreateProjectCommand.php sha1:8a32c725052cb8086f38cd960a74c52b257acb0b
 
 use crate::advisory::Auditor;
 use crate::command::{

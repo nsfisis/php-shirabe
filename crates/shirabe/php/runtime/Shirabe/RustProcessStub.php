@@ -1,6 +1,6 @@
 <?php
 
-// ref: composer/vendor/symfony/process/Process.php sha1:d81bd61719c0997634421f36adad98e9601bbbb9
+// ref: composer/vendor/symfony/process/Process.php sha1:39d798aa4930857cf4a7e103a147a6cb2739f5fa
 //
 // The Process an executeAsync() promise of the proxied Composer\Util\ProcessExecutor resolves
 // with. The child was spawned by the Rust side, so there is no proc_open() resource in this

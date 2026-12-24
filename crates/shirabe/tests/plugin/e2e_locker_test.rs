@@ -83,7 +83,7 @@ preferStable true
 preferLowest false
 platformOverrides {\"php\":\"8.1.0\"}
 aliases [{\"package\":\"acme\\/lib-b\",\"version\":\"dev-main\",\"alias\":\"1.0.0\",\"alias_normalized\":\"1.0.0.0\"}]
-pluginApi \"2.9.0\"
+pluginApi \"2.11.0\"
 lockData keys [\"_readme\",\"content-hash\",\"packages\",\"packages-dev\",\"aliases\",\"minimum-stability\",\"stability-flags\",\"prefer-stable\",\"prefer-lowest\",\"platform\",\"platform-dev\",\"platform-overrides\",\"plugin-api-version\"]
 lockData contentHash matches=true
 missingRequirementInfo []
@@ -102,7 +102,7 @@ preferStable true
 preferLowest false
 platformOverrides {\"php\":\"8.1.0\"}
 aliases [{\"package\":\"acme\\/lib-b\",\"version\":\"dev-main\",\"alias\":\"1.0.0\",\"alias_normalized\":\"1.0.0.0\"}]
-pluginApi \"2.9.0\"
+pluginApi \"2.11.0\"
 lockData keys [\"_readme\",\"content-hash\",\"packages\",\"packages-dev\",\"aliases\",\"minimum-stability\",\"stability-flags\",\"prefer-stable\",\"prefer-lowest\",\"platform\",\"platform-dev\",\"platform-overrides\",\"plugin-api-version\"]
 lockData contentHash matches=true
 missingRequirementInfo []
