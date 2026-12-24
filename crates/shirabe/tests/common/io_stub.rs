@@ -89,6 +89,10 @@ pub struct IOStub {
     set_authentication_calls: CallRecorder<(bstr::BString, bstr::BString, Option<bstr::BString>)>,
     // Records `askAndValidate` calls (question, attempts, default).
     ask_and_validate_calls: CallRecorder<(bstr::BString, Option<i64>, InputValue)>,
+    // Records `ask` calls (question).
+    ask_calls: CallRecorder<bstr::BString>,
+    // Records `askAndHideAnswer` calls (question).
+    ask_and_hide_answer_calls: CallRecorder<bstr::BString>,
     // Records `hasAuthentication` calls.
     has_authentication_calls: CallRecorder<bstr::BString>,
     // Records `getAuthentication` calls.
@@ -211,6 +215,17 @@ impl IOStub {
         self.ask_and_validate_calls.calls()
     }
 
+    // For testing only. Returns the questions of the recorded `ask` calls in call order.
+    pub fn ask_calls(&self) -> Vec<bstr::BString> {
+        self.ask_calls.calls()
+    }
+
+    // For testing only. Returns the questions of the recorded `askAndHideAnswer` calls in call
+    // order.
+    pub fn ask_and_hide_answer_calls(&self) -> Vec<bstr::BString> {
+        self.ask_and_hide_answer_calls.calls()
+    }
+
     // For testing only. Returns the recorded `hasAuthentication` calls in call order.
     pub fn has_authentication_calls(&self) -> Vec<bstr::BString> {
         self.has_authentication_calls.calls()
@@ -264,7 +279,8 @@ impl IOInterface for IOStub {
     ) {
     }
 
-    fn ask_bytes(&self, _question: &bstr::BStr, default: InputValue) -> anyhow::Result<InputValue> {
+    fn ask_bytes(&self, question: &bstr::BStr, default: InputValue) -> anyhow::Result<InputValue> {
+        self.ask_calls.push(question.to_owned());
         Ok(self.ask.clone().unwrap_or(default))
     }
     fn ask_confirmation_bytes(
@@ -292,6 +308,7 @@ impl IOInterface for IOStub {
         &self,
         question: &bstr::BStr,
     ) -> anyhow::Result<Option<bstr::BString>> {
+        self.ask_and_hide_answer_calls.push(question.to_owned());
         if let Some(responses) = &self.ask_and_hide_answer_responses {
             return Ok(Some(responses.get(question).cloned().unwrap_or_default()));
         }

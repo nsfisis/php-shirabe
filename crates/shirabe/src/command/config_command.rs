@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/ConfigCommand.php sha1:15f949e45f927cd2268e6ad1882df54b1bf6ccfd
+//! ref: composer/src/Composer/Command/ConfigCommand.php sha1:091fff6bc6d7e6bcc45b9fa650698acf05bde280
 
 use crate::command::{BaseCommand, BaseCommandData, BaseConfigCommand, base_command_complete};
 use crate::config::{Config, ConfigSourceInterface, JsonConfigSource};
@@ -15,7 +15,7 @@ use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     InvalidArgumentException, PhpMixed, RuntimeException, ToPhpString, array_is_list,
-    array_key_first, array_merge, array_values_mixed, bformat, boolval, chmod, escapeshellcmd,
+    array_key_first, array_merge, array_values_mixed, bformat, boolval, chmod, escapeshellarg,
     exec, explode, file_exists, impl_php_class, implode, in_array_loose, in_array_strict, intval,
     is_array, is_bool, is_dir, is_numeric, is_object, is_string, json_encode, path_from_bytes,
     path_to_bytes, php_regex, php_str, preg_is_match, preg_match, preg_replace, str_replace,
@@ -545,7 +545,7 @@ impl Command for ConfigCommand {
                     }
                 }
             } else {
-                editor = Some(escapeshellcmd(editor.unwrap()));
+                editor = Some(escapeshellarg(editor.unwrap()));
             }
 
             let file = if input.borrow().get_option("auth")?.as_bool() == Some(true) {
@@ -565,8 +565,9 @@ impl Command for ConfigCommand {
             };
             system(
                 bformat!(
-                    "{} {file}{}",
+                    "{} {}{}",
                     editor.unwrap_or_default(),
+                    escapeshellarg(path_to_bytes(&file)),
                     if Platform::is_windows() {
                         ""
                     } else {

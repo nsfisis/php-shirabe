@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/HttpDownloaderTest.php sha1:e688d904e4e8fe2af7d802b8ac5e084b861e36a1
+//! ref: composer/tests/Composer/Test/Util/HttpDownloaderTest.php sha1:5e67a6bbecb0a8a754ea78cc050e0c870ef57645
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_mock::{Expectation, get_io_mock};
@@ -73,7 +73,30 @@ fn test_output_warnings() {
         std::rc::Rc::new(BufferIO::new(BString::default(), VERBOSITY_NORMAL, None).unwrap());
     let io_dyn: std::rc::Rc<dyn IOInterface> = io.clone();
 
-    HttpDownloader::output_warnings(io_dyn.clone(), "$URL", &IndexMap::new()).unwrap();
+    assert!(!HttpDownloader::output_warnings(io_dyn.clone(), "$URL", &IndexMap::new()).unwrap());
+    assert_eq!("", io.get_output());
+
+    // warning/info keys present but filtered out by version constraints => nothing written
+    let mut filtered_out_warning = IndexMap::new();
+    filtered_out_warning.insert(
+        "message".into(),
+        PhpMixed::string(BString::from("should not appear")),
+    );
+    filtered_out_warning.insert("versions".into(), PhpMixed::string(BString::from("<2.2")));
+    let mut filtered_out: IndexMap<BString, PhpMixed> = IndexMap::new();
+    filtered_out.insert(
+        "warning".into(),
+        PhpMixed::string(BString::from("old warning msg")),
+    );
+    filtered_out.insert(
+        "warning-versions".into(),
+        PhpMixed::string(BString::from("<2.0")),
+    );
+    filtered_out.insert(
+        "warnings".into(),
+        PhpMixed::List(vec![PhpMixed::Array(filtered_out_warning)]),
+    );
+    assert!(!HttpDownloader::output_warnings(io_dyn.clone(), "$URL", &filtered_out).unwrap());
     assert_eq!("", io.get_output());
 
     let mut data: IndexMap<BString, PhpMixed> = IndexMap::new();
@@ -140,7 +163,7 @@ fn test_output_warnings() {
         ]),
     );
 
-    HttpDownloader::output_warnings(io_dyn.clone(), "$URL", &data).unwrap();
+    assert!(HttpDownloader::output_warnings(io_dyn.clone(), "$URL", &data).unwrap());
 
     // the <info> tag are consumed by the OutputFormatter, but not <warning> as that is not a default output format
     assert_eq!(

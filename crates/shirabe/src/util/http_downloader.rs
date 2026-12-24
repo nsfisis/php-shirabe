@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/HttpDownloader.php sha1:8ef28a582b7c960fdf6c66c4ec9a4be3d83e6943
+//! ref: composer/src/Composer/Util/HttpDownloader.php sha1:fc4b1039e8ef350dae9d8adcb3af7911313e21ff
 
 use crate::composer;
 use crate::config::Config;
@@ -466,11 +466,13 @@ impl HttpDownloader {
         self.allow_async.set(true);
     }
 
+    /// Returns whether any warning/info was actually written to the output.
     pub fn output_warnings(
         io: std::rc::Rc<dyn IOInterface>,
         url: impl AsRef<[u8]>,
         data: &IndexMap<BString, PhpMixed>,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<bool> {
+        let mut wrote = false;
         let url = url.as_ref();
         let clean_message = |msg: &BStr| -> anyhow::Result<BString> {
             if !io.is_decorated() {
@@ -513,6 +515,7 @@ impl HttpDownloader {
                 clean_message(entry.unwrap().as_string().unwrap_or_default())?,
                 r#type
             ));
+            wrote = true;
         }
 
         // modern Composer 2.2+ format with support for multiple warning/info messages
@@ -555,12 +558,13 @@ impl HttpDownloader {
                             )?,
                             r#type
                         ));
+                        wrote = true;
                     }
                 }
             }
         }
 
-        Ok(())
+        Ok(wrote)
     }
 
     pub fn get_exception_hints(e: &anyhow::Error) -> Option<Vec<BString>> {

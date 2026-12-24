@@ -1,9 +1,11 @@
-//! ref: composer/tests/Composer/Test/Command/SelfUpdateCommandTest.php sha1:7fe96bf18edf3e973ff6f47e92deb30c624edca4
+//! ref: composer/tests/Composer/Test/Command/SelfUpdateCommandTest.php sha1:a46479821bed2d8be7a71eb440b6e1a4dd701312
 
 use crate::test_case::{RunOptions, TearDown, get_application_tester, init_temp_composer};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe_php_shim::{PHP_BINARY, PhpMixed, ToPhpString, error_message};
+use shirabe_php_shim::{
+    PHP_BINARY, PhpMixed, ToPhpString, error_message, extension_loaded, path_from_bytes,
+};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 use shirabe_symfony_process::Process;
 
@@ -27,6 +29,54 @@ fn set_up_with_phar() -> (TearDown, BString) {
     .unwrap();
 
     (tear_down, phar.to_php_string())
+}
+
+/// Runs the process with the output callback the PHP tests pass to `Process::run()`, which collects
+/// stdout and stderr in the order they arrive.
+fn run_capturing_output(process: &mut Process) -> (i64, BString) {
+    let output = std::rc::Rc::new(std::cell::RefCell::new(BString::default()));
+    let captured = output.clone();
+    let status = process
+        .run(
+            Some(Box::new(move |_type, data| {
+                captured.borrow_mut().extend_from_slice(data);
+                Ok(false)
+            })),
+            IndexMap::new(),
+        )
+        .unwrap();
+    let output = output.borrow().clone();
+
+    (status, output)
+}
+
+/// Copies the phar into `$this->home`, where the phar subprocess looks for rollback backups:
+/// `init_temp_composer` points `COMPOSER_HOME` (and thus data-dir) there.
+fn plant_backup(tear_down: &TearDown, name: &BStr) {
+    let home = tear_down.working_dir().join("composer-home");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::copy(
+        tear_down.working_dir().join("composer.phar"),
+        home.join(path_from_bytes(name)),
+    )
+    .unwrap();
+}
+
+fn rollback_process(phar: BString) -> Process {
+    Process::new(
+        vec![
+            PHP_BINARY.to_owned(),
+            phar,
+            BString::from("self-update"),
+            BString::from("--rollback"),
+            BString::from("--no-interaction"),
+        ],
+        None,
+        None,
+        PhpMixed::Null,
+        None,
+    )
+    .unwrap()
 }
 
 /// ref: SelfUpdateCommandTest::channelOptions
@@ -165,16 +215,61 @@ fn test_update_to_different_channel() {
             None,
         )
         .unwrap();
-        let status = app_tester.run(None, IndexMap::new()).unwrap();
-        assert_eq!(
-            0,
-            status,
-            "{}",
-            app_tester.get_error_output().unwrap().display_lossy()
-        );
+        let (status, output) = run_capturing_output(&mut app_tester);
+        assert_eq!(0, status, "{}", output.display_lossy());
 
-        let output = app_tester.get_output().unwrap();
         assert!(output.contains_str("Upgrading to version"));
         assert!(output.contains_str(expected_output));
     }
+}
+
+#[test]
+#[serial_test::serial]
+#[ignore = "composer-test.phar is built by AllFunctionalTest::testBuildPhar via bin/compile, which has no equivalent here, so the fixture set_up_with_phar copies can never exist"]
+fn test_rollback_refuses_tampered_tagged_backup() {
+    let (tear_down, phar) = set_up_with_phar();
+
+    if !extension_loaded("openssl") {
+        eprintln!("skipping: The openssl extension is required to verify phar signatures");
+        return;
+    }
+
+    // Plant a backup named as the 2.4.0 release but whose contents are not the genuine 2.4.0 phar,
+    // simulating a malicious backup dropped into a writable data-dir. The published 2.4.0 signature
+    // is downloaded and must not match these contents, so the rollback has to be refused.
+    plant_backup(&tear_down, BStr::new("2024-01-01_00-00-00-2.4.0-old.phar"));
+
+    let mut app_tester = rollback_process(phar);
+    let (status, output) = run_capturing_output(&mut app_tester);
+
+    assert_ne!(0, status, "{}", output.display_lossy());
+    assert!(output.contains_str("The phar signature did not match"));
+}
+
+#[test]
+#[serial_test::serial]
+#[ignore = "composer-test.phar is built by AllFunctionalTest::testBuildPhar via bin/compile, which has no equivalent here, so the fixture set_up_with_phar copies can never exist"]
+fn test_rollback_to_snapshot_backup_warns_but_proceeds() {
+    let (tear_down, phar) = set_up_with_phar();
+
+    // Snapshot/dev backups (7-char commit sha) have no published signature, so verification is skipped
+    // with a warning; in non-interactive mode it proceeds (interactively it would prompt for confirmation).
+    plant_backup(
+        &tear_down,
+        BStr::new("2024-01-01_00-00-00-abc1234-old.phar"),
+    );
+
+    let mut app_tester = rollback_process(phar);
+    let (status, output) = run_capturing_output(&mut app_tester);
+
+    assert_eq!(0, status, "{}", output.display_lossy());
+    assert!(output.contains_str("no signature is published for snapshot/dev builds"));
+}
+
+#[test]
+#[ignore = "SelfUpdateCommand::parseBackupVersion is not ported: the self-update command is disabled, since Shirabe is not distributed as a phar"]
+fn test_parse_backup_version() {
+    // TODO(distribution): SelfUpdateCommand has no parseBackupVersion, because the phar-based
+    // rollback it belongs to does not exist in Shirabe.
+    todo!()
 }

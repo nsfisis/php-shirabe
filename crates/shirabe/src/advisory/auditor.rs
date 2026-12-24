@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Advisory/Auditor.php sha1:bbb2e432b148b56dc7910ed033ccb72db14300fe
+//! ref: composer/src/Composer/Advisory/Auditor.php sha1:03538bb671bd50cdfac7ebcf6938b36bb4b98a24
 
 use crate::advisory::{AnySecurityAdvisory, SecurityAdvisory};
 use crate::filter_list::filter_list_provider::FilterListProviderSet;
@@ -763,7 +763,7 @@ impl Auditor {
             return BString::from("NO CVE");
         };
 
-        bformat!("<href=https://cve.mitre.org/cgi-bin/cvename.cgi?name={cve}>{cve}</>")
+        bformat!("<href=https://www.cve.org/CVERecord?id={cve}>{cve}</>")
     }
 
     fn get_url(&self, advisory: &SecurityAdvisory) -> BString {

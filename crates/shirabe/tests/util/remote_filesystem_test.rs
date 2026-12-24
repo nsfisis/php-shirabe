@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/RemoteFilesystemTest.php sha1:8f8013da605e130bf96449777561cb2e8a08d74a
+//! ref: composer/tests/Composer/Test/Util/RemoteFilesystemTest.php sha1:d3ed742f51337dd7eac2cfeda677f0c5bfbd501f
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_stub::IOStub;
@@ -7,8 +7,8 @@ use indexmap::IndexMap;
 use shirabe::io::IOInterface;
 use shirabe::util::{GetResult, RemoteFilesystem};
 use shirabe_php_shim::{
-    PhpMixed, STREAM_NOTIFY_FAILURE, STREAM_NOTIFY_FILE_SIZE_IS, STREAM_NOTIFY_PROGRESS, parse_url,
-    strpos,
+    PhpMixed, STREAM_NOTIFY_FAILURE, STREAM_NOTIFY_FILE_SIZE_IS, STREAM_NOTIFY_PROGRESS,
+    error_message, parse_url, strpos,
 };
 
 // Mirrors RemoteFilesystemTest::getConfigMock: get('github-domains') and
@@ -377,14 +377,19 @@ fn test_bit_bucket_public_download() {
             .and_then(|parsed| parsed.host)
             .unwrap_or_default();
 
-        let result = rfs
-            .get_contents(
-                &hostname,
-                url,
-                false,
-                shirabe::util::StreamContextOptions::new(),
-            )
-            .unwrap();
+        let result = match rfs.get_contents(
+            &hostname,
+            url,
+            false,
+            shirabe::util::StreamContextOptions::new(),
+        ) {
+            Ok(result) => result,
+            Err(e) if error_message(&e).contains_str("Connection timed out") => {
+                eprintln!("skipping: Bitbucket unreliability skip");
+                continue;
+            }
+            Err(e) => panic!("{e:?}"),
+        };
 
         assert_eq!(contents, get_result_to_string(&result));
     }

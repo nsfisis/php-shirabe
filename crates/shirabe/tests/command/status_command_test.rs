@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/StatusCommandTest.php sha1:83d8b868e6ae024b6e8ad12fc72092e63fed1a1c
+//! ref: composer/tests/Composer/Test/Command/StatusCommandTest.php sha1:0f210b6c9382070a70c82b6102020741ba9bf324
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester,
@@ -135,15 +135,17 @@ fn test_locally_modified_packages_from_source() {
 #[serial_test::serial]
 fn test_locally_modified_packages_from_dist() {
     run_locally_modified_packages_case(
-        serde_json::json!({ "require": { "smarty/smarty": "^3.1" } }),
+        serde_json::json!({ "require": { "composer/ca-bundle": "^1.5" } }),
         vec![(BStr::new("--verbose"), InputValue::from(true))],
         LocallyModifiedPackageData {
-            name: BStr::new("smarty/smarty"),
-            version: BStr::new("3.1.7"),
+            name: BStr::new("composer/ca-bundle"),
+            version: BStr::new("1.5.12"),
             installation_source: BStr::new("dist"),
             r#type: BStr::new("zip"),
-            url: BStr::new("https://www.smarty.net/files/Smarty-3.1.7.zip"),
-            reference: None,
+            url: BStr::new(
+                "https://api.github.com/repos/composer/ca-bundle/zipball/00a2f4201641d5c53f7fc0195e6c8d9fcc321a78",
+            ),
+            reference: Some(BStr::new("00a2f4201641d5c53f7fc0195e6c8d9fcc321a78")),
         },
     );
 }
