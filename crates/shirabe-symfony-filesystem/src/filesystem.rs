@@ -1,4 +1,4 @@
-//! ref: composer/vendor/symfony/filesystem/Filesystem.php sha1:860bd30e3ba881e71bdd41c9a37bac53706f125b
+//! ref: composer/vendor/symfony/filesystem/Filesystem.php sha1:d8bde36f390c9dae281af024c656f4778e177e0f
 
 use crate::exception::IOException;
 use bstr::BString;
@@ -53,16 +53,6 @@ impl Filesystem {
         }
 
         if do_copy {
-            // PHP writes the target through fopen($targetFile, 'w'), which leaves an existing
-            // file's mode alone and gives a new one 0666 & ~umask. copy() stamps the origin's mode
-            // on the target instead, so the mode fopen would have left is captured here and put
-            // back below.
-            let target_perms = if is_file(target_file) {
-                fileperms(target_file)?
-            } else {
-                0o666 & !umask()
-            };
-
             if copy(origin_file, target_file).is_err() {
                 return Err(IOException::new(
                     bformat!("Failed to copy \"{origin_file}\" to \"{target_file}\"."),
@@ -85,10 +75,10 @@ impl Filesystem {
             }
 
             if origin_is_local {
-                // Like `cp`, preserve executable permission bits.
+                // Like `cp`, preserve the source mode masked by the umask.
                 chmod(
                     target_file,
-                    (target_perms | (fileperms(origin_file)? & 0o111)) as u32,
+                    (fileperms(origin_file)? & 0o777 & !umask()) as u32,
                 );
 
                 // Like `cp`, preserve the file modification time.
