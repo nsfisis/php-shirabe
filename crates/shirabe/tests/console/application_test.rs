@@ -1,5 +1,6 @@
-//! ref: composer/tests/Composer/Test/Console/ApplicationTest.php sha1:a6d2732ad674e42259242f1351ebccef14f1c915
+//! ref: composer/tests/Composer/Test/Console/ApplicationTest.php sha1:9276629d36eba50f9b702b9d22861a2c84d51b92
 
+use crate::php_worker::php_eval;
 use crate::test_case::{get_unique_tmp_directory, init_temp_composer};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -7,6 +8,7 @@ use shirabe::command::{AboutCommand, ScriptAliasCommand, SelfUpdateCommand};
 use shirabe::console::{Application, ApplicationHandle};
 use shirabe::util::sync_executor::block_on;
 use shirabe::util::{Platform, ProcessExecutor};
+use shirabe_php_rpc::RpcValue;
 use shirabe_php_shim::{
     Catch as _, PHP_EOL, PHP_SERVER, PhpMixed, RuntimeException, bformat, error_message,
     impl_php_class, path_to_bytes, php_str, substr_count, time, var_export_str,
@@ -777,6 +779,98 @@ fn test_script_command_takes_priority_over_abbreviated_builtin_command() {
         app_output.borrow().fetch().contains_str("hello"),
         "The \"check\" script should have been executed instead of the check-platform-reqs command"
     );
+}
+
+/// PHP runs every data set in a separate process. The PHP worker belongs to one thread, so a thread
+/// per data set gives each of them a worker which has not loaded the class yet.
+#[test]
+#[serial_test::serial]
+fn test_script_command_class_loading() {
+    for (name, input, expect_loaded) in provide_script_class_loading_cases() {
+        let loaded = std::thread::scope(|scope| {
+            scope
+                .spawn(|| {
+                    let _tear_down = set_up();
+                    run_with_script_class(input)
+                })
+                .join()
+        })
+        .unwrap_or_else(|_| panic!("{name:?}: panicked"));
+        assert_eq!(expect_loaded, loaded, "{name:?}");
+    }
+}
+
+/// Runs the application with `input` in a project whose script is a command class, and returns
+/// whether the class got loaded.
+fn run_with_script_class(input: Vec<(ParameterName, InputValue)>) -> bool {
+    let dir = init_temp_composer(
+        Some(&serde_json::json!({
+            "autoload": {"psr-4": {"ScriptClassProbe\\": "src/"}},
+            "scripts": {
+                "probe-cmd": "ScriptClassProbe\\ProbeCommand",
+            },
+        })),
+        None,
+        None,
+        true,
+    );
+    std::fs::create_dir(dir.working_dir().join("src")).unwrap();
+    std::fs::write(
+        dir.working_dir().join("src/ProbeCommand.php"),
+        r"<?php namespace ScriptClassProbe; class ProbeCommand extends \Symfony\Component\Console\Command\Command {}",
+    )
+    .unwrap();
+
+    // PHP also calls setAutoExit(false)/setCatchErrors(false), which only matter for run().
+    let application = new_application();
+    application.set_catch_exceptions(false);
+    let input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>> = std::rc::Rc::new(
+        std::cell::RefCell::new(ArrayInput::new(input, None).unwrap()),
+    );
+    let output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>> = std::rc::Rc::new(
+        std::cell::RefCell::new(BufferedOutput::new(None, false, None)),
+    );
+    block_on(application.do_run(input, output)).unwrap();
+
+    php_eval(r"return class_exists('ScriptClassProbe\ProbeCommand', false);")
+        == RpcValue::Bool(true)
+}
+
+fn provide_script_class_loading_cases() -> Vec<(BString, Vec<(ParameterName, InputValue)>, bool)> {
+    let command = |name: &BStr| {
+        (
+            ParameterName::of("command"),
+            InputValue::from(name.to_owned()),
+        )
+    };
+    let mut cases = Vec::new();
+    for name in [
+        None,
+        Some(BStr::new("list")),
+        Some(BStr::new("help")),
+        Some(BStr::new("info")),
+        Some(BStr::new("valid")),
+    ] {
+        let mut input: Vec<_> = name.map(command).into_iter().collect();
+        input.push((ParameterName::of("--no-scripts"), InputValue::from(true)));
+        cases.push((
+            bformat!("no-scripts {}", name.unwrap_or(BStr::new("bare"))),
+            input,
+            false,
+        ));
+    }
+
+    // scripts cannot override exact built-in names or aliases, so they need not be loaded
+    cases.push(("alias".into(), vec![command(BStr::new("info"))], false));
+    cases.push(("full name".into(), vec![command(BStr::new("show"))], false));
+
+    cases.push(("list".into(), vec![command(BStr::new("list"))], true));
+    cases.push((
+        "abbreviation".into(),
+        vec![command(BStr::new("valid"))],
+        true,
+    ));
+    cases
 }
 
 /// ref: ApplicationTest::testGetTelemetryCommandName

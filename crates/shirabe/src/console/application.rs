@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Console/Application.php sha1:38057e89c8cf494a49c7d7737b03ab9c9d7b88b2
+//! ref: composer/src/Composer/Console/Application.php sha1:ae8f4cd6c992eef5e8b8870a7da8db5e086b94be
 //! ref: composer/vendor/symfony/console/Application.php sha1:b1f6f6136fb657791ac69b1a42cdc9926c2f2566
 
 use crate::autoload::ClassLoader;
@@ -2154,11 +2154,14 @@ impl ApplicationHandle {
                     .is_some_and(|name| name == "_complete")
                     && !is_non_allowed_root));
 
+        // scripts can't override an exact built-in name or alias, so only abbreviations and unknown names need them
         let may_need_script_command = may_need_plugin_command
             || command_name
                 .as_ref()
                 .is_some_and(|name| name == "run-script")
-            || raw_command_name != command_name;
+            || raw_command_name.as_ref().is_some_and(|raw| {
+                Some(raw) != command_name.as_ref() && !application.borrow_mut().has(raw.as_ref())
+            });
 
         if may_need_plugin_command
             && !application.borrow().disable_plugins_by_default
@@ -2338,6 +2341,7 @@ impl ApplicationHandle {
                 {
                     let mut project_loader_registered = false;
                     let mut composer_opt: Option<PartialComposerHandle> = None;
+                    let disable_scripts = application.borrow().disable_scripts_by_default;
                     for (script, dummy) in scripts {
                         let script_event_const = bformat!(
                             "Composer\\Script\\ScriptEvents::{}",
@@ -2372,7 +2376,8 @@ impl ApplicationHandle {
                                     })
                                     .unwrap_or_default();
 
-                                if !project_loader_registered {
+                                // with --no-scripts no project code may run, so script classes are not loaded
+                                if !project_loader_registered && !disable_scripts {
                                     project_loader_registered = true;
                                     composer_opt =
                                         application.borrow_mut().get_composer(false, None, None)?;
@@ -2419,7 +2424,8 @@ impl ApplicationHandle {
                                 // declared in the process. A script naming one of those (say
                                 // `Composer\Command\AboutCommand`) is imported as a command by
                                 // PHP but falls through to ScriptAliasCommand here.
-                                let php = if is_string(dummy)
+                                let php = if !disable_scripts
+                                    && is_string(dummy)
                                     && find_file_in_registered_loaders(dummy_str)?.is_some()
                                 {
                                     Some(PhpRuntime::new(match composer_opt {

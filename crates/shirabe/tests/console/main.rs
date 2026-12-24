@@ -1,5 +1,7 @@
 #[path = "../common/bootstrap.rs"]
 mod bootstrap;
+#[path = "../common/php_worker.rs"]
+mod php_worker;
 #[path = "../common/test_case.rs"]
 mod test_case;
 
