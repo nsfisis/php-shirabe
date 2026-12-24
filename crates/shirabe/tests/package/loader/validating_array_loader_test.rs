@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Package/Loader/ValidatingArrayLoaderTest.php sha1:64b1a9aa6bb691368e5fe19aabb12ed607828e93
+//! ref: composer/tests/Composer/Test/Package/Loader/ValidatingArrayLoaderTest.php sha1:4e0f9bc7320f9a8dbf48ec6e1a0314ed8656b916
 
 use crate::test_case;
 use bstr::{BStr, BString, ByteSlice as _};
@@ -6,6 +6,10 @@ use indexmap::IndexMap;
 use shirabe::exception::SecurityException;
 use shirabe::package::loader::{InvalidPackageException, LoaderInterface, ValidatingArrayLoader};
 use shirabe::package::{PackageInterfaceHandle, RootPackageHandle};
+use shirabe::php_worker::platform_info::PlatformInfo;
+use shirabe::repository::{
+    FindPackageConstraint, PlatformRepository, PlatformRepositoryHandle, RepositoryInterface as _,
+};
 use shirabe_php_shim::{Catch as _, PHP_EOL, PhpMixed, ToPhpString, bformat, error_message};
 
 fn s(v: &BStr) -> PhpMixed {
@@ -1352,6 +1356,31 @@ fn test_validate_package_allows_valid_packages() {
         BString::from("1.0.0"),
     );
     ValidatingArrayLoader::validate_package(&root_package.into()).unwrap();
+}
+
+#[test]
+fn test_validate_package_skips_platform_repository_packages() {
+    // What the `Runtime` mock answers.
+    let mut platform_info = PlatformInfo::default();
+    platform_info.__set_extensions(
+        vec![BString::from("Acme Corp - Some Extension")],
+        BStr::new("1.0.0"),
+    );
+    platform_info.__set_constant("PHP_VERSION", None, PhpMixed::string("8.2.0"));
+    platform_info.__set_constant("PHP_DEBUG", None, PhpMixed::Bool(false));
+
+    let platform_repository = PlatformRepositoryHandle::new(
+        PlatformRepository::new(vec![], IndexMap::new(), Some(platform_info), None).unwrap(),
+    );
+    let package = platform_repository
+        .find_package(
+            BStr::new("ext-acme-corp---some-extension"),
+            FindPackageConstraint::String(BString::from("*")),
+        )
+        .unwrap()
+        .unwrap();
+
+    ValidatingArrayLoader::validate_package(&package).unwrap();
 }
 
 /// ref: ValidatingArrayLoaderTest::provideMaliciousPackages
