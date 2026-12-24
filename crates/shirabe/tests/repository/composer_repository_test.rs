@@ -1,12 +1,12 @@
-//! ref: composer/tests/Composer/Test/Repository/ComposerRepositoryTest.php sha1:33e182738edf445afde1d4d0947ce17bd88b897b
+//! ref: composer/tests/Composer/Test/Repository/ComposerRepositoryTest.php sha1:62607a689abf81dbef0a5af55603c6b756b70bb6
 
 use crate::http_downloader_mock::{HttpDownloaderMockGuard, expect_full, get_http_downloader_mock};
 use crate::test_case::get_unique_tmp_directory;
-use bstr::{B, BStr, BString};
+use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::Config;
 use shirabe::filter_list::FilterListEntry;
-use shirabe::io::{IOInterface, NullIO};
+use shirabe::io::{BufferIO, IOInterface, NullIO};
 use shirabe::package::{Mirror, PackageHandle, PackageInterfaceHandle};
 use shirabe::repository::{
     ComposerRepository, FindPackageConstraint, ProviderListingEntry, RepositoryInterface,
@@ -18,6 +18,7 @@ use shirabe_php_shim::{
     json_decode_assoc, json_encode, path_to_bytes, uniqid,
 };
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint, SimpleConstraint};
+use shirabe_symfony_console::output::output_interface;
 
 // Mirrors PHP's `['url' => .., 'body' => ..]` mock entry (status defaults to 200,
 // options match any executed options).
@@ -1929,6 +1930,155 @@ fn test_get_security_advisories_batches_large_requests() {
         advisory_id,
         result.advisories[B("foo/pkg1100")][0].advisory_id()
     );
+}
+
+#[test]
+fn test_get_security_advisories_only_queries_the_api_once_per_package_name() {
+    let (config, _home) = create_config();
+    let (foo_advisory_id, foo_advisory) = generate_security_advisory(
+        BStr::new("foo/bar"),
+        Some(BStr::new("CVE-1999-1000")),
+        BStr::new(">=1.0.0"),
+    );
+    let (baz_advisory_id, baz_advisory) = generate_security_advisory(
+        BStr::new("baz/qux"),
+        Some(BStr::new("CVE-1999-2000")),
+        BStr::new(">=2.0.0"),
+    );
+
+    let api_request = |packages: &[&BStr], advisories: PhpMixed| {
+        let query = IndexMap::from([(
+            BString::from("packages"),
+            PhpMixed::List(
+                packages
+                    .iter()
+                    .map(|name| PhpMixed::string(*name))
+                    .collect(),
+            ),
+        )]);
+        let mut options = config_from_json(serde_json::json!({ "http": {
+            "verify_peer": false,
+            "method": "POST",
+            "header": ["Content-type: application/x-www-form-urlencoded"],
+            "timeout": 10,
+        } }));
+        let Some(PhpMixed::Array(http)) = options.get_mut(B("http")) else {
+            unreachable!()
+        };
+        http.insert(
+            "content".into(),
+            PhpMixed::string(http_build_query_mixed(&query, "", "&")),
+        );
+        expect_full(
+            "https://example.org/security-advisories",
+            Some(options),
+            200,
+            json_file_encode(&str_kv(&[(BStr::new("advisories"), advisories)])),
+            vec![BString::default()],
+        )
+    };
+    let (http_downloader, http_guard) = get_http_downloader_mock(
+        vec![
+            expect_full(
+                "https://example.org/packages.json",
+                Some(config_from_json(
+                    serde_json::json!({ "http": { "verify_peer": false } }),
+                )),
+                200,
+                json_file_encode(&from_json(serde_json::json!({
+                    "metadata-url": "https://example.org/p2/%package%.json",
+                    "security-advisories": { "api-url": "https://example.org/security-advisories" },
+                }))),
+                vec![BString::default()],
+            ),
+            api_request(
+                &[BStr::new("foo/bar"), BStr::new("nope/missing")],
+                str_kv(&[(
+                    BStr::new("foo/bar"),
+                    PhpMixed::List(vec![foo_advisory.clone()]),
+                )]),
+            ),
+            // foo/bar was requested by the caller and served from the cache, so returning it must not warn
+            api_request(
+                &[BStr::new("baz/qux")],
+                str_kv(&[
+                    (BStr::new("baz/qux"), PhpMixed::List(vec![baz_advisory])),
+                    (BStr::new("foo/bar"), PhpMixed::List(vec![foo_advisory])),
+                ]),
+            ),
+        ],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let io = std::rc::Rc::new(BufferIO::new("", output_interface::VERBOSITY_NORMAL, None).unwrap());
+    let repository = ComposerRepository::new(
+        config_from_json(serde_json::json!({
+            "url": "https://example.org/packages.json",
+            "options": { "http": { "verify_peer": false } },
+        })),
+        io.clone(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    let match_all = |names: &[&BStr]| -> IndexMap<BString, AnyConstraint> {
+        names
+            .iter()
+            .map(|name| (BString::from(*name), MatchAllConstraint::new(None).into()))
+            .collect()
+    };
+
+    let first = repository
+        .get_security_advisories(
+            match_all(&[BStr::new("foo/bar"), BStr::new("nope/missing")]),
+            false,
+        )
+        .unwrap();
+    assert_eq!(vec!["foo/bar"], first.names_found);
+    assert_eq!(
+        foo_advisory_id,
+        first.advisories[B("foo/bar")][0].advisory_id()
+    );
+
+    // different casing still hits the cache
+    let second = repository
+        .get_security_advisories(
+            IndexMap::from([(
+                "Foo/Bar".into(),
+                SimpleConstraint::new("==", "0.9.0.0", None).into(),
+            )]),
+            false,
+        )
+        .unwrap();
+    assert_eq!(vec!["foo/bar"], second.names_found);
+    assert!(second.advisories.is_empty());
+
+    let third = repository
+        .get_security_advisories(
+            match_all(&[
+                BStr::new("foo/bar"),
+                BStr::new("nope/missing"),
+                BStr::new("baz/qux"),
+            ]),
+            false,
+        )
+        .unwrap();
+    assert_eq!(vec!["foo/bar", "baz/qux"], third.names_found);
+    assert_eq!(
+        foo_advisory_id,
+        third.advisories[B("foo/bar")][0].advisory_id()
+    );
+    assert_eq!(
+        baz_advisory_id,
+        third.advisories[B("baz/qux")][0].advisory_id()
+    );
+
+    assert!(!io.get_output().contains_str("not requested"));
+    // asserts that every expected request was made
+    drop(http_guard);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/Problem.php sha1:a2d0592ce1369291965a7381b9eb1c49056758e7
+//! ref: composer/src/Composer/DependencyResolver/Problem.php sha1:619a6cb79902ad0fdf4985586ef54549e0b282d7
 
 use crate::advisory::AnySecurityAdvisory;
 use crate::dependency_resolver::{PolicyRemovalReason, Pool, Request, Rule, rule};
@@ -1550,22 +1550,28 @@ impl Problem {
             }
         }
 
-        let mut complete_advisories: IndexMap<BString, std::rc::Rc<AnySecurityAdvisory>> =
-            IndexMap::new();
+        let mut packages = Vec::new();
         for (name, constraints) in versions_by_name {
-            let packages = repository_set.find_packages(
+            packages.extend(repository_set.find_packages(
                 name.as_bstr(),
                 Some(MultiConstraint::create(constraints, false, None)?),
                 0,
-            )?;
-            for advisories in repository_set
-                .get_matching_security_advisories(packages, false, true)?
-                .advisories
-                .into_values()
-            {
-                for advisory in advisories {
-                    complete_advisories.insert(advisory.advisory_id().to_owned(), advisory);
-                }
+            )?);
+        }
+
+        if packages.is_empty() {
+            return Ok(removals);
+        }
+
+        let mut complete_advisories: IndexMap<BString, std::rc::Rc<AnySecurityAdvisory>> =
+            IndexMap::new();
+        for advisories in repository_set
+            .get_matching_security_advisories(packages, false, true)?
+            .advisories
+            .into_values()
+        {
+            for advisory in advisories {
+                complete_advisories.insert(advisory.advisory_id().to_owned(), advisory);
             }
         }
 
