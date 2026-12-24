@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Factory.php sha1:8ee64a5d7df075d7332cac602337102487e85e30
+//! ref: composer/src/Composer/Factory.php sha1:8ef46ae092b48f30b2a78778eb6d009c93525867
 //! ref: composer/tests/Composer/Test/Mock/FactoryMock.php sha1:2672ff591abdd569b7eae115afd9cd3da29a4948
 
 use crate::autoload::AutoloadGenerator;
@@ -33,14 +33,15 @@ use crate::repository::{
 };
 use crate::util::r#loop::Loop;
 use crate::util::{Filesystem, HttpDownloader, Platform, ProcessExecutor, StreamContextOptions};
-use bstr::{B, BStr, BString};
+use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, InvalidArgumentException, PATHINFO_EXTENSION, PHP_EOL, PHP_OS, PHP_SERVER,
     PhpMixed, RuntimeException, ToPhpString, UnexpectedValueException, bformat, boolval, dirname,
     empty, error_message, extension_loaded, file_exists, file_get_contents, file_put_contents,
     implode, is_dir, is_file, json_decode_assoc, json_decode_obj, mkdir, path_from_bytes,
-    path_to_bytes, pathinfo, realpath, rename, rtrim_chars, strpos, strtr, substr, trim_chars,
+    path_to_bytes, pathinfo, realpath, rename, rtrim_chars, strpos, strtr, substr, to_array,
+    trim_chars,
 };
 use shirabe_symfony_console::{
     formatter::{OutputFormatter, OutputFormatterStyle, OutputFormatterStyleInterface},
@@ -77,6 +78,21 @@ pub struct Factory {
 }
 
 impl Factory {
+    const AUTH_CONFIG_KEYS: &'static [&'static [u8]] = &[
+        b"bitbucket-oauth",
+        b"github-oauth",
+        b"gitlab-oauth",
+        b"gitlab-token",
+        b"http-basic",
+        b"bearer",
+        b"custom-headers",
+        b"client-certificate",
+        b"forgejo-token",
+        b"github-domains",
+        b"gitlab-domains",
+        b"forgejo-domains",
+    ];
+
     fn get_home_dir() -> anyhow::Result<BString> {
         let home = Platform::get_env("COMPOSER_HOME");
         if let Some(h) = home
@@ -479,6 +495,22 @@ impl Factory {
                 .map(std::path::PathBuf::into_os_string)
                 == realpath(path_from_bytes(&dirname(&local_config_source)))
                     .map(std::path::PathBuf::into_os_string);
+        if let Some(local_config) = local_config_data
+            .get_mut(B("config"))
+            .and_then(PhpMixed::as_array_mut)
+            && local_config.get(B("home")).is_some_and(|v| !v.is_null())
+        {
+            // the home dir decides which global plugins get loaded, so it must not come from the project
+            io.write_error(bformat!(
+                "<warning>Ignoring the \"home\" config set in {}, use the COMPOSER_HOME env var to change it.</warning>",
+                if local_config_source == Config::SOURCE_UNKNOWN {
+                    BStr::new("the root package")
+                } else {
+                    local_config_source.as_bstr()
+                }
+            ));
+            local_config.shift_remove(B("home"));
+        }
         config.merge(&local_config_data, &local_config_source);
 
         if let Some(ref composer_file_path) = composer_file {
@@ -517,9 +549,13 @@ impl Factory {
                     JsonFile::AUTH_SCHEMA,
                     None,
                 )?;
-                let auth_read = local_auth_file.read()?;
+                let auth_read = Self::filter_auth_config(
+                    to_array(local_auth_file.read()?),
+                    path_to_bytes(local_auth_file.get_path()).as_bstr(),
+                    Some(&*io),
+                );
                 let mut wrapped: IndexMap<BString, PhpMixed> = IndexMap::new();
-                wrapped.insert("config".into(), auth_read);
+                wrapped.insert("config".into(), PhpMixed::Array(auth_read));
                 config.merge(&wrapped, path_to_bytes(local_auth_file.get_path()));
                 config.set_local_auth_config_source(std::rc::Rc::new(JsonConfigSource::new(
                     std::rc::Rc::new(local_auth_file),
@@ -1423,7 +1459,7 @@ impl Factory {
             io_ref.write_error_with_verbosity("Loading auth config from COMPOSER_AUTH", DEBUG);
         }
         Self::validate_json_schema(
-            io,
+            io.clone(),
             ValidateJsonInput::Data(auth_data),
             JsonFile::AUTH_SCHEMA,
             Some(BStr::new("COMPOSER_AUTH")),
@@ -1431,10 +1467,36 @@ impl Factory {
         let auth_data_assoc = json_decode_assoc(&composer_auth_env_str)?;
         if !matches!(auth_data_assoc, PhpMixed::Null) {
             let mut wrapped: IndexMap<BString, PhpMixed> = IndexMap::new();
-            wrapped.insert("config".into(), auth_data_assoc);
+            wrapped.insert(
+                "config".into(),
+                PhpMixed::Array(Self::filter_auth_config(
+                    to_array(auth_data_assoc),
+                    BStr::new("COMPOSER_AUTH"),
+                    io.as_deref(),
+                )),
+            );
             config.merge(&wrapped, "COMPOSER_AUTH");
         }
         Ok(())
+    }
+
+    /// Drops any non-auth settings, as auth sources are often not reviewed like composer.json is
+    fn filter_auth_config(
+        mut auth_data: IndexMap<BString, PhpMixed>,
+        source: &BStr,
+        io: Option<&dyn IOInterface>,
+    ) -> IndexMap<BString, PhpMixed> {
+        auth_data.retain(|key, _| {
+            let is_auth_config = Self::AUTH_CONFIG_KEYS.contains(&key.as_slice());
+            if !is_auth_config && let Some(io) = io {
+                io.write_error(bformat!(
+                    "<warning>Ignoring the \"{key}\" config set in {source}, only authentication settings can be set there.</warning>"
+                ));
+            }
+            is_auth_config
+        });
+
+        auth_data
     }
 
     fn use_xdg() -> bool {
