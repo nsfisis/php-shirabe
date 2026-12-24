@@ -19,9 +19,9 @@ use shirabe_php_shim::{PhpProp, bformat, php_regex, php_str, preg_is_match};
 /// The Composer version this port tracks. Kept as-is so `Composer::VERSION`, the `composer`
 /// platform package and the HTTP User-Agent keep reporting a value plugins and servers can
 /// interpret. What Shirabe calls itself is `SHIRABE_VERSION`.
-pub const VERSION: &BStr = php_str(b"2.10.1");
+pub const VERSION: &BStr = php_str(b"2.10.2");
 pub const BRANCH_ALIAS_VERSION: &BStr = php_str(b"");
-pub const RELEASE_DATE: &BStr = php_str(b"2026-06-04 10:25:59");
+pub const RELEASE_DATE: &BStr = php_str(b"2026-07-01 11:24:45");
 pub const SOURCE_VERSION: &BStr = php_str(b"");
 pub const RUNTIME_API_VERSION: &BStr = php_str(b"2.2.2");
 
