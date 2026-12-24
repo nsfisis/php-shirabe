@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/AuthHelper.php sha1:e2bdda2d76334de27c0a2224b6f4899e9f55e3e9
+//! ref: composer/src/Composer/Util/AuthHelper.php sha1:6bec88e39aa91fed4f24c2505dec67d490dfd552
 
 use crate::config::Config;
 use crate::downloader::TransportException;
@@ -113,6 +113,16 @@ impl AuthHelper {
             PhpMixed::string(origin),
             &self.config.get_list("github-domains")?,
         ) {
+            // if two or more requests are started together for the same GitHub origin, the first one
+            // will prompt for and store a token; the others should retry with that token before
+            // prompting again, so the user is not asked for the same token multiple times
+            // see https://github.com/composer/composer/issues/12905
+            if self.io.has_authentication(origin) && retry_count == 0 {
+                return Ok(PromptAuthResult {
+                    retry: true,
+                    store_auth: StoreAuth::Bool(false),
+                });
+            }
             let mut git_hub_util = GitHub::new(self.io.clone(), self.config.clone(), None, None)?;
             let mut message = BString::from("\n");
 

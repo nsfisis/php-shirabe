@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:103795479102b5105f55f8e813a2aeb5bc4e67b8
+//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:de38c35cb3786afc0c680bb539a148adf783fb2f
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_mock::{Expectation, IOMock, IOMockGuard, get_io_mock};
@@ -909,6 +909,50 @@ fn test_find_auth_origin() {
         let auth_origin = AuthHelper::find_auth_origin(&io, origin_to_pass);
         assert_eq!(expected_result.map(BStr::to_owned), auth_origin);
     }
+}
+
+#[test]
+fn test_prompt_auth_if_needed_multiple_github_downloads() {
+    use crate::io_stub::IOStub;
+
+    let origin = BStr::new("github.com");
+
+    let config = ConfigStubBuilder::new()
+        .with(
+            "github-domains",
+            PhpMixed::List(vec![PhpMixed::string(BString::from("github.com"))]),
+        )
+        .with("gitlab-domains", PhpMixed::List(vec![]))
+        .build_shared();
+
+    // a parallel request already obtained and stored the token
+    let io = std::rc::Rc::new(IOStub::new().with_has_authentication(true));
+    let mut auth_helper = AuthHelper::new(io.clone() as std::rc::Rc<dyn IOInterface>, config);
+
+    let result = auth_helper
+        .prompt_auth_if_needed(
+            BStr::new("https://api.github.com/repos/symfony/process/zipball/abc"),
+            origin,
+            403,
+            Some(BStr::new("HTTP/2 403 ")),
+            vec![],
+            0, // retry_count == 0 → sibling should silently retry
+            None,
+        )
+        .unwrap();
+
+    // therefore no interactive prompt must happen
+    assert!(io.ask_calls().is_empty());
+    assert!(io.ask_and_hide_answer_calls().is_empty());
+    assert!(io.set_authentication_calls().is_empty());
+    assert!(
+        io.has_authentication_calls()
+            .iter()
+            .all(|call| call == origin)
+    );
+
+    assert!(result.retry);
+    assert_eq!(StoreAuth::Bool(false), result.store_auth);
 }
 
 fn find_auth_origin_provider() -> Vec<(
