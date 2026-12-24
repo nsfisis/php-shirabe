@@ -22,5 +22,6 @@ mod fossil_downloader_test;
 mod git_downloader_test;
 mod hg_downloader_test;
 mod perforce_downloader_test;
+mod svn_downloader_test;
 mod xz_downloader_test;
 mod zip_downloader_test;

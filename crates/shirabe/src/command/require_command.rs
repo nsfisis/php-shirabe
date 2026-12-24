@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/RequireCommand.php sha1:c4df619a4312c691921e8e0329219a8862effc66
+//! ref: composer/src/Composer/Command/RequireCommand.php sha1:0676f8ab0929d3d1cc02764ff3c6e85f1c32b6dd
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -31,7 +31,7 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     PhpMixed, RuntimeException, array_fill_keys, array_intersect, array_keys, array_merge,
     array_unique, bformat, empty, file_exists, file_get_contents, file_put_contents, filesize,
-    impl_php_class, implode, is_writable, strtolower, unlink,
+    impl_php_class, implode, is_writable, path_from_bytes, strtolower, unlink,
 };
 use shirabe_symfony_console::command::Command;
 use shirabe_symfony_console::input::{InputInterface, InputInterfaceByName, InputValue};
@@ -527,6 +527,9 @@ impl RequireCommand {
                         }
                         lock_data
                     })),
+                    Some(path_from_bytes(
+                        &composer.get_config().get_path("vendor-dir")?,
+                    )),
                 )?;
             }
         }

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/BumpCommand.php sha1:33027192b7980d8495f25a232a10111fc6ac039c
+//! ref: composer/src/Composer/Command/BumpCommand.php sha1:85847893c8bc3b5a0f99b7a42ecb2c8862bf8931
 
 use crate::command::{
     BaseCommand, BaseCommandData, CompletionTrait, base_command_complete, base_command_initialize,
@@ -16,7 +16,8 @@ use crate::util::Filesystem;
 use bstr::{B, BStr, BString};
 use shirabe_php_shim::{
     PhpMixed, RuntimeException, ToPhpString, bformat, file_get_contents, file_put_contents,
-    impl_php_class, is_writable, php_regex, preg_is_match, preg_replace, strtolower,
+    impl_php_class, is_writable, path_from_bytes, php_regex, preg_is_match, preg_replace,
+    strtolower,
 };
 use shirabe_symfony_console::command::Command;
 use shirabe_symfony_console::input::{InputInterface, InputInterfaceByName};
@@ -231,7 +232,13 @@ impl BumpCommand {
             && composer.get_config().get_bool("lock")
             && change_count > 0
         {
-            composer.get_locker().update_hash(&composer_json, None)?;
+            composer.get_locker().update_hash(
+                &composer_json,
+                None,
+                Some(path_from_bytes(
+                    &composer.get_config().get_path("vendor-dir")?,
+                )),
+            )?;
         }
 
         if dry_run && change_count > 0 {

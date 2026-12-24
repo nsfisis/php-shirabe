@@ -1,21 +1,23 @@
-//! ref: composer/tests/Composer/Test/Package/LockerTest.php sha1:b8b00c0bd5131700b9d3f168655ccef70eea72be
+//! ref: composer/tests/Composer/Test/Package/LockerTest.php sha1:c5b43fbbae5d7c92777c3e3b206b5e3185465721
 
 use crate::config_stub::ConfigStubBuilder;
-use crate::test_case::installation_manager;
+use crate::process_executor_mock::get_process_executor_mock;
+use crate::test_case::{get_package, installation_manager};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
+use shirabe::installer::InstallerInterface;
 use shirabe::io::{BufferIO, IOInterface, NullIO};
 use shirabe::json::{JsonEncodeOptions, JsonFile};
 use shirabe::package::{CompletePackageHandle, Locker, PackageHandle, PackageInterfaceHandle};
 use shirabe::plugin::plugin_interface;
 use shirabe::repository::{
-    ComposerRepository, FilterRepository, FindPackageConstraint, RepositoryInterfaceHandle,
-    RepositoryManager,
+    ComposerRepository, FilterRepository, FindPackageConstraint,
+    InstalledRepositoryInterfaceHandle, RepositoryInterfaceHandle, RepositoryManager,
 };
-use shirabe::util::{HttpDownloader, ProcessExecutor};
+use shirabe::util::{HttpDownloader, MockHandler, ProcessExecutor};
 use shirabe_php_shim::{
-    Catch as _, LogicException, PhpMixed, ToPhpString, bformat, date_create, hash,
-    json_decode_assoc, path_to_bytes, trim, utf8_text,
+    Catch as _, LogicException, PhpMixed, ToPhpString, bformat, date_create, filemtime, hash,
+    json_decode_assoc, path_to_bytes, time, touch_with_mtime, trim, utf8_text,
 };
 use shirabe_symfony_console::output::VERBOSITY_NORMAL;
 
@@ -341,6 +343,76 @@ fn test_content_hash_includes_policy_config() {
     assert_eq!(base, with_other_config);
 }
 
+#[test]
+fn test_update_hash_keeps_the_new_lock_mtime_and_touches_an_up_to_date_vendor_dir() {
+    let (locker, dir, composer_json) = set_up_hash_update(time() - 30, time() - 20);
+    let lock_path = dir.path().join("composer.lock");
+    let vendor_dir = dir.path().join("vendor");
+
+    locker
+        .update_hash(
+            &JsonFile::new(dir.path().join("composer.json"), None, None).unwrap(),
+            None,
+            Some(&vendor_dir),
+        )
+        .unwrap();
+
+    let lock = JsonFile::parse_json(Some(&std::fs::read(&lock_path).unwrap()), None).unwrap();
+    assert_eq!(
+        Some(Locker::get_content_hash(&composer_json).unwrap().as_bstr()),
+        lock.as_array().unwrap()[B("content-hash")].as_string()
+    );
+    assert!(filemtime(&lock_path).unwrap() > time() - 20);
+    assert!(filemtime(&vendor_dir).unwrap() >= filemtime(&lock_path).unwrap());
+}
+
+#[test]
+fn test_update_hash_leaves_an_outdated_vendor_dir_alone() {
+    let vendor_mtime = time() - 30;
+    let (locker, dir, _composer_json) = set_up_hash_update(time() - 20, vendor_mtime);
+    let vendor_dir = dir.path().join("vendor");
+
+    locker
+        .update_hash(
+            &JsonFile::new(dir.path().join("composer.json"), None, None).unwrap(),
+            None,
+            Some(&vendor_dir),
+        )
+        .unwrap();
+
+    assert_eq!(Some(vendor_mtime), filemtime(&vendor_dir));
+}
+
+/// Returns the locker, the directory with its files and the new composer.json contents
+fn set_up_hash_update(lock_mtime: i64, vendor_mtime: i64) -> (Locker, tempfile::TempDir, BString) {
+    let composer_json = bformat!(
+        "{}\n",
+        JsonFile::encode(&PhpMixed::Array(from_json(
+            serde_json::json!({"require": {"acme/foo": "^2.0"}})
+        )))
+        .unwrap()
+    );
+    let lock = JsonFile::encode(&PhpMixed::Array(from_json(serde_json::json!({
+        "content-hash": "stale",
+        "packages": [],
+        "packages-dev": [],
+        "stability-flags": {},
+        "platform": {},
+        "platform-dev": {},
+    }))))
+    .unwrap();
+    let (locker, dir, _io) = make_locker(composer_json.as_bstr(), Some(lock.as_bstr()));
+    std::fs::write(dir.path().join("composer.json"), &composer_json).unwrap();
+    std::fs::create_dir(dir.path().join("vendor")).unwrap();
+    assert!(touch_with_mtime(
+        dir.path().join("composer.lock"),
+        lock_mtime
+    ));
+    assert!(touch_with_mtime(dir.path().join("vendor"), vendor_mtime));
+
+    (locker, dir, composer_json)
+}
+
 fn from_json(json: serde_json::Value) -> IndexMap<BString, PhpMixed> {
     match json_decode_assoc(serde_json::to_vec(&json).unwrap()).unwrap() {
         PhpMixed::Array(array) => array,
@@ -455,6 +527,130 @@ fn test_set_lock_data_writes_published_time_after_time() {
         Some(BStr::new("2026-01-02T00:00:00+00:00")),
         package[B("published-time")].as_string()
     );
+}
+
+/// Stands in for the InstallationManager mock whose getInstallPath() returns a fixed path.
+#[derive(Debug)]
+struct FixedPathInstaller(std::path::PathBuf);
+
+#[async_trait::async_trait(?Send)]
+impl InstallerInterface for FixedPathInstaller {
+    fn supports(&self, _package_type: &BStr) -> anyhow::Result<bool> {
+        Ok(true)
+    }
+
+    fn is_installed(
+        &self,
+        _repo: &InstalledRepositoryInterfaceHandle,
+        _package: PackageInterfaceHandle,
+    ) -> anyhow::Result<bool> {
+        unreachable!()
+    }
+
+    async fn download(
+        &self,
+        _package: PackageInterfaceHandle,
+        _prev_package: Option<PackageInterfaceHandle>,
+    ) -> anyhow::Result<Option<PhpMixed>> {
+        unreachable!()
+    }
+
+    async fn prepare(
+        &self,
+        _type: &BStr,
+        _package: PackageInterfaceHandle,
+        _prev_package: Option<PackageInterfaceHandle>,
+    ) -> anyhow::Result<Option<PhpMixed>> {
+        unreachable!()
+    }
+
+    async fn install(
+        &self,
+        _repo: &InstalledRepositoryInterfaceHandle,
+        _package: PackageInterfaceHandle,
+    ) -> anyhow::Result<Option<PhpMixed>> {
+        unreachable!()
+    }
+
+    async fn update(
+        &self,
+        _repo: &InstalledRepositoryInterfaceHandle,
+        _initial: PackageInterfaceHandle,
+        _target: PackageInterfaceHandle,
+    ) -> anyhow::Result<Option<PhpMixed>> {
+        unreachable!()
+    }
+
+    async fn uninstall(
+        &self,
+        _repo: &InstalledRepositoryInterfaceHandle,
+        _package: PackageInterfaceHandle,
+    ) -> anyhow::Result<Option<PhpMixed>> {
+        unreachable!()
+    }
+
+    async fn cleanup(
+        &self,
+        _type: &BStr,
+        _package: PackageInterfaceHandle,
+        _prev_package: Option<PackageInterfaceHandle>,
+    ) -> anyhow::Result<Option<PhpMixed>> {
+        unreachable!()
+    }
+
+    fn get_install_path(
+        &self,
+        _package: PackageInterfaceHandle,
+    ) -> anyhow::Result<Option<std::path::PathBuf>> {
+        Ok(Some(self.0.clone()))
+    }
+}
+
+#[test]
+fn test_set_lock_data_does_not_look_up_time_for_reference_starting_with_dash() {
+    let temp_dir = tempfile::TempDir::new().unwrap();
+    let lock_path = temp_dir.path().join("composer.lock");
+    let io = null_io();
+    let installation_manager = installation_manager(&io);
+    installation_manager.add_installer(std::rc::Rc::new(FixedPathInstaller(
+        temp_dir.path().to_path_buf(),
+    )));
+    let (process, _guard) = get_process_executor_mock(vec![], true, MockHandler::default());
+    let locker = Locker::new(
+        io,
+        JsonFile::new(&lock_path, None, None).unwrap(),
+        installation_manager,
+        get_json_content(&[]).as_bstr(),
+        process,
+    );
+
+    let package = get_package("pkg1", "dev-main");
+    package.__set_source_type(Some("git".into()));
+    package.set_source_url(Some("https://example.com/vendor/package".into()));
+    package.set_source_reference(Some("--foo=bar".into()));
+    package.set_installation_source(Some("source".into()));
+
+    locker
+        .set_lock_data(
+            vec![package],
+            Some(vec![]),
+            IndexMap::new(),
+            IndexMap::new(),
+            vec![],
+            BStr::new("dev"),
+            IndexMap::new(),
+            false,
+            false,
+            IndexMap::new(),
+            true,
+        )
+        .unwrap();
+
+    let written = JsonFile::parse_json(Some(&std::fs::read(&lock_path).unwrap()), None).unwrap();
+    let package = &written.as_array().unwrap()[B("packages")]
+        .as_list()
+        .unwrap()[0];
+    assert!(!package.as_array().unwrap().contains_key(B("time")));
 }
 
 #[test]

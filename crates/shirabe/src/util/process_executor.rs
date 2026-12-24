@@ -62,7 +62,7 @@ pub struct ProcessExecutorMockState {
     pub log: Vec<BString>,
 }
 
-/// A single expected command (`array{cmd, return, stdout, stderr, callback}` in PHP).
+/// A single expected command (`array{cmd, return, stdout, stderr, callback, cwd}` in PHP).
 pub struct MockExpectation {
     pub cmd: CommandLine,
     pub r#return: i64,
@@ -70,6 +70,7 @@ pub struct MockExpectation {
     pub stderr: BString,
     /// Optional `callable` fired when the expectation is consumed. Rare in Composer's suite.
     pub callback: Option<Box<dyn FnMut()>>,
+    pub cwd: Option<std::path::PathBuf>,
 }
 
 impl std::fmt::Debug for MockExpectation {
@@ -80,6 +81,7 @@ impl std::fmt::Debug for MockExpectation {
             .field("stdout", &self.stdout)
             .field("stderr", &self.stderr)
             .field("callback", &self.callback.is_some())
+            .field("cwd", &self.cwd)
             .finish()
     }
 }
@@ -94,6 +96,7 @@ impl MockExpectation {
             stdout: BString::default(),
             stderr: BString::default(),
             callback: None,
+            cwd: None,
         }
     }
 }
@@ -447,10 +450,21 @@ impl ProcessExecutor {
     ) -> anyhow::Result<(BString, BString, i64, Option<Box<dyn FnMut()>>)> {
         mock.log.push(command_string);
 
+        let cwd = match cwd {
+            Some(cwd) => cwd.to_path_buf(),
+            None => Platform::get_cwd(false)?,
+        };
         let matched = mock
             .expectations
             .as_ref()
-            .map(|exps| !exps.is_empty() && exps[0].cmd == *command)
+            .map(|exps| {
+                !exps.is_empty()
+                    && exps[0].cmd == *command
+                    && exps[0]
+                        .cwd
+                        .as_ref()
+                        .is_none_or(|expected| path_to_bytes(expected) == path_to_bytes(&cwd))
+            })
             .unwrap_or(false);
 
         let (stdout, stderr, r#return);
@@ -472,8 +486,12 @@ impl ProcessExecutor {
                 .filter(|exps| !exps.is_empty())
                 .map(|exps| {
                     bformat!(
-                        "Expected {} at this point.",
-                        display_to_bytes(format_args!("{:?}", exps[0].cmd))
+                        "Expected {}{} at this point.",
+                        display_to_bytes(format_args!("{:?}", exps[0].cmd)),
+                        exps[0]
+                            .cwd
+                            .as_ref()
+                            .map_or_else(BString::default, |cwd| bformat!(" in \"{cwd}\""))
                     )
                 })
                 .unwrap_or_else(|| BString::from("Expected no more calls at this point."));
@@ -484,7 +502,7 @@ impl ProcessExecutor {
             // `GitDriver::supports`) treat a mismatch as an ordinary recoverable failure. Using
             // the same `RuntimeException` type here keeps `catch::<RuntimeException>()` checks
             // working the same way against a mismatch.
-            return Err(RuntimeException::new(bformat!("Received unexpected command {} in \"{}\"{PHP_EOL}{expected}{PHP_EOL}Received calls:{PHP_EOL}{received}", display_to_bytes(format_args!("{:?}", command)), cwd.unwrap_or(std::path::Path::new(""))))
+            return Err(RuntimeException::new(bformat!("Received unexpected command {} in \"{}\"{PHP_EOL}{expected}{PHP_EOL}Received calls:{PHP_EOL}{received}", display_to_bytes(format_args!("{:?}", command)), cwd))
             .into());
         }
 

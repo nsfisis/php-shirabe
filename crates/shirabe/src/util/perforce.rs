@@ -1,15 +1,15 @@
-//! ref: composer/src/Composer/Util/Perforce.php sha1:80ecdc0202e56182f47a2f6031c1e7535e48d090
+//! ref: composer/src/Composer/Util/Perforce.php sha1:9091964581a198212e354d9d35c960a9eba8e166
 
 use crate::exception::SecurityException;
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::util::{CommandLine, Filesystem, Platform, ProcessExecutor};
 use bstr::{B, BStr, BString, ByteSlice as _};
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use shirabe_php_shim::{
-    Exception, PHP_EOL, PhpMixed, PhpResource, bformat, chdir, date_local, explode, fclose, feof,
-    fgets, file_get_contents, fopen, fwrite, gethostname, json_decode_assoc, path_from_bytes,
-    php_regex, preg_is_match, preg_replace, str_replace_array, strcmp, strlen, strpos, strrpos,
-    substr, time, trim,
+    Exception, PHP_EOL, PhpMixed, PhpResource, RuntimeException, bformat, chdir, date_local,
+    explode, fclose, feof, fgets, file_get_contents, fopen, fwrite, gethostname, json_decode_assoc,
+    path_from_bytes, php_regex, preg_is_match, preg_match, preg_replace, preg_split,
+    str_replace_array, strcmp, strlen, strpos, strrpos, strtolower, strtr, substr, time, trim,
 };
 use shirabe_symfony_console::input::InputValue;
 use shirabe_symfony_process::{ExecutableFinder, Process};
@@ -411,6 +411,8 @@ impl Perforce {
     }
 
     pub fn sync_code_base(&mut self, source_reference: Option<&BStr>) -> anyhow::Result<()> {
+        self.assert_no_files_below_symlinks(source_reference)?;
+
         let prev_dir = Platform::get_cwd(false)?;
         chdir(&self.path);
         let mut p4_sync_command = self.generate_p4_command(vec!["sync".into(), "-f".into()], true);
@@ -419,6 +421,81 @@ impl Perforce {
         }
         self.execute_command(CommandLine::Args(p4_sync_command));
         chdir(&prev_dir);
+
+        Ok(())
+    }
+
+    /// Syncing a file below a path which is itself a symlink would write it wherever the link points to
+    fn assert_no_files_below_symlinks(
+        &mut self,
+        source_reference: Option<&BStr>,
+    ) -> anyhow::Result<()> {
+        let mut file_spec = bformat!("//{}/...", self.get_client());
+        if let Some(source_reference) = source_reference {
+            file_spec = bformat!("{file_spec}@{source_reference}");
+        }
+        let command = self.generate_p4_command(
+            vec![
+                "fstat".into(),
+                "-T".into(),
+                "clientFile,headType,headAction".into(),
+                file_spec,
+            ],
+            true,
+        );
+        if 0 != self.execute_command(CommandLine::Args(command)) {
+            return Err(RuntimeException::new(bformat!(
+                "Failed to list the files of the Perforce source {}: {}",
+                self.get_stream(),
+                self.process.get_error_output()
+            ))
+            .into());
+        }
+
+        let mut files: Vec<BString> = vec![];
+        let mut symlinks: IndexSet<BString> = IndexSet::new();
+        for record in preg_split(php_regex!(r"{\r?\n\s*\r?\n}"), &self.command_result) {
+            let Some(r#match) = preg_match(php_regex!(r"{^\.\.\. clientFile (.+?)\r?$}m"), &record)
+            else {
+                continue;
+            };
+            if preg_is_match(
+                php_regex!(r"{^\.\.\. headAction (?:move/)?(?:delete|purge|archive)\r?$}m"),
+                &record,
+            ) {
+                continue;
+            }
+            let file = r#match.get(1).unwrap_or_default();
+            let file = if self.windows_flag {
+                strtr(file, "\\", "/")
+            } else {
+                file.to_owned()
+            };
+            if preg_is_match(php_regex!(r"{^\.\.\. headType symlink}m"), &record) {
+                // compared case-insensitively as the target filesystem may be case-insensitive
+                symlinks.insert(strtolower(&file));
+            }
+            files.push(file);
+        }
+
+        if symlinks.is_empty() {
+            return Ok(());
+        }
+
+        for file in files {
+            let mut dir = strtolower(&file);
+            while let Some(pos) = strrpos(&dir, "/") {
+                dir.truncate(pos);
+                if symlinks.contains(&dir) {
+                    return Err(RuntimeException::new(bformat!(
+                        "The Perforce source {} contains the symbolic link \"{}\" as well as files below it (\"{file}\"), which is not supported.",
+                        self.get_stream(),
+                        file[..dir.len()].as_bstr()
+                    ))
+                    .into());
+                }
+            }
+        }
 
         Ok(())
     }

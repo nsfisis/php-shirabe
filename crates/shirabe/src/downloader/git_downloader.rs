@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/GitDownloader.php sha1:bb0cfc0a89c9ebdb269ee88834640b63a57d290b
+//! ref: composer/src/Composer/Downloader/GitDownloader.php sha1:aad0c7383256924a0a601ccccbb0cc78738480fe
 
 use crate::cache::Cache;
 use crate::config::{Config, DiscardChanges};
@@ -238,6 +238,17 @@ impl GitDownloader {
     }
 
     /// Updates the given path to the given commit ref
+    /// For testing only.
+    pub fn __update_to_commit(
+        &self,
+        package: PackageInterfaceHandle,
+        path: &std::path::Path,
+        reference: &BStr,
+        pretty_version: &BStr,
+    ) -> anyhow::Result<Option<BString>> {
+        self.update_to_commit(package, path, reference, pretty_version)
+    }
+
     fn update_to_commit(
         &self,
         package: PackageInterfaceHandle,
@@ -245,6 +256,8 @@ impl GitDownloader {
         reference: &BStr,
         pretty_version: &BStr,
     ) -> anyhow::Result<Option<BString>> {
+        self.assert_valid_reference(Some(reference))?;
+
         let path_key = path_to_bytes(path).as_bstr();
         let force: Vec<BString> = if self
             .has_discarded_changes
@@ -275,6 +288,13 @@ impl GitDownloader {
             "",
             pretty_version,
         );
+        // the branch name is derived from the version and is used as a command argument below
+        if branch.starts_with(b"-") {
+            return Err(RuntimeException::new(bformat!(
+                "Invalid branch name detected. Branch must not start with a -, given: {branch}"
+            ))
+            .into());
+        }
 
         // Closure equivalent: $execute = function(array $command) use (&$output, $path) { ... };
         // Inlined below at each call site.
@@ -779,6 +799,7 @@ impl VcsDownloader for GitDownloader {
                 io_interface::DEBUG,
             );
             let r#ref = package.get_source_reference().unwrap_or_default();
+            self.assert_valid_reference(Some(r#ref.as_bstr()))?;
             if self.git_util.borrow_mut().fetch_ref_or_sync_mirror(
                 url,
                 &cache_path,
@@ -816,6 +837,7 @@ impl VcsDownloader for GitDownloader {
             preg_replace(r"{[^a-z0-9.]}i", "-", Url::sanitize(url))
         );
         let r#ref = package.get_source_reference().unwrap_or_default();
+        self.assert_valid_reference(Some(r#ref.as_bstr()))?;
 
         let msg;
         let commands: Vec<Vec<BString>>;
@@ -964,6 +986,7 @@ impl VcsDownloader for GitDownloader {
             preg_replace(r"{[^a-z0-9.]}i", "-", Url::sanitize(url))
         );
         let r#ref = target.get_source_reference().unwrap_or_default();
+        self.assert_valid_reference(Some(r#ref.as_bstr()))?;
 
         let msg;
         let remote_url: BString;
@@ -1251,6 +1274,9 @@ impl VcsDownloader for GitDownloader {
         to_reference: &bstr::BStr,
         path: &std::path::Path,
     ) -> anyhow::Result<bstr::BString> {
+        self.assert_valid_reference(Some(from_reference))?;
+        self.assert_valid_reference(Some(to_reference))?;
+
         let path = self.normalize_path(path);
         let mut args: Vec<BString> = vec![
             "--format=%h - %an: %s".into(),

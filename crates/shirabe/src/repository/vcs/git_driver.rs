@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/GitDriver.php sha1:403aaedbfb82bfa66bddb19a436f4ca669a1620c
+//! ref: composer/src/Composer/Repository/Vcs/GitDriver.php sha1:efaee667840b34ca6c979e03a027d088f0788d62
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -84,7 +84,7 @@ impl GitDriver {
                 .into());
             }
 
-            if preg_is_match(php_regex!(r"{^ssh://[^@]+@[^:]+:[^0-9]+}"), &self.inner.url) {
+            if GitUtil::is_ssh_url_without_port(self.inner.url.as_bstr()) {
                 return Err(InvalidArgumentException::new(bformat!("The source URL {} is invalid, ssh URLs should have a port number after \":\".\nUse ssh://git@example.com:22/path or just git@example.com:path if you do not want to provide a password or custom port.", Url::sanitize(&self.inner.url)))
                 .into());
             }

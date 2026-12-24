@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/FossilDownloader.php sha1:cd0ff20f668492aa7d6dd6066497d64cda8cfaea
+//! ref: composer/src/Composer/Downloader/FossilDownloader.php sha1:f6704c4c29df5de57bb48e78a83f1d6d1521a717
 
 use crate::config::Config;
 use crate::downloader::{
@@ -8,7 +8,7 @@ use crate::downloader::{
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::package::PackageInterfaceHandle;
 use crate::util::{Filesystem, ProcessExecutor, Url};
-use bstr::{BStr, BString};
+use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     PhpMixed, RuntimeException, bformat, impl_php_class, implode, path_from_bytes, php_regex,
@@ -89,6 +89,8 @@ impl VcsDownloader for FossilDownloader {
         path: &std::path::Path,
         url: &bstr::BStr,
     ) -> anyhow::Result<Option<PhpMixed>> {
+        self.assert_valid_reference(package.get_source_reference().as_ref().map(|r| r.as_bstr()))?;
+
         self.inner.config.prohibit_url_by_config(
             url,
             Some(self.inner.io.clone()),
@@ -147,6 +149,8 @@ impl VcsDownloader for FossilDownloader {
         path: &std::path::Path,
         url: &bstr::BStr,
     ) -> anyhow::Result<Option<PhpMixed>> {
+        self.assert_valid_reference(target.get_source_reference().as_ref().map(|r| r.as_bstr()))?;
+
         self.inner.config.prohibit_url_by_config(
             url,
             Some(self.inner.io.clone()),
@@ -186,10 +190,13 @@ impl VcsDownloader for FossilDownloader {
 
     fn get_commit_logs(
         &self,
-        _from_reference: &bstr::BStr,
+        from_reference: &bstr::BStr,
         to_reference: &bstr::BStr,
         path: &std::path::Path,
     ) -> anyhow::Result<bstr::BString> {
+        self.assert_valid_reference(Some(from_reference))?;
+        self.assert_valid_reference(Some(to_reference))?;
+
         let mut output = BString::default();
         self.execute(
             vec![

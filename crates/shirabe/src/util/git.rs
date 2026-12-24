@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Git.php sha1:ab74d1ebac77da087e909e5e4aec726468019eb7
+//! ref: composer/src/Composer/Util/Git.php sha1:e6bfef0089f3e15cfe5217f2ad8eea7fb54e9abd
 
 use crate::config::Config;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
@@ -11,9 +11,9 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     AnyThrowable, CmpOp, InvalidArgumentException, PHP_EOL, PhpMixed, PregMatches,
     RuntimeException, ToPhpString, TypeError, array_map, bformat, boolval, clearstatcache,
-    error_message, explode, explode_with_limit, get_debug_type, implode, is_dir, path_to_bytes,
-    php_regex, preg_is_match, preg_match, preg_quote, preg_replace, rawurldecode, rawurlencode,
-    str_replace_array, strlen, strpos, substr, trim, version_compare,
+    error_message, explode, explode_with_limit, get_debug_type, implode, intval, is_dir,
+    path_to_bytes, php_regex, preg_is_match, preg_match, preg_quote, preg_replace, rawurldecode,
+    rawurlencode, str_replace_array, strlen, strpos, substr, trim, version_compare,
 };
 use shirabe_symfony_console::input::InputValue;
 
@@ -175,7 +175,7 @@ impl Git {
             status
         };
 
-        if preg_is_match(php_regex!(r"{^ssh://[^@]+@[^:]+:[^0-9]+}"), url) {
+        if Self::is_ssh_url_without_port(url) {
             return Err(InvalidArgumentException::new(bformat!("The source URL {} is invalid, ssh URLs should have a port number after \":\".\nUse ssh://git@example.com:22/path or just git@example.com:path if you do not want to provide a password or custom port.", Url::sanitize(url)))
             .into());
         }
@@ -1119,11 +1119,46 @@ impl Git {
         }
     }
 
+    /// Whether the ssh URL has a ":" after its host which is not followed by a port number
+    pub(crate) fn is_ssh_url_without_port(url: &BStr) -> bool {
+        // Regex pattern compatibility:
+        // PCRE `{^ssh://[^@/]+@(?:\[[^\]]*\]|[^\[:/]+):(?![0-9]+(?:/|$)|$)}` uses a negative
+        // lookahead, which the `regex` crate does not support. The host part matches in only one way,
+        // so what follows its ":" is captured and tested against the lookahead's pattern instead.
+        preg_match(
+            php_regex!(r"{^ssh://[^@/]+@(?:\[[^\]]*\]|[^\[:/]+):(.*)}s"),
+            url,
+        )
+        .is_some_and(|m| {
+            !preg_is_match(
+                php_regex!(r"{^(?:[0-9]+(?:/|$)|$)}"),
+                m.get(1).unwrap_or_default(),
+            )
+        })
+    }
+
+    /// Stops git from fetching objects missing in a partial clone from its promisor remote
+    ///
+    /// Returns the previous state to pass to `restore_lazy_fetch()` once done
+    pub fn disable_lazy_fetch() -> anyhow::Result<Option<BString>> {
+        let previous = Platform::get_env("GIT_NO_LAZY_FETCH");
+        Platform::put_env("GIT_NO_LAZY_FETCH", "1")?;
+
+        Ok(previous)
+    }
+
+    pub fn restore_lazy_fetch(previous: Option<BString>) -> anyhow::Result<()> {
+        match previous {
+            None => Platform::clear_env("GIT_NO_LAZY_FETCH"),
+            Some(previous) => Platform::put_env("GIT_NO_LAZY_FETCH", previous),
+        }
+    }
+
     pub fn clean_env(process: &std::rc::Rc<ProcessExecutor>) -> anyhow::Result<()> {
         // PHP: $process ?? new ProcessExecutor()
         let git_version = Self::get_version(process)?;
-        if let Some(v) = git_version {
-            if version_compare(&v, "2.3.0", CmpOp::Ge) {
+        if let Some(v) = &git_version {
+            if version_compare(v, "2.3.0", CmpOp::Ge) {
                 // added in git 2.3.0, prevents prompting the user for username/password
                 if Platform::get_env("GIT_TERMINAL_PROMPT").is_none_or(|v| v != "0") {
                     Platform::put_env("GIT_TERMINAL_PROMPT", "0")?;
@@ -1133,6 +1168,21 @@ impl Git {
                 if Platform::get_env("GIT_ASKPASS").is_none_or(|v| v != "echo") {
                     Platform::put_env("GIT_ASKPASS", "echo")?;
                 }
+            }
+        }
+
+        // added in git 2.31, makes sure no fsmonitor command configured in a repository is run
+        if git_version.is_some_and(|v| version_compare(&v, "2.31.0", CmpOp::Ge)) {
+            let count = Platform::get_env("GIT_CONFIG_COUNT")
+                .map_or(0, |count| intval(&PhpMixed::string(count)));
+            let configured = (0..count).any(|i| {
+                Platform::get_env(bformat!("GIT_CONFIG_KEY_{i}"))
+                    .is_some_and(|key| key == "core.fsmonitor")
+            });
+            if !configured {
+                Platform::put_env(bformat!("GIT_CONFIG_KEY_{count}"), "core.fsmonitor")?;
+                Platform::put_env(bformat!("GIT_CONFIG_VALUE_{count}"), "false")?;
+                Platform::put_env("GIT_CONFIG_COUNT", bformat!("{}", count + 1))?;
             }
         }
 

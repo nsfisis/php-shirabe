@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Downloader/HgDownloaderTest.php sha1:bdae19ace358bd18971b021f8d1e4834e452a769
+//! ref: composer/tests/Composer/Test/Downloader/HgDownloaderTest.php sha1:426fe6c89150447b2a9a58cae0143604b9908323
 
 use crate::async_runtime::run;
 use crate::io_stub::IOStub;
@@ -9,8 +9,8 @@ use shirabe::config::Config;
 use shirabe::downloader::{HgDownloader, VcsDownloader};
 use shirabe::io::IOInterface;
 use shirabe::package::{CompletePackageHandle, PackageInterfaceHandle};
-use shirabe::util::{Filesystem, FilesystemMock, ProcessExecutor};
-use shirabe_php_shim::{ToPhpString, error_message, path_from_bytes};
+use shirabe::util::{Filesystem, FilesystemMock, MockExpectation, ProcessExecutor};
+use shirabe_php_shim::{Catch as _, RuntimeException, ToPhpString, error_message, path_from_bytes};
 use shirabe_semver::VersionParser;
 
 fn set_up() -> tempfile::TempDir {
@@ -125,6 +125,54 @@ fn test_download() {
 }
 
 #[test]
+#[serial_test::serial]
+fn test_download_to_relative_path() {
+    let working_dir = set_up();
+    let _tear_down = TearDown::new(working_dir.path().to_path_buf());
+
+    let package = get_package(
+        Some(BStr::new("ref")),
+        Some(BStr::new("https://mercurial.dev/l3l0/composer")),
+    );
+
+    let fs = Filesystem::new(None);
+    fs.ensure_directory_exists(working_dir.path().join("modules/foo"))
+        .unwrap();
+    struct RestoreCwd(std::path::PathBuf);
+    impl Drop for RestoreCwd {
+        fn drop(&mut self) {
+            std::env::set_current_dir(&self.0).unwrap();
+        }
+    }
+    let _cwd = RestoreCwd(std::env::current_dir().unwrap());
+    std::env::set_current_dir(working_dir.path()).unwrap();
+
+    let (process, _guard) = get_process_executor_mock(
+        vec![
+            MockExpectation {
+                cwd: Some(working_dir.path().to_path_buf()),
+                ..cmd(vec![
+                    "hg",
+                    "clone",
+                    "--",
+                    "https://mercurial.dev/l3l0/composer",
+                    "modules/foo",
+                ])
+            },
+            MockExpectation {
+                cwd: Some(working_dir.path().join("modules").join("foo")),
+                ..cmd(vec!["hg", "up", "--", "ref"])
+            },
+        ],
+        true,
+        Default::default(),
+    );
+
+    let downloader = get_downloader_mock(None, None, process, None);
+    run(downloader.install(package, std::path::Path::new("modules/foo"))).unwrap();
+}
+
+#[test]
 fn test_updatefor_package_without_source_reference() {
     let working_dir = set_up();
     let _tear_down = TearDown::new(working_dir.path().to_path_buf());
@@ -221,6 +269,46 @@ fn test_update() {
             .await
             .unwrap();
     });
+}
+
+#[test]
+fn test_install_rejects_reference_starting_with_dash() {
+    let working_dir = set_up();
+    let _tear_down = TearDown::new(working_dir.path().to_path_buf());
+
+    let package = get_package(
+        Some(BStr::new("--foo=bar")),
+        Some(BStr::new("https://example.com/vendor/package")),
+    );
+
+    let (process, _guard) = get_process_executor_mock(vec![], true, Default::default());
+
+    let downloader = get_downloader_mock(None, None, process, None);
+    let e = run(downloader.install(package, &working_dir.path().join("path"))).unwrap_err();
+    assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
+    assert!(error_message(&e).contains_str(
+        "Invalid source reference detected. Reference must not start with a -, given: --foo=bar"
+    ));
+}
+
+#[test]
+fn test_get_commit_logs_rejects_reference_starting_with_dash() {
+    let working_dir = set_up();
+    let _tear_down = TearDown::new(working_dir.path().to_path_buf());
+
+    let (process, _guard) = get_process_executor_mock(vec![], true, Default::default());
+
+    let downloader = get_downloader_mock(None, None, process, None);
+
+    let e = downloader
+        .get_commit_logs(
+            BStr::new("abcdef"),
+            BStr::new("--foo=bar"),
+            working_dir.path(),
+        )
+        .unwrap_err();
+    assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
+    assert!(error_message(&e).contains_str("Reference must not start with a -"));
 }
 
 #[test]

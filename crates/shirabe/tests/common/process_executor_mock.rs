@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Mock/ProcessExecutorMock.php sha1:fd3bb92a020bed3c6639bc6c44f606b37689ae2d
+//! ref: composer/tests/Composer/Test/Mock/ProcessExecutorMock.php sha1:55df14435cd578575c0c5a8e08c20910e9343d21
 
 use shirabe::util::{CommandLine, MockExpectation, MockHandler, ProcessExecutor};
 
@@ -21,6 +21,7 @@ pub fn cmd_full(
         stdout: stdout.into(),
         stderr: stderr.into(),
         callback: None,
+        cwd: None,
     }
 }
 

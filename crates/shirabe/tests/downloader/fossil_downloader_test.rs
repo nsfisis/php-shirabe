@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Downloader/FossilDownloaderTest.php sha1:57e4459743317898a15af7032cd33cd14bf68406
+//! ref: composer/tests/Composer/Test/Downloader/FossilDownloaderTest.php sha1:caba98124e69c8f6601f2035602f05b444dab3a1
 
 use crate::async_runtime::run;
 use crate::config_stub::ConfigStubBuilder;
@@ -11,7 +11,9 @@ use shirabe::downloader::{FossilDownloader, VcsDownloader};
 use shirabe::io::IOInterface;
 use shirabe::package::{CompletePackageHandle, PackageInterfaceHandle};
 use shirabe::util::{Filesystem, FilesystemMock, ProcessExecutor};
-use shirabe_php_shim::{PhpMixed, ToPhpString, bformat, error_message, path_from_bytes};
+use shirabe_php_shim::{
+    Catch as _, PhpMixed, RuntimeException, ToPhpString, bformat, error_message, path_from_bytes,
+};
 use shirabe_semver::VersionParser;
 
 fn set_up() -> tempfile::TempDir {
@@ -233,6 +235,46 @@ fn test_update() {
             .await
             .unwrap();
     });
+}
+
+#[test]
+fn test_install_rejects_reference_starting_with_dash() {
+    let working_dir = set_up();
+    let _tear_down = TearDown::new(working_dir.path().to_path_buf());
+
+    let package = get_package(
+        Some(BStr::new("--foo=bar")),
+        Some(BStr::new("https://example.com/vendor/package")),
+    );
+
+    let (process, _guard) = get_process_executor_mock(vec![], true, Default::default());
+
+    let downloader = get_downloader_mock(None, None, process, None);
+    let e = run(downloader.install(package, &working_dir.path().join("path"))).unwrap_err();
+    assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
+    assert!(error_message(&e).contains_str(
+        "Invalid source reference detected. Reference must not start with a -, given: --foo=bar"
+    ));
+}
+
+#[test]
+fn test_get_commit_logs_rejects_reference_starting_with_dash() {
+    let working_dir = set_up();
+    let _tear_down = TearDown::new(working_dir.path().to_path_buf());
+
+    let (process, _guard) = get_process_executor_mock(vec![], true, Default::default());
+
+    let downloader = get_downloader_mock(None, None, process, None);
+
+    let e = downloader
+        .get_commit_logs(
+            BStr::new("abcdef"),
+            BStr::new("--foo=bar"),
+            working_dir.path(),
+        )
+        .unwrap_err();
+    assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
+    assert!(error_message(&e).contains_str("Reference must not start with a -"));
 }
 
 #[test]

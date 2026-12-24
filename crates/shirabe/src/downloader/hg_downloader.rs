@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/HgDownloader.php sha1:611d5a1ffccc48094eb25020f0a634c650265d85
+//! ref: composer/src/Composer/Downloader/HgDownloader.php sha1:bb6523ff8c0208c515d4e9eedd42aea0de036727
 
 use crate::config::Config;
 use crate::downloader::{
@@ -79,6 +79,8 @@ impl VcsDownloader for HgDownloader {
         path: &std::path::Path,
         url: &bstr::BStr,
     ) -> anyhow::Result<Option<PhpMixed>> {
+        self.assert_valid_reference(package.get_source_reference().as_ref().map(|r| r.as_bstr()))?;
+
         let hg_utils = HgUtils::new(
             self.inner.io.clone(),
             self.inner.config.clone(),
@@ -95,7 +97,7 @@ impl VcsDownloader for HgDownloader {
                 path_clone.clone(),
             ]
         };
-        hg_utils.run_command(clone_command, url.as_bytes().as_bstr(), Some(path))?;
+        hg_utils.run_command(clone_command, url.as_bytes().as_bstr(), None)?;
 
         let command: Vec<BString> = vec![
             "hg".into(),
@@ -135,6 +137,7 @@ impl VcsDownloader for HgDownloader {
         );
 
         let ref_ = target.get_source_reference().unwrap_or_default();
+        self.assert_valid_reference(Some(ref_.as_bstr()))?;
         self.inner.io.write_error(bformat!(
             " Updating to {}",
             target.get_source_reference().unwrap_or_default()
@@ -163,6 +166,9 @@ impl VcsDownloader for HgDownloader {
         to_reference: &bstr::BStr,
         path: &std::path::Path,
     ) -> anyhow::Result<bstr::BString> {
+        self.assert_valid_reference(Some(from_reference))?;
+        self.assert_valid_reference(Some(to_reference))?;
+
         let command: Vec<BString> = vec![
             "hg".into(),
             "log".into(),

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Version/VersionGuesser.php sha1:fa31581eef5544e44fb563b446e0e287dcbe5fd5
+//! ref: composer/src/Composer/Package/Version/VersionGuesser.php sha1:4e6b7ffa0495b0b1fea5d1f943f53ede72c32bbb
 //! ref: composer/tests/Composer/Test/Mock/VersionGuesserMock.php sha1:e62219ef0b07b17084594d73f1cb611e36b68b19
 
 use crate::config::Config;
@@ -12,9 +12,9 @@ use crate::util::{
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    PhpMixed, RuntimeException, array_map, bformat, empty, implode, is_string, json_encode,
-    path_to_bytes, php_regex, preg_is_match, preg_match, preg_quote, preg_replace, str_replace,
-    strlen, strnatcasecmp, strpos, substr, trim, usort,
+    PhpMixed, RuntimeException, array_map, bformat, empty, file_get_contents, implode, is_string,
+    json_encode, path_to_bytes, php_regex, preg_is_match, preg_match, preg_quote, preg_replace,
+    realpath, str_replace, strlen, strnatcasecmp, strpos, substr, trim, usort,
 };
 
 /// Seam over the parts of [`VersionGuesser`] that consumers depend on, so they can be exercised
@@ -202,6 +202,19 @@ impl VersionGuesser {
         path: &std::path::Path,
     ) -> anyhow::Result<VersionData> {
         GitUtil::clean_env(&self.process);
+
+        // guessing only reads local data, so a partial clone must not fetch missing objects from its promisor remote
+        let lazy_fetch = GitUtil::disable_lazy_fetch()?;
+        let result = self.do_guess_git_version(package_config, path);
+        GitUtil::restore_lazy_fetch(lazy_fetch)?;
+        result
+    }
+
+    fn do_guess_git_version(
+        &self,
+        package_config: &IndexMap<BString, PhpMixed>,
+        path: &std::path::Path,
+    ) -> anyhow::Result<VersionData> {
         let mut commit: Option<BString> = None;
         let mut version: Option<BString> = None;
         let mut pretty_version: Option<BString> = None;
@@ -355,43 +368,44 @@ impl VersionGuesser {
         package_config: &IndexMap<BString, PhpMixed>,
         path: &std::path::Path,
     ) -> anyhow::Result<Option<VersionData>> {
-        // try to fetch current version from hg branch
-        let mut output = BString::default();
-        if 0 == self
-            .process
-            .execute(&["hg", "branch"], &mut output, Some(path))?
-        {
-            let branch = trim(&output);
-            let version = self.version_parser.normalize_branch(&branch)?;
-            let is_feature_branch = strpos(&version, "dev-") == Some(0);
+        // read from the working copy directly to avoid running hg where no hg repository is present
+        let Some(branch) = self.read_hg_branch(path) else {
+            return Ok(None);
+        };
 
-            if VersionParser::DEFAULT_BRANCH_ALIAS == version {
-                return Ok(Some(VersionData {
-                    version: Some(version),
-                    commit: None,
-                    pretty_version: Some(bformat!("dev-{branch}")),
-                    feature_version: None,
-                    feature_pretty_version: None,
-                }));
-            }
+        let version = self.version_parser.normalize_branch(&branch)?;
+        let is_feature_branch = strpos(&version, "dev-") == Some(0);
 
-            if !is_feature_branch {
-                return Ok(Some(VersionData {
-                    version: Some(version.clone()),
-                    commit: None,
-                    pretty_version: Some(version),
-                    feature_version: None,
-                    feature_pretty_version: None,
-                }));
-            }
+        if VersionParser::DEFAULT_BRANCH_ALIAS == version {
+            return Ok(Some(VersionData {
+                version: Some(version),
+                commit: None,
+                pretty_version: Some(bformat!("dev-{branch}")),
+                feature_version: None,
+                feature_pretty_version: None,
+            }));
+        }
 
+        if !is_feature_branch {
+            return Ok(Some(VersionData {
+                version: Some(version.clone()),
+                commit: None,
+                pretty_version: Some(version),
+                feature_version: None,
+                feature_pretty_version: None,
+            }));
+        }
+
+        // the repository's own hgrc (hooks, extensions, ..) is not needed to list branches, supported by hg 5.7+
+        let skip_repo_config = Platform::get_env("HGRCSKIPREPO");
+        Platform::put_env("HGRCSKIPREPO", "1")?;
+        let result = (|| -> anyhow::Result<FeatureVersionResult> {
             // re-use the HgDriver to fetch branches (this properly includes bookmarks)
             let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
             repo_config.insert("url".into(), PhpMixed::string(path_to_bytes(path)));
             let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
-            let http_io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
             let http_downloader = std::rc::Rc::new(HttpDownloader::new(
-                http_io,
+                io.clone(),
                 self.config.clone(),
                 StreamContextOptions::new(),
                 false,
@@ -406,7 +420,7 @@ impl VersionGuesser {
             let branches: Vec<BString> = driver.get_branches()?.keys().cloned().collect();
 
             // try to find the best (nearest) version branch to assume this feature's version
-            let result = self.guess_feature_version(
+            self.guess_feature_version(
                 package_config,
                 Some(version.clone()),
                 branches,
@@ -419,21 +433,47 @@ impl VersionGuesser {
                     "\"{node}\\n\"".into(),
                 ],
                 path,
-            )?;
-            let commit = Some(BString::default());
-            let feature_version = Some(version.clone());
-            let feature_pretty_version = Some(version);
-
-            return Ok(Some(VersionData {
-                version: result.version,
-                commit,
-                pretty_version: result.pretty_version,
-                feature_version,
-                feature_pretty_version,
-            }));
+            )
+        })();
+        match skip_repo_config {
+            None => Platform::clear_env("HGRCSKIPREPO")?,
+            Some(skip_repo_config) => Platform::put_env("HGRCSKIPREPO", skip_repo_config)?,
         }
+        let result = result?;
 
-        Ok(None)
+        Ok(Some(VersionData {
+            version: result.version,
+            commit: Some(BString::default()),
+            pretty_version: result.pretty_version,
+            feature_version: Some(version.clone()),
+            feature_pretty_version: Some(version),
+        }))
+    }
+
+    /// Returns the current branch name or None if path is not within an hg working copy
+    fn read_hg_branch(&self, path: &std::path::Path) -> Option<BString> {
+        let mut dir = realpath(path)?;
+        loop {
+            if dir.join(".hg").is_dir() {
+                // the file only exists once a branch was set explicitly
+                let branch_file = dir.join(".hg/branch");
+                let branch = if branch_file.is_file() {
+                    trim(file_get_contents(&branch_file).unwrap_or_default())
+                } else {
+                    BString::default()
+                };
+
+                return Some(if branch.is_empty() {
+                    "default".into()
+                } else {
+                    branch
+                });
+            }
+
+            if !dir.pop() {
+                return None;
+            }
+        }
     }
 
     fn guess_feature_version(
@@ -512,6 +552,11 @@ impl VersionGuesser {
                     if candidate == &branch
                         || self.is_feature_branch(package_config, Some(candidate_version.as_bstr()))
                     {
+                        continue;
+                    }
+
+                    // a branch name starting with a dash could be parsed as an option by the command
+                    if candidate.starts_with(b"-") {
                         continue;
                     }
 
