@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/SuggestsCommand.php sha1:37f0ae467e5cc5dea9675f6d7a18462083f9710e
+//! ref: composer/src/Composer/Command/SuggestsCommand.php sha1:0467b754e2880599cf5ff730b2690a2cc37cf8a1
 
 use crate::command::{
     BaseCommand, BaseCommandData, CompletionTrait, base_command_complete, base_command_initialize,
@@ -7,14 +7,15 @@ use crate::composer::composer_full;
 use crate::console::input::{InputArgument, InputOption};
 use crate::delegate_base_command_trait_impls_to_inner;
 use crate::installer::SuggestedPackagesReporter;
+use crate::io::IOInterfaceWrite as _;
 use crate::package::{BasePackageHandle, PackageInterfaceHandle, RootPackageInterfaceHandle};
 use crate::repository::{
     InstalledRepository, PlatformRepository, RepositoryInterface, RepositoryInterfaceHandle,
     RootPackageRepository,
 };
-use bstr::BString;
+use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{PhpMixed, impl_php_class, in_array_loose};
+use shirabe_php_shim::{PhpMixed, bformat, impl_php_class, implode, strtolower};
 use shirabe_symfony_console::command::Command;
 use shirabe_symfony_console::input::{InputInterface, InputInterfaceByName};
 use shirabe_symfony_console::output::OutputInterface;
@@ -156,20 +157,74 @@ impl Command for SuggestsCommand {
         }
 
         let installed_repo = InstalledRepository::new(installed_repos);
-        let mut reporter = SuggestedPackagesReporter::new(self.get_io().clone());
-
-        let filter = input.borrow().get_argument("packages")?;
-        let filter_values: Vec<PhpMixed> = filter
+        let filter: Vec<BString> = input
+            .borrow()
+            .get_argument("packages")?
             .as_array()
             .unwrap_or_default()
-            .iter()
-            .map(|value| PhpMixed::string(value.clone()))
-            .collect();
+            .to_vec();
+        let normalized_filter: Vec<BString> = filter.iter().map(strtolower).collect();
+        let no_dev = input
+            .borrow()
+            .get_option("no-dev")?
+            .as_bool()
+            .unwrap_or(false);
+        let validation_repo = if composer.get_locker().is_locked() && no_dev {
+            Some(InstalledRepository::new(vec![
+                composer.get_locker().get_locked_repository(true)?.into(),
+            ]))
+        } else {
+            None
+        };
+        let validation_repo = validation_repo.as_ref().unwrap_or(&installed_repo);
+
+        let mut missing_packages: Vec<&BString> = vec![];
+        let mut excluded_packages: Vec<&BString> = vec![];
+        for (index, package) in normalized_filter.iter().enumerate() {
+            let package = BStr::new(package);
+            if !RepositoryInterface::find_packages(&installed_repo, package, None)?.is_empty() {
+                continue;
+            }
+
+            if !RepositoryInterface::find_packages(validation_repo, package, None)?.is_empty() {
+                excluded_packages.push(&filter[index]);
+            } else {
+                missing_packages.push(&filter[index]);
+            }
+        }
+
+        let mut errors: Vec<BString> = vec![];
+        match missing_packages.as_slice() {
+            [] => {}
+            [package] => errors.push(bformat!("Package \"{package}\" is not installed.")),
+            packages => errors.push(bformat!(
+                "Packages \"{}\" are not installed.",
+                implode("\", \"", packages)
+            )),
+        }
+        match excluded_packages.as_slice() {
+            [] => {}
+            [package] => errors.push(bformat!("Package \"{package}\" is excluded by --no-dev.")),
+            packages => errors.push(bformat!(
+                "Packages \"{}\" are excluded by --no-dev.",
+                implode("\", \"", packages)
+            )),
+        }
+        if !errors.is_empty() {
+            for error in errors {
+                self.get_io()
+                    .write_error(bformat!("<error>{error}</error>"));
+            }
+
+            return Ok(1);
+        }
+
+        let mut reporter = SuggestedPackagesReporter::new(self.get_io().clone());
         let mut packages = RepositoryInterface::get_packages(&installed_repo)?;
         let root_pkg_as_base: BasePackageHandle = composer.get_package().clone().into();
         packages.push(root_pkg_as_base);
         for package in &packages {
-            if filter.to_bool() && !in_array_loose(package.get_name(), &filter_values) {
+            if !normalized_filter.is_empty() && !normalized_filter.contains(&package.get_name()) {
                 continue;
             }
             reporter.add_suggestions_from_package(package.clone());
@@ -202,12 +257,13 @@ impl Command for SuggestsCommand {
             mode = SuggestedPackagesReporter::MODE_LIST;
         }
 
-        let only_dependents_of: Option<PackageInterfaceHandle> =
-            if !filter.to_bool() && !input.borrow().get_option("all")?.as_bool().unwrap_or(false) {
-                Some(composer.get_package().clone().into())
-            } else {
-                None
-            };
+        let only_dependents_of: Option<PackageInterfaceHandle> = if normalized_filter.is_empty()
+            && !input.borrow().get_option("all")?.as_bool().unwrap_or(false)
+        {
+            Some(composer.get_package().clone().into())
+        } else {
+            None
+        };
 
         reporter.output(mode, Some(&installed_repo), only_dependents_of)?;
 

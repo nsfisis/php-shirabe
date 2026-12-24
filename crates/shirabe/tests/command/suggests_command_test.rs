@@ -1,8 +1,8 @@
-//! ref: composer/tests/Composer/Test/Command/SuggestsCommandTest.php sha1:2686aecc24005eb0a205f1dd76fd401acbf18d71
+//! ref: composer/tests/Composer/Test/Command/SuggestsCommandTest.php sha1:b40071e6680851a1229709d4e6ff0c3e8a5365e1
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester,
-    get_complete_package, get_version_constraint, init_temp_composer,
+    get_complete_package, get_package, get_version_constraint, init_temp_composer,
 };
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -197,6 +197,94 @@ fn suggest_packages() -> (Vec<PackageInterfaceHandle>, Vec<PackageInterfaceHandl
         .into(),
     ];
     (packages, dev_packages)
+}
+
+fn run_with_filters(filters: Vec<BString>, no_dev: bool, message: &BStr) {
+    let mut args = vec![(ParameterName::of("command"), InputValue::from("suggest"))];
+    if no_dev {
+        args.push((ParameterName::of("--no-dev"), InputValue::from(true)));
+    }
+    args.push((ParameterName::of("packages"), InputValue::Array(filters)));
+
+    let mut app_tester = get_application_tester();
+    let status_code = app_tester
+        .run(
+            args,
+            RunOptions {
+                capture_stderr_separately: true,
+                ..RunOptions::default()
+            },
+        )
+        .unwrap();
+
+    assert_eq!(1, status_code);
+    assert_eq!("", app_tester.get_display());
+    assert_eq!(message, trim(app_tester.get_error_output()));
+}
+
+/// ref: SuggestsCommandTest::provideMissingPackageFilters
+#[test]
+#[serial_test::serial]
+fn test_fails_when_filtering_by_non_installed_packages() {
+    for (filters, message) in [
+        (
+            vec!["Vendor/Not-Installed".into()],
+            BStr::new("Package \"Vendor/Not-Installed\" is not installed."),
+        ),
+        (
+            vec!["Vendor/Not-Installed".into(), "other/missing".into()],
+            BStr::new("Packages \"Vendor/Not-Installed\", \"other/missing\" are not installed."),
+        ),
+    ] {
+        let _tear_down = init_temp_composer(None, None, None, true);
+
+        run_with_filters(filters, false, message);
+    }
+}
+
+/// ref: SuggestsCommandTest::provideExcludedDevPackageFilters
+#[test]
+#[serial_test::serial]
+fn test_filtering_by_dev_package_with_no_dev_reports_it_as_excluded() {
+    for (filters, message) in [
+        (
+            vec!["Vendor/Dev-Package".into()],
+            BStr::new("Package \"Vendor/Dev-Package\" is excluded by --no-dev."),
+        ),
+        (
+            vec!["Vendor/Dev-Package".into(), "other/dev-package".into()],
+            BStr::new(
+                "Packages \"Vendor/Dev-Package\", \"other/dev-package\" are excluded by --no-dev.",
+            ),
+        ),
+        (
+            vec!["missing/package".into(), "Vendor/Dev-Package".into()],
+            BStr::new(
+                "Package \"missing/package\" is not installed.\nPackage \"Vendor/Dev-Package\" is excluded by --no-dev.",
+            ),
+        ),
+    ] {
+        let _tear_down = init_temp_composer(
+            Some(&serde_json::json!({
+                "require-dev": {
+                    "vendor/dev-package": "^1",
+                    "other/dev-package": "^1",
+                },
+            })),
+            None,
+            None,
+            true,
+        );
+
+        let dev_packages: Vec<PackageInterfaceHandle> = vec![
+            get_package("vendor/dev-package", "1.0.0"),
+            get_package("other/dev-package", "1.0.0"),
+        ];
+        create_installed_json(&[], &dev_packages, true);
+        create_composer_lock(&[], &dev_packages);
+
+        run_with_filters(filters, true, message);
+    }
 }
 
 fn run_suggest_case(has_lock_file: bool, command: &[(&BStr, InputValue)], expected: &BStr) {
@@ -416,6 +504,15 @@ vendor3/suggested is suggested by:
         &[(
             BStr::new("packages"),
             InputValue::Array(vec!["vendor2/package2".into()]),
+        )],
+        for_pkg,
+    );
+    // 'with lockfile, show suggested for package case insensitively'
+    run_suggest_case(
+        true,
+        &[(
+            BStr::new("packages"),
+            InputValue::Array(vec!["Vendor2/Package2".into()]),
         )],
         for_pkg,
     );
