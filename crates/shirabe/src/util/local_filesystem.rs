@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/RemoteFilesystem.php sha1:a21898702170763f1518b812456d1bab5281b0b0
+//! ref: composer/src/Composer/Util/RemoteFilesystem.php sha1:83208c4dde3410b8efb718e50b6645204974c130
 //!
 //! Reads `file://` URLs and plain local paths for `HttpDownloader`, which Composer hands to
 //! `RemoteFilesystem` along with every other request curl does not take. It reproduces what

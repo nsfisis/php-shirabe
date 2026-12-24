@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/RemoteFilesystemTest.php sha1:b3d1605f1cfaedaeb0aec5dc1332eb7ae851e950
+//! ref: composer/tests/Composer/Test/Util/RemoteFilesystemTest.php sha1:05418e9de09ff0cb5af820b43b7eb48b27cc019f
 //!
 //! The local reads of `RemoteFilesystemTest` (`testGetContents`, `testCopy`), which `HttpDownloader`
 //! hands to `LocalFilesystem` rather than to `RemoteFilesystem`.

@@ -553,6 +553,12 @@ impl NativeHttpDownloader {
                         )
                         .await;
                     }
+                    // a retry of the same URL keeps its origin and thus every header
+                    options = AuthHelper::strip_credential_headers_on_redirect(
+                        options,
+                        current_url.as_bstr(),
+                        new_url.as_bstr(),
+                    );
                     current_url = new_url;
                     current_origin = Url::get_origin(&self.config, &current_url)?;
                     continue;
