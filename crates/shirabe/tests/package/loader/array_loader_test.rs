@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Package/Loader/ArrayLoaderTest.php sha1:c0b081763d7b680bee6b365751efa90e3e3a9432
+//! ref: composer/tests/Composer/Test/Package/Loader/ArrayLoaderTest.php sha1:8643cbf4fc196436030224a6f8fe310ed0af5514
 
 use bstr::{B, BStr, BString};
 use indexmap::IndexMap;
@@ -157,6 +157,14 @@ fn fix_config_when_load_config_is_false(
     let mut expected_config = config.clone();
     expected_config.shift_remove(B("transport-options"));
     expected_config
+}
+
+#[test]
+#[ignore = "checks which links are the same object, and a Link is a value without an identity"]
+fn test_load_packages_shares_links_without_sharing_self_version_links() {
+    // TODO(type-model): Link is copied into each package, so the assertSame() and assertNotSame() on
+    // the Link objects of two packages cannot be expressed.
+    todo!()
 }
 
 #[test]
@@ -375,6 +383,46 @@ fn test_parse_dump_false_load_config() {
     let dumper = ArrayDumper::new();
     let expected_config = fix_config_when_load_config_is_false(&config);
     assert_eq!(expected_config, dumper.dump(package).unwrap());
+}
+
+#[test]
+fn test_transport_option_callables_are_not_loaded_from_package_data() {
+    let loader = ArrayLoader::new(None, true);
+    let package = loader
+        .load(
+            make_config(vec![
+                (BStr::new("name"), s(BStr::new("a/b"))),
+                (BStr::new("version"), s(BStr::new("1.0.0"))),
+                (
+                    BStr::new("transport-options"),
+                    map(vec![
+                        (
+                            BStr::new("ssl"),
+                            map(vec![(BStr::new("verify_peer"), PhpMixed::Bool(true))]),
+                        ),
+                        (
+                            BStr::new("prevent_url_access_callable"),
+                            s(BStr::new("system")),
+                        ),
+                        (
+                            BStr::new("prevent_ip_access_callable"),
+                            s(BStr::new("system")),
+                        ),
+                    ]),
+                ),
+            ]),
+            None,
+        )
+        .unwrap();
+
+    // the callable options must be dropped so externally provided data cannot cause a call
+    assert_eq!(
+        make_config(vec![(
+            BStr::new("ssl"),
+            map(vec![(BStr::new("verify_peer"), PhpMixed::Bool(true))]),
+        )]),
+        *package.get_transport_options()
+    );
 }
 
 #[test]

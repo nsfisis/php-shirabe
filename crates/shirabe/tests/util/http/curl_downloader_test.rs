@@ -12,7 +12,10 @@ use shirabe::downloader::TransportException;
 use shirabe::io::{BufferIO, IOInterface};
 use shirabe::util::http::{NativeHttpDownloader, Response};
 use shirabe::util::{HttpOptions, StoreAuth, StreamContextOptions};
-use shirabe_php_shim::{Catch as _, PHP_EOL, PhpMixed, bformat, display_to_bytes, php_str, time};
+use shirabe_php_shim::{
+    Catch as _, InvalidArgumentException, PHP_EOL, PhpMixed, bformat, display_to_bytes, php_str,
+    time,
+};
 use shirabe_symfony_console::output::VERBOSITY_NORMAL;
 
 /// A retry which waits for its delay.
@@ -459,4 +462,29 @@ fn test_failure_reports_a_retry_after_which_was_not_waited_out() {
         message(&[BStr::new("Retry-After: 5")])
     );
     assert_eq!("HTTP/1.1 429 Status", message(&[]));
+}
+
+#[tokio::test]
+async fn test_access_callable_option_which_is_not_a_closure_is_rejected() {
+    for option in ["prevent_url_access_callable", "prevent_ip_access_callable"] {
+        let mut options = StreamContextOptions::new();
+        options
+            .insert(option, PhpMixed::string("is_string"))
+            .unwrap();
+
+        let e = create_downloader_with_stub()
+            .download(
+                EXAMPLE_ORG,
+                BStr::new("https://example.org/packages.json"),
+                options,
+                None,
+            )
+            .await
+            .unwrap_err();
+
+        assert_eq!(
+            bformat!("The \"{option}\" transport option must be a Closure, got string."),
+            e.catch::<InvalidArgumentException>().unwrap().get_message()
+        );
+    }
 }

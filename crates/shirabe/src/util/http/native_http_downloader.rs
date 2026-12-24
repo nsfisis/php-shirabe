@@ -31,12 +31,12 @@ use crate::util::{
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    CURLOPT_PROXY, CURLOPT_PROXYUSERPWD, PHP_EOL, PhpMixed, RuntimeException, ToPhpString,
-    TypeError, base64_encode, bformat, boolval, date_create_from_http_date, display_to_bytes,
-    get_debug_type, in_array_loose, in_array_strict, intval, json_decode_assoc, microtime,
-    parse_url, path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_quote, preg_replace,
-    rawurldecode, rename, stripos, strlen, strpos, strtolower, substr, time, trim, unlink,
-    utf8_text,
+    CURLOPT_PROXY, CURLOPT_PROXYUSERPWD, InvalidArgumentException, PHP_EOL, PhpMixed,
+    RuntimeException, ToPhpString, TypeError, base64_encode, bformat, boolval,
+    date_create_from_http_date, display_to_bytes, get_debug_type, in_array_loose, in_array_strict,
+    intval, json_decode_assoc, microtime, parse_url, path_from_bytes, path_to_bytes, php_regex,
+    preg_is_match, preg_quote, preg_replace, rawurldecode, rename, stripos, strlen, strpos,
+    strtolower, substr, time, trim, unlink, utf8_text,
 };
 
 #[derive(Debug)]
@@ -424,6 +424,17 @@ impl NativeHttpDownloader {
             attributes.insert("ipResolve".into(), PhpMixed::Int(6));
         }
 
+        for callable_option in ["prevent_url_access_callable", "prevent_ip_access_callable"] {
+            // A closure is no PhpMixed, so a set option is never one.
+            if options.isset(callable_option) {
+                return Err(InvalidArgumentException::new(bformat!(
+                    "The \"{callable_option}\" transport option must be a Closure, got {}.",
+                    get_debug_type(&options.get(callable_option).unwrap_or_default())
+                ))
+                .into());
+            }
+        }
+
         // check URL can be accessed (i.e. is not insecure), but allow insecure Packagist calls to
         // $hashed providers as file integrity is verified with sha256
         if !preg_is_match(php_regex!(r"{^http://(repo\.)?packagist\.org/p/}"), url)
@@ -439,9 +450,10 @@ impl NativeHttpDownloader {
         // not the chain it presents, so the chain is not checked.
 
         // TODO(type-model): PHP throws `Access to "<url>" is blocked.` when the
-        // `prevent_url_access_callable` option returns true for the URL, and rejects the job with
-        // `IP "<ip>" is blocked for "<url>".` when `prevent_ip_access_callable` returns true for the
-        // primary IP. StreamContextOptions holds no callables, so neither option is honored.
+        // `prevent_url_access_callable` closure returns true for the URL, and rejects the job with
+        // `IP "<ip>" is blocked for "<url>".` when the `prevent_ip_access_callable` closure returns
+        // true for the primary IP, before the request is sent where curl allows it.
+        // StreamContextOptions holds no closures, so neither option can be honored.
 
         // PHP added the auth options and ran StreamContextFactory::initOptions here, and would fail
         // up-front if the body temp file could not be opened. reqwest opens no file until

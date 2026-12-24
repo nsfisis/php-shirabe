@@ -547,14 +547,17 @@ impl ArrayLoader {
         }
 
         if self.load_options
-            && let Some(transport_options) =
-                config.get(B("transport-options")).filter(|v| !v.is_null())
+            && let Some(transport_options @ (PhpMixed::Array(_) | PhpMixed::List(_))) =
+                config.get(B("transport-options"))
         {
-            package.package_mut().set_transport_options(array_argument(
-                transport_options,
-                "Composer\\Package\\Package::setTransportOptions",
-                "options",
-            )?);
+            let mut transport_options = to_array(transport_options.clone());
+            // these options are invoked as callables while downloading, so they must never be
+            // taken from externally provided package data such as the lock or installed.json
+            transport_options.shift_remove(B("prevent_url_access_callable"));
+            transport_options.shift_remove(B("prevent_ip_access_callable"));
+            package
+                .package_mut()
+                .set_transport_options(transport_options);
         }
 
         let alias_normalized = self.get_branch_alias(config)?;
