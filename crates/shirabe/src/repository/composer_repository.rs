@@ -1689,18 +1689,20 @@ impl ComposerRepository {
         self.configure_package_transport_options(package);
     }
 
-    /// Returns true if one of the package's dist URLs belongs to this repository
+    /// Returns true if the package's dist URL belongs to this repository
     pub fn is_own_dist_url(&self, package: &PackageInterfaceHandle) -> bool {
-        // require a boundary after the base URL so e.g. https://example.org.example.net does not match https://example.org
+        let Some(url) = package.get_dist_url() else {
+            return false;
+        };
+
+        // only match on the canonical dist URL, never on mirrors, which may come from untrusted
+        // lock/installed data; require a boundary after the base URL so e.g.
+        // https://example.org.example.net does not match https://example.org
         let pattern = bformat!(
             "{{^{}(?:[/?#]|$)}}",
             preg_quote(self.base_url.cloned(), None)
         );
-
-        package
-            .get_dist_urls()
-            .iter()
-            .any(|url| preg_is_match(&pattern, url))
+        preg_is_match(&pattern, url)
     }
 
     /// Whether the cooldown policy must refuse versions from this repository that carry no published-time

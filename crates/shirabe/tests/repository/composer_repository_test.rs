@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use shirabe::config::Config;
 use shirabe::filter_list::FilterListEntry;
 use shirabe::io::{IOInterface, NullIO};
-use shirabe::package::{PackageHandle, PackageInterfaceHandle};
+use shirabe::package::{Mirror, PackageHandle, PackageInterfaceHandle};
 use shirabe::repository::{
     ComposerRepository, FindPackageConstraint, ProviderListingEntry, RepositoryInterface,
     SEARCH_FULLTEXT,
@@ -2011,6 +2011,40 @@ fn test_transport_options_only_apply_to_dist_urls_under_the_repository_url() {
             "{dist_url}"
         );
     }
+}
+
+#[test]
+fn test_is_own_dist_url_ignores_mirrors() {
+    let (config, _home) = create_config();
+    let (http_downloader, _http_guard) =
+        get_http_downloader_mock(vec![], false, HttpDownloaderMockHandler::default());
+    let repository = ComposerRepository::new(
+        config_from_json(serde_json::json!({
+            "url": "https://example.org/packages.json",
+            "options": { "http": { "header": ["Authorization: Bearer secret"] } },
+        })),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    // the canonical dist URL is on another host; only a mirror (which may come from untrusted
+    // lock/installed data) points under the repository URL
+    let package = PackageHandle::new("foo/bar".into(), "1.0.0.0".into(), "1.0.0".into());
+    package.set_dist_type(Some(BString::from("zip")));
+    package.set_dist_url(Some(BString::from("https://evil.com/foo.zip")));
+    package.set_dist_mirrors(Some(vec![Mirror {
+        url: BString::from("https://example.org/dists/foo.zip"),
+        preferred: true,
+    }]));
+    let package: PackageInterfaceHandle = package.into();
+
+    assert!(
+        !repository.is_own_dist_url(&package),
+        "a mirror must not make the repository claim ownership of the dist URL"
+    );
 }
 
 #[test]

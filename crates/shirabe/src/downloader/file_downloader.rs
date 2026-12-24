@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/FileDownloader.php sha1:12378b3b1497812e58e79a4f7e7512a2f677e70d
+//! ref: composer/src/Composer/Downloader/FileDownloader.php sha1:5386d28933434b686029ebdcbb7ed962722b20fd
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -27,7 +27,8 @@ use shirabe_php_shim::{
     RuntimeException, ToPhpString, UnexpectedValueException, bformat, chmod, dirname,
     error_message, explode, extension_loaded, file_exists, filesize, get_class, hash, hash_file,
     impl_php_class, is_dir, is_executable, parse_url, path_from_bytes, path_to_bytes, pathinfo,
-    php_regex, preg_is_match, realpath, rtrim_chars, strlen, strpos, strtr, trim, umask, usleep,
+    php_regex, preg_is_match, realpath, rtrim_chars, strlen, strpos, strtolower, strtr, trim,
+    umask, usleep,
 };
 
 pub static DOWNLOAD_METADATA: std::sync::LazyLock<std::sync::Mutex<IndexMap<BString, PhpMixed>>> =
@@ -227,6 +228,31 @@ impl FileDownloader {
             )
         };
 
+        // scheme://host:port of a URL, with default ports normalized, used to decide whether a
+        // candidate URL belongs to the same origin as the repository the package was resolved from
+        let url_origin = |url: &BStr| -> BString {
+            let Some((parts, host)) = parse_url(url).and_then(|mut parts| {
+                let host = parts.host.take()?;
+                Some((parts, host))
+            }) else {
+                return BString::default();
+            };
+            let scheme = parts.scheme.map(strtolower).unwrap_or_default();
+            let host = strtolower(host);
+            let port = parts.port.or(match scheme.as_slice() {
+                b"http" => Some(80),
+                b"https" => Some(443),
+                b"ftp" => Some(21),
+                b"ftps" => Some(990),
+                _ => None,
+            });
+
+            match port {
+                Some(port) => bformat!("{scheme}://{host}:{port}"),
+                None => bformat!("{scheme}://{host}"),
+            }
+        };
+
         let mut retries: i64 = 3;
         let dist_urls = package.get_dist_urls();
         // @var array<array{base: non-empty-string, processed: non-empty-string, cacheKey: string}> $urls
@@ -245,6 +271,12 @@ impl FileDownloader {
             });
         }
         debug_assert!(!urls.is_empty());
+
+        // repository http headers may carry credentials, so remember the canonical dist origin
+        // to ensure they are only ever sent to the repository's own origin, not to a dist mirror
+        let canonical_dist_url =
+            self.process_url(package.clone(), package.get_dist_url().unwrap_or_default())?;
+        let canonical_dist_origin = url_origin(canonical_dist_url.as_bstr());
 
         let file_name = self.get_file_name(package.clone(), path)?;
         self.filesystem.ensure_directory_exists(path)?;
@@ -333,15 +365,28 @@ impl FileDownloader {
                     ));
                 }
 
+                let mut transport_options = StreamContextOptions::from_array(
+                    std::rc::Rc::unwrap_or_clone(package.get_transport_options()),
+                )?;
+                // do not send repository http headers (which may carry credentials) to a dist
+                // mirror on a different origin than the repository the package was resolved from,
+                // an origin which cannot be determined never matches
+                if transport_options
+                    .http()
+                    .is_some_and(|http| http.header().is_some())
+                    && (canonical_dist_origin.is_empty()
+                        || url_origin(url.processed.as_bstr()) != canonical_dist_origin)
+                {
+                    let http = transport_options.http_mut();
+                    http.remove("header");
+                    if http.is_empty() {
+                        transport_options.remove("http");
+                    }
+                }
+
                 let add_copy_result = self
                     .http_downloader
-                    .add_copy(
-                        &url.processed,
-                        &file_name,
-                        StreamContextOptions::from_array(std::rc::Rc::unwrap_or_clone(
-                            package.get_transport_options(),
-                        ))?,
-                    )
+                    .add_copy(&url.processed, &file_name, transport_options)
                     .await;
                 let result = match add_copy_result {
                     Ok(mut response) => {

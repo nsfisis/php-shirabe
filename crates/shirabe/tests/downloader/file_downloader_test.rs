@@ -1,16 +1,16 @@
-//! ref: composer/tests/Composer/Test/Downloader/FileDownloaderTest.php sha1:8e02dbb54b97ae4fff829261d2db292d19758422
+//! ref: composer/tests/Composer/Test/Downloader/FileDownloaderTest.php sha1:d0f27c7f7f8177b34ad3fc5c6539c77505202589
 
 use crate::async_runtime::run;
-use crate::http_downloader_mock::{HttpDownloaderMockGuard, get_http_downloader_mock};
+use crate::http_downloader_mock::{HttpDownloaderMockGuard, expect_full, get_http_downloader_mock};
 use crate::io_mock::{Expectation, get_io_mock};
 use crate::test_case::get_unique_tmp_directory;
-use bstr::{BStr, BString, ByteSlice as _};
+use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::cache::{Cache, CacheMock};
 use shirabe::config::Config;
 use shirabe::downloader::{DownloaderInterface, FileDownloader};
 use shirabe::io::{IOInterface, NullIO, io_interface};
-use shirabe::package::{CompletePackageHandle, PackageInterfaceHandle};
+use shirabe::package::{CompletePackageHandle, Mirror, PackageInterfaceHandle};
 use shirabe::util::r#loop::Loop;
 use shirabe::util::{Filesystem, FilesystemMock, HttpDownloader, HttpDownloaderMockHandler};
 use shirabe_php_shim::{
@@ -240,6 +240,195 @@ fn test_download_with_custom_cache_key() {
     // half is likewise inexpressible: CacheMock carries only finder/gc overrides, with no
     // copy_to/copy_from hook to assert the cache key on.
     todo!()
+}
+
+/// Downloads a package whose transport options carry a credential, and returns the `http` options
+/// sent to each URL.
+fn download_with_repository_header(
+    dist_url: &BStr,
+    mirror: Option<&BStr>,
+    http_downloader: std::rc::Rc<HttpDownloader>,
+) -> IndexMap<BString, PhpMixed> {
+    let tmp_dir = get_unique_tmp_directory();
+    let path = tmp_dir.path().to_path_buf();
+
+    let package = get_package(BStr::new("dummy/pkg"), BStr::new("1.0.0"));
+    package.set_dist_type(Some(BString::from("zip")));
+    package.set_dist_url(Some(dist_url.to_owned()));
+    if let Some(mirror) = mirror {
+        // a preferred mirror is tried before the canonical URL
+        package.set_dist_mirrors(Some(vec![Mirror {
+            url: mirror.to_owned(),
+            preferred: true,
+        }]));
+    }
+    // the repository http header (restored from the repository config) carries a credential
+    package.set_transport_options(IndexMap::from([(
+        BString::from("http"),
+        PhpMixed::Array(IndexMap::from([(
+            BString::from("header"),
+            PhpMixed::List(vec![PhpMixed::string("Authorization: Bearer SECRET")]),
+        )])),
+    )]));
+
+    let config = get_config(IndexMap::from([
+        (
+            BString::from("vendor-dir"),
+            PhpMixed::string(path_to_bytes(&path.join("vendor"))),
+        ),
+        (
+            BString::from("bin-dir"),
+            PhpMixed::string(path_to_bytes(&path.join("vendor/bin"))),
+        ),
+    ]));
+    let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
+    let downloader =
+        FileDownloader::new(io, config, http_downloader.clone(), None, None, None, None).unwrap();
+
+    let loop_ = Loop::new(http_downloader.clone(), None);
+    let promise = Box::pin(async {
+        downloader
+            .download_with_output(package.clone(), std::path::Path::new(&path), None, true)
+            .await
+            .map(|_| ())
+    });
+    let e = run(loop_.wait(vec![promise], None)).expect_err("download was expected to throw");
+    assert!(
+        e.is_instanceof::<UnexpectedValueException>(),
+        "expected UnexpectedValueException, got: {e}"
+    );
+
+    http_downloader
+        .__mock_requests()
+        .into_iter()
+        .map(|(url, mut options)| (url, options.shift_remove(B("http")).unwrap_or_default()))
+        .collect()
+}
+
+#[test]
+#[serial_test::serial]
+fn test_repository_headers_are_only_sent_to_the_repository_origin() {
+    let canonical = "https://repo.example.org/dist/pkg.zip";
+    for (name, dist_url, mirror, contacted_url, expect_header) in [
+        (
+            "no mirror: canonical receives the header",
+            canonical,
+            None,
+            canonical,
+            true,
+        ),
+        (
+            "preferred mirror on the same origin keeps the header",
+            canonical,
+            Some("https://repo.example.org/mirror/pkg.zip"),
+            "https://repo.example.org/mirror/pkg.zip",
+            true,
+        ),
+        (
+            "preferred mirror on another host is stripped",
+            canonical,
+            Some("https://mirror.example.net/pkg.zip"),
+            "https://mirror.example.net/pkg.zip",
+            false,
+        ),
+        (
+            "userinfo pointing at another host is stripped",
+            canonical,
+            Some("https://repo.example.org@evil.example.net/pkg.zip"),
+            "https://repo.example.org@evil.example.net/pkg.zip",
+            false,
+        ),
+        (
+            "different port on the same host is stripped",
+            canonical,
+            Some("https://repo.example.org:8443/pkg.zip"),
+            "https://repo.example.org:8443/pkg.zip",
+            false,
+        ),
+        (
+            "http scheme on the same host is stripped",
+            canonical,
+            Some("http://repo.example.org/pkg.zip"),
+            "http://repo.example.org/pkg.zip",
+            false,
+        ),
+        (
+            "URLs without a parseable origin never match each other",
+            "https:///dist/pkg.zip",
+            Some("https:///mirror/pkg.zip"),
+            "https:///mirror/pkg.zip",
+            false,
+        ),
+    ] {
+        let (http_downloader, _guard) = get_http_downloader_mock(
+            Vec::new(),
+            false,
+            HttpDownloaderMockHandler {
+                status: 200,
+                body: BString::from("file~"),
+                headers: Vec::new(),
+            },
+        );
+        let seen_options = download_with_repository_header(
+            BStr::new(dist_url),
+            mirror.map(BStr::new),
+            http_downloader,
+        );
+
+        let http = seen_options
+            .get(B(contacted_url))
+            .unwrap_or_else(|| panic!("{name}: expected the first candidate URL to be contacted"));
+        if expect_header {
+            assert_eq!(
+                Some(&PhpMixed::List(vec![PhpMixed::string(
+                    "Authorization: Bearer SECRET"
+                )])),
+                http.get("header"),
+                "{name}: the repository header must be sent to the repository origin"
+            );
+        } else {
+            assert!(
+                http.as_array()
+                    .is_none_or(|http| !http.contains_key(B("header"))),
+                "{name}: the repository header must not be sent to a mirror on another origin"
+            );
+        }
+    }
+}
+
+#[test]
+#[serial_test::serial]
+fn test_repository_headers_are_sent_to_the_canonical_url_after_a_mirror_failed() {
+    let canonical = BStr::new("https://repo.example.org/dist/pkg.zip");
+    let mirror = BStr::new("https://mirror.example.net/pkg.zip");
+
+    let (http_downloader, _guard) = get_http_downloader_mock(
+        // a 404 moves on to the next URL without retrying
+        vec![expect_full(mirror, None, 404, "", Vec::new())],
+        false,
+        HttpDownloaderMockHandler {
+            status: 200,
+            body: BString::from("file~"),
+            headers: Vec::new(),
+        },
+    );
+    let seen_options = download_with_repository_header(canonical, Some(mirror), http_downloader);
+
+    assert_eq!(
+        vec![mirror, canonical],
+        seen_options.keys().collect::<Vec<_>>()
+    );
+    assert!(
+        seen_options[mirror]
+            .as_array()
+            .is_none_or(|http| !http.contains_key(B("header")))
+    );
+    assert_eq!(
+        Some(&PhpMixed::List(vec![PhpMixed::string(
+            "Authorization: Bearer SECRET"
+        )])),
+        seen_options[canonical].get("header")
+    );
 }
 
 #[test]

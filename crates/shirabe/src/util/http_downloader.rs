@@ -130,6 +130,8 @@ pub struct HttpDownloaderMockState {
     strict: bool,
     default_handler: HttpDownloaderMockHandler,
     log: Vec<BString>,
+    /// The options of each call in `log`.
+    log_options: Vec<IndexMap<BString, PhpMixed>>,
     write_copies: bool,
 }
 
@@ -657,6 +659,7 @@ impl HttpDownloader {
             strict,
             default_handler,
             log: Vec::new(),
+            log_options: Vec::new(),
             write_copies: false,
         }));
     }
@@ -669,6 +672,18 @@ impl HttpDownloader {
                 .expect("__expects must be called first")
                 .write_copies = true;
         });
+    }
+
+    /// For testing only. The URL and options of every request the mock received.
+    pub fn __mock_requests(&self) -> Vec<(BString, IndexMap<BString, PhpMixed>)> {
+        self.mock.update(|mock| {
+            let mock = mock.as_ref().expect("__expects must be called first");
+            mock.log
+                .iter()
+                .cloned()
+                .zip(mock.log_options.iter().cloned())
+                .collect()
+        })
     }
 
     /// For testing only. Mirrors HttpDownloaderMock::assertComplete: panics if any expected
@@ -724,6 +739,7 @@ impl HttpDownloader {
         options: &StreamContextOptions,
     ) -> anyhow::Result<Response> {
         mock.log.push(file_url.to_owned());
+        mock.log_options.push(options.to_array());
 
         let matches_first = mock
             .expectations
