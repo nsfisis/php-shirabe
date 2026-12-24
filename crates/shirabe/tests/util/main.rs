@@ -24,6 +24,7 @@ mod forgejo_test;
 mod forgejo_url_test;
 mod git_test;
 mod github_test;
+mod gitlab_ci_job_token_authentication_test;
 mod gitlab_test;
 mod http;
 mod http_downloader_test;

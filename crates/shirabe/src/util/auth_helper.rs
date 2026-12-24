@@ -1,11 +1,11 @@
-//! ref: composer/src/Composer/Util/AuthHelper.php sha1:0df619235bc6d64136e6e87dc2e8dd795b93590e
+//! ref: composer/src/Composer/Util/AuthHelper.php sha1:038a376e626e84ba365b5b7216ddf618f77d0a2d
 
 use crate::config::Config;
 use crate::downloader::TransportException;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
 use crate::util::{Bitbucket, GitHub, GitLab, HttpOptions, StreamContextOptions, Url};
 use bstr::{B, BStr, BString, ByteSlice as _, ByteVec as _};
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use shirabe_php_shim::{
     E_USER_DEPRECATED, PhpMixed, RuntimeException, ToPhpString, TypeError, array_merge,
     base64_encode, bformat, bwrite, explode, get_debug_type, in_array_loose, in_array_strict,
@@ -19,6 +19,8 @@ pub struct AuthHelper {
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
     displayed_origin_authentications: IndexMap<BString, BString>,
+    /// Origins already warned about invalid custom headers
+    warned_invalid_custom_headers: IndexSet<BString>,
     bitbucket_retry: IndexMap<BString, bool>,
 }
 
@@ -40,6 +42,7 @@ impl AuthHelper {
             io,
             config,
             displayed_origin_authentications: IndexMap::new(),
+            warned_invalid_custom_headers: IndexSet::new(),
             bitbucket_retry: IndexMap::new(),
         }
     }
@@ -451,8 +454,6 @@ impl AuthHelper {
         options.set_http(http);
         let options = self.add_authentication_options(options, origin, url)?;
 
-        // TODO(type-model): PHP returns the header lines as they are; a custom header from
-        // auth.json that is not a string is converted to one here.
         options
             .http()
             .expect("addAuthenticationOptions always leaves http an array")
@@ -470,136 +471,218 @@ impl AuthHelper {
             http.set_header(PhpMixed::List(vec![]));
         }
 
-        let auth_origin = Self::find_auth_origin(&*self.io, origin);
-        if let Some(auth_origin) = &auth_origin {
-            let origin = auth_origin.as_bstr();
-            let mut authentication_display_message: Option<BString> = None;
-            let auth = self.io.get_authentication(origin);
-            let password = auth
-                .get(bstr::B("password"))
-                .and_then(|v| v.clone())
-                .unwrap_or_default();
-            let username = auth
-                .get(bstr::B("username"))
-                .and_then(|v| v.clone())
-                .unwrap_or_default();
-            if password == "bearer" {
-                options.http_mut().push_header(PhpMixed::string(bformat!(
-                    "Authorization: Bearer {username}"
-                )))?;
-            } else if password == "custom-headers" {
-                // Handle custom HTTP headers from auth.json
-                #[allow(unused_assignments)]
-                let mut custom_headers: PhpMixed = PhpMixed::Null;
-                // PHP: if (is_string($auth['username']))
-                // username field is always String in our IndexMap representation
-                custom_headers = json_decode_assoc(&username)?;
-                if is_array(&custom_headers) {
-                    for header in custom_headers.values() {
-                        options.http_mut().push_header(header.clone())?;
-                    }
-                    authentication_display_message = Some(BString::from(
-                        "Using custom HTTP headers for authentication",
-                    ));
-                }
-            } else if origin == "github.com" && password == "x-oauth-basic" {
-                // only add the access_token if it is actually a github API URL
-                if preg_is_match(php_regex!(r"{^https?://api\.github\.com/}"), url) {
-                    options.http_mut().push_header(PhpMixed::string(bformat!(
-                        "Authorization: token {username}"
-                    )))?;
-                    authentication_display_message =
-                        Some(BString::from("Using GitHub token authentication"));
-                }
-            } else if (username == "gitlab-ci-token" || password == "gitlab-ci-token")
-                && in_array_strict(
-                    PhpMixed::string(origin),
-                    &self.config.get_list("gitlab-domains")?,
-                )
-            {
-                // the marker ends up in either slot depending on whether GitLab::authorizeOAuth normalized the credentials
-                options.http_mut().push_header(PhpMixed::string(bformat!(
-                    "JOB-TOKEN: {}",
-                    if password == "gitlab-ci-token" {
-                        &username
-                    } else {
-                        &password
-                    }
-                )))?;
-                authentication_display_message =
-                    Some(BString::from("Using GitLab CI job token authentication"));
-            } else if matches!(password.as_slice(), b"oauth2" | b"private-token")
-                && in_array_strict(
-                    PhpMixed::string(origin),
-                    &self.config.get_list("gitlab-domains")?,
-                )
-            {
-                if password == "oauth2" {
-                    options.http_mut().push_header(PhpMixed::string(bformat!(
-                        "Authorization: Bearer {username}"
-                    )))?;
-                    authentication_display_message =
-                        Some(BString::from("Using GitLab OAuth token authentication"));
-                } else {
-                    options
-                        .http_mut()
-                        .push_header(PhpMixed::string(bformat!("PRIVATE-TOKEN: {username}")))?;
-                    authentication_display_message =
-                        Some(BString::from("Using GitLab private token authentication"));
-                }
-            } else if origin == "bitbucket.org"
-                && url != Bitbucket::OAUTH2_ACCESS_TOKEN_URL
-                && username == "x-token-auth"
-            {
-                if !self.is_public_bit_bucket_download(url) {
-                    options.http_mut().push_header(PhpMixed::string(bformat!(
-                        "Authorization: Bearer {password}"
-                    )))?;
-                    authentication_display_message =
-                        Some(BString::from("Using Bitbucket OAuth token authentication"));
-                }
-            } else if username == "client-certificate" {
-                let existing_ssl = options
-                    .get("ssl")
-                    .filter(|ssl| !ssl.is_null())
-                    .unwrap_or(PhpMixed::Array(IndexMap::new()));
-                let decoded = json_decode_assoc(&password)?;
-                for (position, argument) in [(1, &existing_ssl), (2, &decoded)] {
-                    if !matches!(argument, PhpMixed::List(_) | PhpMixed::Array(_)) {
-                        return Err(TypeError::new(bformat!(
-                            "array_merge(): Argument #{position} must be of type array, {} given",
-                            get_debug_type(argument)
-                        ))
-                        .into());
-                    }
-                }
-                options.insert("ssl", array_merge(existing_ssl, decoded))?;
-                authentication_display_message =
-                    Some(BString::from("Using SSL client certificate"));
-            } else {
-                let auth_str = base64_encode(bformat!("{username}:{password}"));
-                options.http_mut().push_header(PhpMixed::string(bformat!(
-                    "Authorization: Basic {auth_str}"
-                )))?;
-                authentication_display_message = Some(bformat!(
-                    "Using HTTP basic authentication with username \"{}\"",
-                    Url::sanitize_username(&username)
-                ));
-            }
+        let Some(auth_origin) = Self::find_auth_origin(&*self.io, origin) else {
+            return Ok(options);
+        };
+        let auth_origin = auth_origin.as_bstr();
 
-            if let Some(display_message) = &authentication_display_message {
-                let already_displayed =
-                    self.displayed_origin_authentications.get(origin) == Some(display_message);
-                if !already_displayed {
-                    self.io
-                        .write_error_with_verbosity(display_message, io_interface::DEBUG);
-                    self.displayed_origin_authentications
-                        .insert(origin.into(), display_message.clone());
-                }
-            }
-        }
+        let auth = self.io.get_authentication(auth_origin);
+        let username = auth
+            .get(bstr::B("username"))
+            .and_then(|v| v.clone())
+            .unwrap_or_default();
+        let password = auth
+            .get(bstr::B("password"))
+            .and_then(|v| v.clone())
+            .unwrap_or_default();
+        let message = self.apply_authentication(
+            &mut options,
+            auth_origin,
+            url,
+            username.as_bstr(),
+            password.as_bstr(),
+        )?;
+        self.display_authentication_message(auth_origin, message);
 
         Ok(options)
+    }
+
+    /// Returns a message describing the authentication in use, if any was added
+    fn apply_authentication(
+        &mut self,
+        options: &mut StreamContextOptions,
+        origin: &BStr,
+        url: &BStr,
+        username: &BStr,
+        password: &BStr,
+    ) -> anyhow::Result<Option<BString>> {
+        if password == "bearer" {
+            options.http_mut().push_header(PhpMixed::string(bformat!(
+                "Authorization: Bearer {username}"
+            )))?;
+            return Ok(Some(BString::from("Using Bearer token authentication")));
+        }
+
+        if password == "custom-headers" {
+            // Handle custom HTTP headers from auth.json
+            return self.add_custom_headers(options, origin, username);
+        }
+
+        if origin == "github.com" && password == "x-oauth-basic" {
+            // only add the access_token if it is actually a github API URL
+            if !preg_is_match(php_regex!(r"{^https?://api\.github\.com/}"), url) {
+                return Ok(None);
+            }
+            options.http_mut().push_header(PhpMixed::string(bformat!(
+                "Authorization: token {username}"
+            )))?;
+            return Ok(Some(BString::from("Using GitHub token authentication")));
+        }
+
+        if Self::has_git_lab_token_marker(username, password)
+            && in_array_strict(
+                PhpMixed::string(origin),
+                &self.config.get_list("gitlab-domains")?,
+            )
+        {
+            return Ok(Some(Self::add_git_lab_authentication(
+                options, url, username, password,
+            )?));
+        }
+
+        if origin == "bitbucket.org"
+            && url != Bitbucket::OAUTH2_ACCESS_TOKEN_URL
+            && username == "x-token-auth"
+        {
+            if self.is_public_bit_bucket_download(url) {
+                return Ok(None);
+            }
+            options.http_mut().push_header(PhpMixed::string(bformat!(
+                "Authorization: Bearer {password}"
+            )))?;
+            return Ok(Some(BString::from(
+                "Using Bitbucket OAuth token authentication",
+            )));
+        }
+
+        if username == "client-certificate" {
+            let existing_ssl = options
+                .get("ssl")
+                .filter(|ssl| !ssl.is_null())
+                .unwrap_or(PhpMixed::Array(IndexMap::new()));
+            let decoded = json_decode_assoc(password)?;
+            for (position, argument) in [(1, &existing_ssl), (2, &decoded)] {
+                if !matches!(argument, PhpMixed::List(_) | PhpMixed::Array(_)) {
+                    return Err(TypeError::new(bformat!(
+                        "array_merge(): Argument #{position} must be of type array, {} given",
+                        get_debug_type(argument)
+                    ))
+                    .into());
+                }
+            }
+            options.insert("ssl", array_merge(existing_ssl, decoded))?;
+            return Ok(Some(BString::from("Using SSL client certificate")));
+        }
+
+        options.http_mut().push_header(PhpMixed::string(bformat!(
+            "Authorization: Basic {}",
+            base64_encode(bformat!("{username}:{password}"))
+        )))?;
+
+        Ok(Some(bformat!(
+            "Using HTTP basic authentication with username \"{}\"",
+            Url::sanitize_username(username)
+        )))
+    }
+
+    fn add_custom_headers(
+        &mut self,
+        options: &mut StreamContextOptions,
+        origin: &BStr,
+        encoded_headers: &BStr,
+    ) -> anyhow::Result<Option<BString>> {
+        let custom_headers = json_decode_assoc(encoded_headers)?;
+        if !is_array(&custom_headers) || !custom_headers.values().into_iter().all(is_string) {
+            if !self
+                .warned_invalid_custom_headers
+                .contains(origin.as_bytes())
+            {
+                self.io.write_error(bformat!(
+                    "<warning>Ignoring custom-headers authentication for {origin} as it is not a list of header strings</warning>"
+                ));
+                self.warned_invalid_custom_headers.insert(origin.into());
+            }
+
+            return Ok(None);
+        }
+
+        for header in custom_headers.values() {
+            options.http_mut().push_header(header.clone())?;
+        }
+
+        Ok(Some(BString::from(
+            "Using custom HTTP headers for authentication",
+        )))
+    }
+
+    fn has_git_lab_token_marker(username: &BStr, password: &BStr) -> bool {
+        username == "gitlab-ci-token"
+            || matches!(
+                password.as_bytes(),
+                b"gitlab-ci-token" | b"oauth2" | b"private-token"
+            )
+    }
+
+    fn add_git_lab_authentication(
+        options: &mut StreamContextOptions,
+        url: &BStr,
+        username: &BStr,
+        password: &BStr,
+    ) -> anyhow::Result<BString> {
+        // the marker ends up in either slot depending on whether GitLab::authorizeOAuth normalized the credentials
+        if username == "gitlab-ci-token" || password == "gitlab-ci-token" {
+            let job_token = if password == "gitlab-ci-token" {
+                username
+            } else {
+                password
+            };
+            let path = parse_url(url)
+                .and_then(|parsed| parsed.path)
+                .unwrap_or_default();
+            if preg_is_match(
+                php_regex!(r"{/api/v4/(?:group/[^/]+/-|projects/[^/]+)/packages/composer(?:/|$)}i"),
+                &path,
+            ) {
+                options.http_mut().push_header(PhpMixed::string(bformat!(
+                    "Authorization: Basic {}",
+                    base64_encode(bformat!("gitlab-ci-token:{job_token}"))
+                )))?;
+                return Ok(BString::from(
+                    "Using HTTP basic authentication with username \"gitlab-ci-token\"",
+                ));
+            }
+            options
+                .http_mut()
+                .push_header(PhpMixed::string(bformat!("JOB-TOKEN: {job_token}")))?;
+            return Ok(BString::from("Using GitLab CI job token authentication"));
+        }
+        if password == "oauth2" {
+            options.http_mut().push_header(PhpMixed::string(bformat!(
+                "Authorization: Bearer {username}"
+            )))?;
+            return Ok(BString::from("Using GitLab OAuth token authentication"));
+        }
+        if password == "private-token" {
+            options
+                .http_mut()
+                .push_header(PhpMixed::string(bformat!("PRIVATE-TOKEN: {username}")))?;
+            return Ok(BString::from("Using GitLab private token authentication"));
+        }
+
+        panic!(
+            "Unhandled GitLab token marker, has_git_lab_token_marker() and add_git_lab_authentication() are out of sync"
+        );
+    }
+
+    fn display_authentication_message(&mut self, origin: &BStr, message: Option<BString>) {
+        if let Some(message) = message
+            && self.displayed_origin_authentications.get(origin) != Some(&message)
+        {
+            self.io
+                .write_error_with_verbosity(&message, io_interface::DEBUG);
+            self.displayed_origin_authentications
+                .insert(origin.into(), message);
+        }
     }
 
     pub fn find_auth_origin(io: &dyn IOInterface, origin: &BStr) -> Option<BString> {
