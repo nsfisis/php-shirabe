@@ -1,6 +1,7 @@
-//! ref: composer/src/Composer/Package/Loader/ValidatingArrayLoader.php sha1:1f681bf2a89182526627b79e7f0273b85f150c80
+//! ref: composer/src/Composer/Package/Loader/ValidatingArrayLoader.php sha1:0322c4b5a249f91ebe5419495125db14b0bf0b36
 
 use crate::exception::SecurityException;
+use crate::installer::BinaryInstaller;
 use crate::package::loader::{InvalidPackageException, LoaderInterface};
 use crate::package::version::VersionParser;
 use crate::package::{PackageInterfaceHandle, STABILITIES, SUPPORTED_LINK_TYPES};
@@ -197,6 +198,27 @@ impl ValidatingArrayLoader {
 
             return Some(bformat!(
                 "{name} is invalid, it should not contain uppercase characters. We suggest using {suggest_name} instead."
+            ));
+        }
+
+        None
+    }
+
+    /// Validates a bin path, returning the reason it is unacceptable or None if it is fine
+    ///
+    /// A ".." segment escapes the package install directory and lets the package chmod/point at an
+    /// arbitrary host file during install (GHSA-gjfg-22fp-rrxx). The character check is the same one
+    /// BinaryInstaller applies before generating a proxy, done here as well so that packagist.org
+    /// and composer validate flag such a bin at the source.
+    fn find_bin_error(bin: impl AsRef<[u8]>) -> Option<&'static BStr> {
+        let bin = bin.as_ref();
+        if preg_is_match(php_regex!(r"{(?:^|[\\/])\.\.(?:[\\/]|$)}"), bin) {
+            return Some(BStr::new("must not contain a \"..\" path component"));
+        }
+
+        if !BinaryInstaller::is_safe_bin_path(bin) {
+            return Some(BStr::new(
+                "must not contain any of the characters *$`\"&^|<>()%!; nor control characters",
             ));
         }
 
@@ -515,15 +537,13 @@ impl LoaderInterface for ValidatingArrayLoader {
             } else {
                 self.validate_flat_array(BStr::new("bin"), None, false)?;
             }
-            // A ".." path segment in a bin escapes the package install directory and lets the
-            // package chmod/point at an arbitrary host file during install (GHSA-gjfg-22fp-rrxx).
             let bin = self.config.borrow().get(B("bin")).cloned();
             let entries: Vec<(BString, PhpMixed)> = match bin {
                 Some(PhpMixed::String(bin)) => {
-                    if preg_is_match(php_regex!(r"{(?:^|[\\/])\.\.(?:[\\/]|$)}"), &bin) {
-                        self.errors.borrow_mut().push(bformat!(
-                            "bin : invalid value ({bin}), must not contain a \"..\" path component"
-                        ));
+                    if let Some(error) = Self::find_bin_error(&bin) {
+                        self.errors
+                            .borrow_mut()
+                            .push(bformat!("bin : invalid value ({bin}), {error}"));
                         self.config.borrow_mut().shift_remove(B("bin"));
                     }
                     vec![]
@@ -540,11 +560,11 @@ impl LoaderInterface for ValidatingArrayLoader {
             let mut has_invalid_bin = false;
             for (key, bin) in entries {
                 if let Some(bin) = bin.as_string()
-                    && preg_is_match(php_regex!(r"{(?:^|[\\/])\.\.(?:[\\/]|$)}"), bin)
+                    && let Some(error) = Self::find_bin_error(bin)
                 {
-                    self.errors.borrow_mut().push(bformat!(
-                        "bin.{key} : invalid value ({bin}), must not contain a \"..\" path component"
-                    ));
+                    self.errors
+                        .borrow_mut()
+                        .push(bformat!("bin.{key} : invalid value ({bin}), {error}"));
                     has_invalid_bin = true;
                 } else {
                     remaining.insert(key, bin);

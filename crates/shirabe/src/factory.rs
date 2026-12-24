@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Factory.php sha1:b12b1b7d1aa6db46e058faa9081ef6c0e3c05909
+//! ref: composer/src/Composer/Factory.php sha1:8ee64a5d7df075d7332cac602337102487e85e30
 //! ref: composer/tests/Composer/Test/Mock/FactoryMock.php sha1:2672ff591abdd569b7eae115afd9cd3da29a4948
 
 use crate::autoload::AutoloadGenerator;

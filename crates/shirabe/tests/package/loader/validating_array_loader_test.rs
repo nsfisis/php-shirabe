@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Package/Loader/ValidatingArrayLoaderTest.php sha1:ed7679e0c01d605b75b39d6e84d954355a75cd77
+//! ref: composer/tests/Composer/Test/Package/Loader/ValidatingArrayLoaderTest.php sha1:64b1a9aa6bb691368e5fe19aabb12ed607828e93
 
 use crate::test_case;
 use bstr::{BStr, BString, ByteSlice as _};
@@ -595,6 +595,26 @@ fn error_provider() -> Vec<(IndexMap<BString, PhpMixed>, Vec<BString>)> {
         vec![BString::from(
             "bin : invalid value (../escape), must not contain a \"..\" path component",
         )],
+    ));
+    data.push((
+        config(vec![
+            (BStr::new("name"), s(BStr::new("foo/bar"))),
+            (
+                BStr::new("bin"),
+                list(vec![
+                    s(BStr::new("bin/foo")),
+                    s(BStr::new("bin/32 bit/foo.exe")),
+                    s(BStr::new("src\\foo")),
+                    s(BStr::new("bin/it's")),
+                    s(BStr::new("a*/ namespace Injected; /* x/bin")),
+                    s(BStr::new("bin/\x01foo")),
+                ]),
+            ),
+        ]),
+        vec![
+            BString::from("bin.4 : invalid value (a*/ namespace Injected; /* x/bin), must not contain any of the characters *$`\"&^|<>()%!; nor control characters"),
+            BString::from("bin.5 : invalid value (bin/\x01foo), must not contain any of the characters *$`\"&^|<>()%!; nor control characters"),
+        ],
     ));
     data.push((
         config(vec![

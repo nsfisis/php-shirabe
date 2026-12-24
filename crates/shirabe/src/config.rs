@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Config.php sha1:b818ea4fdfd09116bd3982085e5bc3f7edb997c8
+//! ref: composer/src/Composer/Config.php sha1:8139eb71bfabcc06c1f91d8f79283d5e5e5a3c31
 
 use shirabe_php_shim::{
     E_USER_DEPRECATED, Error, PhpMixed, PhpProp, PregMatches, RuntimeException, ToPhpString,
