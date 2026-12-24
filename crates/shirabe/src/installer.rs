@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Installer.php sha1:ef4317639dac5423bd78aac2b967564fa5ea42e3
+//! ref: composer/src/Composer/Installer.php sha1:690995b723116c6a36c536725ad638e5448a298d
 
 mod binary_installer;
 mod binary_presence_interface;
@@ -38,8 +38,8 @@ use crate::config::Config;
 use crate::console::GithubActionError;
 use crate::dependency_resolver::operation::AnyOperation;
 use crate::dependency_resolver::{
-    AnyTransaction, DefaultPolicy, FilterListPoolFilter, LocalRepoTransaction, LockTransaction,
-    PolicyInterface, PoolOptimizer, Request, SecurityAdvisoryPoolFilter, Solver,
+    AnyTransaction, CooldownPoolFilter, DefaultPolicy, FilterListPoolFilter, LocalRepoTransaction,
+    LockTransaction, PolicyInterface, PoolOptimizer, Request, SecurityAdvisoryPoolFilter, Solver,
     UpdateAllowTransitiveDeps,
 };
 use crate::downloader::{DownloadManagerInterface, TransportException};
@@ -461,7 +461,7 @@ impl Installer {
                 )
             };
             if !packages.is_empty() {
-                let auditor = Auditor;
+                let auditor = Auditor::new(None);
                 let mut repo_set = RepositorySet::new(
                     "stable",
                     IndexMap::new(),
@@ -617,6 +617,7 @@ impl Installer {
             self.allowed_types.clone(),
             self.create_security_audit_pool_filter()?,
             self.create_filter_list_pool_filter(list_policy_config::BLOCK_SCOPE_UPDATE)?,
+            self.create_cooldown_pool_filter()?,
         )?));
 
         self.io.write_error("<info>Updating dependencies</info>");
@@ -1075,6 +1076,7 @@ impl Installer {
                 self.allowed_types.clone(),
                 None,
                 self.create_filter_list_pool_filter(list_policy_config::BLOCK_SCOPE_INSTALL)?,
+                None,
             )?));
 
             // solve dependencies
@@ -1630,7 +1632,7 @@ impl Installer {
             && !update_mirrors
         {
             return Ok(Some(SecurityAdvisoryPoolFilter::new(
-                Auditor,
+                Auditor::new(None),
                 policy_config.clone(),
                 io,
             )));
@@ -1678,6 +1680,27 @@ impl Installer {
             self.repository_manager.get_repositories(),
             self.io.clone(),
         )))
+    }
+
+    fn create_cooldown_pool_filter(&mut self) -> anyhow::Result<Option<CooldownPoolFilter>> {
+        let update_mirrors = self.update_mirrors;
+        let policy_config = self.get_policy_config()?;
+
+        // Cooldown blocks during update/require only for now, and is skipped when
+        // only refreshing mirror/dist information (no version changes happen then)
+        if policy_config.enabled
+            && policy_config
+                .cooldown
+                .should_block(list_policy_config::BLOCK_SCOPE_UPDATE)
+            && !update_mirrors
+        {
+            return Ok(Some(CooldownPoolFilter::new(
+                policy_config.cooldown.clone(),
+                None,
+            )));
+        }
+
+        Ok(None)
     }
 
     /// Create Installer

@@ -1,10 +1,12 @@
-//! ref: composer/tests/Composer/Test/Advisory/AuditorTest.php sha1:700b4824870afd446e6cd2fc24f3f2355f5d6034
+//! ref: composer/tests/Composer/Test/Advisory/AuditorTest.php sha1:cd05a839721788bf85b34cf5bc0d076680c02f88
 
 use crate::io_mock::{Expectation, get_io_mock};
 use crate::test_case::{get_complete_package, get_package};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe::advisory::{AnySecurityAdvisory, Auditor, PartialSecurityAdvisory, SecurityAdvisory};
+use shirabe::advisory::{
+    AnySecurityAdvisory, Auditor, CooldownAuditor, PartialSecurityAdvisory, SecurityAdvisory,
+};
 use shirabe::downloader::TransportException;
 use shirabe::io::{BufferIO, IOInterface, io_interface};
 use shirabe::package::{
@@ -12,9 +14,9 @@ use shirabe::package::{
     PackageInterfaceHandle,
 };
 use shirabe::policy::{
-    AbandonedPolicyConfig, AdvisoriesPolicyConfig, CustomListPolicyConfig, IgnoreIdRule,
-    IgnorePackageRule, IgnoreSeverityRule, IgnoreUnreachable, MalwarePolicyConfig, PolicyConfig,
-    list_policy_config,
+    AbandonedPolicyConfig, AdvisoriesPolicyConfig, CooldownPolicyConfig, CustomListPolicyConfig,
+    IgnoreIdRule, IgnorePackageRule, IgnoreSeverityRule, IgnoreUnreachable, MalwarePolicyConfig,
+    PolicyConfig, list_policy_config,
 };
 use shirabe::repository::{
     AdvisoryProviderInterface, FindPackageConstraint, LoadPackagesResult, PackageRepository,
@@ -588,7 +590,8 @@ Found 2 abandoned packages:
         \"vendor/abandoned\": \"foo/bar\",
         \"vendor/abandoned2\": null
     },
-    \"filter\": []
+    \"filter\": [],
+    \"cooldown\": []
 }"),
         },
     ];
@@ -607,7 +610,7 @@ Found 2 abandoned packages:
             vec![],
             case.ignore_abandoned.clone(),
         );
-        let auditor = Auditor;
+        let auditor = Auditor::new(None);
         let result = auditor
             .audit(
                 &io,
@@ -832,7 +835,7 @@ fn test_audit_with_ignore() {
     for case in cases {
         let repo_set = get_repo_set();
         let (io_mock, _io_guard) = get_io_mock(io_interface::NORMAL).unwrap();
-        let auditor = Auditor;
+        let auditor = Auditor::new(None);
         let io_dyn: std::rc::Rc<dyn IOInterface> = io_mock.clone();
         let policy_config = create_policy_config(
             list_policy_config::AUDIT_IGNORE,
@@ -931,7 +934,7 @@ fn test_audit_with_ignore_unreachable() {
         repo_set
     };
 
-    let auditor = Auditor;
+    let auditor = Auditor::new(None);
 
     // Without the ignoreUnreachable flag the TransportException propagates.
     {
@@ -1101,7 +1104,7 @@ fn test_audit_with_ignore_severity() {
     for case in cases {
         let repo_set = get_repo_set();
         let (io_mock, _io_guard) = get_io_mock(io_interface::NORMAL).unwrap();
-        let auditor = Auditor;
+        let auditor = Auditor::new(None);
         let io_dyn: std::rc::Rc<dyn IOInterface> = io_mock.clone();
         let policy_config = create_policy_config(
             list_policy_config::AUDIT_IGNORE,
@@ -1211,6 +1214,71 @@ fn audit_to_buffer(
 }
 
 #[test]
+fn test_cooldown_audit_wiring() {
+    let now = php_date("2026-01-15 12:00:00");
+    let recent = PackageHandle::new("vendor/recent".into(), "2.0.0.0".into(), "2.0.0".into());
+    // 1 day old, within a 7-day cooldown
+    recent.set_release_date(Some(php_date("2026-01-14 12:00:00")));
+    let packages: Vec<PackageInterfaceHandle> = vec![recent.into()];
+
+    // fail -> non-zero exit, JSON carries the cooldown entry
+    let (result, output) = audit_to_buffer(
+        &Auditor::new(Some(CooldownAuditor::new(Some(now)))),
+        &get_repo_set(),
+        &policy_config_with_cooldown(list_policy_config::AUDIT_FAIL),
+        packages.clone(),
+        Auditor::FORMAT_JSON,
+    );
+    assert_eq!(Auditor::STATUS_FAILED, result);
+    assert!(output.contains_str("\"cooldown\""), "{output:?}");
+    assert!(output.contains_str("vendor/recent"), "{output:?}");
+
+    // report -> listed but does not fail the audit
+    let (result, output) = audit_to_buffer(
+        &Auditor::new(Some(CooldownAuditor::new(Some(now)))),
+        &get_repo_set(),
+        &policy_config_with_cooldown(list_policy_config::AUDIT_REPORT),
+        packages.clone(),
+        Auditor::FORMAT_PLAIN,
+    );
+    assert_eq!(Auditor::STATUS_OK, result);
+    assert!(
+        output.contains_str("still in the cooldown period"),
+        "{output:?}"
+    );
+
+    // ignore -> not evaluated at all
+    let (result, output) = audit_to_buffer(
+        &Auditor::new(Some(CooldownAuditor::new(Some(now)))),
+        &get_repo_set(),
+        &policy_config_with_cooldown(list_policy_config::AUDIT_IGNORE),
+        packages,
+        Auditor::FORMAT_PLAIN,
+    );
+    assert_eq!(Auditor::STATUS_OK, result);
+    assert!(
+        !output.contains_str("still in the cooldown period"),
+        "{output:?}"
+    );
+}
+
+fn php_date(date: impl AsRef<[u8]>) -> chrono::DateTime<chrono::FixedOffset> {
+    date_create(date).unwrap()
+}
+
+fn policy_config_with_cooldown(audit: &BStr) -> PolicyConfig {
+    PolicyConfig::new(
+        true,
+        AdvisoriesPolicyConfig::disabled(),
+        MalwarePolicyConfig::disabled(),
+        AbandonedPolicyConfig::disabled(),
+        CooldownPolicyConfig::new(true, audit.to_owned(), IndexMap::new(), Some(7 * 24 * 3600)),
+        IndexMap::new(),
+        IgnoreUnreachable::default(),
+    )
+}
+
+#[test]
 fn test_audit_skips_dev_branches_but_matches_their_branch_aliases() {
     let advisory = |package_name: &serde_json::Value,
                     id: &serde_json::Value,
@@ -1259,7 +1327,7 @@ fn test_audit_skips_dev_branches_but_matches_their_branch_aliases() {
         IndexMap::new(),
     );
 
-    let auditor = Auditor;
+    let auditor = Auditor::new(None);
     let (result, output) = audit_to_buffer(
         &auditor,
         &repo_set,
@@ -1307,7 +1375,7 @@ fn test_audit_outputs_partial_advisories() {
     }));
 
     let (result, output) = audit_to_buffer(
-        &Auditor,
+        &Auditor::new(None),
         &repo_set,
         &create_policy_config(
             list_policy_config::AUDIT_IGNORE,
@@ -1352,6 +1420,7 @@ fn create_policy_config(
                 filtered_list_name.to_owned(),
                 false,
                 filtered_audit.to_owned(),
+                list_policy_config::BLOCK_SCOPE_UPDATE.to_owned(),
                 IndexMap::new(),
                 vec![],
             ),
@@ -1410,6 +1479,7 @@ fn create_policy_config(
         advisories,
         MalwarePolicyConfig::disabled(),
         AbandonedPolicyConfig::new(false, abandoned.to_owned(), abandoned_ignore),
+        CooldownPolicyConfig::disabled(),
         custom_lists,
         if ignore_unreachable_audit {
             IgnoreUnreachable::all()
@@ -1499,7 +1569,7 @@ fn test_needs_complete_advisory_load() {
         ),
     ];
 
-    let auditor = Auditor;
+    let auditor = Auditor::new(None);
     for (advisories, ignore_list, expected) in cases {
         assert_eq!(
             expected,

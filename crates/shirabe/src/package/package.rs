@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Package.php sha1:15873ee38aca1d51f6ac6abb22c5b173d8da861e
+//! ref: composer/src/Composer/Package/Package.php sha1:53ed80ae26afa641d37fb5f4fd3b92c0e953bac0
 
 use crate::package::version::VersionParser;
 use crate::package::{BasePackage, DisplayMode, Link, PackageInterface};
@@ -9,8 +9,8 @@ use indexmap::{IndexMap, IndexSet};
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
     E_USER_NOTICE, LogicException, PhpDisplay, PhpMixed, PhpProp, PregMatches, bformat,
-    ltrim_chars, php_regex, preg_is_match, preg_replace, preg_replace_callback, strpos, strtolower,
-    trigger_error,
+    ctype_digit, date_create, ltrim_chars, php_regex, preg_is_match, preg_replace,
+    preg_replace_callback, strpos, strtolower, trigger_error,
 };
 
 /// Mirror entry, e.g. `['url' => 'https://...', 'preferred' => true]`.
@@ -45,6 +45,11 @@ pub struct Package {
     version: PhpProp<BString>,
     pretty_version: PhpProp<BString>,
     release_date: PhpProp<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    published_date: PhpProp<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    /// unparsed `time`, parsed on first getReleaseDate() call
+    release_date_raw: PhpProp<Option<BString>>,
+    /// unparsed `published-time`, parsed on first getPublishedDate() call
+    published_date_raw: PhpProp<Option<BString>>,
     extra: PhpProp<std::rc::Rc<IndexMap<BString, PhpMixed>>>,
     binaries: PhpProp<std::rc::Rc<Vec<BString>>>,
     dev: PhpProp<bool>,
@@ -93,6 +98,9 @@ impl Package {
             version: PhpProp::new(version),
             pretty_version: PhpProp::new(pretty_version),
             release_date: PhpProp::new(None),
+            published_date: PhpProp::new(None),
+            release_date_raw: PhpProp::new(None),
+            published_date_raw: PhpProp::new(None),
             extra: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
             binaries: PhpProp::new(std::rc::Rc::new(Vec::new())),
             dev: PhpProp::new(dev),
@@ -284,10 +292,57 @@ impl Package {
 
     pub fn set_release_date(&self, release_date: Option<chrono::DateTime<chrono::FixedOffset>>) {
         self.release_date.set(release_date);
+        self.release_date_raw.set(None);
+    }
+
+    /// Sets the release date from a raw string, parsed lazily as most loaded packages never need it
+    pub fn set_release_date_string(&self, release_date: BString) {
+        self.release_date.set(None);
+        self.release_date_raw.set(Some(release_date));
     }
 
     pub fn get_release_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+        if let Some(release_date) = self.release_date_raw.cloned() {
+            self.release_date
+                .set(Self::parse_date_string(&release_date));
+            self.release_date_raw.set(None);
+        }
+
         self.release_date.cloned()
+    }
+
+    pub fn set_published_date(
+        &self,
+        published_date: Option<chrono::DateTime<chrono::FixedOffset>>,
+    ) {
+        self.published_date.set(published_date);
+        self.published_date_raw.set(None);
+    }
+
+    /// Sets the published date from a raw string, parsed lazily as most loaded packages never need it
+    pub fn set_published_date_string(&self, published_date: BString) {
+        self.published_date.set(None);
+        self.published_date_raw.set(Some(published_date));
+    }
+
+    pub fn get_published_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+        if let Some(published_date) = self.published_date_raw.cloned() {
+            self.published_date
+                .set(Self::parse_date_string(&published_date));
+            self.published_date_raw.set(None);
+        }
+
+        self.published_date.cloned()
+    }
+
+    fn parse_date_string(date: &BString) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+        let date = if ctype_digit(date) {
+            bformat!("@{date}")
+        } else {
+            date.clone()
+        };
+
+        date_create(date).ok()
     }
 
     /// Set the required packages
@@ -674,6 +729,10 @@ impl PackageInterface for Package {
     }
     fn get_release_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
         Package::get_release_date(self)
+    }
+
+    fn get_published_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+        Package::get_published_date(self)
     }
     fn get_stability(&self) -> BString {
         Package::get_stability(self)

@@ -20,8 +20,8 @@ use shirabe::package::{
 };
 use shirabe::policy::list_policy_config::AUDIT_FAIL;
 use shirabe::policy::{
-    AbandonedPolicyConfig, AdvisoriesPolicyConfig, IgnoreIdRule, IgnorePackageRule,
-    IgnoreUnreachable, MalwarePolicyConfig, PolicyConfig,
+    AbandonedPolicyConfig, AdvisoriesPolicyConfig, CooldownPolicyConfig, IgnoreIdRule,
+    IgnorePackageRule, IgnoreUnreachable, MalwarePolicyConfig, PolicyConfig,
 };
 use shirabe::repository::{
     AdvisoryProviderInterface, FilterListProviderInterface, FindPackageConstraint,
@@ -49,6 +49,7 @@ fn policy_config(
         ),
         MalwarePolicyConfig::disabled(),
         AbandonedPolicyConfig::new(abandoned_block, AUDIT_FAIL.to_owned(), abandoned_ignore),
+        CooldownPolicyConfig::disabled(),
         IndexMap::new(),
         IgnoreUnreachable::default(),
     )
@@ -57,7 +58,7 @@ fn policy_config(
 #[test]
 fn test_filter_packages_by_advisories() {
     let filter = SecurityAdvisoryPoolFilter::new(
-        Auditor,
+        Auditor::new(None),
         policy_config(true, true, IndexMap::new(), IndexMap::new()),
         std::rc::Rc::new(NullIO::new()),
     );
@@ -168,11 +169,15 @@ fn test_dont_filter_packages_by_ignored_advisories() {
         ),
         MalwarePolicyConfig::disabled(),
         AbandonedPolicyConfig::new(true, AUDIT_FAIL.to_owned(), IndexMap::new()),
+        CooldownPolicyConfig::disabled(),
         IndexMap::new(),
         IgnoreUnreachable::default(),
     );
-    let filter =
-        SecurityAdvisoryPoolFilter::new(Auditor, policy_config, std::rc::Rc::new(NullIO::new()));
+    let filter = SecurityAdvisoryPoolFilter::new(
+        Auditor::new(None),
+        policy_config,
+        std::rc::Rc::new(NullIO::new()),
+    );
 
     let mut security_advisories: IndexMap<BString, PhpMixed> = IndexMap::new();
     security_advisories.insert(
@@ -232,7 +237,7 @@ fn test_dont_filter_packages_by_ignored_advisories() {
 #[test]
 fn test_dont_filter_packages_with_block_insecure_disabled() {
     let filter = SecurityAdvisoryPoolFilter::new(
-        Auditor,
+        Auditor::new(None),
         policy_config(false, true, IndexMap::new(), IndexMap::new()),
         std::rc::Rc::new(NullIO::new()),
     );
@@ -310,8 +315,11 @@ fn test_dont_filter_packages_with_abandoned_package() {
             )],
         )]),
     );
-    let filter =
-        SecurityAdvisoryPoolFilter::new(Auditor, policy_config, std::rc::Rc::new(NullIO::new()));
+    let filter = SecurityAdvisoryPoolFilter::new(
+        Auditor::new(None),
+        policy_config,
+        std::rc::Rc::new(NullIO::new()),
+    );
 
     let abandoned_package = CompletePackageHandle::new(
         BString::from("acme/package"),
@@ -414,7 +422,7 @@ fn test_warns_when_unreachable_repositories_are_ignored() {
     // ignore-unreachable defaults to ["update", "install"], so the transport error is swallowed.
     let io = std::rc::Rc::new(BufferIO::new(BString::default(), VERBOSITY_NORMAL, None).unwrap());
     let filter = SecurityAdvisoryPoolFilter::new(
-        Auditor,
+        Auditor::new(None),
         policy_config(true, true, IndexMap::new(), IndexMap::new()),
         io.clone(),
     );
@@ -480,12 +488,13 @@ fn test_rethrows_transport_error_when_unreachable_is_not_ignored() {
         ),
         MalwarePolicyConfig::disabled(),
         AbandonedPolicyConfig::new(true, AUDIT_FAIL.to_owned(), IndexMap::new()),
+        CooldownPolicyConfig::disabled(),
         IndexMap::new(),
         IgnoreUnreachable::none(),
     );
 
     let filter = SecurityAdvisoryPoolFilter::new(
-        Auditor,
+        Auditor::new(None),
         policy_config,
         std::rc::Rc::new(BufferIO::new(BString::default(), VERBOSITY_NORMAL, None).unwrap()),
     );
@@ -581,7 +590,7 @@ fn complete_alias(
 
 fn filter_pool(packages: &[&PackageInterfaceHandle], repository: PackageRepository) -> Pool {
     SecurityAdvisoryPoolFilter::new(
-        Auditor,
+        Auditor::new(None),
         policy_config(true, true, IndexMap::new(), IndexMap::new()),
         std::rc::Rc::new(NullIO::new()),
     )
@@ -620,7 +629,7 @@ fn test_does_not_load_advisories_for_dev_packages() {
     });
 
     let filter = SecurityAdvisoryPoolFilter::new(
-        Auditor,
+        Auditor::new(None),
         policy_config(true, true, IndexMap::new(), IndexMap::new()),
         std::rc::Rc::new(NullIO::new()),
     );

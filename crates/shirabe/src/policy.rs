@@ -1,5 +1,6 @@
 pub mod abandoned_policy_config;
 pub mod advisories_policy_config;
+pub mod cooldown_policy_config;
 pub mod custom_list_policy_config;
 pub mod ignore_id_rule;
 pub mod ignore_package_rule;
@@ -11,6 +12,7 @@ pub mod policy_config;
 
 pub use abandoned_policy_config::*;
 pub use advisories_policy_config::*;
+pub use cooldown_policy_config::*;
 pub use custom_list_policy_config::*;
 pub use ignore_id_rule::*;
 pub use ignore_package_rule::*;

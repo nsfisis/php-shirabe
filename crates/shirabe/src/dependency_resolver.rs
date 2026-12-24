@@ -1,3 +1,4 @@
+pub mod cooldown_pool_filter;
 pub mod decisions;
 pub mod default_policy;
 pub mod filter_list_pool_filter;
@@ -27,6 +28,7 @@ pub mod solver_bug_exception;
 pub mod solver_problems_exception;
 pub mod transaction;
 
+pub use cooldown_pool_filter::*;
 pub use decisions::*;
 pub use default_policy::*;
 pub use filter_list_pool_filter::*;

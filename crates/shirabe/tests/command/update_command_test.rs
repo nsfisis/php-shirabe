@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/UpdateCommandTest.php sha1:df11bcaf7fc443c77c1cc4a22e356d2e01b3ffb5
+//! ref: composer/tests/Composer/Test/Command/UpdateCommandTest.php sha1:b14db66f78dba430e6c6f22ba8ed24c4f96351ce
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester, get_package,
@@ -7,7 +7,7 @@ use crate::test_case::{
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe::json::JsonFile;
 use shirabe::package::{Link, Locker};
-use shirabe_php_shim::{ToPhpString, error_message, trim, utf8_text};
+use shirabe_php_shim::{ToPhpString, date_utc, error_message, time, trim, utf8_text};
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
@@ -803,6 +803,71 @@ fn test_no_blocking_allows_malware_flagged_packages() {
         !display.contains_str("Locking malicious/pkg (1.0.0)"),
         "got: {}",
         display.display_lossy()
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_no_cooldown_only_disables_cooldown_blocking() {
+    let recent = date_utc("Y-m-d H:i:s", Some(time() - 3600));
+    let composer_json = serde_json::json!({
+        "repositories": { "packages": {
+            "type": "package",
+            "package": [
+                { "name": "fresh/pkg", "version": "1.0.0", "time": "2020-01-01 00:00:00" },
+                { "name": "fresh/pkg", "version": "1.1.0", "time": utf8_text(&recent) },
+                { "name": "malicious/pkg", "version": "1.0.0", "time": "2020-01-01 00:00:00" },
+                { "name": "malicious/pkg", "version": "1.1.0", "time": "2020-01-01 00:00:00" },
+            ],
+            "filter": {
+                "malware": [
+                    {
+                        "package": "malicious/pkg",
+                        "constraint": ">=1.1.0",
+                        "reason": "malware",
+                    },
+                ],
+            },
+        } },
+        "require": { "fresh/pkg": "^1.0", "malicious/pkg": "^1.0" },
+        "config": { "policy": { "cooldown": { "period": "7 days" } } },
+    });
+    let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+
+    let command = vec![
+        (BStr::new("command"), InputValue::from("update")),
+        (BStr::new("--dry-run"), InputValue::from(true)),
+        (BStr::new("--no-audit"), InputValue::from(true)),
+        (BStr::new("--no-install"), InputValue::from(true)),
+    ];
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(input(command.clone()), RunOptions::default())
+        .unwrap();
+    let display = app_tester.get_display();
+    assert!(
+        display.contains_str("Locking fresh/pkg (1.0.0)"),
+        "{display:?}"
+    );
+    assert!(
+        display.contains_str("Locking malicious/pkg (1.0.0)"),
+        "{display:?}"
+    );
+
+    let mut command = command;
+    command.push((BStr::new("--no-cooldown"), InputValue::from(true)));
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(input(command), RunOptions::default())
+        .unwrap();
+    let display = app_tester.get_display();
+    assert!(
+        display.contains_str("Locking fresh/pkg (1.1.0)"),
+        "{display:?}"
+    );
+    assert!(
+        display.contains_str("Locking malicious/pkg (1.0.0)"),
+        "{display:?}"
     );
 }
 

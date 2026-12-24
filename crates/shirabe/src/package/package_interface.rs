@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/PackageInterface.php sha1:d56f829ff52eb38dbcfbcad930264bbe37838898
+//! ref: composer/src/Composer/Package/PackageInterface.php sha1:f49c372b92fcb8082f11007dd69d6c1465deb778
 
 use crate::package::{AliasPackage, CompletePackageInterface, Link, Mirror, RootPackageInterface};
 use crate::repository::RepositoryInterfaceHandle;
@@ -110,6 +110,13 @@ pub trait PackageInterface: std::fmt::Debug + PhpDisplay {
 
     /// Returns the release date of the package
     fn get_release_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>>;
+
+    /// Returns the publication date of the package as set by the repository.
+    ///
+    /// Unlike getReleaseDate() (which comes from the author-controlled `time`
+    /// field), this is a server-set timestamp the package author cannot
+    /// influence, or null if the repository did not provide one.
+    fn get_published_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>>;
 
     /// Returns the stability of this package: one of (dev, alpha, beta, RC, stable)
     fn get_stability(&self) -> BString;

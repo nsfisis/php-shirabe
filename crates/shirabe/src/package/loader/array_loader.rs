@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Loader/ArrayLoader.php sha1:6091492945b0a535683f175c10bbf1d111c9f775
+//! ref: composer/src/Composer/Package/Loader/ArrayLoader.php sha1:bb4f25e74f9560f8c2d9bd8fce52a03e20982f6c
 
 use crate::package::loader::LoaderInterface;
 use crate::package::version::VersionParser;
@@ -10,10 +10,9 @@ use crate::package::{
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    AnyThrowable, E_USER_DEPRECATED, PhpMixed, TypeError, UnexpectedValueException, bformat,
-    date_create, empty, error_message, get_debug_type, is_scalar, is_string, json_encode,
-    ltrim_chars, php_regex, preg_is_match, preg_replace, stripos, strpos, strtolower, strval,
-    substr, to_array, trigger_error, trim,
+    AnyThrowable, E_USER_DEPRECATED, PhpMixed, TypeError, UnexpectedValueException, bformat, empty,
+    error_message, get_debug_type, is_scalar, is_string, json_encode, ltrim_chars, php_regex,
+    preg_replace, stripos, strpos, strtolower, strval, substr, to_array, trigger_error, trim,
 };
 
 /// The fields of one package version, read without regard for how they are stored. A version
@@ -370,19 +369,25 @@ impl ArrayLoader {
             )?));
         }
 
-        if let Some(time_value) = config.get(B("time"))
-            && !empty(time_value)
+        // repositories may send timestamps as JSON numbers, which must not crash the loader
+        if let Some(time @ (PhpMixed::Int(_) | PhpMixed::String(_))) = config.get(B("time"))
+            && !empty(time)
         {
-            let time_str = time_value.as_string().unwrap_or_default();
-            let time = if preg_is_match(php_regex!(r"/^\d++$/D"), time_str) {
-                bformat!("@{time_str}")
-            } else {
-                BString::from(time_str)
-            };
+            package.package_mut().set_release_date_string(strval(time));
+        }
 
-            if let Ok(date) = date_create::<chrono::FixedOffset>(&time) {
-                package.package_mut().set_release_date(Some(date));
-            }
+        // Server-set publication timestamp, owned by the repository and not
+        // overridable by the package author (unlike `time`). Preferred by the
+        // cooldown policy when present
+        if let Some(published_time @ (PhpMixed::Int(_) | PhpMixed::String(_))) =
+            config.get(B("published-time"))
+            && published_time
+                .as_string()
+                .is_none_or(|time| !time.is_empty())
+        {
+            package
+                .package_mut()
+                .set_published_date_string(strval(published_time));
         }
 
         if let Some(notification_url) = config.get(B("notification-url"))

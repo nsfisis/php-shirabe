@@ -21,8 +21,8 @@ use crate::filter_list::FilterListEntry;
 use crate::filter_list::source::UrlSource;
 use crate::package::{DisplayMode, Link, Mirror};
 use crate::policy::{
-    AbandonedPolicyConfig, AdvisoriesPolicyConfig, CustomListPolicyConfig, IgnoreIdRule,
-    IgnorePackageRule, IgnoreSeverityRule, IgnoreUnreachable, ListPolicyConfigBase,
+    AbandonedPolicyConfig, AdvisoriesPolicyConfig, CooldownPolicyConfig, CustomListPolicyConfig,
+    IgnoreIdRule, IgnorePackageRule, IgnoreSeverityRule, IgnoreUnreachable, ListPolicyConfigBase,
     MalwarePolicyConfig, PolicyConfig,
 };
 use crate::util::StreamContextOptions;
@@ -48,6 +48,7 @@ const FILTER_LIST_ENTRY_CLASS: &BStr = php_str(b"Composer\\FilterList\\FilterLis
 const URL_SOURCE_CLASS: &BStr = php_str(b"Composer\\FilterList\\Source\\UrlSource");
 const ABANDONED_POLICY_CONFIG_CLASS: &BStr = php_str(b"Composer\\Policy\\AbandonedPolicyConfig");
 const ADVISORIES_POLICY_CONFIG_CLASS: &BStr = php_str(b"Composer\\Policy\\AdvisoriesPolicyConfig");
+const COOLDOWN_POLICY_CONFIG_CLASS: &BStr = php_str(b"Composer\\Policy\\CooldownPolicyConfig");
 const CUSTOM_LIST_POLICY_CONFIG_CLASS: &BStr = php_str(b"Composer\\Policy\\CustomListPolicyConfig");
 const IGNORE_ID_RULE_CLASS: &BStr = php_str(b"Composer\\Policy\\IgnoreIdRule");
 const IGNORE_PACKAGE_RULE_CLASS: &BStr = php_str(b"Composer\\Policy\\IgnorePackageRule");
@@ -634,6 +635,12 @@ by_value_rpc_value!(
     decode_policy_advisories_policy_config
 );
 by_value_rpc_value!(
+    CooldownPolicyConfig,
+    COOLDOWN_POLICY_CONFIG_CLASS,
+    encode_policy_cooldown_policy_config,
+    decode_policy_cooldown_policy_config
+);
+by_value_rpc_value!(
     CustomListPolicyConfig,
     CUSTOM_LIST_POLICY_CONFIG_CLASS,
     encode_policy_custom_list_policy_config,
@@ -912,10 +919,28 @@ pub(crate) fn decode_policy_advisories_policy_config(
     })
 }
 
+/// `Composer\Policy\CooldownPolicyConfig`.
+pub(crate) fn encode_policy_cooldown_policy_config(config: CooldownPolicyConfig) -> RpcValue {
+    let mut object = encode_policy_list_policy_config(COOLDOWN_POLICY_CONFIG_CLASS, config.inner);
+    object.set_public("period", config.period.to_rpc_value());
+    RpcValue::PhpObject(object)
+}
+
+/// `Composer\Policy\CooldownPolicyConfig`.
+pub(crate) fn decode_policy_cooldown_policy_config(
+    object: &PhpObject,
+) -> Result<CooldownPolicyConfig, DecodeError> {
+    Ok(CooldownPolicyConfig {
+        inner: decode_policy_list_policy_config(object)?,
+        period: property("a CooldownPolicyConfig period", object.public("period"))?,
+    })
+}
+
 /// `Composer\Policy\CustomListPolicyConfig`.
 pub(crate) fn encode_policy_custom_list_policy_config(config: CustomListPolicyConfig) -> RpcValue {
     let mut object =
         encode_policy_list_policy_config(CUSTOM_LIST_POLICY_CONFIG_CLASS, config.inner);
+    object.set_public("blockScope", RpcValue::string(config.block_scope));
     object.set_public("sources", config.sources.to_rpc_value());
     RpcValue::PhpObject(object)
 }
@@ -926,6 +951,10 @@ pub(crate) fn decode_policy_custom_list_policy_config(
 ) -> Result<CustomListPolicyConfig, DecodeError> {
     Ok(CustomListPolicyConfig {
         inner: decode_policy_list_policy_config(object)?,
+        block_scope: property(
+            "a CustomListPolicyConfig block scope",
+            object.public("blockScope"),
+        )?,
         sources: property(
             "a CustomListPolicyConfig sources list",
             object.public("sources"),
@@ -965,6 +994,7 @@ pub(crate) fn encode_policy_policy_config(config: PolicyConfig) -> RpcValue {
     object.set_public("advisories", config.advisories.to_rpc_value());
     object.set_public("malware", config.malware.to_rpc_value());
     object.set_public("abandoned", config.abandoned.to_rpc_value());
+    object.set_public("cooldown", config.cooldown.to_rpc_value());
     object.set_public("customLists", config.custom_lists.to_rpc_value());
     object.set_public(
         "ignoreUnreachable",
@@ -985,6 +1015,7 @@ pub(crate) fn decode_policy_policy_config(object: &PhpObject) -> Result<PolicyCo
         // TODO(type-model): PHP types `$abandoned` as any ListPolicyConfig, and the port holds an
         // AbandonedPolicyConfig, so a record of another list class does not decode.
         abandoned: property("a PolicyConfig abandoned list", object.public("abandoned"))?,
+        cooldown: property("a PolicyConfig cooldown list", object.public("cooldown"))?,
         custom_lists: property("a PolicyConfig custom lists", object.public("customLists"))?,
         ignore_unreachable: property(
             "a PolicyConfig ignoreUnreachable",
@@ -1320,8 +1351,8 @@ mod tests {
 
     /// The expected bytes are what PHP writes for `new PolicyConfig(true,
     /// AdvisoriesPolicyConfig::disabled(), new MalwarePolicyConfig(false, 'report', 'install', [],
-    /// ['src']), AbandonedPolicyConfig::disabled(), ['mine' => new CustomListPolicyConfig('mine',
-    /// true, 'report', [], [new UrlSource('mine', 'https://u')])], new IgnoreUnreachable(true,
+    /// ['src']), AbandonedPolicyConfig::disabled(), CooldownPolicyConfig::disabled(), ['mine' => new CustomListPolicyConfig('mine',
+    /// true, 'report', 'update', [], [new UrlSource('mine', 'https://u')])], new IgnoreUnreachable(true,
     /// false, true))`.
     #[test]
     fn a_policy_config_is_written_as_php_writes_it() {
@@ -1336,12 +1367,14 @@ mod tests {
                 vec![PhpMixed::String(BString::from("src"))],
             ),
             AbandonedPolicyConfig::disabled(),
+            CooldownPolicyConfig::disabled(),
             IndexMap::from([(
                 BString::from("mine"),
                 CustomListPolicyConfig::new(
                     BString::from("mine"),
                     true,
                     BString::from("report"),
+                    BString::from("update"),
                     IndexMap::new(),
                     vec![UrlSource::new(
                         BString::from("mine"),
@@ -1354,7 +1387,7 @@ mod tests {
         assert_eq!(
             BStr::new(&assert_round_trips(config)),
             BStr::new(
-                b"O:28:\"Composer\\Policy\\PolicyConfig\":6:{\
+                b"O:28:\"Composer\\Policy\\PolicyConfig\":7:{\
                     s:7:\"enabled\";b:1;\
                     s:10:\"advisories\";O:38:\"Composer\\Policy\\AdvisoriesPolicyConfig\":6:{\
                         s:4:\"name\";s:10:\"advisories\";\
@@ -1376,12 +1409,19 @@ mod tests {
                         s:5:\"block\";b:0;\
                         s:5:\"audit\";s:6:\"ignore\";\
                         s:6:\"ignore\";a:0:{}}\
+                    s:8:\"cooldown\";O:36:\"Composer\\Policy\\CooldownPolicyConfig\":5:{\
+                        s:4:\"name\";s:8:\"cooldown\";\
+                        s:5:\"block\";b:0;\
+                        s:5:\"audit\";s:6:\"ignore\";\
+                        s:6:\"ignore\";a:0:{}\
+                        s:6:\"period\";N;}\
                     s:11:\"customLists\";a:1:{\
-                        s:4:\"mine\";O:38:\"Composer\\Policy\\CustomListPolicyConfig\":5:{\
+                        s:4:\"mine\";O:38:\"Composer\\Policy\\CustomListPolicyConfig\":6:{\
                             s:4:\"name\";s:4:\"mine\";\
                             s:5:\"block\";b:1;\
                             s:5:\"audit\";s:6:\"report\";\
                             s:6:\"ignore\";a:0:{}\
+                            s:10:\"blockScope\";s:6:\"update\";\
                             s:7:\"sources\";a:1:{\
                                 i:0;O:36:\"Composer\\FilterList\\Source\\UrlSource\":2:{\
                                     s:8:\"listName\";s:4:\"mine\";\
@@ -1477,10 +1517,17 @@ mod tests {
             ignore.clone(),
         ));
         assert_round_trips(AdvisoriesPolicyConfig::disabled());
+        assert_round_trips(CooldownPolicyConfig::new(
+            true,
+            BString::from("report"),
+            IndexMap::new(),
+            Some(604800),
+        ));
         assert_round_trips(CustomListPolicyConfig::new(
             BString::from("custom"),
             false,
             BString::from("fail"),
+            BString::from("update"),
             ignore.clone(),
             vec![
                 UrlSource::new(BString::from("custom"), BString::from("https://a")),
@@ -1502,6 +1549,7 @@ mod tests {
             AdvisoriesPolicyConfig::disabled(),
             MalwarePolicyConfig::disabled(),
             AbandonedPolicyConfig::disabled(),
+            CooldownPolicyConfig::disabled(),
             IndexMap::new(),
             IgnoreUnreachable::default(),
         ));
@@ -1540,6 +1588,7 @@ mod tests {
             AdvisoriesPolicyConfig::disabled(),
             MalwarePolicyConfig::disabled(),
             AbandonedPolicyConfig::disabled(),
+            CooldownPolicyConfig::disabled(),
             IndexMap::new(),
             IgnoreUnreachable::default(),
         )

@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/ConfigCommandTest.php sha1:ca17017823860d8fb38ef7d5792152dcd694a1e1
+//! ref: composer/tests/Composer/Test/Command/ConfigCommandTest.php sha1:eeb0d5a845da5fbd707e9ae0606b803b9618b4c9
 
 use crate::test_case::{RunOptions, get_application_tester, init_temp_composer};
 use bstr::{BStr, ByteSlice as _};
@@ -416,6 +416,42 @@ fn test_config_updates() {
             expected: serde_json::json!({"config": {"policy": {"abandoned": {"audit": "fail"}}}}),
         },
         UpdateCase {
+            name: BStr::new("set policy.cooldown.period duration string"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.cooldown.period")),
+                value(&[BStr::new("7 days")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"cooldown": {"period": "7 days"}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.cooldown.period integer seconds"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.cooldown.period")),
+                value(&[BStr::new("604800")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"cooldown": {"period": 604800}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.cooldown.period null disables"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.cooldown.period")),
+                value(&[BStr::new("null")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"cooldown": {"period": null}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set policy.cooldown.block false"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.cooldown.block")),
+                value(&[BStr::new("false")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"cooldown": {"block": false}}}}),
+        },
+        UpdateCase {
             name: BStr::new("set policy.ignore-unreachable bool true"),
             before: serde_json::json!({}),
             command: vec![
@@ -496,6 +532,15 @@ fn test_config_updates() {
                 value(&[BStr::new("report")]),
             ],
             expected: serde_json::json!({"config": {"policy": {"my-list": {"audit": "report"}}}}),
+        },
+        UpdateCase {
+            name: BStr::new("set custom policy list block-scope"),
+            before: serde_json::json!({}),
+            command: vec![
+                key(BStr::new("policy.my-list.block-scope")),
+                value(&[BStr::new("install")]),
+            ],
+            expected: serde_json::json!({"config": {"policy": {"my-list": {"block-scope": "install"}}}}),
         },
         UpdateCase {
             name: BStr::new("unset policy.advisories.block leaves siblings"),
@@ -972,6 +1017,23 @@ fn test_config_throws_for_invalid_policy_block_scope() {
             key(BStr::new("policy.malware.block-scope")),
             value(&[BStr::new("bogus")]),
         ],
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_config_throws_for_invalid_custom_policy_block_scope() {
+    let err = run_config_expecting_runtime_exception(
+        serde_json::json!({}),
+        vec![
+            key(BStr::new("policy.my-list.block-scope")),
+            value(&[BStr::new("bogus")]),
+        ],
+    );
+    assert!(
+        error_message(&err).contains_str("must be one of: all, update, install"),
+        "got: {:?}",
+        err
     );
 }
 

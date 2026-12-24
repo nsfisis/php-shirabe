@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/AliasPackage.php sha1:76dd979737366ab94d582e11a667bbe61e07ba41
+//! ref: composer/src/Composer/Package/AliasPackage.php sha1:e90a6b93d2d37b384b920c0c33d2d95e2096968e
 
 use crate::package::version::VersionParser;
 use crate::package::{BasePackage, DisplayMode, Link, Mirror, PackageHandle, PackageInterface};
@@ -348,6 +348,10 @@ impl PackageInterface for AliasPackage {
 
     fn get_release_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
         self.alias_of.get_release_date()
+    }
+
+    fn get_published_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+        self.alias_of.get_published_date()
     }
 
     fn get_binaries(&self) -> std::rc::Rc<Vec<BString>> {

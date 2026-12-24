@@ -53,6 +53,13 @@ impl CompletePackage {
     pub fn set_release_date(&self, release_date: Option<chrono::DateTime<chrono::FixedOffset>>) {
         self.inner.set_release_date(release_date);
     }
+
+    pub fn set_published_date(
+        &self,
+        published_date: Option<chrono::DateTime<chrono::FixedOffset>>,
+    ) {
+        self.inner.set_published_date(published_date);
+    }
 }
 
 impl CompletePackageInterface for CompletePackage {

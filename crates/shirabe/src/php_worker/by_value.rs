@@ -7,17 +7,18 @@ use crate::php_worker::codec::{
     decode_class_map_generator_class_map, decode_date_time, decode_date_time_immutable,
     decode_filter_list_filter_list_entry, decode_filter_list_source_url_source,
     decode_package_link, decode_policy_abandoned_policy_config,
-    decode_policy_advisories_policy_config, decode_policy_custom_list_policy_config,
-    decode_policy_ignore_id_rule, decode_policy_ignore_package_rule,
-    decode_policy_ignore_severity_rule, decode_policy_ignore_unreachable,
-    decode_policy_list_policy_config, decode_policy_malware_policy_config,
-    decode_policy_policy_config, decode_semver_constraint_constraint,
-    decode_semver_constraint_match_all_constraint, decode_semver_constraint_match_none_constraint,
-    decode_semver_constraint_multi_constraint, decode_util_http_response,
-    encode_class_map_generator_class_map, encode_date_time, encode_date_time_immutable,
-    encode_filter_list_filter_list_entry, encode_filter_list_source_url_source,
-    encode_package_link, encode_policy_abandoned_policy_config,
-    encode_policy_advisories_policy_config, encode_policy_custom_list_policy_config,
+    decode_policy_advisories_policy_config, decode_policy_cooldown_policy_config,
+    decode_policy_custom_list_policy_config, decode_policy_ignore_id_rule,
+    decode_policy_ignore_package_rule, decode_policy_ignore_severity_rule,
+    decode_policy_ignore_unreachable, decode_policy_list_policy_config,
+    decode_policy_malware_policy_config, decode_policy_policy_config,
+    decode_semver_constraint_constraint, decode_semver_constraint_match_all_constraint,
+    decode_semver_constraint_match_none_constraint, decode_semver_constraint_multi_constraint,
+    decode_util_http_response, encode_class_map_generator_class_map, encode_date_time,
+    encode_date_time_immutable, encode_filter_list_filter_list_entry,
+    encode_filter_list_source_url_source, encode_package_link,
+    encode_policy_abandoned_policy_config, encode_policy_advisories_policy_config,
+    encode_policy_cooldown_policy_config, encode_policy_custom_list_policy_config,
     encode_policy_ignore_id_rule, encode_policy_ignore_package_rule,
     encode_policy_ignore_severity_rule, encode_policy_ignore_unreachable,
     encode_policy_list_policy_config, encode_policy_malware_policy_config,
@@ -60,6 +61,12 @@ const _: () = {
 const _: () = {
     let _ = encode_policy_advisories_policy_config;
     let _ = decode_policy_advisories_policy_config;
+};
+
+/// `Composer\Policy\CooldownPolicyConfig`.
+const _: () = {
+    let _ = encode_policy_cooldown_policy_config;
+    let _ = decode_policy_cooldown_policy_config;
 };
 
 /// `Composer\Policy\CustomListPolicyConfig`.

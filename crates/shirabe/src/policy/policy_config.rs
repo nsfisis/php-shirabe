@@ -1,10 +1,10 @@
-//! ref: composer/src/Composer/Policy/PolicyConfig.php sha1:a37a9ac3039c0f66b3433c01ca94b962c3bee784
+//! ref: composer/src/Composer/Policy/PolicyConfig.php sha1:e6cf3dc3de6564cfa83cd716428eb645c022db82
 
 use crate::config::Config;
 use crate::policy::list_policy_config::{self, ListPolicyConfig};
 use crate::policy::{
-    AbandonedPolicyConfig, AdvisoriesPolicyConfig, ArrayKey, CustomListPolicyConfig,
-    IgnoreUnreachable, MalwarePolicyConfig, array_entries, isset,
+    AbandonedPolicyConfig, AdvisoriesPolicyConfig, ArrayKey, CooldownPolicyConfig,
+    CustomListPolicyConfig, IgnoreUnreachable, MalwarePolicyConfig, array_entries, isset,
 };
 use crate::util::Platform;
 use bstr::{BStr, BString};
@@ -25,6 +25,7 @@ pub struct PolicyConfig {
     pub advisories: AdvisoriesPolicyConfig,
     pub malware: MalwarePolicyConfig,
     pub abandoned: AbandonedPolicyConfig,
+    pub cooldown: CooldownPolicyConfig,
     /// Custom named lists
     pub custom_lists: IndexMap<BString, CustomListPolicyConfig>,
     /// For which operations unreachable repositories and policy sources should be silently ignored
@@ -33,13 +34,17 @@ pub struct PolicyConfig {
 
 impl PolicyConfig {
     /// Names reserved for built-in lists — repos must not advertise these.
-    pub const RESERVED_NAMES: [&'static BStr; 2] =
-        [AdvisoriesPolicyConfig::NAME, AbandonedPolicyConfig::NAME];
+    pub const RESERVED_NAMES: [&'static BStr; 3] = [
+        AdvisoriesPolicyConfig::NAME,
+        AbandonedPolicyConfig::NAME,
+        CooldownPolicyConfig::NAME,
+    ];
 
-    pub const BUILTIN_LIST_NAMES: [&'static BStr; 3] = [
+    pub const BUILTIN_LIST_NAMES: [&'static BStr; 4] = [
         AdvisoriesPolicyConfig::NAME,
         AbandonedPolicyConfig::NAME,
         MalwarePolicyConfig::NAME,
+        CooldownPolicyConfig::NAME,
     ];
 
     /// Names reserved for future use.
@@ -66,6 +71,7 @@ impl PolicyConfig {
         advisories: AdvisoriesPolicyConfig,
         malware: MalwarePolicyConfig,
         abandoned: AbandonedPolicyConfig,
+        cooldown: CooldownPolicyConfig,
         custom_lists: IndexMap<BString, CustomListPolicyConfig>,
         ignore_unreachable: IgnoreUnreachable,
     ) -> Self {
@@ -74,6 +80,7 @@ impl PolicyConfig {
             advisories,
             malware,
             abandoned,
+            cooldown,
             custom_lists,
             ignore_unreachable,
         }
@@ -136,12 +143,14 @@ impl PolicyConfig {
         let audit_raw = config.get("audit")?;
         let parser = VersionParser;
 
+        // The global kill switch wins over COMPOSER_POLICY_COOLDOWN_PERIOD, so it can be set globally in CI
         if matches!(policy_raw, PhpMixed::Bool(false)) {
             return Ok(Self::new(
                 false,
                 AdvisoriesPolicyConfig::disabled(),
                 MalwarePolicyConfig::disabled(),
                 AbandonedPolicyConfig::disabled(),
+                CooldownPolicyConfig::disabled(),
                 IndexMap::new(),
                 IgnoreUnreachable::all(),
             ));
@@ -162,6 +171,7 @@ impl PolicyConfig {
         let mut malware = MalwarePolicyConfig::from_raw_config(policy_config, &parser)?;
         let mut abandoned =
             AbandonedPolicyConfig::from_raw_config(policy_config, audit_config, &parser)?;
+        let mut cooldown = CooldownPolicyConfig::from_raw_config(policy_config, &parser)?;
 
         let mut custom_lists = IndexMap::new();
         for (list_name, list_config) in
@@ -262,11 +272,23 @@ impl PolicyConfig {
             );
         }
 
+        let cooldown_block_override =
+            Platform::get_bool_env("COMPOSER_POLICY_COOLDOWN_BLOCK", None)?;
+        if let Some(cooldown_block_override) = cooldown_block_override {
+            cooldown = CooldownPolicyConfig::new(
+                cooldown_block_override,
+                cooldown.audit().to_owned(),
+                cooldown.ignore().clone(),
+                cooldown.period,
+            );
+        }
+
         Ok(Self::new(
             true,
             advisories,
             malware,
             abandoned,
+            cooldown,
             custom_lists,
             ignore_unreachable,
         ))
@@ -278,6 +300,7 @@ impl PolicyConfig {
         lists.insert(BString::from("advisories"), &self.advisories);
         lists.insert(BString::from("malware"), &self.malware);
         lists.insert(BString::from("abandoned"), &self.abandoned);
+        lists.insert(BString::from("cooldown"), &self.cooldown);
         for (name, list) in &self.custom_lists {
             lists.insert(name.clone(), list);
         }
@@ -326,8 +349,12 @@ impl PolicyConfig {
     /// and `abandoned`, which are surfaced via dedicated code paths).
     fn filterable_lists(&self) -> IndexMap<BString, &dyn ListPolicyConfig> {
         let mut all_lists = self.get_all_lists();
+        // `advisories` and `abandoned` are surfaced via SecurityAdvisoryPoolFilter;
+        // `cooldown` has its own dedicated CooldownPoolFilter (it is time-based and
+        // has no URL sources to fetch), so it is likewise excluded here.
         all_lists.shift_remove(b"abandoned".as_slice());
         all_lists.shift_remove(b"advisories".as_slice());
+        all_lists.shift_remove(b"cooldown".as_slice());
 
         all_lists
     }
@@ -354,7 +381,21 @@ impl PolicyConfig {
             self.advisories.with_blocking_disabled(),
             self.malware.with_blocking_disabled(),
             self.abandoned.with_blocking_disabled(),
+            self.cooldown.with_blocking_disabled(),
             custom_lists,
+            self.ignore_unreachable.clone(),
+        )
+    }
+
+    /// Create a copy with only the cooldown blocking disabled (for --no-cooldown).
+    pub fn with_cooldown_blocking_disabled(&self) -> Self {
+        Self::new(
+            self.enabled,
+            self.advisories.clone(),
+            self.malware.clone(),
+            self.abandoned.clone(),
+            self.cooldown.with_blocking_disabled(),
+            self.custom_lists.clone(),
             self.ignore_unreachable.clone(),
         )
     }
@@ -368,6 +409,7 @@ impl PolicyConfig {
             self.advisories.clone(),
             self.malware.clone(),
             self.abandoned.clone(),
+            self.cooldown.clone(),
             self.custom_lists.clone(),
             self.ignore_unreachable.with(scopes)?,
         ))
@@ -379,6 +421,7 @@ impl PolicyConfig {
             self.advisories.with_ignore_severity(severities),
             self.malware.clone(),
             self.abandoned.clone(),
+            self.cooldown.clone(),
             self.custom_lists.clone(),
             self.ignore_unreachable.clone(),
         )
@@ -394,6 +437,7 @@ impl PolicyConfig {
                 Some(abandoned) => abandoned,
                 None => self.abandoned.audit().to_owned(),
             }),
+            self.cooldown.clone(),
             self.custom_lists.clone(),
             self.ignore_unreachable.clone(),
         )

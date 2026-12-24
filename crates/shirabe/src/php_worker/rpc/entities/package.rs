@@ -68,7 +68,6 @@ php_entity! {
     },
     methods: {
         r"Composer\Package\PackageInterface": {
-            unimplemented: [getPublishedDate],
             handwritten: { module: base_package, members: [getNames, __toString] },
             instance: {
                 adapters: __php_binding_package_interface,
@@ -98,7 +97,6 @@ php_entity! {
             handwritten: { module: base_package },
         },
         r"Composer\Package\Package": {
-            unimplemented: [setPublishedDate, setPublishedDateString, setReleaseDateString],
             instance: {
                 adapters: __php_binding_package,
                 target: Package,

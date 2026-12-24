@@ -261,9 +261,6 @@
         "treatment": "runtime",
         "reason": "dual-mode, like its parent Event: the worker's real code constructs it natively, while the Rust side hands its own instances over as entities"
     },
-    "Composer\\Policy\\CooldownPolicyConfig": {
-        "treatment": "guard"
-    },
     "Composer\\Repository\\ArrayRepository": {
         "treatment": "dual"
     },

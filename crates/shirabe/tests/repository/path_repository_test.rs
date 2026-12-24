@@ -1,8 +1,8 @@
-//! ref: composer/tests/Composer/Test/Repository/PathRepositoryTest.php sha1:07002f7c81985331ff41fa16bc1c8ecf69b80151
+//! ref: composer/tests/Composer/Test/Repository/PathRepositoryTest.php sha1:74c4cda9c36d70f6aa319eedfe47f06627cbb53d
 
 use crate::test_case::get_package;
 use bstr::{BStr, BString, ByteSlice as _};
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use shirabe::config::Config;
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::repository::PathRepository;
@@ -81,6 +81,23 @@ fn test_load_package_from_file_system_with_version() {
 }
 
 #[test]
+fn test_load_package_from_file_system_ignores_published_time() {
+    let repository_url = std::path::Path::new(&fixtures_dir())
+        .join("path")
+        .join("with-published-time");
+    let repository = create_path_repo(coordinates(vec![(
+        BStr::new("url"),
+        PhpMixed::string(path_to_bytes(&repository_url)),
+    )]));
+    let packages = repository.__get_packages().unwrap();
+
+    assert_eq!(1, packages.len());
+    assert_eq!("test/path-published-time", packages[0].get_name());
+    // a publication date can only come from a Composer repository, not from the package itself
+    assert_eq!(None, packages[0].get_published_date());
+}
+
+#[test]
 fn test_load_package_from_file_system_without_version() {
     let repository_url = std::path::Path::new(&fixtures_dir())
         .join("path")
@@ -108,21 +125,17 @@ fn test_load_package_from_file_system_with_wildcard() {
         PhpMixed::string(path_to_bytes(&repository_url)),
     )]));
     let packages = repository.__get_packages().unwrap();
-    let mut names: Vec<BString> = Vec::new();
 
-    assert!(repository.__count().unwrap() >= 2);
+    assert!(repository.__count().unwrap() >= 3);
 
-    let package = &packages[0];
-    names.push(BString::from(&package.get_name()[..]));
-
-    let package = &packages[1];
-    names.push(BString::from(&package.get_name()[..]));
-
+    let names: IndexSet<BString> = packages.iter().map(|package| package.get_name()).collect();
+    let mut names: Vec<BString> = names.into_iter().collect();
     names.sort();
     assert_eq!(
         vec![
-            BString::from("test/path-unversioned"),
-            BString::from("test/path-versioned")
+            "test/path-published-time",
+            "test/path-unversioned",
+            "test/path-versioned"
         ],
         names
     );
@@ -139,6 +152,10 @@ fn test_load_package_with_explicit_versions() {
         "test/path-versioned".into(),
         PhpMixed::string(BString::from("3.2.1.0")),
     );
+    versions.insert(
+        "test/path-published-time".into(),
+        PhpMixed::string(BString::from("2.1.0.0")),
+    );
     let options = coordinates(vec![(BStr::new("versions"), PhpMixed::Array(versions))]);
 
     let repository_url = std::path::Path::new(&fixtures_dir()).join("path").join("*");
@@ -153,22 +170,15 @@ fn test_load_package_with_explicit_versions() {
 
     let mut versions: IndexMap<BString, BString> = IndexMap::new();
 
-    assert_eq!(2, repository.__count().unwrap());
+    assert_eq!(3, repository.__count().unwrap());
 
-    let package = &packages[0];
-    versions.insert(
-        BString::from(&package.get_name()[..]),
-        BString::from(&package.get_version()[..]),
-    );
-
-    let package = &packages[1];
-    versions.insert(
-        BString::from(&package.get_name()[..]),
-        BString::from(&package.get_version()[..]),
-    );
+    for package in &packages {
+        versions.insert(package.get_name(), package.get_version());
+    }
 
     versions.sort_keys();
     let expected: IndexMap<BString, BString> = [
+        ("test/path-published-time".into(), "2.1.0.0".into()),
         ("test/path-unversioned".into(), "4.3.2.1".into()),
         ("test/path-versioned".into(), "3.2.1.0".into()),
     ]

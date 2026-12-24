@@ -132,6 +132,7 @@ fn check_solver_result_repo_set(
             None,
             None,
             None,
+            None,
         )
         .unwrap();
     let policy: std::rc::Rc<dyn PolicyInterface> =
@@ -232,6 +233,7 @@ fn solve_expecting_problems(
                 None,
                 None,
                 vec![],
+                None,
                 None,
                 None,
                 None,
@@ -2661,6 +2663,7 @@ fn test_learn_positive_literal() {
             None,
             None,
             vec![],
+            None,
             None,
             None,
             None,

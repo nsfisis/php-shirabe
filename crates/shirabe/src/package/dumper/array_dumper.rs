@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Dumper/ArrayDumper.php sha1:cd67d7a1974578d373248d47d28e55263f9cf101
+//! ref: composer/src/Composer/Package/Dumper/ArrayDumper.php sha1:24a44b12f015f785e45d2f11445eb9a252cf41b0
 
 use crate::package::{Mirror, PackageInterfaceHandle, SUPPORTED_LINK_TYPES};
 use bstr::BString;
@@ -128,6 +128,13 @@ impl ArrayDumper {
             data.insert(
                 "time".into(),
                 PhpMixed::string(display_to_bytes(release_date.format(DATE_RFC3339))),
+            );
+        }
+
+        if let Some(published_date) = package.get_published_date() {
+            data.insert(
+                "published-time".into(),
+                PhpMixed::string(display_to_bytes(published_date.format(DATE_RFC3339))),
             );
         }
 

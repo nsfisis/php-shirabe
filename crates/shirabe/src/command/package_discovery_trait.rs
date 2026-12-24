@@ -1,6 +1,8 @@
-//! ref: composer/src/Composer/Command/PackageDiscoveryTrait.php sha1:49f50031b003ba4af0cd54a21824c6251327872e
+//! ref: composer/src/Composer/Command/PackageDiscoveryTrait.php sha1:2e46c6a39575ada101839416dc4316627a525937
 
 use crate::command::BaseCommand;
+use crate::composer::composer_full;
+use crate::dependency_resolver::PolicyRemovalReason;
 use crate::factory::Factory;
 use crate::filter::platform_requirement_filter::{
     IgnoreAllPlatformRequirementFilter, PlatformRequirementFilterFactory,
@@ -8,6 +10,7 @@ use crate::filter::platform_requirement_filter::{
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::package::PackageInterfaceHandle;
 use crate::package::version::{ShowWarnings, VersionParser, VersionSelector};
+use crate::policy::CooldownPolicyConfig;
 use crate::repository::{
     AbandonedInfo, CompositeRepository, FindPackageConstraint, PlatformRepository,
     PlatformRepositoryHandle, ProviderInfo, RepositoryFactory, RepositoryInterface,
@@ -18,9 +21,10 @@ use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, Exception, InvalidArgumentException, LogicException, PHP_EOL, PhpMixed,
-    ToPhpString, array_keys, array_slice, asort, bformat, explode, file_get_contents, implode,
-    in_array_strict, intval, is_array, is_file, is_numeric, json_decode_assoc, levenshtein,
-    php_regex, preg_is_match, preg_match, sprintf, strlen, strpos, strtolower, trim, utf8_text,
+    ToPhpString, array_keys, array_slice, asort, bformat, date_time_immutable_now, explode,
+    file_get_contents, implode, in_array_strict, intval, is_array, is_file, is_numeric,
+    json_decode_assoc, levenshtein, php_regex, preg_is_match, preg_match, sprintf, strlen, strpos,
+    strtolower, trim, utf8_text,
 };
 use shirabe_symfony_console::input::{InputInterface, InputInterfaceByName, InputValue};
 use shirabe_symfony_console::output::OutputInterface;
@@ -402,6 +406,19 @@ pub trait PackageDiscoveryTrait: BaseCommand {
         Ok(requires)
     }
 
+    /// The cooldown to apply while picking a version, or null when it would not block the resulting update
+    fn get_cooldown_policy_config(
+        &self,
+        input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>>,
+    ) -> anyhow::Result<Option<CooldownPolicyConfig>> {
+        let config = match self.try_composer(None, None) {
+            Some(composer) => composer_full(&composer).get_config().clone(),
+            None => std::rc::Rc::new(Factory::create_config(Some(self.get_io()), None)?),
+        };
+
+        self.get_blocking_cooldown_policy(&config, Some(input))
+    }
+
     /// Given a package name, this determines the best version to use in the require key.
     ///
     /// This returns a version with the ~ operator prefixed when possible.
@@ -425,9 +442,12 @@ pub trait PackageDiscoveryTrait: BaseCommand {
 
         // find the latest version allowed in this repo set
         let repo_set = self.get_repository_set(input.clone(), None);
+        let cooldown = self.get_cooldown_policy_config(input.clone())?;
         let mut version_selector = match platform_repo {
-            Some(handle) => VersionSelector::new(repo_set.clone(), Some(&**handle))?,
-            None => VersionSelector::new(repo_set.clone(), None)?,
+            Some(handle) => {
+                VersionSelector::new(repo_set.clone(), Some(&**handle), cooldown.clone())?
+            }
+            None => VersionSelector::new(repo_set.clone(), None, cooldown.clone())?,
         };
         let effective_minimum_stability = self.get_minimum_stability(input.clone());
 
@@ -480,6 +500,47 @@ pub trait PackageDiscoveryTrait: BaseCommand {
                 return Ok((BString::from(name), constraint));
             }
 
+            // The diagnostics below ask what would match with a constraint relaxed, which the cooldown must not hide
+            let mut unfiltered_selector = VersionSelector::new(
+                repo_set.clone(),
+                platform_repo.map(|handle| &**handle),
+                None,
+            )?;
+
+            // Check whether the cooldown withheld every version
+            if let Some(cooldown) = &cooldown
+                && unfiltered_selector
+                    .find_best_candidate(
+                        name,
+                        None,
+                        preferred_stability,
+                        Some(platform_requirement_filter.clone()),
+                        0,
+                        None,
+                        ShowWarnings::Always,
+                    )?
+                    .is_some()
+            {
+                let wait = match version_selector.get_first_clearing_withheld_candidate() {
+                    Some(withheld) => bformat!(
+                        " (version {} becomes available in {})",
+                        withheld.package.get_pretty_version(),
+                        cooldown.format_time_until_available(
+                            &withheld.release_date,
+                            &date_time_immutable_now(),
+                            false
+                        )
+                    ),
+                    None => BString::default(),
+                };
+
+                return Err(InvalidArgumentException::new(bformat!(
+                    "All versions of package {name} are still in the cooldown period configured in \"policy.cooldown\"{wait}. {}",
+                    PolicyRemovalReason::COOLDOWN_REMEDY
+                ))
+                .into());
+            }
+
             // Check whether the package requirements were the problem
             let is_ignore_all = platform_requirement_filter
                 .as_ref()
@@ -487,7 +548,7 @@ pub trait PackageDiscoveryTrait: BaseCommand {
                 .downcast_ref::<IgnoreAllPlatformRequirementFilter>()
                 .is_some();
             if !is_ignore_all {
-                let candidate = version_selector.find_best_candidate(
+                let candidate = unfiltered_selector.find_best_candidate(
                     name,
                     None,
                     preferred_stability,
@@ -505,7 +566,7 @@ pub trait PackageDiscoveryTrait: BaseCommand {
                 }
             }
             // Check whether the minimum stability was the problem but the package exists
-            let package_at_unacceptable = version_selector.find_best_candidate(
+            let package_at_unacceptable = unfiltered_selector.find_best_candidate(
                 name,
                 None,
                 preferred_stability,
@@ -516,7 +577,7 @@ pub trait PackageDiscoveryTrait: BaseCommand {
             )?;
             if let Some(package) = package_at_unacceptable {
                 // we must first verify if a valid package would be found in a lower priority repository
-                let all_repos_package = version_selector.find_best_candidate(
+                let all_repos_package = unfiltered_selector.find_best_candidate(
                     name,
                     None,
                     preferred_stability,
@@ -543,7 +604,7 @@ pub trait PackageDiscoveryTrait: BaseCommand {
             }
             // Check whether the PHP version was the problem for all versions
             if !is_ignore_all {
-                let candidate = version_selector.find_best_candidate(
+                let candidate = unfiltered_selector.find_best_candidate(
                     name,
                     None,
                     preferred_stability,
@@ -554,7 +615,7 @@ pub trait PackageDiscoveryTrait: BaseCommand {
                 )?;
                 if let Some(candidate) = candidate {
                     let mut additional = BString::default();
-                    let no_match = version_selector.find_best_candidate(
+                    let no_match = unfiltered_selector.find_best_candidate(
                         name,
                         None,
                         preferred_stability,

@@ -1,5 +1,6 @@
 mod abandoned_policy_config_test;
 mod advisories_policy_config_test;
+mod cooldown_policy_config_test;
 mod custom_list_policy_config_test;
 mod ignore_id_rule_test;
 mod ignore_package_rule_test;

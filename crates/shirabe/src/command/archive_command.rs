@@ -262,8 +262,11 @@ impl ArchiveCommand {
         let packages = repo_set.find_packages(strtolower(package_name).as_ref(), constraint, 0)?;
 
         let package = if packages.len() > 1 {
-            let mut version_selector =
-                VersionSelector::new(std::rc::Rc::new(std::cell::RefCell::new(repo_set)), None)?;
+            let mut version_selector = VersionSelector::new(
+                std::rc::Rc::new(std::cell::RefCell::new(repo_set)),
+                None,
+                None,
+            )?;
             let best = version_selector.find_best_candidate(
                 strtolower(package_name).as_ref(),
                 version.as_ref().map(BString::as_ref),

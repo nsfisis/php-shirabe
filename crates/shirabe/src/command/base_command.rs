@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/BaseCommand.php sha1:aaed26ac8aeba6d520dee8fb681327bab9da1e75
+//! ref: composer/src/Composer/Command/BaseCommand.php sha1:cbaa9a30630a713f184c96f28071b6a6e41e6f5b
 //! ref: composer/vendor/symfony/console/Command/Command.php sha1:ff5e9f0b654e88fe02d8b81db7b1c7d6f1be8330
 
 use crate::advisory::{AuditConfig, Auditor};
@@ -13,7 +13,9 @@ use crate::filter::platform_requirement_filter::{
 use crate::io::{IOInterface, IOInterfaceWrite, NullIO};
 use crate::package::version::VersionParser;
 use crate::plugin::{PluginEvents, PreCommandRunEvent};
-use crate::policy::PolicyConfig;
+use crate::policy::{
+    CooldownPolicyConfig, ListPolicyConfig as _, PolicyConfig, list_policy_config,
+};
 use crate::util::Platform;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -228,12 +230,30 @@ pub trait BaseCommand: Command + std::any::Any {
         opt_name: &BStr,
     ) -> anyhow::Result<BString>;
 
-    /// Creates a PolicyConfig from the Config object, applying --no-blocking / --no-security-blocking overrides.
+    /// Creates a PolicyConfig from the Config object, applying --no-blocking / --no-security-blocking / --no-cooldown overrides.
     fn create_policy_config(
         &self,
         config: &Config,
         input: Option<std::rc::Rc<std::cell::RefCell<dyn InputInterface>>>,
     ) -> anyhow::Result<PolicyConfig>;
+
+    /// The cooldown policy that would block during an update, to apply when picking versions, or null when none applies.
+    fn get_blocking_cooldown_policy(
+        &self,
+        config: &Config,
+        input: Option<std::rc::Rc<std::cell::RefCell<dyn InputInterface>>>,
+    ) -> anyhow::Result<Option<CooldownPolicyConfig>> {
+        let policy_config = self.create_policy_config(config, input)?;
+        if policy_config.enabled
+            && policy_config
+                .cooldown
+                .should_block(list_policy_config::BLOCK_SCOPE_UPDATE)
+        {
+            return Ok(Some(policy_config.cooldown));
+        }
+
+        Ok(None)
+    }
 
     /// Creates an AuditConfig from the input options.
     fn create_audit_config(
@@ -668,7 +688,7 @@ impl BaseCommand for BaseCommandData {
     ) -> anyhow::Result<PolicyConfig> {
         let mut policy_config = PolicyConfig::from_config(config)?;
 
-        // --no-blocking / --no-security-blocking: disable ALL blocking (advisories + malware + abandoned + custom)
+        // --no-blocking / --no-security-blocking: disable ALL blocking (advisories + malware + abandoned + cooldown + custom)
         let option_set = |name: &BStr| -> anyhow::Result<bool> {
             let Some(input) = &input else {
                 return Ok(false);
@@ -684,6 +704,8 @@ impl BaseCommand for BaseCommandData {
 
         if no_blocking {
             policy_config = policy_config.with_blocking_disabled();
+        } else if option_set(BStr::new("no-cooldown"))? {
+            policy_config = policy_config.with_cooldown_blocking_disabled();
         }
 
         Ok(policy_config)

@@ -1,15 +1,16 @@
-//! ref: composer/tests/Composer/Test/Command/ShowCommandTest.php sha1:d3a6dc07578cdfb14e6e21f5acd9a50e020828d7
+//! ref: composer/tests/Composer/Test/Command/ShowCommandTest.php sha1:c580e7f46d01a70156aad386fce473525f090626
 
 use crate::test_case::{
     RunOptions, TearDown, get_application_tester, get_complete_package, get_package,
     get_version_constraint, init_temp_composer,
 };
 use bstr::{BStr, BString, ByteSlice as _};
+use shirabe::package::version::VersionParser;
 use shirabe::package::{Link, PackageInterfaceHandle};
 use shirabe::repository::PlatformRepository;
 use shirabe_php_shim::{
     STR_PAD_RIGHT, ToPhpString, bformat, date_local, date_time_immutable_now, error_message,
-    implode, rtrim, str_pad, trim, utf8_text,
+    implode, php_regex, preg_is_match, rtrim, str_pad, trim, utf8_text,
 };
 
 /// Build a `Vec<(ParameterName, InputValue)>` command input from `(key, value)` pairs.
@@ -449,6 +450,138 @@ Everything up to date
 Transitive dependencies not required in composer.json:
 vendor/package 1.1.0 <highlight>! 1.2.0</highlight>",
         trim(app_tester.get_display())
+    );
+}
+
+fn run_command(pairs: Vec<(&BStr, InputValue)>) -> (i32, BString) {
+    let mut app_tester = get_application_tester();
+    let exit_code = app_tester.run(input(pairs), RunOptions::default()).unwrap();
+    (exit_code, app_tester.get_display())
+}
+
+#[test]
+#[serial_test::serial]
+fn test_outdated_strict_ignores_packages_without_an_installable_version() {
+    let _tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "repositories": {
+                "packages": {
+                    "type": "package",
+                    "package": [
+                        {"name": "vendor/needs-ext", "version": "1.0.0", "require": {"ext-missing": "*"}},
+                    ],
+                },
+            },
+            "require": {"vendor/needs-ext": "^1.0"},
+        })),
+        None,
+        None,
+        true,
+    );
+
+    create_installed_json(&[get_package("vendor/needs-ext", "1.0.0")], &[], true);
+
+    let (exit_code, display) = run_command(vec![
+        (BStr::new("command"), InputValue::from("outdated")),
+        (BStr::new("--strict"), InputValue::from(true)),
+    ]);
+    assert_eq!(0, exit_code);
+    assert_eq!(
+        "<warning>Cannot use vendor/needs-ext's latest version 1.0.0 as it requires ext-missing * which is missing from your platform.
+
+Direct dependencies required in composer.json:
+Everything up to date
+
+Transitive dependencies not required in composer.json:
+Everything up to date",
+        trim(display)
+    );
+
+    let (exit_code, display) = run_command(vec![
+        (BStr::new("command"), InputValue::from("outdated")),
+        (BStr::new("--all"), InputValue::from(true)),
+        (BStr::new("--strict"), InputValue::from(true)),
+    ]);
+    assert_eq!(0, exit_code);
+    assert!(
+        display.contains_str("vendor/needs-ext 1.0.0 = 1.0.0"),
+        "{display:?}"
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_outdated_strict_fails_for_packages_missing_from_all_repositories() {
+    let _tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "require": {"vendor/removed": "^1.0"},
+        })),
+        None,
+        None,
+        true,
+    );
+
+    create_installed_json(&[get_package("vendor/removed", "1.0.0")], &[], true);
+
+    let (exit_code, display) = run_command(vec![
+        (BStr::new("command"), InputValue::from("outdated")),
+        (BStr::new("--strict"), InputValue::from(true)),
+    ]);
+    assert_eq!(1, exit_code);
+    assert!(
+        display.contains_str("vendor/removed 1.0.0 = [none matched]"),
+        "{display:?}"
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_outdated_strict_fails_for_an_outdated_package_next_to_one_without_an_installable_version() {
+    let _tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "repositories": {
+                "packages": {
+                    "type": "package",
+                    "package": [
+                        {"name": "vendor/needs-ext", "version": "1.0.0", "require": {"ext-missing": "*"}},
+                        {"name": "vendor/outdated", "version": "1.0.0"},
+                        {"name": "vendor/outdated", "version": "1.1.0"},
+                    ],
+                },
+            },
+            "require": {"vendor/needs-ext": "^1.0", "vendor/outdated": "^1.0"},
+        })),
+        None,
+        None,
+        true,
+    );
+
+    create_installed_json(
+        &[
+            get_package("vendor/needs-ext", "1.0.0"),
+            get_package("vendor/outdated", "1.0.0"),
+        ],
+        &[],
+        true,
+    );
+
+    let (exit_code, display) = run_command(vec![
+        (BStr::new("command"), InputValue::from("outdated")),
+        (BStr::new("--strict"), InputValue::from(true)),
+    ]);
+    assert_eq!(1, exit_code);
+    assert_eq!(
+        "<warning>Cannot use vendor/needs-ext's latest version 1.0.0 as it requires ext-missing * which is missing from your platform.
+Legend:
+! patch or minor release available - update recommended
+~ major release available - update possible
+
+Direct dependencies required in composer.json:
+vendor/outdated 1.0.0 <highlight>! 1.1.0</highlight>
+
+Transitive dependencies not required in composer.json:
+Everything up to date",
+        trim(display)
     );
 }
 
@@ -1469,6 +1602,118 @@ fn test_specific_package_and_tree_with_json_format() {
 
 #[test]
 #[serial_test::serial]
+fn test_specific_package_and_tree_with_json_format_includes_installed_version_of_requirements() {
+    let pkg = get_complete_package("vendor/package", "1.0.0");
+    pkg.__set_requires(indexmap::IndexMap::from([(
+        BString::from("vendor/required-package"),
+        Link::new(
+            BString::from("vendor/package"),
+            BString::from("vendor/required-package"),
+            get_version_constraint(">=", "1.0.0"),
+            Some(Link::TYPE_REQUIRE.to_owned()),
+            Some(BString::from("^1.0")),
+        ),
+    )]));
+
+    let required = get_complete_package("vendor/required-package", "1.2.0");
+    required.__set_requires(indexmap::IndexMap::from([(
+        BString::from("vendor/sub-dependency"),
+        Link::new(
+            BString::from("vendor/required-package"),
+            BString::from("vendor/sub-dependency"),
+            get_version_constraint(">=", "2.0.0"),
+            Some(Link::TYPE_REQUIRE.to_owned()),
+            Some(BString::from("^2.0")),
+        ),
+    )]));
+
+    let sub_dependency = get_package("vendor/sub-dependency", "2.5.0");
+
+    run_specific_package_and_tree_case(
+        vec![pkg.into(), required.into(), sub_dependency],
+        vec![(BStr::new("--format"), InputValue::from("json"))],
+        BStr::new(
+            r#"{
+    "installed": [
+        {
+            "name": "vendor/package",
+            "version": "1.0.0",
+            "description": null,
+            "requires": [
+                {
+                    "name": "vendor/required-package",
+                    "version": "^1.0",
+                    "installed": "1.2.0",
+                    "requires": [
+                        {
+                            "name": "vendor/sub-dependency",
+                            "version": "^2.0",
+                            "installed": "2.5.0"
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}"#,
+        ),
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_specific_package_and_tree_with_json_format_reports_installed_version_of_a_provided_requirement()
+ {
+    let pkg = get_complete_package("vendor/package", "1.0.0");
+    pkg.__set_requires(indexmap::IndexMap::from([(
+        BString::from("vendor/virtual"),
+        Link::new(
+            BString::from("vendor/package"),
+            BString::from("vendor/virtual"),
+            get_version_constraint(">=", "1.0.0"),
+            Some(Link::TYPE_REQUIRE.to_owned()),
+            Some(BString::from("^1.0")),
+        ),
+    )]));
+
+    let provider = get_complete_package("vendor/provider", "3.0.0");
+    provider.__set_provides(indexmap::IndexMap::from([(
+        BString::from("vendor/virtual"),
+        Link::new(
+            BString::from("vendor/provider"),
+            BString::from("vendor/virtual"),
+            VersionParser::new().parse_constraints("^1.0").unwrap(),
+            Some(Link::TYPE_PROVIDE.to_owned()),
+            Some(BString::from("^1.0")),
+        ),
+    )]));
+
+    run_specific_package_and_tree_case(
+        vec![pkg.into(), provider.into()],
+        vec![(BStr::new("--format"), InputValue::from("json"))],
+        BStr::new(
+            r#"{
+    "installed": [
+        {
+            "name": "vendor/package",
+            "version": "1.0.0",
+            "description": null,
+            "requires": [
+                {
+                    "name": "vendor/virtual",
+                    "version": "^1.0",
+                    "installed": "3.0.0"
+                }
+            ]
+        }
+    ]
+}"#,
+        ),
+    );
+}
+
+#[test]
+#[serial_test::serial]
 fn test_name_only_prints_no_trailing_whitespace() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -1537,6 +1782,247 @@ vendor/apackage
 vendor/longpackagename",
         trim(app_tester.get_display())
     );
+}
+
+/// `versions`: version => published-time
+fn init_project_with_cooldown_period(
+    installed_version: impl AsRef<[u8]>,
+    versions: &serde_json::Value,
+) -> TearDown {
+    let packages: Vec<serde_json::Value> = versions
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(version, published_time)| {
+            serde_json::json!({
+                "name": "vendor/package",
+                "description": "generic description",
+                "version": version,
+                "published-time": published_time,
+            })
+        })
+        .collect();
+
+    let tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "repositories": {
+                "packages": {
+                    "type": "package",
+                    "package": packages,
+                },
+            },
+            "require": {"vendor/package": "*"},
+            "config": {"policy": {"cooldown": {"period": "1 week"}}},
+        })),
+        None,
+        None,
+        true,
+    );
+
+    create_installed_json(
+        &[get_package("vendor/package", installed_version)],
+        &[],
+        true,
+    );
+
+    tear_down
+}
+
+/// The default `$versions` of `initProjectWithCooldownPeriod()`.
+fn default_versions() -> serde_json::Value {
+    serde_json::json!({
+        "1.0.0": "2020-01-01T00:00:00+00:00",
+        "1.1.0": "2020-02-01T00:00:00+00:00",
+        "2.0.0": "2999-01-01T00:00:00+00:00",
+    })
+}
+
+fn outdated(options: Vec<(&BStr, InputValue)>) -> (i32, BString) {
+    let mut pairs = vec![(BStr::new("command"), InputValue::from("outdated"))];
+    pairs.extend(options);
+    run_command(pairs)
+}
+
+#[test]
+#[serial_test::serial]
+fn test_outdated_shows_the_installable_update_alongside_a_release_still_in_the_cooldown_period() {
+    let _tear_down = init_project_with_cooldown_period("1.0.0", &default_versions());
+
+    let (exit_code, display) = outdated(vec![(BStr::new("--strict"), InputValue::from(true))]);
+    assert_eq!(1, exit_code);
+    assert!(
+        display.contains_str("c newer release still in the cooldown period - not installable yet"),
+        "{display:?}"
+    );
+    assert!(
+        preg_is_match(
+            php_regex!(
+                r"{^vendor/package 1\.0\.0 <highlight>! 1\.1\.0 \(2\.0\.0 in \d+d(?: \d+h)?\)</highlight>}m"
+            ),
+            &display
+        ),
+        "{display:?}"
+    );
+
+    let (_, display) = outdated(vec![(BStr::new("--format"), InputValue::from("json"))]);
+    let json: serde_json::Value = serde_json::from_slice(&display).unwrap();
+    let package = &json["installed"][0];
+    assert_eq!("1.1.0", package["latest"]);
+    assert_eq!("semver-safe-update", package["latest-status"]);
+    assert_eq!("2.0.0", package["cooldown-latest"]);
+    assert!(package.get("cooldown-available-in").is_some());
+
+    let (_, display) = run_command(vec![
+        (BStr::new("command"), InputValue::from("show")),
+        (BStr::new("package"), InputValue::from("vendor/package")),
+        (BStr::new("--latest"), InputValue::from(true)),
+    ]);
+    assert!(
+        preg_is_match(
+            php_regex!(r"{^latest   : <highlight>1\.1\.0</highlight>$}m"),
+            &display
+        ),
+        "{display:?}"
+    );
+    assert!(
+        preg_is_match(
+            php_regex!(
+                r"{^cooldown : 2\.0\.0 \(still in the cooldown period, \d+ days?(?: \d+ hours?)? left\)$}m"
+            ),
+            &display
+        ),
+        "{display:?}"
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_outdated_ignores_withheld_releases_older_than_the_installable_update() {
+    let _tear_down = init_project_with_cooldown_period(
+        "1.0.0",
+        &serde_json::json!({
+            "1.0.0": "2020-01-01T00:00:00+00:00",
+            "1.0.1": "2999-01-01T00:00:00+00:00",
+            "1.1.0": "2020-02-01T00:00:00+00:00",
+        }),
+    );
+
+    let (_, display) = outdated(vec![]);
+    assert!(
+        display.contains_str("vendor/package 1.0.0 <highlight>! 1.1.0</highlight>"),
+        "{display:?}"
+    );
+    assert!(!display.contains_str("1.0.1"), "{display:?}");
+}
+
+#[test]
+#[serial_test::serial]
+fn test_outdated_shows_a_release_still_in_the_cooldown_period_once_on_the_newest_installable_version()
+ {
+    let _tear_down = init_project_with_cooldown_period("1.1.0", &default_versions());
+
+    // listed with the time left, but not counted as outdated since it cannot be installed yet
+    let (exit_code, display) = outdated(vec![(BStr::new("--strict"), InputValue::from(true))]);
+    assert_eq!(0, exit_code);
+    assert!(
+        preg_is_match(
+            php_regex!(r"{^vendor/package 1\.1\.0 c 2\.0\.0 \(\d+d(?: \d+h)? left\)}m"),
+            &display
+        ),
+        "{display:?}"
+    );
+
+    let (_, display) = outdated(vec![(BStr::new("--format"), InputValue::from("json"))]);
+    let json: serde_json::Value = serde_json::from_slice(&display).unwrap();
+    let package = &json["installed"][0];
+    assert_eq!("2.0.0", package["latest"]);
+    assert_eq!("cooldown", package["latest-status"]);
+    // the release date stays the package-supplied one, which this fixture does not set
+    assert_eq!("", package["latest-release-date"]);
+    assert!(package.get("cooldown-available-in").is_some());
+
+    // overriding the period shows the newest release regardless of the policy
+    let (_, display) = outdated(vec![(
+        BStr::new("--cooldown-period"),
+        InputValue::from("0"),
+    )]);
+    assert!(
+        display.contains_str("vendor/package 1.1.0 ~ 2.0.0"),
+        "{display:?}"
+    );
+    assert!(!display.contains_str("cooldown period"), "{display:?}");
+}
+
+#[test]
+#[serial_test::serial]
+fn test_outdated_ignores_withheld_backports_older_than_the_installed_version() {
+    let _tear_down = init_project_with_cooldown_period(
+        "2.0.0",
+        &serde_json::json!({
+            "1.9.5": "2999-01-01T00:00:00+00:00",
+            "2.0.0": "2020-01-01T00:00:00+00:00",
+            "2.0.1": "2999-06-01T00:00:00+00:00",
+        }),
+    );
+
+    let (exit_code, display) = outdated(vec![(BStr::new("--strict"), InputValue::from(true))]);
+    assert_eq!(0, exit_code);
+    // the backport clears first but is older than what is installed, so the newer release is the one shown
+    assert!(
+        preg_is_match(
+            php_regex!(r"{^vendor/package 2\.0\.0 c 2\.0\.1 \(\d+d(?: \d+h)? left\)}m"),
+            &display
+        ),
+        "{display:?}"
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_outdated_treats_an_installed_version_still_in_the_cooldown_period_as_up_to_date() {
+    let _tear_down = init_project_with_cooldown_period(
+        "1.1.0",
+        &serde_json::json!({
+            "1.0.0": "2020-01-01T00:00:00+00:00",
+            "1.1.0": "2999-01-01T00:00:00+00:00",
+        }),
+    );
+
+    // the selector cannot offer 1.1.0, but falling back to 1.0.0 would be a downgrade, not an update
+    let (exit_code, display) = outdated(vec![(BStr::new("--strict"), InputValue::from(true))]);
+    assert_eq!(0, exit_code);
+    assert!(!display.contains_str("1.0.0"), "{display:?}");
+    assert!(!display.contains_str("[none matched]"), "{display:?}");
+}
+
+#[test]
+#[serial_test::serial]
+fn test_showing_a_single_package_mentions_a_release_still_in_the_cooldown_period() {
+    let _tear_down = init_project_with_cooldown_period("1.1.0", &default_versions());
+
+    let show = vec![
+        (BStr::new("command"), InputValue::from("show")),
+        (BStr::new("package"), InputValue::from("vendor/package")),
+        (BStr::new("--latest"), InputValue::from(true)),
+    ];
+    let (_, display) = run_command(show.clone());
+    assert!(
+        preg_is_match(
+            php_regex!(
+                r"{^latest   : 2\.0\.0 \(still in the cooldown period, \d+ days?(?: \d+ hours?)? left\)$}m"
+            ),
+            &display
+        ),
+        "{display:?}"
+    );
+
+    let mut show = show;
+    show.push((BStr::new("--format"), InputValue::from("json")));
+    let (_, display) = run_command(show);
+    let json: serde_json::Value = serde_json::from_slice(&display).unwrap();
+    assert_eq!("2.0.0", json["latest"]);
+    assert_eq!("cooldown", json["latest-status"]);
+    assert!(json.get("cooldown-available-in").is_some());
 }
 
 /// A `vendor/package` fixture carrying one link of every type `show <package>` renders.

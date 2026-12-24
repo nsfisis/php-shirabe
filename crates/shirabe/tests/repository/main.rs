@@ -24,6 +24,7 @@ mod path_repository_test;
 mod platform_repository_test;
 mod repository_factory_test;
 mod repository_manager_test;
+mod repository_set_test;
 mod repository_utils_test;
 mod vcs;
 mod vcs_repository_test;

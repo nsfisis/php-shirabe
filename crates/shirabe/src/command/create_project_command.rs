@@ -9,6 +9,7 @@ use crate::config::{Config, ConfigSourceInterface, JsonConfigSource};
 use crate::console::ProgramStatus;
 use crate::console::input::{InputArgument, InputOption, SuggestedValues};
 use crate::delegate_base_command_trait_impls_to_inner;
+use crate::dependency_resolver::PolicyRemovalReason;
 use crate::dependency_resolver::operation::InstallOperation;
 use crate::event_dispatcher::EventFlags;
 use crate::factory::Factory;
@@ -537,7 +538,7 @@ impl CreateProjectCommand {
         }
 
         let composer_handle = self.create_composer_instance(
-            input,
+            input.clone(),
             io.clone(),
             Some(config.all(0)?),
             disable_plugins,
@@ -618,10 +619,14 @@ impl CreateProjectCommand {
         let platform_overrides = config.get_map("platform")?;
         let platform_repo = PlatformRepository::new(vec![], platform_overrides, None, None)?;
 
+        let cooldown = self.get_blocking_cooldown_policy(&config, Some(input.clone()))?;
+
         // find the latest version if there are multiple
+        let repository_set = std::rc::Rc::new(std::cell::RefCell::new(repository_set));
         let mut version_selector = VersionSelector::new(
-            std::rc::Rc::new(std::cell::RefCell::new(repository_set)),
+            repository_set.clone(),
             Some(&platform_repo),
+            cooldown.clone(),
         )?;
         let package = version_selector.find_best_candidate(
             bstr::BStr::new(&name),
@@ -660,6 +665,25 @@ impl CreateProjectCommand {
                     .is_some()
             {
                 return Err(InvalidArgumentException::new(bformat!("{error_message} in a version installable using your PHP version, PHP extensions and Composer version."))
+                .into());
+            }
+            if cooldown.is_some()
+                && VersionSelector::new(repository_set, Some(&platform_repo), None)?
+                    .find_best_candidate(
+                        bstr::BStr::new(&name),
+                        package_version.as_ref().map(BString::as_ref),
+                        bstr::BStr::new(&stability),
+                        Some(platform_requirement_filter.clone()),
+                        0,
+                        None,
+                        ShowWarnings::Always,
+                    )?
+                    .is_some()
+            {
+                return Err(InvalidArgumentException::new(bformat!(
+                    "{error_message} that is past the cooldown period configured in \"policy.cooldown\". {}",
+                    PolicyRemovalReason::COOLDOWN_REMEDY
+                ))
                 .into());
             }
 
@@ -806,8 +830,9 @@ impl Command for CreateProjectCommand {
                 InputOption::new("no-install", None, Some(InputOption::VALUE_NONE), "Whether to skip installation of the package dependencies.", None).unwrap().into(),
                 InputOption::new("no-audit", None, Some(InputOption::VALUE_NONE), "Whether to skip auditing of the installed package dependencies (can also be set via the COMPOSER_NO_AUDIT=1 env var).", None).unwrap().into(),
                 InputOption::with_suggested_values("audit-format", None, Some(InputOption::VALUE_REQUIRED), "Audit output format. Must be \"table\", \"plain\", \"json\" or \"summary\".", Some(InputValue::from(Auditor::FORMAT_SUMMARY)), SuggestedValues::List(Auditor::FORMATS.iter().map(|s| (*s).to_owned()).collect())).unwrap().into(),
-                InputOption::new("no-security-blocking", None, Some(InputOption::VALUE_NONE), "DEPRECATED: use --no-blocking instead. Allows installing packages with security advisories or that are abandoned (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var).", None).unwrap().into(),
-                InputOption::new("no-blocking", None, Some(InputOption::VALUE_NONE), "Disables all policy blocking during this command (can also be set via the COMPOSER_NO_BLOCKING=1 env var).", None).unwrap().into(),
+                InputOption::new("no-security-blocking", None, Some(InputOption::VALUE_NONE), "DEPRECATED: use --no-blocking instead. Allows installing packages with security advisories, that are abandoned or that are still in the cooldown period (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var).", None).unwrap().into(),
+                InputOption::new("no-blocking", None, Some(InputOption::VALUE_NONE), "Disables all policy blocking during this command, including the cooldown period (can also be set via the COMPOSER_NO_BLOCKING=1 env var).", None).unwrap().into(),
+            InputOption::new("no-cooldown", None, Some(InputOption::VALUE_NONE), "Disables the cooldown policy blocking during this command, other policies still apply.", None).unwrap().into(),
                 InputOption::new("ignore-platform-req", None, Some(InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), "Ignore a specific platform requirement (php & ext- packages).", None).unwrap().into(),
                 InputOption::new("ignore-platform-reqs", None, Some(InputOption::VALUE_NONE), "Ignore all platform requirements (php & ext- packages).", None).unwrap().into(),
                 InputOption::new("ask", None, Some(InputOption::VALUE_NONE), "Whether to ask for project directory.", None).unwrap().into(),

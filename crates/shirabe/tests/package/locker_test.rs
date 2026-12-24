@@ -1,8 +1,8 @@
-//! ref: composer/tests/Composer/Test/Package/LockerTest.php sha1:ee0b07a0d06518399706b1b00cdc0459e819cbf3
+//! ref: composer/tests/Composer/Test/Package/LockerTest.php sha1:b8b00c0bd5131700b9d3f168655ccef70eea72be
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::test_case::installation_manager;
-use bstr::{BStr, BString, ByteSlice as _};
+use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::io::{BufferIO, IOInterface, NullIO};
 use shirabe::json::{JsonEncodeOptions, JsonFile};
@@ -14,8 +14,8 @@ use shirabe::repository::{
 };
 use shirabe::util::{HttpDownloader, ProcessExecutor};
 use shirabe_php_shim::{
-    Catch as _, LogicException, PhpMixed, ToPhpString, bformat, hash, json_decode_assoc,
-    path_to_bytes, trim, utf8_text,
+    Catch as _, LogicException, PhpMixed, ToPhpString, bformat, date_create, hash,
+    json_decode_assoc, path_to_bytes, trim, utf8_text,
 };
 use shirabe_symfony_console::output::VERBOSITY_NORMAL;
 
@@ -411,6 +411,50 @@ fn get_package_with_dist(
     package.set_transport_options(from_json(transport_options));
 
     package
+}
+
+#[test]
+fn test_set_lock_data_writes_published_time_after_time() {
+    let (locker, temp_dir, _io) = make_locker(get_json_content(&[]).as_bstr(), None);
+
+    let package = CompletePackageHandle::new("pkg1".into(), "1.0.0.0".into(), "1.0.0".into());
+    package.set_release_date(Some(date_create("2026-01-01T00:00:00+00:00").unwrap()));
+    package.set_published_date(Some(date_create("2026-01-02T00:00:00+00:00").unwrap()));
+
+    locker
+        .set_lock_data(
+            vec![package.into()],
+            Some(vec![]),
+            IndexMap::new(),
+            IndexMap::new(),
+            vec![],
+            BStr::new("dev"),
+            IndexMap::new(),
+            false,
+            false,
+            IndexMap::new(),
+            true,
+        )
+        .unwrap();
+
+    let written = JsonFile::parse_json(
+        Some(&std::fs::read(temp_dir.path().join("composer.lock")).unwrap()),
+        None,
+    )
+    .unwrap();
+    let package = written.as_array().unwrap()[B("packages")]
+        .as_list()
+        .unwrap()[0]
+        .as_array()
+        .unwrap();
+    assert_eq!(
+        vec!["name", "version", "type", "time", "published-time"],
+        package.keys().collect::<Vec<_>>()
+    );
+    assert_eq!(
+        Some(BStr::new("2026-01-02T00:00:00+00:00")),
+        package[B("published-time")].as_string()
+    );
 }
 
 #[test]

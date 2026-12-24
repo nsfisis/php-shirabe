@@ -1,12 +1,12 @@
-//! ref: composer/tests/Composer/Test/Package/Loader/ArrayLoaderTest.php sha1:ac1df879301118c11ed2de9285820aaec772e72d
+//! ref: composer/tests/Composer/Test/Package/Loader/ArrayLoaderTest.php sha1:c0b081763d7b680bee6b365751efa90e3e3a9432
 
 use bstr::{B, BStr, BString};
 use indexmap::IndexMap;
-use shirabe::package::Link;
 use shirabe::package::dumper::ArrayDumper;
 use shirabe::package::loader::{ArrayLoader, LoaderInterface};
 use shirabe::package::version::VersionParser;
-use shirabe_php_shim::{PhpMixed, ToPhpString, error_message};
+use shirabe::package::{Link, PackageInterfaceHandle};
+use shirabe_php_shim::{DATE_ATOM, PhpMixed, ToPhpString, display_to_bytes, error_message};
 
 fn set_up() -> ArrayLoader {
     ArrayLoader::new(None, false)
@@ -180,6 +180,128 @@ fn test_self_version() {
             .unwrap()
             .get_constraint()
             .to_php_string()
+    );
+}
+
+fn load(entries: Vec<(&BStr, PhpMixed)>) -> PackageInterfaceHandle {
+    let mut config = make_config(vec![
+        (BStr::new("name"), s(BStr::new("a/b"))),
+        (BStr::new("version"), s(BStr::new("1.0"))),
+    ]);
+    config.extend(make_config(entries));
+
+    set_up().load(config, None).unwrap()
+}
+
+fn atom(date: Option<chrono::DateTime<chrono::FixedOffset>>) -> BString {
+    display_to_bytes(date.unwrap().format(DATE_ATOM))
+}
+
+#[test]
+fn test_release_and_published_dates() {
+    let package = load(vec![
+        (BStr::new("time"), s(BStr::new("2025-01-15T10:00:00+00:00"))),
+        (
+            BStr::new("published-time"),
+            s(BStr::new("2026-05-19T20:20:25+00:00")),
+        ),
+    ]);
+
+    assert_eq!(
+        "2025-01-15T10:00:00+00:00",
+        atom(package.get_release_date())
+    );
+    assert_eq!(
+        "2026-05-19T20:20:25+00:00",
+        atom(package.get_published_date())
+    );
+}
+
+#[test]
+fn test_published_time_absent_leaves_published_date_null() {
+    let package = load(vec![(
+        BStr::new("time"),
+        s(BStr::new("2025-01-15T10:00:00+00:00")),
+    )]);
+
+    assert!(package.get_release_date().is_some());
+    assert_eq!(None, package.get_published_date());
+}
+
+#[test]
+fn test_published_time_from_unix_timestamp() {
+    let package = load(vec![(
+        BStr::new("published-time"),
+        s(BStr::new("1747685025")),
+    )]);
+
+    assert_eq!(
+        1747685025,
+        package.get_published_date().unwrap().timestamp()
+    );
+}
+
+#[test]
+fn test_times_from_non_string_values() {
+    let package = load(vec![(BStr::new("time"), PhpMixed::Int(1747685025))]);
+    assert_eq!(1747685025, package.get_release_date().unwrap().timestamp());
+
+    let package = load(vec![(
+        BStr::new("time"),
+        list(vec![s(BStr::new("2026-05-19"))]),
+    )]);
+    assert_eq!(None, package.get_release_date());
+
+    let package = load(vec![(
+        BStr::new("published-time"),
+        PhpMixed::Int(1747685025),
+    )]);
+    assert_eq!(
+        1747685025,
+        package.get_published_date().unwrap().timestamp()
+    );
+
+    let package = load(vec![(
+        BStr::new("published-time"),
+        list(vec![s(BStr::new("2026-05-19"))]),
+    )]);
+    assert_eq!(None, package.get_published_date());
+}
+
+#[test]
+fn test_malformed_published_time_is_ignored() {
+    let package = load(vec![(
+        BStr::new("published-time"),
+        s(BStr::new("not a date")),
+    )]);
+
+    assert_eq!(None, package.get_published_date());
+}
+
+#[test]
+fn test_malformed_time_is_ignored() {
+    let package = load(vec![(BStr::new("time"), s(BStr::new("not a date")))]);
+
+    assert_eq!(None, package.get_release_date());
+}
+
+#[test]
+fn test_dates_are_parsed_in_utc() {
+    let package = load(vec![
+        (BStr::new("time"), s(BStr::new("2025-01-15 10:00:00"))),
+        (
+            BStr::new("published-time"),
+            s(BStr::new("2026-05-19 20:20:25")),
+        ),
+    ]);
+
+    assert_eq!(
+        "2025-01-15T10:00:00+00:00",
+        atom(package.get_release_date())
+    );
+    assert_eq!(
+        "2026-05-19T20:20:25+00:00",
+        atom(package.get_published_date())
     );
 }
 

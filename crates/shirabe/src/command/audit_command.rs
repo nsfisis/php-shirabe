@@ -262,7 +262,7 @@ impl Command for AuditCommand {
         }
 
         let composer = composer_full(&composer);
-        let auditor = Auditor;
+        let auditor = Auditor::new(None);
         let mut repo_set = RepositorySet::new(
             "stable",
             indexmap::IndexMap::new(),

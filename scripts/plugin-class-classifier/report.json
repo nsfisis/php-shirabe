@@ -10,9 +10,9 @@
             "stub": 30,
             "dual": 16,
             "runtime": 4,
-            "by-value": 21,
+            "by-value": 22,
             "real": 249,
-            "guard": 5
+            "guard": 4
         }
     },
     "classes": [
@@ -28963,11 +28963,10 @@
             "reachable": true,
             "direction": "both",
             "value": "rust-value",
-            "treatment": "guard",
-            "treatmentSource": "forced",
+            "treatment": "by-value",
+            "treatmentSource": "default",
             "reasons": [
-                "value object: no state referencing living services, all methods pure",
-                "forced: no stub or codec yet"
+                "value object: no state referencing living services, all methods pure"
             ],
             "hardRefs": [
                 {
@@ -41496,14 +41495,6 @@
             "value": "rust-value",
             "reachable": true,
             "direction": "consumed",
-            "plugin-constructible": true
-        },
-        {
-            "item": 1,
-            "fqcn": "Composer\\Policy\\CooldownPolicyConfig",
-            "value": "rust-value",
-            "reachable": true,
-            "direction": "both",
             "plugin-constructible": true
         },
         {

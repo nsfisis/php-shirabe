@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/OutdatedCommand.php sha1:35c29722d782b5b6f5452752135fba0b4ff93832
+//! ref: composer/src/Composer/Command/OutdatedCommand.php sha1:e30e520609f90a12d958689fce0478ed213b2244
 
 use crate::command::{
     BaseCommand, BaseCommandData, CompletionTrait, base_command_complete, base_command_initialize,
@@ -56,6 +56,7 @@ impl Command for OutdatedCommand {
         InputOption::new("minor-only", Some("m".into()), Some(InputOption::VALUE_NONE), "Show only packages that have minor SemVer-compatible updates.", None).unwrap().into(),
         InputOption::new("patch-only", Some("p".into()), Some(InputOption::VALUE_NONE), "Show only packages that have patch SemVer-compatible updates.", None).unwrap().into(),
         InputOption::new("sort-by-age", Some("A".into()), Some(InputOption::VALUE_NONE), "Displays the installed version's age, and sorts packages oldest first.", None).unwrap().into(),
+        InputOption::new("cooldown-period", None, Some(InputOption::VALUE_REQUIRED), "Overrides the configured policy.cooldown.period while looking up latest versions, even when the policy is disabled or not blocking, 0 disables it for this run.", None).unwrap().into(),
         InputOption::with_suggested_values("format", Some("f".into()), Some(InputOption::VALUE_REQUIRED), "Format of the output: text or json", Some(InputValue::from("text")), SuggestedValues::List(vec![BString::from("json"), BString::from("text")])).unwrap().into(),
         InputOption::with_suggested_values("ignore", None, Some(InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), "Ignore specified package(s). Can contain wildcards (*). Use it if you don't want to be informed about new versions of some packages.", None, self.suggest_installed_package(false, false)).unwrap().into(),
         InputOption::new("no-dev", None, Some(InputOption::VALUE_NONE), "Disables search in require-dev packages.", None).unwrap().into(),
@@ -69,7 +70,8 @@ impl Command for OutdatedCommand {
             - <comment>yellow</comment> (~): Dependency has a new version available that includes backwards\n  \
               compatibility breaks according to semver, so upgrade when you can but it\n  \
               may involve work.\n\
-            - <highlight>red</highlight> (!): Dependency has a new version that is semver-compatible and you should upgrade it.\n\n\
+            - <highlight>red</highlight> (!): Dependency has a new version that is semver-compatible and you should upgrade it.\n\
+            - uncolored (c): Dependency has a newer version that is still in the cooldown period and cannot be installed yet.\n\n\
             Read more at https://getcomposer.org/doc/03-cli.md#outdated".into()
         );
         Ok(())
@@ -186,6 +188,10 @@ impl Command for OutdatedCommand {
             .unwrap_or(false)
         {
             args.insert(BString::from("--sort-by-age"), InputValue::Bool(true));
+        }
+        let cooldown_period = input.borrow().get_option("cooldown-period")?;
+        if !cooldown_period.is_null() {
+            args.insert(BString::from("--cooldown-period"), cooldown_period);
         }
         args.insert(
             BString::from("--ignore-platform-req"),

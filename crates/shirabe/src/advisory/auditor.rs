@@ -1,6 +1,6 @@
-//! ref: composer/src/Composer/Advisory/Auditor.php sha1:afc255d557ab61327328cc1a021b831dd777bd92
+//! ref: composer/src/Composer/Advisory/Auditor.php sha1:f9ef4f8c612c161c021b2dc918f3109195418db7
 
-use crate::advisory::{AnySecurityAdvisory, SecurityAdvisory};
+use crate::advisory::{AnySecurityAdvisory, CooldownAuditor, CooldownPackage, SecurityAdvisory};
 use crate::filter_list::filter_list_provider::FilterListProviderSet;
 use crate::filter_list::{FilterListAuditor, FilterListEntry};
 use crate::io::{BufferIO, ConsoleIO, IOInterface, IOInterfaceWrite};
@@ -40,6 +40,8 @@ struct AuditJsonReport<'a> {
     abandoned: IndexMap<BString, Option<BString>>,
     #[serde(serialize_with = "json_bytes::keyed")]
     filter: IndexMap<BString, Vec<AuditJsonFilterEntry>>,
+    #[serde(serialize_with = "json_bytes::keyed")]
+    cooldown: IndexMap<BString, CooldownPackage>,
 }
 
 /// `(array) $entry` of a `FilterListEntry`, with its constraint replaced by the pretty string.
@@ -73,7 +75,9 @@ where
 }
 
 #[derive(Debug)]
-pub struct Auditor;
+pub struct Auditor {
+    cooldown_auditor: CooldownAuditor,
+}
 
 impl Auditor {
     pub const FORMAT_TABLE: &'static BStr = php_str(b"table");
@@ -101,6 +105,12 @@ impl Auditor {
     /// Values to determine the audit result.
     pub const STATUS_OK: i64 = 0;
     pub const STATUS_FAILED: i64 = 1;
+
+    pub fn new(cooldown_auditor: Option<CooldownAuditor>) -> Self {
+        Self {
+            cooldown_auditor: cooldown_auditor.unwrap_or_else(|| CooldownAuditor::new(None)),
+        }
+    }
 
     /// Returns 0 on success (no issues found), and 1 when there were issues found.
     #[allow(clippy::too_many_arguments, reason = "to keep PHP signature")]
@@ -213,12 +223,26 @@ impl Auditor {
             }
         }
 
-        let audit_result =
-            if 0 < affected_packages_count || 0 < abandoned_count || 0 < filtered_count {
-                Self::STATUS_FAILED
-            } else {
-                Self::STATUS_OK
-            };
+        let mut cooldown_packages: IndexMap<BString, CooldownPackage> = IndexMap::new();
+        let mut cooldown_count = 0;
+        if policy_config.cooldown.audit() != list_policy_config::AUDIT_IGNORE {
+            cooldown_packages = self
+                .cooldown_auditor
+                .collect(&packages, &policy_config.cooldown);
+            if policy_config.cooldown.audit() == list_policy_config::AUDIT_FAIL {
+                cooldown_count = cooldown_packages.len();
+            }
+        }
+
+        let audit_result = if 0 < affected_packages_count
+            || 0 < abandoned_count
+            || 0 < filtered_count
+            || 0 < cooldown_count
+        {
+            Self::STATUS_FAILED
+        } else {
+            Self::STATUS_OK
+        };
 
         if Self::FORMAT_JSON == format {
             let abandoned = array_reduce(
@@ -269,6 +293,7 @@ impl Auditor {
                 },
                 abandoned,
                 filter,
+                cooldown: cooldown_packages,
             };
 
             io.write(&JsonFile::encode(&report)?);
@@ -349,7 +374,52 @@ impl Auditor {
             }
         }
 
+        if !cooldown_packages.is_empty() {
+            let plurality = if cooldown_packages.len() == 1 {
+                ""
+            } else {
+                "s"
+            };
+            let punctuation = if format == Self::FORMAT_SUMMARY {
+                "."
+            } else {
+                ":"
+            };
+            let style = if cooldown_count > 0 {
+                "error"
+            } else {
+                "warning"
+            };
+
+            io.write(bformat!(
+                "<{style}>Found {} package{plurality} still in the cooldown period configured in \"policy.cooldown\"{punctuation}</{style}>",
+                cooldown_packages.len()
+            ));
+            if format != Self::FORMAT_SUMMARY {
+                self.output_cooldown_packages(io, &cooldown_packages);
+            }
+        }
+
         Ok(audit_result)
+    }
+
+    fn output_cooldown_packages(
+        &self,
+        io: &std::rc::Rc<dyn IOInterface>,
+        cooldown_packages: &IndexMap<BString, CooldownPackage>,
+    ) {
+        for (name, info) in cooldown_packages {
+            io.write(bformat!(
+                "  - {} ({}) published {}, available in {}",
+                name,
+                info.pretty_version,
+                info.release_date,
+                info.available_in
+            ));
+            if info.source == "time" {
+                io.write("    The cooldown policy relied on the package-supplied time field because the repository provides no published-time.");
+            }
+        }
     }
 
     pub fn needs_complete_advisory_load(

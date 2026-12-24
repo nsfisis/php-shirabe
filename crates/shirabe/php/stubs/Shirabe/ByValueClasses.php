@@ -15,6 +15,7 @@ final class ByValueClasses
         \Composer\Package\Link::class,
         \Composer\Policy\AbandonedPolicyConfig::class,
         \Composer\Policy\AdvisoriesPolicyConfig::class,
+        \Composer\Policy\CooldownPolicyConfig::class,
         \Composer\Policy\CustomListPolicyConfig::class,
         \Composer\Policy\IgnoreIdRule::class,
         \Composer\Policy\IgnorePackageRule::class,

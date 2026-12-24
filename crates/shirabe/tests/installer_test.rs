@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/InstallerTest.php sha1:d1bd91da3ad881932e36f5e742384f2e091485c3
+//! ref: composer/tests/Composer/Test/InstallerTest.php sha1:90114d773b471bb0c9e074ab53f73fceecf2ae7a
 
 #[path = "common/bootstrap.rs"]
 mod bootstrap;
