@@ -12353,6 +12353,11 @@
                 {
                     "member": "install",
                     "kind": "static",
+                    "target": "Composer\\Installer\\BinaryInstaller::isBinPathInsidePackage"
+                },
+                {
+                    "member": "install",
+                    "kind": "static",
                     "target": "Composer\\Util\\Silencer::call"
                 },
                 {
@@ -18274,6 +18279,14 @@
                     "callableParams": []
                 },
                 {
+                    "name": "isBinPathInsidePackage",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
                     "name": "removeBinaries",
                     "visibility": "public",
                     "static": false,
@@ -23374,6 +23387,11 @@
                 },
                 {
                     "member": "load",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Perforce::isValidPort"
+                },
+                {
+                    "member": "load",
                     "kind": "new",
                     "target": "Composer\\Package\\Loader\\InvalidPackageException"
                 },
@@ -23401,6 +23419,11 @@
                     "member": "validatePackage",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
+                    "member": "validatePackage",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Perforce::isValidPort"
                 },
                 {
                     "member": "validateRegex",
@@ -29240,6 +29263,11 @@
                 },
                 {
                     "member": "fetchFile",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "fetchFile",
                     "kind": "new",
                     "target": "Composer\\Plugin\\PostFileDownloadEvent"
                 },
@@ -29252,11 +29280,6 @@
                     "member": "fetchFile",
                     "kind": "static",
                     "target": "Composer\\Json\\JsonFile::encode"
-                },
-                {
-                    "member": "fetchFile",
-                    "kind": "static",
-                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "fetchFile",
@@ -35842,7 +35865,7 @@
                 {
                     "member": "runCommands",
                     "kind": "static",
-                    "target": "Composer\\Pcre\\Preg::replace"
+                    "target": "Composer\\Util\\Url::stripCredentials"
                 },
                 {
                     "member": "runCommand",
@@ -37570,6 +37593,11 @@
             ],
             "hardRefs": [
                 {
+                    "member": "__construct",
+                    "kind": "new",
+                    "target": "Composer\\Exception\\SecurityException"
+                },
+                {
                     "member": "create",
                     "kind": "new",
                     "target": "Composer\\Util\\Perforce"
@@ -37578,6 +37606,11 @@
                     "member": "create",
                     "kind": "static",
                     "target": "Composer\\Util\\Platform::isWindows"
+                },
+                {
+                    "member": "isValidPort",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
                     "member": "queryP4User",
@@ -37871,6 +37904,14 @@
                     "visibility": "public",
                     "static": false,
                     "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "isValidPort",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
                     "byRefParams": [],
                     "callableParams": []
                 },
@@ -38273,12 +38314,7 @@
                 {
                     "member": "outputCommandRun",
                     "kind": "static",
-                    "target": "Composer\\Pcre\\Preg::replaceCallback"
-                },
-                {
-                    "member": "outputCommandRun",
-                    "kind": "static",
-                    "target": "Composer\\Util\\Url::sanitizeUsername"
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "outputCommandRun",
@@ -38613,6 +38649,11 @@
                     "member": "getRemoteContents",
                     "kind": "new",
                     "target": "Composer\\Downloader\\MaxFileSizeExceededException"
+                },
+                {
+                    "member": "getRemoteContents",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "callbackGet",
@@ -39294,6 +39335,11 @@
                     "target": "Composer\\Pcre\\Preg::replace"
                 },
                 {
+                    "member": "getOrigin",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::replace"
+                },
+                {
                     "member": "sanitize",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replace"
@@ -39302,6 +39348,11 @@
                     "member": "sanitize",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replaceCallback"
+                },
+                {
+                    "member": "stripCredentials",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::replace"
                 },
                 {
                     "member": "sanitizeUsername",
@@ -39339,6 +39390,14 @@
                 },
                 {
                     "name": "sanitizeUsername",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "stripCredentials",
                     "visibility": "public",
                     "static": true,
                     "purity": "n/a",
