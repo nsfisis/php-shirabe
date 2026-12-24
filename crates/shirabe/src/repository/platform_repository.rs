@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/PlatformRepository.php sha1:9440eda5e552bafb40f87d124855c0e987e34323
+//! ref: composer/src/Composer/Repository/PlatformRepository.php sha1:755316f37fd9d4bed58c70c3003c16004b23fd99
 
 use crate::composer;
 use crate::package::version::VersionParser;
@@ -869,7 +869,8 @@ impl PlatformRepository {
                         )?;
                     }
 
-                    if shirabe_php_rpc::get_php_version()?.version_id < 90000
+                    // MB_ONIGURUMA_VERSION is deprecated as of PHP 8.6, reading it would emit a notice
+                    if shirabe_php_rpc::get_php_version()?.version_id < 80600
                         && platform_info.has_constant("MB_ONIGURUMA_VERSION", None)
                     {
                         let oniguruma = platform_info.get_constant("MB_ONIGURUMA_VERSION", None);
