@@ -5,9 +5,11 @@ use crate::test_case::{
     init_temp_composer,
 };
 use bstr::{BStr, BString, ByteSlice as _};
+use indexmap::IndexMap;
 use shirabe::json::JsonFile;
 use shirabe_php_shim::{
-    Catch as _, InvalidArgumentException, date_utc, error_message, time, trim, utf8_text,
+    Catch as _, InvalidArgumentException, PhpMixed, bformat, date_utc, error_message, time, trim,
+    utf8_text,
 };
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
@@ -400,6 +402,74 @@ fn test_require() {
                 label = label.display_lossy()
             );
         }
+    }
+}
+
+/// ref: RequireCommandTest::provideRequireKeepsEmptyRemoveKey
+fn provide_require_keeps_empty_remove_key() -> Vec<(&'static BStr, bool)> {
+    vec![
+        (BStr::new("require"), false),
+        (BStr::new("require --dev"), true),
+    ]
+}
+
+#[test]
+#[serial_test::serial]
+fn test_require_keeps_empty_remove_key() {
+    for (label, is_dev) in provide_require_keeps_empty_remove_key() {
+        let require_key = if is_dev { "require-dev" } else { "require" };
+        let remove_key = if is_dev { "require" } else { "require-dev" };
+
+        let tear_down = init_temp_composer(
+            Some(&serde_json::json!({
+                "repositories": { "packages": { "type": "package", "package": [
+                    { "name": "required/pkg", "version": "1.0.0" },
+                ] } },
+                remove_key: {},
+            })),
+            None,
+            None,
+            true,
+        );
+        let composer_json = tear_down.working_dir().join("composer.json");
+
+        let mut app_tester = get_application_tester();
+        app_tester
+            .run(
+                input(vec![
+                    (BStr::new("command"), InputValue::from("require")),
+                    (BStr::new("--no-audit"), InputValue::from(true)),
+                    (BStr::new("--no-install"), InputValue::from(true)),
+                    (BStr::new("--dev"), InputValue::from(is_dev)),
+                    (
+                        BStr::new("packages"),
+                        InputValue::Array(vec!["required/pkg".into()]),
+                    ),
+                ]),
+                RunOptions::default(),
+            )
+            .unwrap();
+
+        let contents = std::fs::read(&composer_json).unwrap();
+        assert!(
+            contents.contains_str(bformat!("\"{remove_key}\": {{}}")),
+            "case: {label}\ngot: {}",
+            contents.as_bstr().display_lossy(),
+            label = label.display_lossy()
+        );
+        let content = JsonFile::new(composer_json, None, None)
+            .unwrap()
+            .read()
+            .unwrap();
+        assert_eq!(
+            Some(&PhpMixed::Array(IndexMap::from([(
+                "required/pkg".into(),
+                PhpMixed::string("^1.0"),
+            )]))),
+            content.get(require_key),
+            "case: {label}",
+            label = label.display_lossy()
+        );
     }
 }
 

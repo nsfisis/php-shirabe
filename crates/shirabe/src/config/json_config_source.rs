@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Config/JsonConfigSource.php sha1:893082ea5032e845ffcf166b4a0906f8685c786b
+//! ref: composer/src/Composer/Config/JsonConfigSource.php sha1:472d9e96a90a9e7944a1e99ef422b1e16355aeda
 
 use crate::config::ConfigSourceInterface;
 use crate::json::{JsonFile, JsonManipulator, JsonValidationException};
@@ -7,8 +7,8 @@ use crate::util::Filesystem;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    Catch as _, PHP_EOL, PhpMixed, RuntimeException, ToPhpString, array_is_list, bformat, chmod,
-    explode, file_get_contents, implode, is_array, is_writable, path_to_bytes, php_regex, php_str,
+    Catch as _, PHP_EOL, PhpMixed, RuntimeException, array_is_list, bformat, chmod, explode,
+    file_get_contents, implode, is_array, is_writable, path_to_bytes, php_regex, php_str,
     preg_is_match, strpos,
 };
 
@@ -66,90 +66,7 @@ impl JsonConfigSource {
             // on failed clean update, call the fallback and rewrite the whole file
             let mut config = self.file.read()?;
             fallback(&mut config)?;
-            // avoid ending up with arrays for keys that should be objects
-            // (apply bottom-up so parent coercion to stdClass doesn't hide deeper sub-keys)
-            if let PhpMixed::Array(map) = &mut config
-                && let Some(PhpMixed::Array(cfg_map)) = map.get_mut(B("config"))
-                && let Some(policy) = cfg_map.get_mut(B("policy"))
-                && is_array(policy)
-            {
-                let list_values: Vec<&mut PhpMixed> = match policy {
-                    PhpMixed::Array(policy_map) => policy_map.values_mut().collect(),
-                    PhpMixed::List(policy_list) => policy_list.iter_mut().collect(),
-                    _ => unreachable!("is_array() holds"),
-                };
-                for list_value in list_values {
-                    if is_empty_array(list_value) {
-                        *list_value = PhpMixed::Object(IndexMap::new());
-                    }
-                }
-                if is_empty_array(policy) {
-                    *policy = PhpMixed::Object(IndexMap::new());
-                }
-            }
-            for prop in [
-                "platform",
-                "http-basic",
-                "bearer",
-                "gitlab-token",
-                "gitlab-oauth",
-                "github-oauth",
-                "custom-headers",
-                "forgejo-token",
-                "preferred-install",
-            ] {
-                if let PhpMixed::Array(map) = &mut config
-                    && let Some(cfg) = map.get_mut(B("config"))
-                    && let PhpMixed::Array(cfg_map) = cfg
-                    && let Some(PhpMixed::Array(inner_map)) = cfg_map.get(B(prop))
-                    && inner_map.is_empty()
-                {
-                    cfg_map.insert(prop.to_php_string(), PhpMixed::Object(IndexMap::new()));
-                }
-            }
-            for prop in ["psr-0", "psr-4"] {
-                if let PhpMixed::Array(map) = &mut config {
-                    if let Some(autoload) = map.get_mut(B("autoload"))
-                        && let PhpMixed::Array(autoload_map) = autoload
-                        && let Some(PhpMixed::Array(inner_map)) = autoload_map.get(B(prop))
-                        && inner_map.is_empty()
-                    {
-                        autoload_map
-                            .insert(prop.to_php_string(), PhpMixed::Object(IndexMap::new()));
-                    }
-                    if let Some(autoload_dev) = map.get_mut(B("autoload-dev"))
-                        && let PhpMixed::Array(autoload_dev_map) = autoload_dev
-                        && let Some(PhpMixed::Array(inner_map)) = autoload_dev_map.get(B(prop))
-                        && inner_map.is_empty()
-                    {
-                        autoload_dev_map
-                            .insert(prop.to_php_string(), PhpMixed::Object(IndexMap::new()));
-                    }
-                }
-            }
-            for prop in [
-                "require",
-                "require-dev",
-                "conflict",
-                "provide",
-                "replace",
-                "suggest",
-                "config",
-                "autoload",
-                "autoload-dev",
-                "scripts",
-                "scripts-descriptions",
-                "scripts-aliases",
-                "support",
-            ] {
-                if let PhpMixed::Array(map) = &mut config
-                    && let Some(PhpMixed::Array(inner)) = map.get(B(prop))
-                    && inner.is_empty()
-                {
-                    // PHP: $config[$prop] = new \stdClass;
-                    map.insert(prop.to_php_string(), PhpMixed::Object(IndexMap::new()));
-                }
-            }
+            Self::restore_empty_objects(&mut config);
             self.file.write(config)?;
         }
 
@@ -180,6 +97,81 @@ impl JsonConfigSource {
         }
 
         Ok(())
+    }
+
+    /// Turns empty arrays back into objects for composer.json keys that must be objects
+    pub(crate) fn restore_empty_objects(config: &mut PhpMixed) {
+        fn restore(map: &mut IndexMap<BString, PhpMixed>, prop: impl AsRef<[u8]>) {
+            if let Some(value) = map.get_mut(B(&prop))
+                && is_empty_array(value)
+            {
+                // PHP: new \stdClass
+                *value = PhpMixed::Object(IndexMap::new());
+            }
+        }
+
+        let PhpMixed::Array(root) = config else {
+            return;
+        };
+
+        // apply bottom-up so parent coercion to stdClass doesn't hide deeper sub-keys
+        if let Some(PhpMixed::Array(section)) = root.get_mut(B("config")) {
+            match section.get_mut(B("policy")) {
+                Some(PhpMixed::Array(policy)) => {
+                    for list_value in policy.values_mut() {
+                        if is_empty_array(list_value) {
+                            *list_value = PhpMixed::Object(IndexMap::new());
+                        }
+                    }
+                }
+                Some(PhpMixed::List(policy)) => {
+                    for list_value in policy {
+                        if is_empty_array(list_value) {
+                            *list_value = PhpMixed::Object(IndexMap::new());
+                        }
+                    }
+                }
+                _ => {}
+            }
+            restore(section, "policy");
+            for prop in [
+                "platform",
+                "http-basic",
+                "bearer",
+                "gitlab-token",
+                "gitlab-oauth",
+                "github-oauth",
+                "custom-headers",
+                "forgejo-token",
+                "preferred-install",
+            ] {
+                restore(section, prop);
+            }
+        }
+        for prop in ["psr-0", "psr-4"] {
+            for autoload in ["autoload", "autoload-dev"] {
+                if let Some(PhpMixed::Array(section)) = root.get_mut(B(autoload)) {
+                    restore(section, prop);
+                }
+            }
+        }
+        for prop in [
+            "require",
+            "require-dev",
+            "conflict",
+            "provide",
+            "replace",
+            "suggest",
+            "config",
+            "autoload",
+            "autoload-dev",
+            "scripts",
+            "scripts-descriptions",
+            "scripts-aliases",
+            "support",
+        ] {
+            restore(root, prop);
+        }
     }
 
     /// PHP:
@@ -776,28 +768,20 @@ impl ConfigSourceInterface for JsonConfigSource {
 
     fn remove_link(&self, r#type: &BStr, name: &BStr) -> anyhow::Result<()> {
         self.manipulate_json(
-            move |m| m.remove_sub_node(r#type, name),
+            move |m| m.remove_link(r#type, name),
             move |cfg| {
                 let Some(root) = cfg.as_array_mut() else {
                     return Ok(());
                 };
-                Self::unset_nested(root, &[r#type, name]);
-                Ok(())
-            },
-        )?;
-        self.manipulate_json(
-            move |m| m.remove_main_key_if_empty(r#type),
-            move |cfg| {
-                let Some(root) = cfg.as_array_mut() else {
-                    return Ok(());
-                };
-                let empty = match root.get(r#type) {
-                    Some(PhpMixed::Array(m)) => m.is_empty(),
-                    Some(PhpMixed::List(l)) => l.is_empty(),
-                    _ => false,
-                };
-                if empty {
-                    root.shift_remove(r#type);
+                if root
+                    .get(r#type)
+                    .and_then(|links| links.get(name))
+                    .is_some_and(|link| !link.is_null())
+                {
+                    Self::unset_nested(root, &[r#type, name]);
+                    if root.get(r#type).is_some_and(is_empty_array) {
+                        root.shift_remove(r#type);
+                    }
                 }
                 Ok(())
             },
