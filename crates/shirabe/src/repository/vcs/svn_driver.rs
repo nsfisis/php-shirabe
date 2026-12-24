@@ -109,6 +109,19 @@ impl SvnDriver {
         Ok(())
     }
 
+    /// For testing only: sets the properties `initialize` reads from the repository.
+    pub fn __set_layout(
+        &mut self,
+        root_identifier: BString,
+        branches: IndexMap<BString, BString>,
+        tags: IndexMap<BString, BString>,
+    ) {
+        self.base_url = self.inner.url.clone();
+        self.root_identifier = Some(root_identifier);
+        self.branches = Some(branches);
+        self.tags = Some(tags);
+    }
+
     pub fn get_root_identifier(&self) -> BString {
         self.root_identifier
             .clone()

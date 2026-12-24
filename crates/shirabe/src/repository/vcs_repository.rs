@@ -1,14 +1,15 @@
-//! ref: composer/src/Composer/Repository/VcsRepository.php sha1:ed989da75c16844c050e3ee9115605db611b2c38
+//! ref: composer/src/Composer/Repository/VcsRepository.php sha1:f2c4c9c0f5bd31f195bfd827b02138dfab1aaf4b
 
 use crate::config::Config;
 use crate::downloader::TransportException;
 use crate::event_dispatcher::EventDispatcher;
+use crate::exception::SecurityException;
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::package::loader::{
     ArrayLoader, InvalidPackageException, LoaderInterface, ValidatingArrayLoader,
 };
 use crate::package::version::VersionParser;
-use crate::package::{BasePackageHandle, PackageInterfaceHandle};
+use crate::package::{BasePackageHandle, PackageInterfaceHandle, package_names_to_regexp};
 use crate::repository::vcs::{VcsDriverInterface, VcsDriverKind};
 use crate::repository::{
     ArrayRepository, ConfigurableRepositoryInterface, FindPackageConstraint,
@@ -52,6 +53,7 @@ pub struct VcsRepository {
     empty_references: PhpProp<std::rc::Rc<Vec<BString>>>,
     version_transport_exceptions:
         PhpProp<std::rc::Rc<IndexMap<BString, IndexMap<BString, TransportException>>>>,
+    only_branches_regex: Option<BString>,
     _dispatcher: Option<std::rc::Rc<EventDispatcher>>,
 }
 
@@ -108,6 +110,32 @@ impl VcsRepository {
         let process_executor =
             process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
 
+        let only_branches_regex = match repo_config.get(B("only-branches")) {
+            None | Some(PhpMixed::Null) => None,
+            Some(only_branches) => {
+                let patterns: Option<Vec<BString>> = match only_branches {
+                    PhpMixed::List(items) => items
+                        .iter()
+                        .map(|item| item.as_string().map(BString::from))
+                        .collect(),
+                    PhpMixed::Array(items) => items
+                        .values()
+                        .map(|item| item.as_string().map(BString::from))
+                        .collect(),
+                    _ => None,
+                };
+                let Some(patterns) = patterns else {
+                    return Err(InvalidArgumentException::new(bformat!(
+                        "\"only-branches\" key for repository {} should be an array of strings",
+                        Url::sanitize(&url)
+                    ))
+                    .into());
+                };
+                // branch names are case-sensitive, unlike package names
+                Some(package_names_to_regexp(&patterns, "{^(?:%s)$}D"))
+            }
+        };
+
         Ok(Self {
             inner,
             url,
@@ -129,6 +157,7 @@ impl VcsRepository {
             version_cache,
             empty_references: PhpProp::new(std::rc::Rc::new(vec![])),
             version_transport_exceptions: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            only_branches_regex,
             _dispatcher: dispatcher,
         })
     }
@@ -252,6 +281,14 @@ impl VcsRepository {
         (*self.version_transport_exceptions.cloned()).clone()
     }
 
+    /// For testing only: uses `driver`, which is already initialized, as the driver of the
+    /// repository, in place of the class name PHP passes in `$drivers`.
+    pub fn __set_driver(&self, kind: VcsDriverKind, driver: Box<dyn VcsDriverInterface>) {
+        self.driver
+            .set(Some(std::rc::Rc::new(std::cell::RefCell::new(driver))));
+        self.driver_kind.set(Some(kind));
+    }
+
     /// For testing only: drives `initialize` (which shells out to the VCS driver to discover
     /// tags/branches and load each package) and returns the packages collected by the inner
     /// `ArrayRepository`, mirroring the polymorphic `RepositoryInterface::getPackages` dispatch
@@ -322,8 +359,10 @@ impl VcsRepository {
                             }
                             Ok(None) => {}
                             Err(e) => {
-                                if let Some(te) = e.catch::<TransportException>()
-                                    && self.should_rethrow_transport_exception(te)
+                                if e.is_instanceof::<SecurityException>()
+                                    || e.catch::<TransportException>().is_some_and(|te| {
+                                        self.should_rethrow_transport_exception(te)
+                                    })
                                 {
                                     return Err(e);
                                 }
@@ -338,8 +377,9 @@ impl VcsRepository {
                     }
                 }
                 Err(e) => {
-                    if let Some(te) = e.catch::<TransportException>()
-                        && self.should_rethrow_transport_exception(te)
+                    if e.is_instanceof::<SecurityException>()
+                        || e.catch::<TransportException>()
+                            .is_some_and(|te| self.should_rethrow_transport_exception(te))
                     {
                         return Err(e);
                     }
@@ -528,6 +568,9 @@ impl VcsRepository {
                 Ok(())
             })();
             if let Err(e) = result {
+                if e.is_instanceof::<SecurityException>() {
+                    return Err(e);
+                }
                 if let Some(te) = e.catch::<TransportException>() {
                     self.version_transport_exceptions
                         .update(|version_transport_exceptions| {
@@ -581,6 +624,7 @@ impl VcsRepository {
             }
             branches = new_branches;
         }
+        let branches = self.filter_branches(branches, root_identifier.as_bstr());
 
         for (branch, identifier) in branches {
             let msg = bformat!(
@@ -714,6 +758,9 @@ impl VcsRepository {
                 Ok(())
             })();
             if let Err(e) = result {
+                if e.is_instanceof::<SecurityException>() {
+                    return Err(e);
+                }
                 if let Some(te) = e.catch::<TransportException>() {
                     self.version_transport_exceptions
                         .update(|version_transport_exceptions| {
@@ -784,6 +831,9 @@ impl VcsRepository {
             },
         );
 
+        // only a Composer repository can vouch for a publication date, the package's own composer.json cannot
+        data.shift_remove(B("published-time"));
+
         if !data.contains_key(B("dist")) {
             let dist = driver.get_dist(identifier)?;
             data.insert(
@@ -833,6 +883,34 @@ impl VcsRepository {
         }
 
         Ok(data)
+    }
+
+    /// Restricts the branches to the ones matching the "only-branches" repo config patterns, the
+    /// default branch is always kept
+    fn filter_branches(
+        &self,
+        mut branches: IndexMap<BString, BString>,
+        root_identifier: &BStr,
+    ) -> IndexMap<BString, BString> {
+        let Some(only_branches_regex) = &self.only_branches_regex else {
+            return branches;
+        };
+
+        branches.retain(|branch, identifier| {
+            // svn's root identifier is the trunk identifier (e.g. /trunk/@123) and not a branch name
+            if branch == root_identifier || identifier == root_identifier {
+                return true;
+            }
+            let matches = preg_is_match(only_branches_regex, branch);
+            if !matches && self.is_very_verbose {
+                self.io.write_error(bformat!(
+                    "<warning>Skipped branch {branch}, not matching the only-branches filter</warning>"
+                ));
+            }
+            matches
+        });
+
+        branches
     }
 
     fn validate_branch(&self, branch: &BStr) -> Option<BString> {
