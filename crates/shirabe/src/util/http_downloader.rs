@@ -1,27 +1,23 @@
 //! ref: composer/src/Composer/Util/HttpDownloader.php sha1:fc4b1039e8ef350dae9d8adcb3af7911313e21ff
 
-use crate::composer;
 use crate::config::Config;
 use crate::downloader::TransportException;
 use crate::exception::IrrecoverableDownloadException;
-use crate::io::{IOInterface, IOInterfaceWrite};
-use crate::package::version::VersionParser;
-use crate::util::http::{NativeHttpDownloader, Response};
+use crate::io::IOInterface;
+use crate::util::http::{NativeHttpDownloader, Response, ResponseWarnings};
 use crate::util::jobs::{JobOwner, record_internal_job};
 use crate::util::{
     GetResult, HttpOptions, LocalFilesystem, Platform, RemoteFilesystem, SslOptions,
     StreamContextFactory, StreamContextOptions, Url, sync_executor,
 };
-use bstr::{B, BStr, BString, ByteSlice as _};
+use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
     Catch as _, InvalidArgumentException, LogicException, PHP_EOL, PhpJson, PhpMixed, PhpProp,
     bformat, boolval, empty, extension_loaded, file_put_contents, implode, intval, is_numeric,
-    path_to_bytes, pcre_check_utf8_subject, php_regex, preg_is_match, preg_match, preg_replace,
-    rawurldecode, stripos, strpos, substr, ucfirst, utf8_text,
+    path_to_bytes, php_regex, preg_is_match, preg_match, rawurldecode, stripos, strpos, utf8_text,
 };
-use shirabe_semver::constraint::SimpleConstraint;
 
 #[derive(Debug)]
 pub struct HttpDownloader {
@@ -475,105 +471,13 @@ impl HttpDownloader {
         self.allow_async.set(true);
     }
 
-    /// Returns whether any warning/info was actually written to the output.
+    #[deprecated(note = "Use ResponseWarnings::output() instead")]
     pub fn output_warnings(
         io: std::rc::Rc<dyn IOInterface>,
         url: impl AsRef<[u8]>,
         data: &IndexMap<BString, PhpMixed>,
     ) -> anyhow::Result<bool> {
-        let mut wrote = false;
-        let url = url.as_ref();
-        let clean_message = |msg: &BStr| -> anyhow::Result<BString> {
-            if !io.is_decorated() {
-                pcre_check_utf8_subject("preg_replace", "{\x1b\\[[;\\d]*m}u", msg)?;
-                return Ok(preg_replace("{\x1b\\[[;\\d]*m}u", "", msg));
-            }
-
-            Ok(msg.to_owned())
-        };
-
-        // legacy warning/info keys
-        for r#type in ["warning", "info"].iter() {
-            let entry = data.get(B(r#type));
-            if entry.is_none() || empty(entry.unwrap()) {
-                continue;
-            }
-
-            let versions_key = bformat!("{}-versions", r#type);
-            if let Some(versions_value) = data.get(B(&versions_key))
-                && !empty(versions_value)
-            {
-                let version_parser: VersionParser = VersionParser::new();
-                let constraint = version_parser
-                    .parse_constraints(versions_value.as_string().unwrap_or_default())?;
-                let composer_constraint = SimpleConstraint::new(
-                    "==",
-                    version_parser.normalize(composer::get_version(), None)?,
-                    None,
-                );
-                if !constraint.matches(&composer_constraint.into()) {
-                    continue;
-                }
-            }
-
-            io.write_error(bformat!(
-                "<{}>{} from {}: {}</{}>",
-                r#type,
-                ucfirst(r#type),
-                Url::sanitize(url),
-                clean_message(entry.unwrap().as_string().unwrap_or_default())?,
-                r#type
-            ));
-            wrote = true;
-        }
-
-        // modern Composer 2.2+ format with support for multiple warning/info messages
-        for key in ["warnings", "infos"].iter() {
-            let entry = data.get(B(key));
-            if entry.is_none() || empty(entry.unwrap()) {
-                continue;
-            }
-
-            let version_parser: VersionParser = VersionParser::new();
-            if let Some(PhpMixed::List(list)) = entry {
-                for spec in list {
-                    let r#type = substr(key, 0, Some(-1));
-                    if let PhpMixed::Array(spec_map) = spec {
-                        let constraint = version_parser.parse_constraints(
-                            spec_map
-                                .get(B("versions"))
-                                .and_then(|v| v.as_string())
-                                .unwrap_or_default(),
-                        )?;
-                        let composer_constraint = SimpleConstraint::new(
-                            "==",
-                            version_parser.normalize(composer::get_version(), None)?,
-                            None,
-                        );
-                        if !constraint.matches(&composer_constraint.into()) {
-                            continue;
-                        }
-
-                        io.write_error(bformat!(
-                            "<{}>{} from {}: {}</{}>",
-                            r#type,
-                            ucfirst(&r#type),
-                            Url::sanitize(url),
-                            clean_message(
-                                spec_map
-                                    .get(B("message"))
-                                    .and_then(|v| v.as_string())
-                                    .unwrap_or_default()
-                            )?,
-                            r#type
-                        ));
-                        wrote = true;
-                    }
-                }
-            }
-        }
-
-        Ok(wrote)
+        ResponseWarnings::output(io, url, Some(data))
     }
 
     pub fn get_exception_hints(e: &anyhow::Error) -> Option<Vec<BString>> {

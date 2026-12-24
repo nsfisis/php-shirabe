@@ -152,8 +152,14 @@ impl Auditor {
         if policy_config.abandoned.audit() == list_policy_config::AUDIT_IGNORE {
             abandoned_packages = vec![];
         } else {
+            // abandonment is per package, so aliases would only report it twice
+            let canonical_packages: Vec<PackageInterfaceHandle> = packages
+                .iter()
+                .filter(|package| package.as_alias().is_none())
+                .cloned()
+                .collect();
             abandoned_packages = self.filter_abandoned_packages(
-                &packages,
+                &canonical_packages,
                 &policy_config
                     .abandoned
                     .get_flat_ignore_for_operation(BStr::new("audit")),
@@ -192,11 +198,13 @@ impl Auditor {
                     policy_config,
                 );
                 for entry in matching_entries {
+                    let entries = filtered_packages.entry(package.get_name()).or_default();
+                    // an alias can match the same entry as the package it aliases
+                    if entries.iter().any(|seen| std::rc::Rc::ptr_eq(seen, &entry)) {
+                        continue;
+                    }
                     let is_failing = failing_list_names.contains_key(&entry.list_name);
-                    filtered_packages
-                        .entry(package.get_name())
-                        .or_default()
-                        .push(entry);
+                    entries.push(entry);
 
                     if is_failing {
                         filtered_count += 1;
@@ -555,38 +563,8 @@ impl Auditor {
     ) -> anyhow::Result<()> {
         for package_advisories in advisories.values() {
             for advisory in package_advisories {
-                let mut headers: Vec<BString> = vec![
-                    BString::from("Package"),
-                    BString::from("Severity"),
-                    BString::from("Advisory ID"),
-                    BString::from("CVE"),
-                    BString::from("Title"),
-                    BString::from("URL"),
-                    BString::from("Affected versions"),
-                    BString::from("Reported at"),
-                ];
-                let sa = advisory
-                    .as_security_advisory()
-                    .expect("output_advisories_table only receives full advisories");
-                let mut row: Vec<BString> = vec![
-                    BString::from(sa.package_name()),
-                    self.get_severity(sa),
-                    self.get_advisory_id(sa),
-                    self.get_cve(sa),
-                    sa.title.clone(),
-                    self.get_url(sa),
-                    sa.affected_versions().get_pretty_string(),
-                    display_to_bytes(sa.reported_at.format(DATE_ATOM)),
-                ];
-                if let Some(ignored) = advisory.as_ignored() {
-                    headers.push(BString::from("Ignore reason"));
-                    row.push(
-                        ignored
-                            .ignore_reason
-                            .clone()
-                            .unwrap_or_else(|| BString::from("None specified")),
-                    );
-                }
+                let (headers, row): (Vec<BString>, Vec<BString>) =
+                    self.get_advisory_fields(advisory).into_iter().unzip();
                 let mut table = io.get_table();
                 table
                     .set_horizontal(true)
@@ -619,31 +597,13 @@ impl Auditor {
                 if !first_advisory {
                     error.push(BString::from("--------"));
                 }
-                let sa = advisory
-                    .as_security_advisory()
-                    .expect("output_advisories_plain only receives full advisories");
-                error.push(bformat!("Package: {}", sa.package_name()));
-                error.push(bformat!("Severity: {}", self.get_severity(sa)));
-                error.push(bformat!("Advisory ID: {}", self.get_advisory_id(sa)));
-                error.push(bformat!("CVE: {}", self.get_cve(sa)));
-                error.push(bformat!("Title: {}", OutputFormatter::escape(&sa.title)?));
-                error.push(bformat!("URL: {}", self.get_url(sa)));
-                error.push(bformat!(
-                    "Affected versions: {}",
-                    OutputFormatter::escape(sa.affected_versions().get_pretty_string())?
-                ));
-                error.push(bformat!(
-                    "Reported at: {}",
-                    display_to_bytes(sa.reported_at.format(DATE_ATOM))
-                ));
-                if let Some(ignored) = advisory.as_ignored() {
-                    error.push(bformat!(
-                        "Ignore reason: {}",
-                        ignored
-                            .ignore_reason
-                            .clone()
-                            .unwrap_or_else(|| BString::from("None specified"))
-                    ));
+                for (label, value) in self.get_advisory_fields(advisory) {
+                    let value = if label == "Title" || label == "Affected versions" {
+                        OutputFormatter::escape(value)?
+                    } else {
+                        value
+                    };
+                    error.push(bformat!("{label}: {value}"));
                 }
                 first_advisory = false;
             }
@@ -653,6 +613,48 @@ impl Auditor {
         }
 
         Ok(())
+    }
+
+    /// A partial advisory only has the fields its repository provided, so the others are left out
+    fn get_advisory_fields(&self, advisory: &AnySecurityAdvisory) -> Vec<(BString, BString)> {
+        let Some(full) = advisory.as_security_advisory() else {
+            return vec![
+                ("Package".into(), advisory.package_name().into()),
+                ("Advisory ID".into(), self.get_advisory_id(advisory)),
+                (
+                    "Affected versions".into(),
+                    advisory.affected_versions().get_pretty_string(),
+                ),
+            ];
+        };
+
+        let mut fields: Vec<(BString, BString)> = vec![
+            ("Package".into(), full.package_name().into()),
+            ("Severity".into(), self.get_severity(full)),
+            ("Advisory ID".into(), self.get_advisory_id(advisory)),
+            ("CVE".into(), self.get_cve(full)),
+            ("Title".into(), full.title.clone()),
+            ("URL".into(), self.get_url(full)),
+            (
+                "Affected versions".into(),
+                full.affected_versions().get_pretty_string(),
+            ),
+            (
+                "Reported at".into(),
+                display_to_bytes(full.reported_at.format(DATE_ATOM)),
+            ),
+        ];
+        if let Some(ignored) = advisory.as_ignored() {
+            fields.push((
+                "Ignore reason".into(),
+                ignored
+                    .ignore_reason
+                    .clone()
+                    .unwrap_or_else(|| "None specified".into()),
+            ));
+        }
+
+        fields
     }
 
     fn output_abandoned_packages(
@@ -747,7 +749,7 @@ impl Auditor {
         advisory.severity.clone().unwrap()
     }
 
-    fn get_advisory_id(&self, advisory: &SecurityAdvisory) -> BString {
+    fn get_advisory_id(&self, advisory: &AnySecurityAdvisory) -> BString {
         let advisory_id = advisory.advisory_id();
         if advisory_id.starts_with(b"PKSA-") {
             return bformat!(

@@ -23,9 +23,9 @@
 use crate::config::Config;
 use crate::downloader::{MaxFileSizeExceededException, TransportException};
 use crate::io::{DEBUG, IOInterface, IOInterfaceWrite};
-use crate::util::http::{NativeHttpResponse, ProxyManager, Response};
+use crate::util::http::{NativeHttpResponse, ProxyManager, Response, ResponseWarnings};
 use crate::util::{
-    AuthHelper, HttpDownloader, HttpOptions, Platform, PromptAuthResult, SslOptions, StoreAuth,
+    AuthHelper, HttpOptions, Platform, PromptAuthResult, SslOptions, StoreAuth,
     StreamContextFactory, StreamContextOptions, Url,
 };
 use bstr::{B, BStr, BString, ByteSlice as _};
@@ -515,7 +515,7 @@ impl NativeHttpDownloader {
             .write_error_with_verbosity(bformat!("[{status_code}] {}", Url::sanitize(url)), DEBUG);
 
         let mut warnings_output = false;
-        // Output JSON warnings (PHP HttpDownloader::outputWarnings) for >= 300 JSON bodies.
+        // Output JSON warnings for >= 300 JSON bodies.
         if native_response.inner.get_status_code() >= 300
             && native_response
                 .inner
@@ -524,9 +524,8 @@ impl NativeHttpDownloader {
             && let Some(body) = native_response.inner.get_body()
         {
             let decoded = json_decode_assoc(body)?;
-            if let PhpMixed::Array(a) = decoded {
-                warnings_output = HttpDownloader::output_warnings(self.io.clone(), origin, &a)?;
-            }
+            warnings_output =
+                ResponseWarnings::output(self.io.clone(), origin, decoded.as_array())?;
         }
 
         // Authenticated-retry detection (401/403, Bitbucket login page, GitLab archive 404).

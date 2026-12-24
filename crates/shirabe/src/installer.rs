@@ -449,12 +449,13 @@ impl Installer {
 
         if audit_config.audit {
             let (packages, target) = if self.update && !self.install {
-                (locked_repository.get_canonical_packages()?, "locked")
+                // aliases are included as a branch alias version can match advisories which the dev-* branch cannot
+                (locked_repository.get_packages()?, "locked")
             } else {
                 (
                     self.repository_manager
                         .get_local_repository()
-                        .get_canonical_packages()?,
+                        .get_packages()?,
                     "installed",
                 )
             };
@@ -578,7 +579,6 @@ impl Installer {
             .write_error("<info>Loading composer repositories with package information</info>");
 
         // creating repository set
-        let policy = self.create_policy(true, locked_repository.as_ref())?;
         let mut repository_set =
             self.create_repository_set(true, &platform_repo, &aliases, None)?;
         let repository_manager = self.repository_manager.clone();
@@ -606,6 +606,7 @@ impl Installer {
             );
         }
 
+        let policy = self.create_policy(true, Some(&request))?;
         let pool = std::rc::Rc::new(std::cell::RefCell::new(repository_set.create_pool(
             &mut request,
             self.io.clone(),
@@ -1362,7 +1363,7 @@ impl Installer {
     fn create_policy(
         &mut self,
         for_update: bool,
-        locked_repo: Option<&LockArrayRepositoryHandle>,
+        request: Option<&Request>,
     ) -> anyhow::Result<std::rc::Rc<dyn PolicyInterface>> {
         let mut prefer_stable: Option<bool> = None;
         let mut prefer_lowest: Option<bool> = None;
@@ -1382,19 +1383,13 @@ impl Installer {
         let mut preferred_versions: Option<IndexMap<BString, BString>> = None;
         if for_update
             && self.minimal_update
-            && let Some(locked_repo) = locked_repo
+            && let Some(request) = request
+            && let Some(locked_repo) = request.get_locked_repository()
         {
             let mut versions: IndexMap<BString, BString> = IndexMap::new();
-            let pkgs = locked_repo.get_canonical_packages()?;
-            for pkg in pkgs {
+            for pkg in locked_repo.get_packages()? {
                 if pkg.as_alias().is_some()
-                    || (self.update_allow_list.is_some()
-                        && self
-                            .update_allow_list
-                            .as_ref()
-                            .unwrap()
-                            .iter()
-                            .any(|s| s == &pkg.get_name()))
+                    || request.is_in_update_allow_list(bstr::BStr::new(&pkg.get_name()))
                 {
                     continue;
                 }

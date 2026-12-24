@@ -1,10 +1,11 @@
-//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:9779df21fcb2a9827c5de82a6196dd341fbb5f75
+//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:545fc3039caf770f4884372da72a972b7bd4d4f3
 
 use crate::advisory::{AnySecurityAdvisory, PartialSecurityAdvisory};
 use crate::cache::Cache;
 use crate::config::Config;
 use crate::downloader::TransportException;
 use crate::event_dispatcher::EventDispatcher;
+use crate::exception::SecurityException;
 use crate::filter_list::{
     ComposerRepositoryFilterInformation, FilterListApiClient, FilterListEntry,
     FilterListEntryBuilder,
@@ -25,7 +26,7 @@ use crate::repository::{
     RepositorySecurityException, SEARCH_FULLTEXT, SEARCH_VENDOR, SearchResult,
     SecurityAdvisoryResult,
 };
-use crate::util::http::Response;
+use crate::util::http::{Response, ResponseWarnings};
 use crate::util::r#loop::Loop;
 use crate::util::{HttpDownloader, StreamContextOptions, Url, sync_executor};
 use bstr::{B, BStr, BString, ByteSlice as _};
@@ -33,12 +34,12 @@ use futures::StreamExt as _;
 use indexmap::IndexMap;
 use shirabe_metadata_minifier::{ExpandedVersion, ExpandedVersions, MetadataMinifier};
 use shirabe_php_shim::{
-    AnyThrowable, Catch as _, CmpOp, InvalidArgumentException, LogicException, PHP_EOL, PhpClass,
-    PhpMixed, PhpProp, RuntimeException, ToPhpString, UnexpectedValueException, bformat, empty,
+    AnyThrowable, Catch as _, CmpOp, InvalidArgumentException, LogicException, PhpClass, PhpMixed,
+    PhpProp, RuntimeException, ToPhpString, UnexpectedValueException, bformat, empty,
     error_message, explode, extension_loaded, hash, http_build_query_mixed, impl_php_class,
     implode, json_decode_assoc, parse_url, path_from_bytes, php_regex, preg_grep, preg_is_match,
-    preg_match, preg_replace, preg_split, realpath, rtrim_chars, str_replace, strpos, strtolower,
-    strtr, urlencode, var_export,
+    preg_match, preg_quote, preg_replace, preg_split, realpath, rtrim_chars, str_replace, strpos,
+    strtolower, strtr, urlencode, var_export,
 };
 use shirabe_semver::CompilingMatcher;
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint, SimpleConstraint};
@@ -110,6 +111,7 @@ pub struct ComposerRepository {
     provider_listing: PhpProp<Option<std::rc::Rc<IndexMap<BString, ProviderListingEntry>>>>,
     loader: ArrayLoader,
     allow_ssl_downgrade: PhpProp<bool>,
+    require_published_time: bool,
     event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
     source_mirrors: PhpProp<Option<std::rc::Rc<IndexMap<BString, Vec<SourceMirror>>>>>,
     dist_mirrors: PhpProp<Option<std::rc::Rc<Vec<DistMirror>>>>,
@@ -234,6 +236,12 @@ impl ConfigurableRepositoryInterface for ComposerRepository {
 }
 
 impl ComposerRepository {
+    /// Package names per security-advisories API request
+    ///
+    /// Each name costs one form input var, and PHP silently truncates $_POST past
+    /// max_input_vars (1000 by default), which would drop advisories without any error.
+    const ADVISORY_API_BATCH_SIZE: usize = 500;
+
     pub fn new(
         mut repo_config: IndexMap<BString, PhpMixed>,
         io: std::rc::Rc<dyn IOInterface>,
@@ -315,6 +323,13 @@ impl ComposerRepository {
             allow_ssl_downgrade = true;
         }
 
+        let mut require_published_time = true;
+        if let Some(v) = repo_config.get(B("require-published-time"))
+            && v.as_bool() == Some(false)
+        {
+            require_published_time = false;
+        }
+
         let options = StreamContextOptions::from_mixed(repo_config[B("options")].clone())?;
         let mut url = BString::from(
             repo_config
@@ -382,6 +397,7 @@ impl ComposerRepository {
             provider_listing: PhpProp::new(None),
             loader,
             allow_ssl_downgrade: PhpProp::new(allow_ssl_downgrade),
+            require_published_time,
             event_dispatcher,
             source_mirrors: PhpProp::new(None),
             dist_mirrors: PhpProp::new(None),
@@ -645,9 +661,7 @@ impl ComposerRepository {
                 .get(&url, self.options.clone())?
                 .decode_json()?;
 
-            if let Some(data) = result.as_array() {
-                HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
-            }
+            ResponseWarnings::output(self.io.clone(), self.url.cloned(), result.as_array())?;
             let package_names: Vec<BString> = result
                 .as_array()
                 .and_then(|a| a.get(B("packageNames")))
@@ -676,9 +690,7 @@ impl ComposerRepository {
             .get(&url, self.options.clone())?
             .decode_json()?;
 
-        if let Some(data) = result.as_array() {
-            HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
-        }
+        ResponseWarnings::output(self.io.clone(), self.url.cloned(), result.as_array())?;
         let package_names: Vec<BString> = result
             .as_array()
             .and_then(|a| a.get(B("packageNames")))
@@ -848,9 +860,7 @@ impl ComposerRepository {
                 .get(&url, self.options.clone())?
                 .decode_json()?;
 
-            if let Some(data) = search.as_array() {
-                HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
-            }
+            ResponseWarnings::output(self.io.clone(), self.url.cloned(), search.as_array())?;
 
             let results_arr = search
                 .as_array()
@@ -917,9 +927,7 @@ impl ComposerRepository {
                     .get(&url, self.options.clone())?
                     .decode_json()?;
 
-                if let Some(data) = result.as_array() {
-                    HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
-                }
+                ResponseWarnings::output(self.io.clone(), self.url.cloned(), result.as_array())?;
 
                 let mut results: Vec<IndexMap<BString, PhpMixed>> = Vec::new();
                 if let Some(list) = result
@@ -1039,13 +1047,6 @@ impl ComposerRepository {
                       package_constraint_map: &IndexMap<BString, AnyConstraint>|
          -> anyhow::Result<Option<std::rc::Rc<AnySecurityAdvisory>>> {
             let advisory = PartialSecurityAdvisory::create(name, data, &parser)?;
-            let is_full = matches!(advisory, AnySecurityAdvisory::Full(_));
-            if !allow_partial_advisories && !is_full {
-                let data_mixed =
-                    PhpMixed::Array(data.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
-                return Err(RuntimeException::new(bformat!("Advisory for {name} could not be loaded as a full advisory from {repo_name}{PHP_EOL}{}", var_export(&data_mixed, true)))
-                .into());
-            }
             let affected_versions: &AnyConstraint = advisory.affected_versions();
             let constraint = package_constraint_map.get(name);
             if let Some(c) = constraint {
@@ -1141,62 +1142,92 @@ impl ComposerRepository {
                 "Content-type: application/x-www-form-urlencoded",
             ))?;
             http.set_timeout(10);
-            {
-                let mut query: IndexMap<BString, PhpMixed> = IndexMap::new();
-                query.insert(
-                    "packages".into(),
-                    PhpMixed::List(
-                        package_constraint_map
-                            .keys()
-                            .map(|k| PhpMixed::string(k.clone()))
-                            .collect(),
-                    ),
-                );
-                let body = http_build_query_mixed(&query, "", "&");
-                http.set_content(body);
-            }
 
-            let response = self.http_downloader.get(&api_url, options)?;
-            let mut warned = false;
-            let decoded = response.decode_json()?;
+            let names: Vec<&BString> = package_constraint_map.keys().collect();
+            let responses: Vec<anyhow::Result<Response>> = sync_executor::block_on(async {
+                let requests: futures::stream::FuturesOrdered<_> = names
+                    .chunks(Self::ADVISORY_API_BATCH_SIZE)
+                    .map(|batch| {
+                        let query: IndexMap<BString, PhpMixed> = IndexMap::from([(
+                            "packages".into(),
+                            PhpMixed::List(
+                                batch
+                                    .iter()
+                                    .map(|name| PhpMixed::string((*name).clone()))
+                                    .collect(),
+                            ),
+                        )]);
+                        let mut batch_options = options.clone();
+                        batch_options
+                            .http_mut()
+                            .set_content(http_build_query_mixed(&query, "", "&"));
 
-            if let Some(data) = decoded.as_array() {
-                HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
-            }
-            let advisories_response = decoded
-                .as_array()
-                .and_then(|a| a.get(B("advisories")))
-                .and_then(|v| v.as_array())
-                .cloned()
-                .unwrap_or_default();
-            for (name, list_box) in advisories_response.iter() {
-                if !package_constraint_map.contains_key(name) {
-                    if !warned {
-                        self.io.write_error(bformat!("<warning>{} returned names which were not requested in response to the security-advisories API. {name} was not requested but is present in the response. Requested names were: {}</warning>", self.get_repo_name(), implode(", ", &package_constraint_map.keys().collect::<Vec<_>>())));
-                        warned = true;
-                    }
-                    continue;
+                        self.http_downloader.add(&api_url, batch_options)
+                    })
+                    .collect();
+                requests.collect().await
+            });
+            let responses: Vec<PhpMixed> = responses
+                .into_iter()
+                .map(|response| response?.decode_json())
+                .collect::<anyhow::Result<_>>()?;
+
+            let mut repo_warnings_shown = false;
+            let mut warned_about_unrequested_names = false;
+            for decoded in responses {
+                if !repo_warnings_shown {
+                    ResponseWarnings::output(
+                        self.io.clone(),
+                        self.url.cloned(),
+                        decoded.as_array(),
+                    )?;
+                    repo_warnings_shown = true;
                 }
-                let list = match list_box.as_list() {
-                    Some(l) => l.clone(),
-                    None => continue,
-                };
-                if !list.is_empty() {
-                    let mut entries: Vec<std::rc::Rc<AnySecurityAdvisory>> = Vec::new();
-                    for data_mixed in list.iter() {
-                        if let Some(data) = data_mixed.as_array() {
-                            let data_map: IndexMap<BString, PhpMixed> =
-                                data.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-                            if let Some(adv) =
-                                create(&data_map, name.as_bstr(), &package_constraint_map)?
-                            {
-                                entries.push(adv);
+
+                let advisories_response = decoded
+                    .as_array()
+                    .and_then(|a| a.get(B("advisories")))
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                for (name, list_box) in advisories_response.iter() {
+                    if !package_constraint_map.contains_key(name) {
+                        if !warned_about_unrequested_names {
+                            let requested_list = if names.len() > 20 {
+                                bformat!(
+                                    "{} and {} more",
+                                    implode(", ", &names[..20]),
+                                    names.len() - 20
+                                )
+                            } else {
+                                implode(", ", &names)
+                            };
+                            self.io.write_error(bformat!("<warning>{} returned names which were not requested in response to the security-advisories API. {name} was not requested but is present in the response. Requested names were: {requested_list}</warning>", self.get_repo_name()));
+                            warned_about_unrequested_names = true;
+                        }
+                        continue;
+                    }
+                    let list = match list_box.as_list() {
+                        Some(l) => l.clone(),
+                        None => continue,
+                    };
+                    if !list.is_empty() {
+                        let mut entries: Vec<std::rc::Rc<AnySecurityAdvisory>> = Vec::new();
+                        for data_mixed in list.iter() {
+                            if let Some(data) = data_mixed.as_array() {
+                                let data_map: IndexMap<BString, PhpMixed> =
+                                    data.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+                                if let Some(adv) =
+                                    create(&data_map, name.as_bstr(), &package_constraint_map)?
+                                {
+                                    entries.push(adv);
+                                }
                             }
                         }
+                        advisories.insert(name.clone(), entries);
                     }
-                    advisories.insert(name.clone(), entries);
+                    names_found.insert(name.clone(), true);
                 }
-                names_found.insert(name.clone(), true);
             }
         }
 
@@ -1258,9 +1289,7 @@ impl ComposerRepository {
             )?;
             let decoded = response.decode_json()?;
 
-            if let Some(data) = decoded.as_array() {
-                HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
-            }
+            ResponseWarnings::output(self.io.clone(), self.url.cloned(), decoded.as_array())?;
             let filter = match decoded.get("filter") {
                 Some(filter @ (PhpMixed::List(_) | PhpMixed::Array(_))) => filter,
                 _ => {
@@ -1527,9 +1556,7 @@ impl ComposerRepository {
                 }
             };
 
-            if let Some(data) = api_result.as_array() {
-                HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
-            }
+            ResponseWarnings::output(self.io.clone(), self.url.cloned(), api_result.as_array())?;
 
             if let Some(providers) = api_result
                 .as_array()
@@ -1650,13 +1677,39 @@ impl ComposerRepository {
     }
 
     fn configure_package_transport_options(&self, package: PackageInterfaceHandle) {
-        for url in package.get_dist_urls() {
-            if url.starts_with(&self.base_url.cloned()) {
-                package.set_transport_options(self.options.to_array());
-
-                return;
-            }
+        if self.is_own_dist_url(&package) {
+            package.set_transport_options(self.options.to_array());
         }
+    }
+
+    /// For testing only. Exposes the protected `configurePackageTransportOptions` method, mirroring
+    /// the `ReflectionMethod` invocation in
+    /// `ComposerRepositoryTest::testTransportOptionsOnlyApplyToDistUrlsUnderTheRepositoryUrl`.
+    pub fn __configure_package_transport_options(&self, package: PackageInterfaceHandle) {
+        self.configure_package_transport_options(package);
+    }
+
+    /// Returns true if one of the package's dist URLs belongs to this repository
+    pub fn is_own_dist_url(&self, package: &PackageInterfaceHandle) -> bool {
+        // require a boundary after the base URL so e.g. https://example.org.example.net does not match https://example.org
+        let pattern = bformat!(
+            "{{^{}(?:[/?#]|$)}}",
+            preg_quote(self.base_url.cloned(), None)
+        );
+
+        package
+            .get_dist_urls()
+            .iter()
+            .any(|url| preg_is_match(&pattern, url))
+    }
+
+    /// Whether the cooldown policy must refuse versions from this repository that carry no published-time
+    pub fn requires_published_time(&self) -> bool {
+        self.require_published_time
+    }
+
+    pub fn get_base_url(&self) -> BString {
+        self.base_url.cloned()
     }
 
     fn has_providers(&self) -> anyhow::Result<bool> {
@@ -1860,6 +1913,7 @@ impl ComposerRepository {
 
         let mut result: IndexMap<BString, BasePackageHandle> = IndexMap::new();
         let mut versions_to_load: IndexMap<BString, IndexMap<BString, PhpMixed>> = IndexMap::new();
+        let mut next_index: i64 = 0;
         // $packages['packages'] can be either array<string, mixed> or list<mixed>
         let packages_inner: Vec<PhpMixed> = match packages.get(B("packages")) {
             Some(PhpMixed::Array(a)) => a.values().cloned().collect(),
@@ -1906,12 +1960,13 @@ impl ComposerRepository {
                 }
 
                 let uid_key = match version.get(B("uid")) {
-                    Some(PhpMixed::Int(i)) => i.to_php_string(),
-                    Some(PhpMixed::String(s)) => s.clone(),
-                    Some(other) => other.to_php_string(),
-                    None => continue,
+                    Some(PhpMixed::Null) | None => None,
+                    Some(uid) => Some(uid.to_php_string()),
                 };
-                if !versions_to_load.contains_key(&uid_key) {
+                if uid_key
+                    .as_ref()
+                    .is_none_or(|uid_key| !versions_to_load.contains_key(uid_key))
+                {
                     let has_version_normalized = version.contains_key(B("version_normalized"));
                     if !has_version_normalized {
                         let v = BString::from(
@@ -1959,6 +2014,13 @@ impl ComposerRepository {
                         acceptable_stabilities,
                         stability_flags,
                     )? {
+                        // inline packages have no uid and need no dedup
+                        let uid_key = uid_key.unwrap_or_else(|| next_index.to_php_string());
+                        if let Some(PhpMixed::Int(index)) = version.get(B("uid")) {
+                            next_index = next_index.max(index + 1);
+                        } else if matches!(version.get(B("uid")), None | Some(PhpMixed::Null)) {
+                            next_index += 1;
+                        }
                         versions_to_load.insert(uid_key, version);
                     }
                 }
@@ -3236,7 +3298,7 @@ impl ComposerRepository {
                     .as_array()
                     .map(|a| a.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
                     .unwrap_or_default();
-                HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), &data_local);
+                ResponseWarnings::output(self.io.clone(), self.url.cloned(), Some(&data_local))?;
 
                 if let Some(ck) = cache_key_owned.as_ref()
                     && !ck.is_empty()
@@ -3282,7 +3344,9 @@ impl ComposerRepository {
                     {
                         return Err(e);
                     }
-                    if e.is_instanceof::<RepositorySecurityException>() {
+                    if e.is_instanceof::<RepositorySecurityException>()
+                        || e.is_instanceof::<SecurityException>()
+                    {
                         return Err(e);
                     }
 
@@ -3393,7 +3457,7 @@ impl ComposerRepository {
                 .as_array()
                 .map(|a| a.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
                 .unwrap_or_default();
-            HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), &data);
+            ResponseWarnings::output(self.io.clone(), self.url.cloned(), Some(&data))?;
 
             let last_modified_date = response.get_header(BStr::new("last-modified"));
             response.collect();
@@ -3416,7 +3480,7 @@ impl ComposerRepository {
         match result {
             Ok(v) => Ok(v),
             Err(e) => {
-                if e.is_instanceof::<LogicException>() {
+                if e.is_instanceof::<LogicException>() || e.is_instanceof::<SecurityException>() {
                     return Err(e);
                 }
                 if let Some(te) = e.catch::<TransportException>()
@@ -3553,7 +3617,7 @@ impl ComposerRepository {
             .as_array()
             .map(|a| a.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
             .unwrap_or_default();
-        HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), &data);
+        ResponseWarnings::output(self.io.clone(), self.url.cloned(), Some(&data))?;
 
         let last_modified_date = response.get_header(BStr::new("last-modified"));
         response.collect();
