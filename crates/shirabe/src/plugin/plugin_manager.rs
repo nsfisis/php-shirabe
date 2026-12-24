@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Plugin/PluginManager.php sha1:540c4ae537638c5fedf971896a2014089d5afab7
+//! ref: composer/src/Composer/Plugin/PluginManager.php sha1:d50983d1eb49d31216b365c25177d783e009cbcf
 
 use crate::autoload::ClassLoader;
 use crate::composer::{ComposerHandle, ComposerWeakHandle, PartialComposerHandle};
@@ -29,9 +29,9 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     CmpOp, E_USER_DEPRECATED, E_WARNING, ErrorException, PhpMixed, RuntimeException, TypeError,
     UnexpectedValueException, bformat, boolval, dirname, display_to_bytes, empty,
-    file_get_contents, get_debug_type, implode, ksort, path_from_bytes, path_to_bytes, php_regex,
-    preg_is_match, preg_quote, preg_replace_with_limit_and_count, strrpos, strtr_array, substr,
-    trigger_error, trim_chars, var_export, var_export_str, version_compare,
+    file_get_contents, get_debug_type, implode, is_dir, ksort, path_from_bytes, path_to_bytes,
+    php_regex, preg_is_match, preg_quote, preg_replace_with_limit_and_count, strrpos, strtr_array,
+    substr, trigger_error, trim_chars, var_export, var_export_str, version_compare,
 };
 use shirabe_semver::constraint::SimpleConstraint;
 use shirabe_symfony_console::input::InputValue;
@@ -58,6 +58,8 @@ pub struct PluginManager {
     allow_global_plugin_rules: Option<IndexMap<BString, bool>>,
     running_in_global_dir: bool,
     autoloaded_packages: IndexMap<BString, bool>,
+    /// packages not found at their install path yet, with whether they are global
+    missing_autoload_packages: IndexMap<BString, (PackageInterfaceHandle, bool)>,
     plugin_api_version_override: Option<BString>,
 }
 
@@ -102,6 +104,7 @@ impl PluginManager {
             allow_global_plugin_rules,
             running_in_global_dir: false,
             autoloaded_packages: IndexMap::new(),
+            missing_autoload_packages: IndexMap::new(),
             plugin_api_version_override: None,
         })
     }
@@ -339,7 +342,6 @@ impl PluginManager {
         let autoload_packages =
             self.collect_dependencies(&installed_repo, autoload_packages, package.clone())?;
 
-        let generator = composer.get_autoload_generator();
         let root_package_as_package: PackageInterfaceHandle = root_package.clone().into();
         let mut autoloads: Vec<(PackageInterfaceHandle, Option<std::path::PathBuf>)> = vec![];
         if self.should_autoload_package(&root_package_as_package, BStr::new("")) {
@@ -363,6 +365,15 @@ impl PluginManager {
                 Some(p) => p,
                 None => continue,
             };
+            // the installer deciding where a dependency lives may not be registered yet (it can even be
+            // provided by the plugin being loaded here), so skip what is not present at the expected path
+            if !autoload_package.ptr_eq(&package) && !is_dir(&install_path) {
+                self.missing_autoload_packages.insert(
+                    autoload_package.get_name(),
+                    (autoload_package.clone(), is_global_package),
+                );
+                continue;
+            }
             // call shouldAutoloadPackage first here to ensure the plugin package gets marked in the autoloadedPackages array
             if self
                 .should_autoload_package(autoload_package, path_to_bytes(&install_path).as_bstr())
@@ -377,29 +388,11 @@ impl PluginManager {
             "At least the plugin package should always be autoloaded for the code below to work"
         );
 
-        let map = generator.parse_autoloads(autoloads, root_package, PhpMixed::Bool(false));
-        let vendor_dir = composer.get_config().get_path("vendor-dir")?;
-        let class_loader = generator.create_loader(&map, Some(vendor_dir))?;
-        ClassLoader::register(&class_loader, false);
+        let class_loader = self.register_autoloads(autoloads, root_package.clone())?;
 
         // The plugin code runs in the PHP worker, on the Composer PHP runtime (contracts like
         // PluginInterface).
         let php = PhpRuntime::new(composer.get_config());
-
-        if let Some(files) = map.get(B("files")).and_then(|v| v.as_array()) {
-            for (file_identifier, file) in files {
-                // exclude laminas/laminas-zendframework-bridge:src/autoload.php as it breaks Composer in some conditions
-                // see https://github.com/composer/composer/issues/10349 and https://github.com/composer/composer/issues/10401
-                // this hack can be removed once this deprecated package stop being installed
-                if file_identifier == "7e9bd612cc444b3eed788ebbe46263a0" {
-                    continue;
-                }
-                let file = file.as_string().unwrap_or_else(|| {
-                    panic!("autoload files entry {file_identifier:?} is not a string path")
-                });
-                php.composer_require(file_identifier.as_bstr(), file)?;
-            }
-        }
 
         for class in classes {
             // PHP: class_exists() under strict_types rejects a non-string entry with a TypeError.
@@ -529,7 +522,59 @@ impl PluginManager {
                 .into());
             }
         }
+
+        // retry the packages missing so far (for any plugin) as the plugin may have registered the installer which knows where they are
+        let mut autoloads: Vec<(PackageInterfaceHandle, Option<std::path::PathBuf>)> = vec![];
+        for (name, (missing_package, is_global_package)) in self.missing_autoload_packages.clone() {
+            let install_path = self.get_install_path(missing_package.clone(), is_global_package)?;
+            if let Some(install_path) = install_path
+                && is_dir(&install_path)
+            {
+                self.missing_autoload_packages.shift_remove(&name);
+                if self.should_autoload_package(
+                    &missing_package,
+                    path_to_bytes(&install_path).as_bstr(),
+                ) {
+                    autoloads.push((missing_package, Some(install_path)));
+                }
+            }
+        }
+        if !autoloads.is_empty() {
+            self.register_autoloads(autoloads, root_package)?;
+        }
+
         Ok(())
+    }
+
+    fn register_autoloads(
+        &self,
+        autoloads: Vec<(PackageInterfaceHandle, Option<std::path::PathBuf>)>,
+        root_package: RootPackageInterfaceHandle,
+    ) -> anyhow::Result<std::rc::Rc<ClassLoader>> {
+        let composer = self.composer_full();
+        let generator = composer.get_autoload_generator();
+        let map = generator.parse_autoloads(autoloads, root_package, PhpMixed::Bool(false));
+        let vendor_dir = composer.get_config().get_path("vendor-dir")?;
+        let class_loader = generator.create_loader(&map, Some(vendor_dir))?;
+        ClassLoader::register(&class_loader, false);
+
+        let php = PhpRuntime::new(composer.get_config());
+        if let Some(files) = map.get(B("files")).and_then(|v| v.as_array()) {
+            for (file_identifier, file) in files {
+                // exclude laminas/laminas-zendframework-bridge:src/autoload.php as it breaks Composer in some conditions
+                // see https://github.com/composer/composer/issues/10349 and https://github.com/composer/composer/issues/10401
+                // this hack can be removed once this deprecated package stop being installed
+                if file_identifier == "7e9bd612cc444b3eed788ebbe46263a0" {
+                    continue;
+                }
+                let file = file.as_string().unwrap_or_else(|| {
+                    panic!("autoload files entry {file_identifier:?} is not a string path")
+                });
+                php.composer_require(file_identifier.as_bstr(), file)?;
+            }
+        }
+
+        Ok(class_loader)
     }
 
     /// Deactivates a plugin package

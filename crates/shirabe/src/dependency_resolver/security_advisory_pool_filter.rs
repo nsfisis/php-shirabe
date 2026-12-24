@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/SecurityAdvisoryPoolFilter.php sha1:59d9d4e5a96d988ca7d90f3f3dfd268bc5268059
+//! ref: composer/src/Composer/DependencyResolver/SecurityAdvisoryPoolFilter.php sha1:d2916fe57e690d5a70e1981ca3065be47df3879e
 
 use crate::advisory::{AnySecurityAdvisory, Auditor};
 use crate::dependency_resolver::{PolicyRemovalReason, Pool, Request};
@@ -8,8 +8,8 @@ use crate::policy::{ListPolicyConfig as _, PolicyConfig};
 use crate::repository::{PlatformRepository, RepositoryInterfaceHandle, RepositorySet};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::bformat;
-use shirabe_semver::constraint::SimpleConstraint;
+use shirabe_php_shim::{CmpOp, bformat};
+use shirabe_semver::CompilingMatcher;
 
 #[derive(Debug)]
 pub struct SecurityAdvisoryPoolFilter {
@@ -167,16 +167,16 @@ impl SecurityAdvisoryPoolFilter {
             return vec![];
         }
 
+        let version = package.get_version();
         let mut matching_advisories = vec![];
+
         for package_name in package.get_names(false) {
             if !advisory_map.contains_key(&package_name) {
                 continue;
             }
 
-            let package_constraint =
-                SimpleConstraint::new("==", package.get_version(), None).into();
             for advisory in &advisory_map[&package_name] {
-                if advisory.affected_versions().matches(&package_constraint) {
+                if CompilingMatcher::r#match(advisory.affected_versions(), CmpOp::Eq, &version) {
                     matching_advisories.push(advisory.clone());
                 }
             }

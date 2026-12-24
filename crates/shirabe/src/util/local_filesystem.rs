@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/RemoteFilesystem.php sha1:83208c4dde3410b8efb718e50b6645204974c130
+//! ref: composer/src/Composer/Util/RemoteFilesystem.php sha1:077e94dc1ff43c8a0201ffc62c277d2a79777835
 //!
 //! Reads `file://` URLs and plain local paths for `HttpDownloader`, which Composer hands to
 //! `RemoteFilesystem` along with every other request curl does not take. It reproduces what
@@ -201,7 +201,10 @@ impl LocalFilesystem {
 
         let Some(result) = result else {
             return Err(TransportException::new(
-                bformat!("The \"{orig_file_url}\" file could not be downloaded: {error_message}"),
+                bformat!(
+                    "The \"{}\" file could not be downloaded: {error_message}",
+                    Url::sanitize(orig_file_url.clone())
+                ),
                 0,
             )
             .into());
@@ -213,7 +216,8 @@ impl LocalFilesystem {
             if result.is_empty() {
                 return Err(TransportException::new(
                     bformat!(
-                        "\"{orig_file_url}\" appears broken, and returned an empty 200 response"
+                        "\"{}\" appears broken, and returned an empty 200 response",
+                        Url::sanitize(orig_file_url.clone())
                     ),
                     0,
                 )
@@ -224,7 +228,10 @@ impl LocalFilesystem {
             // and appends it to the message below; the write failure's reason is not carried yet.
             if file_put_contents(file_name, &result).is_none() {
                 return Err(TransportException::new(
-                    bformat!("The \"{orig_file_url}\" file could not be written to {file_name}: "),
+                    bformat!(
+                        "The \"{}\" file could not be written to {file_name}: ",
+                        Url::sanitize(orig_file_url.clone())
+                    ),
                     0,
                 )
                 .into());

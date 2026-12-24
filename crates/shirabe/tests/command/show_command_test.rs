@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/ShowCommandTest.php sha1:30150d04ef5e0707b7164ca3f7dcff135f0e95cf
+//! ref: composer/tests/Composer/Test/Command/ShowCommandTest.php sha1:de6b2edd08a089a400ec5f1727f9403b208cee33
 
 use crate::test_case::{
     RunOptions, TearDown, get_application_tester, get_complete_package, get_package,
@@ -9,8 +9,8 @@ use shirabe::package::version::VersionParser;
 use shirabe::package::{Link, PackageInterfaceHandle};
 use shirabe::repository::PlatformRepository;
 use shirabe_php_shim::{
-    STR_PAD_RIGHT, ToPhpString, bformat, date_local, date_time_immutable_now, error_message,
-    implode, php_regex, preg_is_match, rtrim, str_pad, trim, utf8_text,
+    PhpMixed, STR_PAD_RIGHT, ToPhpString, bformat, date_local, date_time_immutable_now,
+    error_message, implode, php_regex, preg_is_match, rtrim, str_pad, trim, utf8_text,
 };
 
 /// Build a `Vec<(ParameterName, InputValue)>` command input from `(key, value)` pairs.
@@ -2024,6 +2024,88 @@ fn test_outdated_treats_an_installed_version_still_in_the_cooldown_period_as_up_
     assert!(!display.contains_str("[none matched]"), "{display:?}");
 }
 
+/// ref: ShowCommandTest::provideRangeOnlyOptions
+fn provide_range_only_options() -> [&'static BStr; 2] {
+    [BStr::new("--minor-only"), BStr::new("--patch-only")]
+}
+
+/// `$versions` is a list of package definitions.
+fn init_project_with_dev_branch_and_cooldown_period(versions: serde_json::Value) -> TearDown {
+    init_temp_composer(
+        Some(&serde_json::json!({
+            "repositories": {
+                "packages": {
+                    "type": "package",
+                    "package": versions,
+                },
+            },
+            "require": { "vendor/package": "^1.0" },
+            "minimum-stability": "dev",
+            "prefer-stable": true,
+            "config": { "policy": { "cooldown": { "period": "1 week" } } },
+        })),
+        None,
+        None,
+        true,
+    )
+}
+
+#[test]
+#[serial_test::serial]
+fn test_outdated_range_only_does_not_offer_the_dev_branch_when_the_installed_version_is_still_in_the_cooldown_period()
+ {
+    for option in provide_range_only_options() {
+        let _tear_down = init_project_with_dev_branch_and_cooldown_period(serde_json::json!([
+            { "name": "vendor/package", "description": "generic description", "version": "1.0.0", "published-time": "2020-01-01T00:00:00+00:00" },
+            { "name": "vendor/package", "description": "generic description", "version": "1.1.0", "published-time": "2999-01-01T00:00:00+00:00" },
+            { "name": "vendor/package", "description": "generic description", "version": "1.1.1", "published-time": "2999-02-01T00:00:00+00:00" },
+            { "name": "vendor/package", "description": "generic description", "version": "1.1.x-dev" },
+        ]));
+        create_installed_json(&[get_package("vendor/package", "1.1.0")], &[], true);
+
+        // no stable release in range is installable yet, so prefer-stable falls back to 1.1.x-dev, which is no update
+        let (exit_code, display) = outdated(vec![
+            (BStr::new("--strict"), InputValue::from(true)),
+            (option, InputValue::from(true)),
+        ]);
+        assert_eq!(0, exit_code, "{option:?}");
+        assert!(
+            !display.contains_str("1.1.x-dev"),
+            "{option:?}: {display:?}"
+        );
+        assert!(
+            preg_is_match(
+                php_regex!(r"{^vendor/package 1\.1\.0 c 1\.1\.1 \(\d+d(?: \d+h)? left\)}m"),
+                &display
+            ),
+            "{option:?}: {display:?}"
+        );
+    }
+}
+
+#[test]
+#[serial_test::serial]
+fn test_outdated_range_only_offers_the_dev_branch_when_the_installed_version_is_gone() {
+    for option in provide_range_only_options() {
+        let _tear_down = init_project_with_dev_branch_and_cooldown_period(serde_json::json!([
+            { "name": "vendor/package", "description": "generic description", "version": "1.1.1", "published-time": "2999-02-01T00:00:00+00:00" },
+            { "name": "vendor/package", "description": "generic description", "version": "1.1.x-dev" },
+        ]));
+        create_installed_json(&[get_package("vendor/package", "1.1.0")], &[], true);
+
+        // update would move to 1.1.x-dev, and the withheld 1.1.1 is older than it so it is not mentioned
+        let (exit_code, display) = outdated(vec![
+            (BStr::new("--strict"), InputValue::from(true)),
+            (option, InputValue::from(true)),
+        ]);
+        assert_eq!(1, exit_code, "{option:?}");
+        assert!(
+            display.contains_str("vendor/package 1.1.0 <highlight>! 1.1.x-dev</highlight>\n"),
+            "{option:?}: {display:?}"
+        );
+    }
+}
+
 #[test]
 #[serial_test::serial]
 fn test_showing_a_single_package_mentions_a_release_still_in_the_cooldown_period() {
@@ -2229,5 +2311,96 @@ fn test_show_package_as_json_includes_every_link_type() {
     assert_eq!(
         serde_json::json!({"vendor/replaced": "3.0.0"}),
         json["replaces"]
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_version_is_printed_literally() {
+    let _tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "repositories": [],
+            "require": { "vendor/pkg": "*" },
+        })),
+        None,
+        None,
+        true,
+    );
+    create_installed_json(&[get_package("vendor/pkg", "dev-<fg=foo>x</>")], &[], true);
+
+    let (status_code, display) = run_command(vec![
+        (BStr::new("command"), InputValue::from("show")),
+        (BStr::new("package"), InputValue::from("vendor/pkg")),
+    ]);
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    assert!(
+        display.contains_str("versions : * dev-<fg=foo>x</>"),
+        "{display:?}"
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_package_metadata_is_printed_literally() {
+    let _tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "repositories": [],
+            "require": { "vendor/pkg": "*" },
+        })),
+        None,
+        None,
+        true,
+    );
+    let package = get_complete_package("vendor/pkg", "1.0.0");
+    package.set_description(BString::from("A <fg=foo>description</>"));
+    package.set_keywords(vec![BString::from("<href=https://example.org>keyword</>")]);
+    package.set_homepage(BString::from("<fg=foo>https://example.org</>"));
+    package.set_support(indexmap::IndexMap::from([(
+        BString::from("issues"),
+        BString::from("<error>https://example.org</error>"),
+    )]));
+    package.__set_suggests(indexmap::IndexMap::from([(
+        BString::from("other/pkg"),
+        BString::from("<fg=foo>reason</>"),
+    )]));
+    package.set_license(vec![BString::from("<fg=foo>MIT</>")]);
+    package.set_abandoned(PhpMixed::string(BString::from("<fg=foo>new/pkg</>")));
+    create_installed_json(&[package.into()], &[], true);
+
+    let (status_code, output) = run_command(vec![
+        (BStr::new("command"), InputValue::from("show")),
+        (BStr::new("package"), InputValue::from("vendor/pkg")),
+    ]);
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    for expected in [
+        "descrip. : A <fg=foo>description</>",
+        "keywords : <href=https://example.org>keyword</>",
+        "homepage : <fg=foo>https://example.org</>",
+        "issues : <error>https://example.org</error>",
+        "other/pkg <fg=foo>reason</>",
+        "license  : <fg=foo>MIT</>",
+        "The author suggests using the <fg=foo>new/pkg</> package instead.",
+    ] {
+        assert!(
+            output.contains_str(expected),
+            "{expected:?} not found in {output:?}"
+        );
+    }
+
+    let (status_code, output) = run_command(vec![(BStr::new("command"), InputValue::from("show"))]);
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    assert!(
+        output.contains_str("A <fg=foo>description</>"),
+        "{output:?}"
+    );
+
+    let (status_code, output) = run_command(vec![
+        (BStr::new("command"), InputValue::from("show")),
+        (BStr::new("--tree"), InputValue::from(true)),
+    ]);
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    assert!(
+        output.contains_str("vendor/pkg 1.0.0 A <fg=foo>description</>"),
+        "{output:?}"
     );
 }

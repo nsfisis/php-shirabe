@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/LicensesCommand.php sha1:daf0ea7245bbc82d223618fb711d1e17468c3706
+//! ref: composer/src/Composer/Command/LicensesCommand.php sha1:b86fdb466dfe0fba35c400dfb2f6d9ec8f635ed7
 
 use crate::command::{
     BaseCommand, BaseCommandData, base_command_complete, base_command_initialize,
@@ -6,7 +6,7 @@ use crate::command::{
 use crate::composer::composer_full;
 use crate::console::input::{InputOption, SuggestedValues};
 use crate::delegate_base_command_trait_impls_to_inner;
-use crate::io::IOInterfaceWrite;
+use crate::io::{ConsoleIO, IOInterfaceWrite};
 use crate::json::JsonFile;
 use crate::package::{DisplayMode, PackageInterfaceHandle};
 use crate::plugin::{CommandEvent, PluginEvents};
@@ -237,13 +237,21 @@ impl Command for LicensesCommand {
                     } else {
                         implode(", ", &pkg_licenses)
                     };
+                    // Table output bypasses ConsoleIO::write(), so sanitize here
                     table.add_row(
                         vec![
-                            Cell::from(name),
-                            Cell::from(
-                                package.get_full_pretty_version(true, DisplayMode::SourceRefIfDev),
-                            ),
-                            Cell::from(licenses_str),
+                            Cell::from(ConsoleIO::sanitize(name, true)),
+                            Cell::from(ConsoleIO::sanitize(
+                                OutputFormatter::escape(
+                                    package
+                                        .get_full_pretty_version(true, DisplayMode::SourceRefIfDev),
+                                )?,
+                                true,
+                            )),
+                            Cell::from(ConsoleIO::sanitize(
+                                OutputFormatter::escape(&licenses_str)?,
+                                true,
+                            )),
                         ]
                         .into(),
                     );
@@ -299,9 +307,12 @@ impl Command for LicensesCommand {
                 let rows: Vec<Row> = entries
                     .iter()
                     .map(|(license, count)| {
-                        Row::Cells(vec![license.clone().into(), count.to_php_string().into()])
+                        Ok(Row::Cells(vec![
+                            ConsoleIO::sanitize(OutputFormatter::escape(license)?, true).into(),
+                            ConsoleIO::sanitize(count.to_php_string(), true).into(),
+                        ]))
                     })
-                    .collect();
+                    .collect::<anyhow::Result<_>>()?;
 
                 let symfony_io = SymfonyStyle::new(input, output);
                 symfony_io.borrow().table(

@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/FilesystemRepositoryTest.php sha1:c3dd651c12669273d782d39c88ee81fc7744eca4
+//! ref: composer/tests/Composer/Test/Repository/FilesystemRepositoryTest.php sha1:3aac22b7a5e8df81092249adaedf2111bdb05d0b
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::php_worker::{load_composer_php_runtime, php_call_static};
@@ -410,6 +410,76 @@ fn test_repository_writes_installed_php() {
     );
     let actual = bstr::BString::from(std::fs::read(dir.join("installed.php")).unwrap());
     assert_eq!(expected, actual);
+}
+
+/// Runs in the PHP worker for the reason given at [`test_safely_load_installed_versions`].
+#[test]
+#[serial_test::serial]
+fn test_safely_load_installed_versions_rejects_code_injected_via_vendor_dir() {
+    load_composer_php_runtime();
+
+    let dir = get_unique_tmp_directory();
+    // a double-quoted string containing the __DIR__ marker must not get the vendor path interpolated into it
+    let vendor_dir = dir.path().join("v{${phpversion()}}/composer");
+    std::fs::create_dir_all(&vendor_dir).unwrap();
+    let installed_php = vendor_dir.join("installed.php");
+    std::fs::write(
+        &installed_php,
+        concat!("<?php return array('a' => \"=> __DIR__ . '\",", ");\n"),
+    )
+    .unwrap();
+
+    let result = php_call_static(
+        "Composer\\Repository\\FilesystemRepository",
+        "safelyLoadInstalledVersions",
+        vec![RpcValue::string(path_to_bytes(&installed_php))],
+    );
+
+    assert_eq!(RpcValue::Bool(false), result);
+}
+
+/// Runs in the PHP worker for the reason given at [`test_safely_load_installed_versions`].
+#[test]
+#[serial_test::serial]
+fn test_safely_load_installed_versions_with_backslash_and_dollar_in_path() {
+    load_composer_php_runtime();
+
+    let dir = get_unique_tmp_directory();
+    let vendor_dir = dir.path().join("a\\b$1/composer");
+    std::fs::create_dir_all(&vendor_dir).unwrap();
+    let installed_php = vendor_dir.join("installed.php");
+    std::fs::write(
+        &installed_php,
+        concat!(
+            "<?php return array('root' => array('install_path' => __DIR__ . '/../',",
+            "),'versions' => array(),",
+            ");\n"
+        ),
+    )
+    .unwrap();
+
+    let result = php_call_static(
+        "Composer\\Repository\\FilesystemRepository",
+        "safelyLoadInstalledVersions",
+        vec![RpcValue::string(path_to_bytes(&installed_php))],
+    );
+    let raw_data = php_call_static("Composer\\InstalledVersions", "getAllRawData", vec![]);
+
+    assert_eq!(RpcValue::Bool(true), result);
+    let RpcValue::List(datasets) = raw_data else {
+        panic!("getAllRawData must return a list, got {raw_data:?}")
+    };
+    let expected = PhpMixed::Array(IndexMap::from([
+        (
+            "root".into(),
+            PhpMixed::Array(IndexMap::from([(
+                "install_path".into(),
+                PhpMixed::string(bformat!("{vendor_dir}/../")),
+            )])),
+        ),
+        ("versions".into(), PhpMixed::List(vec![])),
+    ]));
+    assert_eq!(Some(&expected.to_rpc_value()), datasets.last());
 }
 
 /// The Rust `FilesystemRepository::safely_load_installed_versions` only defers the call to the PHP

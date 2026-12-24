@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/LicensesCommandTest.php sha1:87f29bdadde2055e9a5f52745669a2c357247a97
+//! ref: composer/tests/Composer/Test/Command/LicensesCommandTest.php sha1:5023b996f28a980a184b88fbbd76a3a2fb934834
 
 use crate::test_case::{
     RunOptions, TearDown, create_composer_lock, create_installed_json, get_application_tester,
@@ -327,4 +327,44 @@ fn test_locked_without_lock_file() {
         "unexpected error: {}",
         err
     );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_license_metadata_is_printed_literally() {
+    let _tear_down = set_up();
+
+    let package = get_complete_package("vendor/pkg", "1.0.0");
+    package.set_license(vec![BString::from("<fg=foo>MIT</>\x1B[2J")]);
+    std::fs::remove_dir_all("vendor").unwrap();
+    create_installed_json(&[package.into()], &[], true);
+
+    let mut app_tester = get_application_tester();
+    let status_code = app_tester
+        .run(
+            vec![(ParameterName::of("command"), InputValue::from("license"))],
+            RunOptions::default(),
+        )
+        .unwrap();
+    assert_eq!(0, status_code);
+
+    let output = app_tester.get_display();
+    assert!(output.contains_str("<fg=foo>MIT</>"), "{output:?}");
+    assert!(!output.contains_str("\x1B"), "{output:?}");
+
+    let mut app_tester = get_application_tester();
+    let status_code = app_tester
+        .run(
+            vec![
+                (ParameterName::of("command"), InputValue::from("license")),
+                (ParameterName::of("--format"), InputValue::from("summary")),
+            ],
+            RunOptions::default(),
+        )
+        .unwrap();
+    assert_eq!(0, status_code);
+
+    let output = app_tester.get_display();
+    assert!(output.contains_str("<fg=foo>MIT</>"), "{output:?}");
+    assert!(!output.contains_str("\x1B"), "{output:?}");
 }

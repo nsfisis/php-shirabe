@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/SearchCommand.php sha1:4cf9bc20af8c3772f000608e083191056ac5991f
+//! ref: composer/src/Composer/Command/SearchCommand.php sha1:40e709c2db99d14c68607dd26be9bc6038b3e0bf
 
 use crate::command::{
     BaseCommand, BaseCommandData, base_command_complete, base_command_initialize,
@@ -254,6 +254,7 @@ impl Command for SearchCommand {
                 } else {
                     description
                 };
+                let description = OutputFormatter::escape(&description)?;
 
                 let link = result.url.as_deref();
                 if let Some(link) = link {

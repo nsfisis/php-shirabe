@@ -1,15 +1,16 @@
-//! ref: composer/tests/Composer/Test/Command/AuditCommandTest.php sha1:c419f1f3cbd8f5788bbba1e17c88c97a62be1898
+//! ref: composer/tests/Composer/Test/Command/AuditCommandTest.php sha1:25e1decbffb0d5c7e5833a616473d126c15a777e
 
 use crate::test_case::{
     RunOptions, TearDown, create_composer_lock, create_installed_json, get_application_tester,
-    get_package, init_temp_composer,
+    get_complete_package, get_package, init_temp_composer,
 };
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::advisory::Auditor;
 use shirabe::package::{Link, PackageInterfaceHandle};
 use shirabe::policy::list_policy_config;
-use shirabe_php_shim::{error_message, trim, utf8_text};
+use shirabe::util::Platform;
+use shirabe_php_shim::{PhpMixed, error_message, trim, utf8_text};
 use shirabe_semver::constraint::MatchAllConstraint;
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
@@ -247,6 +248,70 @@ fn test_audit_with_custom_list_audit_report_does_not_fail() {
     drop(tear_down);
 }
 
+#[test]
+#[serial_test::serial]
+fn test_audit_does_nothing_when_policy_is_disabled_in_config() {
+    let packages = serde_json::json!([
+        { "name": "malicious/pkg", "version": "1.0.0" },
+        { "name": "banned/pkg", "version": "1.0.0" },
+    ]);
+    let _tear_down = init_temp_composer_with_filter_lists(
+        &packages,
+        serde_json::json!({ "config": { "policy": false } }),
+    );
+    create_composer_lock_with_packages(&packages);
+
+    let mut app_tester = get_application_tester();
+    let exit_code = app_tester
+        .run(
+            vec![
+                (ParameterName::of("command"), InputValue::from("audit")),
+                (ParameterName::of("--locked"), InputValue::from(true)),
+            ],
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    assert_eq!(
+        "<warning>Dependency policies are disabled (via the \"policy\" config or COMPOSER_POLICY env var), so the audit does not check anything.</warning>",
+        trim(app_tester.get_display())
+    );
+    assert_eq!(Auditor::STATUS_OK, i64::from(exit_code));
+}
+
+#[test]
+#[serial_test::serial]
+fn test_audit_does_nothing_when_policy_is_disabled_via_env() {
+    let packages = serde_json::json!([
+        { "name": "malicious/pkg", "version": "1.0.0" },
+        { "name": "banned/pkg", "version": "1.0.0" },
+    ]);
+    let _tear_down = init_temp_composer_with_filter_lists(&packages, serde_json::json!({}));
+    create_composer_lock_with_packages(&packages);
+
+    Platform::put_env("COMPOSER_POLICY", "0").unwrap();
+    let mut app_tester = get_application_tester();
+    let result = app_tester.run(
+        vec![
+            (ParameterName::of("command"), InputValue::from("audit")),
+            (ParameterName::of("--locked"), InputValue::from(true)),
+            (ParameterName::of("--format"), InputValue::from("json")),
+        ],
+        RunOptions::default(),
+    );
+    Platform::clear_env("COMPOSER_POLICY").unwrap();
+    let exit_code = result.unwrap();
+
+    let display = app_tester.get_display();
+    assert!(
+        display.contains_str("Dependency policies are disabled"),
+        "{display:?}"
+    );
+    assert!(!display.contains_str("\"advisories\""), "{display:?}");
+    assert!(!display.contains_str("malicious/pkg"), "{display:?}");
+    assert_eq!(Auditor::STATUS_OK, i64::from(exit_code));
+}
+
 fn run_audit(options: &[&'static BStr]) -> (i64, BString) {
     let mut app_tester = get_application_tester();
     let mut input = vec![(ParameterName::of("command"), InputValue::from("audit"))];
@@ -382,4 +447,36 @@ fn create_composer_lock_with_packages(packages: &serde_json::Value) {
 
     create_installed_json(&packages, &[], true);
     create_composer_lock(&packages, &[]);
+}
+
+#[test]
+#[serial_test::serial]
+fn test_abandoned_replacement_is_printed_literally() {
+    let _tear_down = init_temp_composer(None, None, None, true);
+    let package = get_complete_package("vendor/pkg", "1.0.0");
+    package.set_abandoned(PhpMixed::string(BString::from("<fg=foo>new/pkg</>")));
+    let packages: Vec<PackageInterfaceHandle> = vec![package.into()];
+    create_installed_json(&packages, &[], true);
+    create_composer_lock(&packages, &[]);
+
+    for format in ["plain", "table"] {
+        let mut app_tester = get_application_tester();
+        app_tester
+            .run(
+                vec![
+                    (ParameterName::of("command"), InputValue::from("audit")),
+                    (ParameterName::of("--locked"), InputValue::from(true)),
+                    (ParameterName::of("--format"), InputValue::from(format)),
+                    (ParameterName::of("--abandoned"), InputValue::from("report")),
+                ],
+                RunOptions::default(),
+            )
+            .unwrap();
+
+        let display = app_tester.get_display();
+        assert!(
+            display.contains_str("<fg=foo>new/pkg</>"),
+            "{format}: {display:?}"
+        );
+    }
 }

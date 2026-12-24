@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/ShowCommand.php sha1:959d23c3ea403af66c63a79661c0ee4e5ae306a8
+//! ref: composer/src/Composer/Command/ShowCommand.php sha1:2c642867720c968f845867d9f5105cfee604c0d9
 
 use crate::cache::Cache;
 use crate::command::{
@@ -228,7 +228,10 @@ impl ShowCommand {
                     }
                 }
 
-                io.write_no_newline(bformat!(" {description}"));
+                io.write_no_newline(bformat!(
+                    " {}",
+                    OutputFormatter::escape(&description).expect("OutputFormatter::escape failed")
+                ));
             }
             if let Some(path) = &package.path {
                 let path_str = match path {
@@ -239,7 +242,10 @@ impl ShowCommand {
             }
             io.write("");
             if let Some(warning) = &package.warning {
-                io.write(bformat!("<warning>{warning}</warning>"));
+                io.write(bformat!(
+                    "<warning>{}</warning>",
+                    OutputFormatter::escape(warning).expect("OutputFormatter::escape failed")
+                ));
             }
         }
     }
@@ -378,8 +384,11 @@ impl ShowCommand {
         if !package.get_suggests().is_empty() {
             self.get_io().write("\n<info>suggests</info>");
             for (suggested, reason) in package.get_suggests().iter() {
-                self.get_io()
-                    .write(bformat!("{suggested} <comment>{reason}</comment>"));
+                self.get_io().write(bformat!(
+                    "{} <comment>{}</comment>",
+                    OutputFormatter::escape(suggested)?,
+                    OutputFormatter::escape(reason)?
+                ));
             }
         }
 
@@ -407,12 +416,12 @@ impl ShowCommand {
         ));
         self.get_io().write(bformat!(
             "<info>descrip.</info> : {}",
-            package.get_description().unwrap_or_default()
+            OutputFormatter::escape(package.get_description().unwrap_or_default())?
         ));
         let keywords = package.get_keywords();
         self.get_io().write(bformat!(
             "<info>keywords</info> : {}",
-            implode(", ", &keywords)
+            OutputFormatter::escape(implode(", ", &keywords))?
         ));
         self.print_versions(package.clone(), versions, installed_repo)?;
         if is_installed_package && let Some(rd) = package.get_release_date() {
@@ -459,24 +468,32 @@ impl ShowCommand {
             } else {
                 package.clone().into()
             };
-        self.get_io()
-            .write(bformat!("<info>type</info>     : {}", package.get_type()));
-        self.print_licenses(package.clone());
+        self.get_io().write(bformat!(
+            "<info>type</info>     : {}",
+            OutputFormatter::escape(package.get_type())?
+        ));
+        self.print_licenses(package.clone())?;
         self.get_io().write(bformat!(
             "<info>homepage</info> : {}",
-            package.get_homepage().unwrap_or_default()
+            OutputFormatter::escape(package.get_homepage().unwrap_or_default())?
         ));
         self.get_io().write(bformat!(
-            "<info>source</info>   : [{}] <comment>{}</comment> {}",
-            package.get_source_type().unwrap_or_default(),
-            package.get_source_url().unwrap_or_default(),
-            package.get_source_reference().unwrap_or_default()
+            "<info>source</info>   : {}<comment>{}</comment> {}",
+            OutputFormatter::escape(bformat!(
+                "[{}] ",
+                package.get_source_type().unwrap_or_default()
+            ))?,
+            OutputFormatter::escape(package.get_source_url().unwrap_or_default())?,
+            OutputFormatter::escape(package.get_source_reference().unwrap_or_default())?
         ));
         self.get_io().write(bformat!(
-            "<info>dist</info>     : [{}] <comment>{}</comment> {}",
-            package.get_dist_type().unwrap_or_default(),
-            package.get_dist_url().unwrap_or_default(),
-            package.get_dist_reference().unwrap_or_default()
+            "<info>dist</info>     : {}<comment>{}</comment> {}",
+            OutputFormatter::escape(bformat!(
+                "[{}] ",
+                package.get_dist_type().unwrap_or_default()
+            ))?,
+            OutputFormatter::escape(package.get_dist_url().unwrap_or_default())?,
+            OutputFormatter::escape(package.get_dist_reference().unwrap_or_default())?
         ));
         if is_installed_package {
             let installation_manager = self
@@ -494,14 +511,17 @@ impl ShowCommand {
         }
         self.get_io().write(bformat!(
             "<info>names</info>    : {}",
-            implode(", ", &package.get_names(true))
+            OutputFormatter::escape(implode(", ", &package.get_names(true)))?
         ));
 
         if let Some(c) = latest.as_complete()
             && c.is_abandoned()
         {
             let replacement = match c.get_replacement_package() {
-                Some(rp) => bformat!(" The author suggests using the {rp} package instead."),
+                Some(rp) => bformat!(
+                    " The author suggests using the {} package instead.",
+                    OutputFormatter::escape(&rp)?
+                ),
                 None => BString::default(),
             };
 
@@ -512,8 +532,11 @@ impl ShowCommand {
         if !support.is_empty() {
             self.get_io().write("\n<info>support</info>");
             for (r#type, value) in support.iter() {
-                self.get_io()
-                    .write(bformat!("<comment>{}</comment> : {value}", r#type));
+                self.get_io().write(bformat!(
+                    "<comment>{}</comment> : {}",
+                    OutputFormatter::escape(r#type)?,
+                    OutputFormatter::escape(value)?
+                ));
             }
         }
 
@@ -540,20 +563,24 @@ impl ShowCommand {
                             } else {
                                 name.as_bstr()
                             };
-                            self.get_io().write(bformat!("{name_disp} => {path_str}"));
+                            self.get_io().write(OutputFormatter::escape(bformat!(
+                                "{name_disp} => {path_str}"
+                            ))?);
                         }
                     }
                 } else if r#type == "classmap"
                     && let PhpMixed::List(l) = autoloads
                 {
                     let joined: Vec<&BStr> = l.iter().filter_map(|v| v.as_string()).collect();
-                    self.get_io().write(implode(", ", &joined));
+                    self.get_io()
+                        .write(OutputFormatter::escape(implode(", ", &joined))?);
                 }
             }
             let include_paths = package.get_include_paths();
             if !include_paths.is_empty() {
                 self.get_io().write("<comment>include-path</comment>");
-                self.get_io().write(implode(", ", &include_paths));
+                self.get_io()
+                    .write(OutputFormatter::escape(implode(", ", &include_paths))?);
             }
         }
 
@@ -569,6 +596,10 @@ impl ShowCommand {
     ) -> anyhow::Result<()> {
         let mut versions_keys: Vec<BString> = versions.keys().cloned().collect();
         versions_keys = Semver::rsort(versions_keys)?;
+        let mut formatted_versions = versions_keys
+            .iter()
+            .map(OutputFormatter::escape)
+            .collect::<anyhow::Result<Vec<BString>>>()?;
 
         // highlight installed version
         let installed_packages =
@@ -583,14 +614,17 @@ impl ShowCommand {
                 if let Some(found) = array_search(&installed_version, &key_map)
                     && let Some(idx) = versions_keys.iter().position(|v| v == &found)
                 {
-                    versions_keys[idx] = bformat!("<info>* {installed_version}</info>");
+                    formatted_versions[idx] = bformat!(
+                        "<info>* {}</info>",
+                        OutputFormatter::escape(&installed_version)?
+                    );
                 }
             }
         }
 
         self.get_io().write(bformat!(
             "<info>versions</info> : {}",
-            implode(", ", &versions_keys)
+            implode(", ", &formatted_versions)
         ));
 
         Ok(())
@@ -612,8 +646,8 @@ impl ShowCommand {
             for link in links.iter() {
                 io.write(bformat!(
                     "{} <comment>{}</comment>",
-                    link.1.get_target(),
-                    link.1.get_pretty_constraint()?
+                    OutputFormatter::escape(link.1.get_target())?,
+                    OutputFormatter::escape(link.1.get_pretty_constraint()?)?
                 ));
             }
         }
@@ -622,7 +656,7 @@ impl ShowCommand {
     }
 
     /// Prints the licenses of a package with metadata
-    fn print_licenses(&self, package: CompletePackageInterfaceHandle) {
+    fn print_licenses(&self, package: CompletePackageInterfaceHandle) -> anyhow::Result<()> {
         let spdx_licenses = SpdxLicenses::new();
 
         let licenses = package.get_license();
@@ -646,8 +680,13 @@ impl ShowCommand {
                 }
             };
 
-            io.write(bformat!("<info>license</info>  : {out}"));
+            io.write(bformat!(
+                "<info>license</info>  : {}",
+                OutputFormatter::escape(&out)?
+            ));
         }
+
+        Ok(())
     }
 
     /// Prints package info in JSON format.
@@ -930,12 +969,15 @@ impl ShowCommand {
         for package in array_tree.iter() {
             self.get_io()
                 .write_no_newline(bformat!("<info>{}</info>", package.name));
-            self.get_io()
-                .write_no_newline(bformat!(" {}", package.version));
+            self.get_io().write_no_newline(bformat!(
+                " {}",
+                OutputFormatter::escape(&package.version).expect("OutputFormatter::escape failed")
+            ));
             if let Some(description) = &package.description {
                 self.get_io().write(bformat!(
                     " {}",
-                    strtok_first(description, "\r\n").unwrap_or_default()
+                    OutputFormatter::escape(strtok_first(description, "\r\n").unwrap_or_default())
+                        .expect("OutputFormatter::escape failed")
                 ));
             } else {
                 // output newline
@@ -955,8 +997,10 @@ impl ShowCommand {
                     let color = self.colors.borrow().get(level).cloned().unwrap_or_default();
                     let info = bformat!(
                         "{tree_bar}──<{color}>{}</{color}> {}",
-                        require.name,
-                        require.version
+                        OutputFormatter::escape(&require.name)
+                            .expect("OutputFormatter::escape failed"),
+                        OutputFormatter::escape(&require.version)
+                            .expect("OutputFormatter::escape failed")
                     );
                     self.write_tree_line(BStr::new(&info));
 
@@ -1063,8 +1107,8 @@ impl ShowCommand {
             };
             let info = rtrim(bformat!(
                 "{tree_bar}──<{color}>{}</{color}> {} {circular_warn}",
-                require.name,
-                require.version
+                OutputFormatter::escape(&require.name).expect("OutputFormatter::escape failed"),
+                OutputFormatter::escape(&require.version).expect("OutputFormatter::escape failed")
             ));
             self.write_tree_line(BStr::new(&info));
 
@@ -1350,13 +1394,17 @@ impl ShowCommand {
         if let Some(cooldown) = cooldown
             && !package.get_version().starts_with(b"dev-")
         {
-            // a waiting release is only worth mentioning if it is newer than what can be installed already
-            let baseline = latest
-                .as_ref()
-                .filter(|latest| {
-                    version_compare(latest.get_version(), package.get_version(), CmpOp::Gt)
-                })
-                .unwrap_or(&package);
+            // with prefer-stable, a less stable version is only selected when every stable one in range
+            // was withheld or rejected
+            let is_stability_fallback = latest.as_ref().is_some_and(|latest| {
+                composer_ref.get_package().get_prefer_stable()
+                    && base_package::stability_priority(latest.get_stability())
+                        > base_package::stability_priority(package.get_stability())
+            });
+            let mut withheld_candidates: Vec<(
+                PackageInterfaceHandle,
+                chrono::DateTime<chrono::FixedOffset>,
+            )> = vec![];
             let mut installed_is_withheld = false;
             for withheld_candidate in version_selector.get_withheld_candidates() {
                 let mut withheld_package = withheld_candidate.package.clone();
@@ -1366,6 +1414,28 @@ impl ShowCommand {
                 if withheld_package.get_version() == package.get_version() {
                     installed_is_withheld = true;
                 }
+                withheld_candidates.push((withheld_package, withheld_candidate.release_date));
+            }
+
+            // the installed version is itself still in the cooldown period, e.g. the period was configured after
+            // installing it, so the older releases the selector fell back to are no update either
+            if installed_is_withheld
+                && latest.as_ref().is_none_or(|latest| {
+                    is_stability_fallback
+                        || version_compare(latest.get_version(), package.get_version(), CmpOp::Lt)
+                })
+            {
+                latest = Some(package.clone());
+            }
+
+            // a waiting release is only worth mentioning if it is newer than what can be installed already
+            let baseline = latest
+                .as_ref()
+                .filter(|latest| {
+                    version_compare(latest.get_version(), package.get_version(), CmpOp::Gt)
+                })
+                .unwrap_or(&package);
+            for (withheld_package, release_date) in withheld_candidates {
                 // the first release to clear the cooldown period among those newer than the baseline,
                 // a withheld backport to an older branch is no update
                 if !version_compare(
@@ -1377,28 +1447,18 @@ impl ShowCommand {
                 }
                 if withheld
                     .as_ref()
-                    .is_none_or(|withheld| withheld_candidate.release_date < withheld.release_date)
+                    .is_none_or(|withheld| release_date < withheld.release_date)
                 {
                     withheld = Some(WithheldRelease {
                         package: withheld_package,
-                        release_date: withheld_candidate.release_date,
+                        release_date,
                         available_in: cooldown.format_time_until_available(
-                            &withheld_candidate.release_date,
+                            &release_date,
                             &date_time_immutable_now(),
                             false,
                         ),
                     });
                 }
-            }
-
-            // the installed version is itself still in the cooldown period, e.g. the period was configured after
-            // installing it, so the older releases the selector fell back to are no update either
-            if installed_is_withheld
-                && latest.as_ref().is_none_or(|latest| {
-                    version_compare(latest.get_version(), package.get_version(), CmpOp::Lt)
-                })
-            {
-                latest = Some(package);
             }
         }
 

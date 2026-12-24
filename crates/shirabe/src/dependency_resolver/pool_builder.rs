@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/PoolBuilder.php sha1:a584397005f7e14892c7adfe07c3c729367f2cd1
+//! ref: composer/src/Composer/DependencyResolver/PoolBuilder.php sha1:bbe706a49bc778ba18b06c708adfa8b90e0909e9
 
 use crate::dependency_resolver::{
     CooldownPoolFilter, FilterListPoolFilter, Pool, PoolOptimizer, Request,
@@ -517,6 +517,7 @@ impl PoolBuilder {
                 break;
             }
 
+            let mut any_names_found = false;
             // Iterate by index because we mutate package_batches inside the loop.
             for batch_index in 0..package_batches.len() {
                 let package_batch: IndexMap<BString, Option<AnyConstraint>> = package_batches
@@ -552,6 +553,7 @@ impl PoolBuilder {
                     if let Some(b) = package_batches.get_mut(batch_index) {
                         b.shift_remove(name);
                     }
+                    any_names_found = true;
                 }
                 let packages_in_result = result.packages;
                 for (_, package) in &packages_in_result {
@@ -591,6 +593,10 @@ impl PoolBuilder {
                     let propagate = !self.path_repo_unlocked.contains_key(&package.get_name());
                     self.load_package(request, repositories, package.clone(), propagate)?;
                 }
+            }
+
+            if !any_names_found {
+                continue;
             }
 
             // PHP: array_chunk(array_merge(...$packageBatches), self::LOAD_BATCH_SIZE, true)

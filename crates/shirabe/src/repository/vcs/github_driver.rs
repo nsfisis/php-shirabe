@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/GitHubDriver.php sha1:f3227235d234e97ffc4a3b31b5f4e67359564384
+//! ref: composer/src/Composer/Repository/Vcs/GitHubDriver.php sha1:47a38edd49559251999112cae141f49b71a24566
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -416,27 +416,7 @@ impl GitHubDriver {
                 Ok(j) => j,
                 Err(_) => continue,
             };
-            let response_map = match response_json {
-                PhpMixed::Array(ref m) => m.clone(),
-                _ => continue,
-            };
-            let content_empty = response_map
-                .get(B("content"))
-                .and_then(|v| v.as_string())
-                .map(|s| s.is_empty())
-                .unwrap_or(true);
-            let encoding_not_base64 = response_map.get(B("encoding")).and_then(|v| v.as_string())
-                != Some("base64".into());
-            if content_empty || encoding_not_base64 {
-                continue;
-            }
-            let decoded = base64_decode(
-                response_map
-                    .get(B("content"))
-                    .and_then(|v| v.as_string())
-                    .unwrap_or_default(),
-            );
-            match decoded {
+            match Self::decode_contents_response(&response_json) {
                 Some(b) if !b.is_empty() => {
                     funding = Some(b.into());
                     break;
@@ -694,24 +674,7 @@ impl GitHubDriver {
                 .decode_json()?;
         }
 
-        let resource_map = match resource {
-            PhpMixed::Array(m) => m,
-            _ => IndexMap::new(),
-        };
-        let has_content = resource_map.contains_key(B("content"));
-        let encoding_base64 =
-            resource_map.get(B("encoding")).and_then(|v| v.as_string()) == Some("base64".into());
-        let content = if has_content && encoding_base64 {
-            base64_decode(
-                resource_map
-                    .get(B("content"))
-                    .and_then(|v| v.as_string())
-                    .unwrap_or_default(),
-            )
-        } else {
-            None
-        };
-        let content = match content {
+        let content = match Self::decode_contents_response(&resource) {
             Some(c) => c,
             None => {
                 return Err(RuntimeException::new(bformat!(
@@ -722,6 +685,18 @@ impl GitHubDriver {
         };
 
         Ok(Some(bstr::BString::from(content)))
+    }
+
+    /// Returns the decoded file content of a contents API response, or None if it is not a base64 encoded file
+    /// (e.g. a directory listing, a submodule or a symlink GitHub did not resolve)
+    fn decode_contents_response(resource: &PhpMixed) -> Option<Vec<u8>> {
+        let resource = resource.as_array()?;
+        let content = resource.get(B("content"))?.as_string()?;
+        if resource.get(B("encoding")).and_then(|v| v.as_string()) != Some("base64".into()) {
+            return None;
+        }
+
+        base64_decode(content)
     }
 
     pub fn get_change_date(

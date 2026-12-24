@@ -1,13 +1,15 @@
-//! ref: composer/tests/Composer/Test/Util/RemoteFilesystemTest.php sha1:05418e9de09ff0cb5af820b43b7eb48b27cc019f
+//! ref: composer/tests/Composer/Test/Util/RemoteFilesystemTest.php sha1:a48d24cca1053ad591f5b07a38b116ae71c205f4
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_stub::IOStub;
+use crate::php_worker::{load_composer_php_runtime, lock_php_worker, php_eval};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::io::IOInterface;
 use shirabe::util::{GetResult, RemoteFilesystem};
+use shirabe_php_rpc::RpcValue;
 use shirabe_php_shim::{
-    PhpMixed, STREAM_NOTIFY_FAILURE, STREAM_NOTIFY_FILE_SIZE_IS, STREAM_NOTIFY_PROGRESS,
+    PhpMixed, STREAM_NOTIFY_FAILURE, STREAM_NOTIFY_FILE_SIZE_IS, STREAM_NOTIFY_PROGRESS, bformat,
     error_message, parse_url, strpos,
 };
 
@@ -307,6 +309,85 @@ fn test_credential_headers_are_only_kept_on_same_origin_redirects() {
     // TODO(mock): the test replaces the protected getRemoteContents of RemoteFilesystem with a
     // PHPUnit mock. The instance lives in the PHP worker, which offers no seam to build one.
     todo!()
+}
+
+/// The instance lives in the PHP worker, so the mocks of `getRemoteFilesystemWithMockedMethods` are
+/// built there as subclasses, and the body of the upstream test runs there too.
+#[test]
+fn test_error_messages_do_not_contain_url_credentials() {
+    let _worker = lock_php_worker();
+    load_composer_php_runtime();
+
+    for (name, response_header) in [
+        ("not found", "HTTP/1.1 404 Not Found"),
+        ("redirect without location", "HTTP/1.1 302 Found"),
+    ] {
+        let result = php_eval(bformat!(
+            r#"
+            $io = new class implements \Composer\IO\IOInterface {{
+                use \Psr\Log\LoggerTrait;
+                public function log($level, $message, array $context = array()) {{}}
+                public function isInteractive() {{}}
+                public function isVerbose() {{}}
+                public function isVeryVerbose() {{}}
+                public function isDebug() {{}}
+                public function isDecorated() {{}}
+                public function write($messages, bool $newline = true, int $verbosity = self::NORMAL) {{}}
+                public function writeError($messages, bool $newline = true, int $verbosity = self::NORMAL) {{}}
+                public function writeRaw($messages, bool $newline = true, int $verbosity = self::NORMAL) {{}}
+                public function writeErrorRaw($messages, bool $newline = true, int $verbosity = self::NORMAL) {{}}
+                public function overwrite($messages, bool $newline = true, ?int $size = null, int $verbosity = self::NORMAL) {{}}
+                public function overwriteError($messages, bool $newline = true, ?int $size = null, int $verbosity = self::NORMAL) {{}}
+                public function ask(string $question, $default = null) {{}}
+                public function askConfirmation(string $question, bool $default = true) {{}}
+                public function askAndValidate(string $question, callable $validator, ?int $attempts = null, $default = null) {{}}
+                public function askAndHideAnswer(string $question) {{}}
+                public function select(string $question, array $choices, $default, $attempts = false, string $errorMessage = 'Value "%s" is invalid', bool $multiselect = false) {{}}
+                public function getAuthentications() {{}}
+                public function hasAuthentication(string $repositoryName) {{}}
+                public function getAuthentication(string $repositoryName) {{}}
+                public function setAuthentication(string $repositoryName, string $username, ?string $password = null) {{}}
+                public function loadConfiguration(\Composer\Config $config) {{}}
+            }};
+            $config = new class extends \Composer\Config {{
+                public function __construct() {{}}
+                public function get(string $key, int $flags = 0) {{
+                    return $key === 'github-domains' || $key === 'gitlab-domains' ? [] : null;
+                }}
+                public function prohibitUrlByConfig(string $url, ?\Composer\IO\IOInterface $io = null, array $repoOptions = []): void {{}}
+            }};
+            $fs = new class($io, $config) extends \Composer\Util\RemoteFilesystem {{
+                public $calls = 0;
+                protected function getRemoteContents(string $originUrl, string $fileUrl, $context, ?array &$responseHeaders = null, ?int $maxFileSize = null) {{
+                    $this->calls++;
+                    $responseHeaders = ['{response_header}'];
+
+                    return '';
+                }}
+            }};
+            try {{
+                $fs->getContents('example.org', 'https://user:secret@example.org/packages.json', false);
+            }} catch (\Composer\Downloader\TransportException $e) {{
+                return [$fs->calls, $e->getMessage()];
+            }}
+
+            return null;
+            "#
+        ));
+
+        let RpcValue::List(result) = result else {
+            panic!("{name}: expected a TransportException, got {result:?}");
+        };
+        let [RpcValue::Int(calls), RpcValue::String(message)] = &result[..] else {
+            panic!("{name}: unexpected result {result:?}");
+        };
+        assert_eq!(1, *calls, "{name}");
+        assert!(!message.contains_str("secret"), "{name}: {message:?}");
+        assert!(
+            message.contains_str("https://user:***@example.org/packages.json"),
+            "{name}: {message:?}"
+        );
+    }
 }
 
 #[test]

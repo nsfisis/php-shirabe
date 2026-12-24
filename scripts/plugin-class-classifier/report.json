@@ -99,6 +99,11 @@
                 },
                 {
                     "member": "outputAbandonedPackages",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                },
+                {
+                    "member": "outputAbandonedPackages",
                     "kind": "new",
                     "target": "InvalidArgumentException"
                 },
@@ -3444,6 +3449,11 @@
                 {
                     "member": "checkComposerAudit",
                     "kind": "new",
+                    "target": "Composer\\Policy\\PolicyConfig"
+                },
+                {
+                    "member": "checkComposerAudit",
+                    "kind": "new",
                     "target": "Composer\\IO\\BufferIO"
                 },
                 {
@@ -4597,6 +4607,11 @@
                     "member": "execute",
                     "kind": "static",
                     "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                },
+                {
+                    "member": "execute",
+                    "kind": "static",
+                    "target": "Composer\\IO\\ConsoleIO::sanitize"
                 },
                 {
                     "member": "execute",
@@ -6548,9 +6563,19 @@
                     "target": "LogicException"
                 },
                 {
+                    "member": "printPackageInfo",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                },
+                {
                     "member": "printMeta",
                     "kind": "static",
                     "target": "Composer\\Repository\\PlatformRepository::isPlatformPackage"
+                },
+                {
+                    "member": "printMeta",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
                 },
                 {
                     "member": "printVersions",
@@ -6558,9 +6583,24 @@
                     "target": "Composer\\Semver\\Semver::rsort"
                 },
                 {
+                    "member": "printVersions",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                },
+                {
+                    "member": "printLinks",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                },
+                {
                     "member": "printLicenses",
                     "kind": "new",
                     "target": "Composer\\Spdx\\SpdxLicenses"
+                },
+                {
+                    "member": "printLicenses",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
                 },
                 {
                     "member": "printPackageInfoAsJson",
@@ -6581,6 +6621,16 @@
                     "member": "initStyles",
                     "kind": "new",
                     "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatterStyle"
+                },
+                {
+                    "member": "displayPackageTree",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                },
+                {
+                    "member": "displayTree",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
                 },
                 {
                     "member": "getUpdateStatus",
@@ -12421,8 +12471,8 @@
                 },
                 {
                     "member": "getMatchingAdvisories",
-                    "kind": "new",
-                    "target": "Composer\\Semver\\Constraint\\Constraint"
+                    "kind": "static",
+                    "target": "Composer\\Semver\\CompilingMatcher::match"
                 }
             ],
             "attributes": {
@@ -18673,6 +18723,11 @@
                     "member": "run",
                     "kind": "new",
                     "target": "Composer\\Repository\\RootPackageRepository"
+                },
+                {
+                    "member": "run",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
                 },
                 {
                     "member": "run",
@@ -31312,12 +31367,12 @@
                 {
                     "member": "safelyLoadInstalledVersions",
                     "kind": "static",
-                    "target": "Composer\\InstalledVersions::reload"
+                    "target": "Composer\\Pcre\\Preg::replaceCallback"
                 },
                 {
                     "member": "safelyLoadInstalledVersions",
                     "kind": "static",
-                    "target": "Composer\\Pcre\\Preg::replace"
+                    "target": "Composer\\InstalledVersions::reload"
                 },
                 {
                     "member": "appendPhpCode",
@@ -40601,6 +40656,11 @@
                     "member": "callbackGet",
                     "kind": "new",
                     "target": "Composer\\Downloader\\TransportException"
+                },
+                {
+                    "member": "callbackGet",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "promptAuthAndRetry",

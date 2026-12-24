@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Advisory/Auditor.php sha1:f9ef4f8c612c161c021b2dc918f3109195418db7
+//! ref: composer/src/Composer/Advisory/Auditor.php sha1:b5c1161ef3c2553873345c08a4b88622fd4bf60c
 
 use crate::advisory::{AnySecurityAdvisory, CooldownAuditor, CooldownPackage, SecurityAdvisory};
 use crate::filter_list::filter_list_provider::FilterListProviderSet;
@@ -22,8 +22,11 @@ use shirabe_symfony_console::helper::Cell;
 /// Shape of the `--format=json` audit output.
 #[derive(serde::Serialize)]
 struct AuditJsonReport<'a> {
-    #[serde(serialize_with = "serialize_advisories_field")]
-    advisories: &'a IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "json_bytes::option_keyed"
+    )]
+    advisories: Option<&'a IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>>,
     #[serde(
         rename = "ignored-advisories",
         skip_serializing_if = "Option::is_none",
@@ -62,16 +65,6 @@ struct AuditJsonFilterEntry {
     id: Option<BString>,
     #[serde(serialize_with = "json_bytes::option_str")]
     source: Option<BString>,
-}
-
-fn serialize_advisories_field<S>(
-    map: &&IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>,
-    serializer: S,
-) -> anyhow::Result<S::Ok, S::Error>
-where
-    S: serde::Serializer,
-{
-    json_bytes::keyed(*map, serializer)
 }
 
 #[derive(Debug)]
@@ -131,26 +124,31 @@ impl Auditor {
             .advisories
             .get_ignore_severity_for_operation(BStr::new("audit"));
 
-        let result = repo_set.get_matching_security_advisories(
-            packages.clone(),
-            format == Self::FORMAT_SUMMARY,
-            policy_config.ignore_unreachable.audit,
-        )?;
-        let mut all_advisories = result.advisories;
-        let mut unreachable_repos = result.unreachable_repos;
-
-        // we need the CVE & remote IDs set to filter ignores correctly so if we have any matches using the optimized codepath above
-        // and ignores are set then we need to query again the full data to make sure it can be filtered
-        if format == Self::FORMAT_SUMMARY
-            && self.needs_complete_advisory_load(&all_advisories, &ignore_list)
-        {
+        let mut all_advisories: IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>> =
+            IndexMap::new();
+        let mut unreachable_repos: Vec<BString> = vec![];
+        if policy_config.advisories.audit() != list_policy_config::AUDIT_IGNORE {
             let result = repo_set.get_matching_security_advisories(
                 packages.clone(),
-                false,
+                format == Self::FORMAT_SUMMARY,
                 policy_config.ignore_unreachable.audit,
             )?;
             all_advisories = result.advisories;
-            unreachable_repos.extend(result.unreachable_repos);
+            unreachable_repos = result.unreachable_repos;
+
+            // we need the CVE & remote IDs set to filter ignores correctly so if we have any matches using the optimized codepath above
+            // and ignores are set then we need to query again the full data to make sure it can be filtered
+            if format == Self::FORMAT_SUMMARY
+                && self.needs_complete_advisory_load(&all_advisories, &ignore_list)
+            {
+                let result = repo_set.get_matching_security_advisories(
+                    packages.clone(),
+                    false,
+                    policy_config.ignore_unreachable.audit,
+                )?;
+                all_advisories = result.advisories;
+                unreachable_repos.extend(result.unreachable_repos);
+            }
         }
         let processed = self.process_advisories(all_advisories, &ignore_list, &ignored_severities);
         let advisories = processed.advisories;
@@ -158,6 +156,12 @@ impl Auditor {
 
         let mut abandoned_count: i64 = 0;
         let affected_packages_count = advisories.len() as i64;
+        let failed_advisories_count =
+            if policy_config.advisories.audit() == list_policy_config::AUDIT_FAIL {
+                affected_packages_count
+            } else {
+                0
+            };
         let abandoned_packages: Vec<CompletePackageInterfaceHandle>;
         if policy_config.abandoned.audit() == list_policy_config::AUDIT_IGNORE {
             abandoned_packages = vec![];
@@ -234,7 +238,7 @@ impl Auditor {
             }
         }
 
-        let audit_result = if 0 < affected_packages_count
+        let audit_result = if 0 < failed_advisories_count
             || 0 < abandoned_count
             || 0 < filtered_count
             || 0 < cooldown_count
@@ -280,7 +284,13 @@ impl Auditor {
                 })
                 .collect();
             let report = AuditJsonReport {
-                advisories: &advisories,
+                // an empty list would read as "checked, nothing found"
+                advisories: if policy_config.advisories.audit() != list_policy_config::AUDIT_IGNORE
+                {
+                    Some(&advisories)
+                } else {
+                    None
+                },
                 ignored_advisories: if ignored_advisories.is_empty() {
                     None
                 } else {
@@ -301,7 +311,11 @@ impl Auditor {
             return Ok(audit_result);
         }
 
-        let error_or_warn = BStr::new(if warning_only { "warning" } else { "error" });
+        let error_or_warn = BStr::new(if !warning_only && failed_advisories_count > 0 {
+            "error"
+        } else {
+            "warning"
+        });
         if affected_packages_count > 0 || !ignored_advisories.is_empty() {
             let passes: Vec<(
                 &IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>,
@@ -333,7 +347,7 @@ impl Auditor {
             if format == Self::FORMAT_SUMMARY {
                 io.write("Run \"shirabe audit\" for a full list of advisories.");
             }
-        } else {
+        } else if policy_config.advisories.audit() != list_policy_config::AUDIT_IGNORE {
             io.write("<info>No security vulnerability advisories found.</info>");
         }
 
@@ -741,10 +755,11 @@ impl Auditor {
 
         if format == Self::FORMAT_PLAIN {
             for pkg in packages {
-                let replacement = if pkg.get_replacement_package().is_some() {
-                    bformat!("Use {} instead", pkg.get_replacement_package().unwrap())
-                } else {
-                    BString::from("No replacement was suggested")
+                let replacement = match pkg.get_replacement_package() {
+                    Some(replacement) => {
+                        bformat!("Use {} instead", OutputFormatter::escape(&replacement)?)
+                    }
+                    None => BString::from("No replacement was suggested"),
                 };
                 io.write(bformat!(
                     "{} is abandoned. {replacement}.",
@@ -780,9 +795,10 @@ impl Auditor {
             .set_column_max_width(1, 80);
 
         for pkg in packages {
-            let replacement = pkg
-                .get_replacement_package()
-                .unwrap_or_else(|| BString::from("none"));
+            let replacement = match pkg.get_replacement_package() {
+                Some(replacement) => OutputFormatter::escape(&replacement)?,
+                None => BString::from("none"),
+            };
             let row: Vec<Cell> = vec![
                 ConsoleIO::sanitize(self.get_package_name_with_link(pkg.clone().into()), true)
                     .into(),

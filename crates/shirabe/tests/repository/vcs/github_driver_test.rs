@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/Vcs/GitHubDriverTest.php sha1:c4d70cd35be8e335ec0032d59ba250f6053a17c1
+//! ref: composer/tests/Composer/Test/Repository/Vcs/GitHubDriverTest.php sha1:05e5e891e708189e35e46dfdc3fa6bfc4ca1a811
 
 use crate::http_downloader_mock::{HttpDownloaderMockGuard, expect_full, get_http_downloader_mock};
 use crate::io_stub::IOStub;
@@ -15,7 +15,8 @@ use shirabe::util::{
     Filesystem, Git as GitUtil, HttpDownloaderMockHandler, MockHandler, ProcessExecutor,
 };
 use shirabe_php_shim::{
-    Catch as _, PhpMixed, RuntimeException, ToPhpString, base64_encode, bformat, path_to_bytes,
+    Catch as _, PhpMixed, RuntimeException, ToPhpString, base64_encode, bformat, error_message,
+    path_to_bytes,
 };
 
 struct SetUp {
@@ -1072,4 +1073,113 @@ fn test_get_empty_file_content() {
             .get_file_content(bstr::BStr::new("composer.json"), bstr::BStr::new("main"))
             .unwrap()
     );
+}
+
+fn github_driver_for_contents(
+    contents: Vec<(&BStr, BString)>,
+) -> (
+    TearDown,
+    HttpDownloaderMockGuard,
+    ProcessExecutorMockGuard,
+    GitHubDriver,
+) {
+    let SetUp { home, config } = set_up();
+    let tear_down = TearDown::new(home.path().to_path_buf());
+
+    let mut expectations = vec![http_body(
+        BStr::new("https://api.github.com/repos/composer/packagist"),
+        r#"{"master_branch": "test_master", "owner": {"login": "composer"}, "name": "packagist"}"#,
+    )];
+    expectations.extend(contents.into_iter().map(|(url, body)| http_body(url, body)));
+    let (http_downloader, http_guard) =
+        get_http_downloader_mock(expectations, true, HttpDownloaderMockHandler::default());
+    let (process, process_guard) = get_process_executor_mock(vec![], false, MockHandler::default());
+
+    let mut git_hub_driver = GitHubDriver::new(
+        IndexMap::from([(
+            "url".into(),
+            PhpMixed::string("http://github.com/composer/packagist".to_php_string()),
+        )]),
+        std::rc::Rc::new(NullIO::new()),
+        std::rc::Rc::new(config),
+        http_downloader,
+        process,
+    );
+    git_hub_driver.initialize().unwrap();
+
+    (tear_down, http_guard, process_guard, git_hub_driver)
+}
+
+#[test]
+fn test_get_large_file_content_via_git_blob() {
+    let (_tear_down, _http_guard, _process_guard, mut git_hub_driver) =
+        github_driver_for_contents(vec![
+            (
+                BStr::new(
+                    "https://api.github.com/repos/composer/packagist/contents/composer.json?ref=main",
+                ),
+                r#"{"type": "file", "encoding": "none", "content": "", "git_url": "https://api.github.com/repos/composer/packagist/git/blobs/abc123"}"#.into(),
+            ),
+            (
+                BStr::new("https://api.github.com/repos/composer/packagist/git/blobs/abc123"),
+                bformat!(
+                    r#"{{"encoding": "base64", "content": "{}"}}"#,
+                    b64(BStr::new(r#"{"name": "composer/packagist"}"#))
+                ),
+            ),
+        ]);
+
+    assert_eq!(
+        Some(BString::from(r#"{"name": "composer/packagist"}"#)),
+        git_hub_driver
+            .get_file_content(BStr::new("composer.json"), BStr::new("main"))
+            .unwrap()
+    );
+}
+
+fn non_file_contents_provider() -> Vec<(&'static BStr, &'static BStr)> {
+    vec![
+        // response shapes below are taken from real GitHub contents API responses
+        (
+            BStr::new("symlink outside the repository"),
+            BStr::new(
+                r#"{"name": "composer.json", "path": "composer.json", "sha": "a49dac4bfab70b3b47eb16b1d5075beccf65f03b", "size": 9, "url": "https://api.github.com/repos/composer/packagist/contents/composer.json?ref=main", "html_url": "https://github.com/composer/packagist/blob/main/composer.json", "git_url": "https://api.github.com/repos/composer/packagist/git/blobs/a49dac4bfab70b3b47eb16b1d5075beccf65f03b", "download_url": "https://raw.githubusercontent.com/composer/packagist/main/composer.json", "type": "symlink", "target": "/tmp/derp", "_links": {"self": "https://api.github.com/repos/composer/packagist/contents/composer.json?ref=main", "git": "https://api.github.com/repos/composer/packagist/git/blobs/a49dac4bfab70b3b47eb16b1d5075beccf65f03b", "html": "https://github.com/composer/packagist/blob/main/composer.json"}}"#,
+            ),
+        ),
+        (
+            BStr::new("directory"),
+            BStr::new(
+                r#"[{"name": "packages.json", "path": "composer.json/packages.json", "sha": "3a3c2ef1e5a1b6a3b3c1e5f1f2d43c9b1d7b5a11", "size": 42, "url": "https://api.github.com/repos/composer/packagist/contents/composer.json/packages.json?ref=main", "html_url": "https://github.com/composer/packagist/blob/main/composer.json/packages.json", "git_url": "https://api.github.com/repos/composer/packagist/git/blobs/3a3c2ef1e5a1b6a3b3c1e5f1f2d43c9b1d7b5a11", "download_url": "https://raw.githubusercontent.com/composer/packagist/main/composer.json/packages.json", "type": "file", "_links": {"self": "https://api.github.com/repos/composer/packagist/contents/composer.json/packages.json?ref=main", "git": "https://api.github.com/repos/composer/packagist/git/blobs/3a3c2ef1e5a1b6a3b3c1e5f1f2d43c9b1d7b5a11", "html": "https://github.com/composer/packagist/blob/main/composer.json/packages.json"}}]"#,
+            ),
+        ),
+        (
+            BStr::new("submodule"),
+            BStr::new(
+                r#"{"name": "composer.json", "path": "composer.json", "sha": "5572168994a29266df6cbf12b46919498d3ece66", "size": 0, "url": "https://api.github.com/repos/composer/packagist/contents/composer.json?ref=main", "html_url": "https://github.com/composer/other/tree/5572168994a29266df6cbf12b46919498d3ece66", "git_url": "https://api.github.com/repos/composer/other/git/trees/5572168994a29266df6cbf12b46919498d3ece66", "download_url": null, "type": "submodule", "submodule_git_url": "https://github.com/composer/other.git", "_links": {"self": "https://api.github.com/repos/composer/packagist/contents/composer.json?ref=main", "git": "https://api.github.com/repos/composer/other/git/trees/5572168994a29266df6cbf12b46919498d3ece66", "html": "https://github.com/composer/other/tree/5572168994a29266df6cbf12b46919498d3ece66"}}"#,
+            ),
+        ),
+    ]
+}
+
+#[test]
+fn test_get_file_content_for_non_file_throws() {
+    for (name, body) in non_file_contents_provider() {
+        let (_tear_down, _http_guard, _process_guard, mut git_hub_driver) =
+            github_driver_for_contents(vec![(
+                BStr::new(
+                    "https://api.github.com/repos/composer/packagist/contents/composer.json?ref=main",
+                ),
+                body.to_owned(),
+            )]);
+
+        let e = git_hub_driver
+            .get_file_content(BStr::new("composer.json"), BStr::new("main"))
+            .unwrap_err();
+
+        assert!(e.is_instanceof::<RuntimeException>(), "{name:?}: {e}");
+        assert!(
+            error_message(&e).contains_str("Could not retrieve composer.json for main"),
+            "{name:?}: {e}"
+        );
+    }
 }

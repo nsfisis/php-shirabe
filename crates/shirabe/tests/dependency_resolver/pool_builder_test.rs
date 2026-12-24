@@ -1,25 +1,147 @@
-//! ref: composer/tests/Composer/Test/DependencyResolver/PoolBuilderTest.php sha1:7d7dab74920d7704bf7f062e0fee6186abbb9c61
+//! ref: composer/tests/Composer/Test/DependencyResolver/PoolBuilderTest.php sha1:667c8dd349bc8b5257833bb94221ff9eb48e8bd3
 
 use crate::ignored_fixtures::IgnoredFixtures;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::Config;
 use shirabe::dependency_resolver::{
-    DefaultPolicy, Pool, PoolOptimizer, Request, UpdateAllowTransitiveDeps,
+    DefaultPolicy, Pool, PoolBuilder, PoolOptimizer, Request, UpdateAllowTransitiveDeps,
 };
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::json::JsonFile;
 use shirabe::package::loader::{ArrayLoader, LoaderInterface};
 use shirabe::package::version::VersionParser;
-use shirabe::package::{BasePackageHandle, STABILITIES};
+use shirabe::package::{BasePackageHandle, PackageInterfaceHandle, STABILITIES};
 use shirabe::repository::{
-    ArrayRepository, FilterRepository, LockArrayRepository, LockArrayRepositoryHandle,
-    RepositoryFactory, RepositoryInterfaceHandle, RepositorySet, RootAliasInput,
+    ArrayRepository, FilterRepository, FindPackageConstraint, LoadPackagesResult,
+    LockArrayRepository, LockArrayRepositoryHandle, ProviderInfo, RepositoryFactory,
+    RepositoryInterface, RepositoryInterfaceHandle, RepositorySet, RootAliasInput, SearchResult,
 };
 use shirabe_php_shim::{
-    PhpMixed, ToPhpString, bformat, display_to_bytes, file_get_contents, path_from_bytes,
-    path_to_bytes, php_regex, preg_is_match, preg_split_delim_capture, str_replace, utf8_text,
+    PhpMixed, ToPhpString, bformat, display_to_bytes, file_get_contents, impl_php_class,
+    path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_split_delim_capture,
+    str_replace, utf8_text,
 };
+use shirabe_semver::constraint::AnyConstraint;
+
+/// The anonymous `ArrayRepository` subclass of `testEmptyRepositoryPreservesPackageBatches`.
+#[derive(Debug)]
+struct BatchRecordingRepository {
+    batch_names: std::rc::Rc<std::cell::RefCell<Vec<Vec<BString>>>>,
+}
+
+impl_php_class!(
+    BatchRecordingRepository,
+    r"Composer\Repository\ArrayRepository"
+);
+
+impl RepositoryInterface for BatchRecordingRepository {
+    fn count(&self) -> anyhow::Result<usize> {
+        unimplemented!("not used by PoolBuilder")
+    }
+    fn has_package(&self, _package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+        unimplemented!("not used by PoolBuilder")
+    }
+    fn find_package(
+        &self,
+        _name: &BStr,
+        _constraint: FindPackageConstraint,
+    ) -> anyhow::Result<Option<BasePackageHandle>> {
+        unimplemented!("not used by PoolBuilder")
+    }
+    fn find_packages(
+        &self,
+        _name: &BStr,
+        _constraint: Option<FindPackageConstraint>,
+    ) -> anyhow::Result<Vec<BasePackageHandle>> {
+        unimplemented!("not used by PoolBuilder")
+    }
+    fn get_packages(&self) -> anyhow::Result<Vec<BasePackageHandle>> {
+        unimplemented!("not used by PoolBuilder")
+    }
+    fn load_packages(
+        &self,
+        package_name_map: IndexMap<BString, Option<AnyConstraint>>,
+        _acceptable_stabilities: IndexMap<BString, i64>,
+        _stability_flags: IndexMap<BString, i64>,
+        _already_loaded: IndexMap<BString, IndexMap<BString, PackageInterfaceHandle>>,
+    ) -> anyhow::Result<LoadPackagesResult> {
+        self.batch_names
+            .borrow_mut()
+            .push(package_name_map.into_keys().collect());
+
+        Ok(LoadPackagesResult {
+            names_found: vec![],
+            packages: IndexMap::new(),
+        })
+    }
+    fn search(
+        &self,
+        _query: BString,
+        _mode: i64,
+        _type: Option<BString>,
+    ) -> anyhow::Result<Vec<SearchResult>> {
+        unimplemented!("not used by PoolBuilder")
+    }
+    fn get_providers(
+        &self,
+        _package_name: BString,
+    ) -> anyhow::Result<IndexMap<BString, ProviderInfo>> {
+        unimplemented!("not used by PoolBuilder")
+    }
+    fn get_repo_name(&self) -> anyhow::Result<BString> {
+        unimplemented!("not used by PoolBuilder")
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+#[test]
+fn test_empty_repository_preserves_package_batches() {
+    let mut request = Request::new(None);
+    let mut names: Vec<BString> = vec![];
+    for i in 0..101 {
+        let name = bformat!("vendor/package-{i}");
+        names.push(name.clone());
+        request.require_name(name.as_bstr(), None).unwrap();
+    }
+
+    let batch_names = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let second_repository = RepositoryInterfaceHandle::new(BatchRecordingRepository {
+        batch_names: batch_names.clone(),
+    });
+
+    let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
+    let mut builder = PoolBuilder::new(
+        STABILITIES
+            .iter()
+            .map(|(name, priority)| ((*name).to_owned(), *priority))
+            .collect(),
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+        io,
+        None,
+        None,
+        IndexMap::new(),
+        None,
+        None,
+        None,
+    );
+    builder
+        .build_pool(
+            vec![
+                RepositoryInterfaceHandle::new(ArrayRepository::new(vec![]).unwrap()),
+                second_repository,
+            ],
+            &mut request,
+        )
+        .unwrap();
+
+    let expected: Vec<Vec<BString>> = names.chunks(50).map(<[BString]>::to_vec).collect();
+    assert_eq!(expected, *batch_names.borrow());
+}
 
 /// Maps the PHP `$loadPackage` closure: pops the optional `id` from the data, loads the
 /// package and records it in `package_ids` keyed by that id (erroring on duplicates).

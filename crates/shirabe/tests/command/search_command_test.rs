@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/SearchCommandTest.php sha1:7b6fa30569b9d023bd81d9a42c85912ba8412254
+//! ref: composer/tests/Composer/Test/Command/SearchCommandTest.php sha1:a03f47ba0e5eb68564fef1556ff40fa6d10fa087
 
 use crate::test_case::{RunOptions, get_application_tester, init_temp_composer};
 use bstr::{BStr, ByteSlice as _};
@@ -237,4 +237,46 @@ fn test_verbose_output() {
             output.display_lossy()
         );
     }
+}
+
+#[test]
+#[serial_test::serial]
+fn test_description_is_printed_literally() {
+    let _tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "repositories": [
+                { "packagist.org": false },
+                {
+                    "type": "package",
+                    "package": [
+                        { "name": "vendor/pkg", "description": "A <fg=foo>description</>", "version": "1.0.0" },
+                    ],
+                },
+            ],
+        })),
+        None,
+        None,
+        true,
+    );
+
+    let mut app_tester = get_application_tester();
+    let status_code = app_tester
+        .run(
+            vec![
+                (ParameterName::of("command"), InputValue::from("search")),
+                (
+                    ParameterName::of("tokens"),
+                    InputValue::Array(vec!["vendor".into()]),
+                ),
+            ],
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    let display = app_tester.get_display();
+    assert!(
+        display.contains_str("vendor/pkg A <fg=foo>description</>"),
+        "{display:?}"
+    );
 }
