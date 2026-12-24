@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/DownloadManager.php sha1:bf966390181adb8d16274eea00ecceadc8f90603
+//! ref: composer/src/Composer/Downloader/DownloadManager.php sha1:13600ee30eb03a12f8830e12cb73d659adbd8507
 
 use crate::downloader::DownloaderInterface;
 use crate::exception::IrrecoverableDownloadException;
@@ -196,8 +196,14 @@ impl DownloadManager {
                     if e.is_instanceof::<RuntimeException>()
                         && !e.is_instanceof::<IrrecoverableDownloadException>()
                     {
-                        if sources.is_empty() || !self.source_fallback.cloned() {
-                            if !self.source_fallback.cloned() && !sources.is_empty() {
+                        let next_source = sources.first();
+                        // Only fallback from dist to source is gated by the sourceFallback flag, as it can
+                        // silently switch to less-trusted code or cause other issues where people rely on dists.
+                        // Falling back the other way around (source -> dist) is always allowed.
+                        let blocked = next_source.is_some_and(|s| s == "source")
+                            && !self.source_fallback.cloned();
+                        if next_source.is_none() || blocked {
+                            if blocked {
                                 let message = e
                                     .catch::<RuntimeException>()
                                     .unwrap()
@@ -278,27 +284,27 @@ impl DownloadManager {
         let downloader = self.get_downloader_for_package(target.clone())?;
         let initial_downloader = self.get_downloader_for_package(initial.clone())?;
 
-        // no downloaders present means update from metapackage to metapackage, nothing to do
-        if initial_downloader.is_none() && downloader.is_none() {
-            return Ok(None);
-        }
+        let (initial_downloader, downloader) = match (initial_downloader, downloader) {
+            // no downloaders present means update from metapackage to metapackage, nothing to do
+            (None, None) => return Ok(None),
+            // if we have a downloader present before, but not after, the package became a metapackage and its files should be removed
+            (Some(initial_downloader), None) => {
+                return initial_downloader
+                    .borrow()
+                    .remove(initial, &target_dir)
+                    .await;
+            }
+            // we had no downloader but now have one, so a metapackage became a concrete package and we just install it
+            (None, Some(downloader)) => {
+                return downloader.borrow().install(target, &target_dir).await;
+            }
+            (Some(initial_downloader), Some(downloader)) => (initial_downloader, downloader),
+        };
 
-        // if we have a downloader present before, but not after, the package became a metapackage and its files should be removed
-        if downloader.is_none() {
-            return initial_downloader
-                .as_ref()
-                .unwrap()
-                .borrow()
-                .remove(initial, &target_dir)
-                .await;
-        }
-
-        let initial_type = self.get_downloader_type(initial_downloader.as_ref().unwrap());
-        let target_type = self.get_downloader_type(downloader.as_ref().unwrap());
+        let initial_type = self.get_downloader_type(&initial_downloader);
+        let target_type = self.get_downloader_type(&downloader);
         if initial_type == target_type {
             match downloader
-                .as_ref()
-                .unwrap()
                 .borrow()
                 .update(initial.clone(), target.clone(), &target_dir)
                 .await
@@ -331,10 +337,18 @@ impl DownloadManager {
 
         // if downloader type changed, or update failed and user asks for reinstall,
         // we wipe the dir and do a new install instead of updating it
+        if initial_type != target_type {
+            // on a type change the existing source install is about to be wiped, so
+            // run its uninstall guard first to avoid silently dropping local changes
+            // in a modified VCS checkout
+            initial_downloader
+                .borrow()
+                .prepare(BStr::new("uninstall"), initial.clone(), &target_dir, None)
+                .await?;
+        }
+
         // PHP: return $promise->then(fn () => $this->install($target, $targetDir));
         let _ = initial_downloader
-            .as_ref()
-            .unwrap()
             .borrow()
             .remove(initial, &target_dir)
             .await?;

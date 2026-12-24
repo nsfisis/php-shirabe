@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Downloader/DownloadManagerTest.php sha1:b0079f953511d20c6d2522c92429fc05210c29c3
+//! ref: composer/tests/Composer/Test/Downloader/DownloadManagerTest.php sha1:c7faf343adc5e42bfd5ab356458caa42d8ca4070
 
 use crate::async_runtime::run;
 use crate::io_stub::IOStub;
@@ -497,6 +497,11 @@ fn test_update_dist_with_not_equal_types() {
 
     let mut xz_downloader = downloader_mock(BStr::new("dist"));
     xz_downloader
+        .expect_prepare()
+        .times(1)
+        .withf_st(is_uninstall_of(&initial))
+        .returning(|_, _, _, _| Ok(None));
+    xz_downloader
         .expect_remove_with_output()
         .times(1)
         .withf(|_pkg, path, _output| path == "vendor/bundles/FOS/UserBundle")
@@ -519,6 +524,98 @@ fn test_update_dist_with_not_equal_types() {
         std::path::Path::new("vendor/bundles/FOS/UserBundle"),
     ))
     .unwrap();
+}
+
+/// The `with('uninstall', $initial, 'vendor/bundles/FOS/UserBundle')` constraint of the `prepare`
+/// expectations.
+fn is_uninstall_of(
+    initial: &PackageInterfaceHandle,
+) -> impl Fn(&BStr, &PackageInterfaceHandle, &std::path::Path, &Option<PackageInterfaceHandle>) -> bool
++ 'static {
+    let initial = initial.clone();
+    move |r#type, package, path, _prev| {
+        r#type == "uninstall" && package.ptr_eq(&initial) && path == "vendor/bundles/FOS/UserBundle"
+    }
+}
+
+#[test]
+fn test_update_runs_removal_guard_when_downloader_type_changes() {
+    let initial = create_package_mock();
+    initial.set_installation_source(Some(BString::from("source")));
+    initial.__set_source_type(Some(BString::from("git")));
+
+    let target = create_package_mock();
+    target.set_installation_source(Some(BString::from("dist")));
+    target.set_dist_type(Some(BString::from("zip")));
+
+    let mut source_downloader = downloader_mock(BStr::new("source"));
+    source_downloader
+        .expect_prepare()
+        .times(1)
+        .withf_st(is_uninstall_of(&initial))
+        .returning(|_, _, _, _| Ok(None));
+    source_downloader
+        .expect_remove_with_output()
+        .times(1)
+        .withf(|_pkg, path, _output| path == "vendor/bundles/FOS/UserBundle")
+        .returning(|_, _, _| Ok(None));
+
+    let mut dist_downloader = downloader_mock(BStr::new("dist"));
+    dist_downloader
+        .expect_install_with_output()
+        .times(1)
+        .withf(|_pkg, path, _output| path == "vendor/bundles/FOS/UserBundle")
+        .returning(|_, _, _| Ok(None));
+
+    let manager = create_manager();
+    manager.set_downloader("git", as_dyn(source_downloader));
+    manager.set_downloader("zip", as_dyn(dist_downloader));
+
+    run(manager.update(
+        initial,
+        target,
+        std::path::Path::new("vendor/bundles/FOS/UserBundle"),
+    ))
+    .unwrap();
+}
+
+#[test]
+fn test_update_does_not_wipe_when_removal_guard_aborts() {
+    let initial = create_package_mock();
+    initial.set_installation_source(Some(BString::from("source")));
+    initial.__set_source_type(Some(BString::from("git")));
+
+    let target = create_package_mock();
+    target.set_installation_source(Some(BString::from("dist")));
+    target.set_dist_type(Some(BString::from("zip")));
+
+    let mut source_downloader = downloader_mock(BStr::new("source"));
+    source_downloader
+        .expect_prepare()
+        .times(1)
+        .withf_st(is_uninstall_of(&initial))
+        .returning(|_, _, _, _| {
+            Err(
+                RuntimeException::new(BString::from("Source directory has uncommitted changes."))
+                    .into(),
+            )
+        });
+    source_downloader.expect_remove_with_output().never();
+
+    let mut dist_downloader = downloader_mock(BStr::new("dist"));
+    dist_downloader.expect_install_with_output().never();
+
+    let manager = create_manager();
+    manager.set_downloader("git", as_dyn(source_downloader));
+    manager.set_downloader("zip", as_dyn(dist_downloader));
+
+    let err = run(manager.update(
+        initial,
+        target,
+        std::path::Path::new("vendor/bundles/FOS/UserBundle"),
+    ))
+    .expect_err("expected a RuntimeException");
+    assert!(err.is_instanceof::<RuntimeException>());
 }
 
 #[test]
@@ -984,5 +1081,49 @@ fn test_download_falls_back_when_enabled() {
     assert_eq!(
         package.get_installation_source().as_ref(),
         Some(&bstr::BString::from("source"))
+    );
+}
+
+#[test]
+fn test_download_falls_back_from_source_to_dist_by_default() {
+    let package = make_package(BStr::new("foo/bar"), false);
+    package.__set_source_type(Some(BString::from("git")));
+    package.set_dist_type(Some(BString::from("pear")));
+
+    let mut downloader_fail = downloader_mock(BStr::new("source"));
+    downloader_fail
+        .expect_download_with_output()
+        .times(1)
+        .withf(|_pkg, path, _prev, _output| path == "target_dir")
+        .returning(|_, _, _, _| Err(RuntimeException::new(BString::from("Foo")).into()));
+
+    let mut downloader_success = downloader_mock(BStr::new("dist"));
+    downloader_success
+        .expect_download_with_output()
+        .times(1)
+        .withf(|_pkg, path, _prev, _output| path == "target_dir")
+        .returning(|_, _, _, _| Ok(None));
+
+    let io = std::rc::Rc::new(IOStub::new());
+    let manager = DownloadManager::new(io.clone() as std::rc::Rc<dyn IOInterface>, true, None);
+    manager.set_downloader("git", as_dyn(downloader_fail));
+    manager.set_downloader("pear", as_dyn(downloader_success));
+
+    // Do NOT call set_source_fallback — fallback to dist must work by default.
+    run(manager.download(package.clone(), std::path::Path::new("target_dir"), None)).unwrap();
+
+    // 2 writeError calls fire: "Failed to download from source" and
+    // "Now trying to download from dist" during the retry. No deprecation
+    // warning, no "Source fallback is disabled" warning — source-fallback
+    // only governs the dist → source direction.
+    assert_eq!(2, io.write_error_calls().len());
+
+    // PHP asserts setInstallationSource was called with 'source' then 'dist'. As in
+    // test_full_package_download_failover, the real package retains only the final
+    // installation source; the source step is evidenced by the failing source downloader's
+    // times(1).
+    assert_eq!(
+        package.get_installation_source().as_ref(),
+        Some(&bstr::BString::from("dist"))
     );
 }
