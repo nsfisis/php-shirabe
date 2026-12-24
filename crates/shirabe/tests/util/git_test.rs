@@ -545,6 +545,7 @@ fn test_run_command_private_bitbucket_repository_not_initial_clone_interactive_w
 }
 
 #[test]
+#[serial_test::serial]
 fn test_sync_mirror_sanitizes_url_after_initial_clone() {
     for url in credential_url_provider() {
         run_sync_mirror_sanitizes_url_after_initial_clone(url);
@@ -615,6 +616,7 @@ fn credential_url_provider() -> Vec<&'static BStr> {
 }
 
 #[test]
+#[serial_test::serial]
 fn test_sync_mirror_sanitizes_url_even_after_failed_update() {
     let dir = std::env::temp_dir().to_php_string();
 
