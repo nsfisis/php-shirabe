@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/StatusCommandTest.php sha1:0f210b6c9382070a70c82b6102020741ba9bf324
+//! ref: composer/tests/Composer/Test/Command/StatusCommandTest.php sha1:9c34b0510381e9ba778e67888bbf24eedd79b427
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester,
@@ -6,7 +6,7 @@ use crate::test_case::{
 };
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe::package::PackageInterfaceHandle;
-use shirabe_php_shim::{ToPhpString, path_from_bytes, trim};
+use shirabe_php_shim::{ToPhpString, bformat, path_from_bytes, path_to_bytes, trim};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 fn input(pairs: Vec<(&BStr, InputValue)>) -> Vec<(ParameterName, InputValue)> {
@@ -14,6 +14,61 @@ fn input(pairs: Vec<(&BStr, InputValue)>) -> Vec<(ParameterName, InputValue)> {
         .into_iter()
         .map(|(k, v)| (ParameterName::of(k), v))
         .collect()
+}
+
+#[test]
+#[serial_test::serial]
+fn test_status_for_installed_dist_files() {
+    let tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "require": {"root/req": "1.*"},
+            "repositories": [],
+        })),
+        None,
+        None,
+        true,
+    );
+    let directory = tear_down.working_dir();
+    std::fs::write("package.txt", "original content").unwrap();
+    let package = get_package("root/req", "1.0.0");
+    package.set_dist_type(Some("file".into()));
+    package.set_dist_url(Some(bformat!(
+        "file://{}/package.txt",
+        path_to_bytes(&directory)
+    )));
+    package.set_installation_source(Some("dist".into()));
+    create_composer_lock(&[package], &[]);
+    let mut app_tester = get_application_tester();
+    let status_code = app_tester
+        .run(
+            input(vec![(BStr::new("command"), InputValue::from("install"))]),
+            RunOptions::default(),
+        )
+        .unwrap();
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+
+    let status = || {
+        let mut app_tester = get_application_tester();
+        let status_code = app_tester
+            .run(
+                input(vec![
+                    (BStr::new("command"), InputValue::from("status")),
+                    (BStr::new("--verbose"), InputValue::from(true)),
+                ]),
+                RunOptions::default(),
+            )
+            .unwrap();
+        (status_code, app_tester.get_display())
+    };
+    let (status_code, display) = status();
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    assert_eq!("No local changes", trim(&display).as_bstr());
+
+    std::fs::write("vendor/root/req/package.txt", "modified content").unwrap();
+    let (status_code, display) = status();
+    assert_eq!(1, status_code);
+    assert!(display.contains_str("package.txt"));
+    assert!(!display.contains_str("Failed to detect changes:"));
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/ConfigCommandTest.php sha1:eeb0d5a845da5fbd707e9ae0606b803b9618b4c9
+//! ref: composer/tests/Composer/Test/Command/ConfigCommandTest.php sha1:aaf89ec7fdca68d2dcbd0d99d34619fad7d23221
 
 use crate::test_case::{RunOptions, get_application_tester, init_temp_composer};
 use bstr::{BStr, ByteSlice as _};
@@ -41,6 +41,28 @@ struct UpdateCase {
     before: serde_json::Value,
     command: Vec<(ParameterName, InputValue)>,
     expected: serde_json::Value,
+}
+
+#[test]
+#[serial_test::serial]
+fn test_list_includes_array_valued_defaults() {
+    let _tear_down = init_temp_composer(None, None, None, true);
+
+    let mut app_tester = get_application_tester();
+    let status_code = app_tester
+        .run(
+            vec![
+                (ParameterName::of("command"), InputValue::from("config")),
+                (ParameterName::of("--list"), InputValue::from(true)),
+            ],
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    let display = app_tester.get_display();
+    assert!(display.contains_str("[use-include-path] false"));
+    assert!(display.contains_str("[github-protocols] [https, ssh]"));
 }
 
 #[test]
