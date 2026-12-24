@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/AuditCommand.php sha1:ddd22fcbd1f6cd4f34ec276a7b72b6f1e141f050
+//! ref: composer/src/Composer/Command/AuditCommand.php sha1:e7adb20455b0e9d263e2ee34815947aec8d43467
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -11,7 +11,9 @@ use crate::filter_list::filter_list_provider::FilterListProviderSet;
 use crate::io::IOInterfaceWrite;
 use crate::package::PackageInterfaceHandle;
 use crate::policy::list_policy_config;
-use crate::repository::{InstalledRepository, RepositoryInterface, RepositorySet, RepositoryUtils};
+use crate::repository::{
+    InstalledRepository, PlatformRepository, RepositoryInterface, RepositorySet, RepositoryUtils,
+};
 use bstr::{BStr, BString};
 use shirabe_php_shim::{
     InvalidArgumentException, PhpMixed, ToPhpString, UnexpectedValueException, bformat,
@@ -227,15 +229,34 @@ impl Command for AuditCommand {
 
         if packages.is_empty() {
             let root_package = composer.get_package();
-            if !root_package.get_requires().is_empty()
-                || (!input
+            let mut requires = (*root_package.get_requires()).clone();
+            if !input
+                .borrow()
+                .get_option("no-dev")?
+                .as_bool()
+                .unwrap_or(false)
+            {
+                requires.extend((*root_package.get_dev_requires()).clone());
+            }
+            // requires the root package satisfies itself never get installed
+            let provides = root_package.get_provides();
+            let replaces = root_package.get_replaces();
+            requires.retain(|name, _| !provides.contains_key(name) && !replaces.contains_key(name));
+
+            if requires
+                .keys()
+                .any(|name| !PlatformRepository::is_platform_package(name))
+            {
+                if input
                     .borrow()
-                    .get_option("no-dev")?
+                    .get_option("locked")?
                     .as_bool()
                     .unwrap_or(false)
-                    && !root_package.get_dev_requires().is_empty())
-            {
-                self.get_io().write_error("No installed packages found. Please run \"composer install\" before running \"audit\" or pass \"--locked\" to audit the lock file.");
+                {
+                    self.get_io().write_error("No locked packages found but composer.json has requirements. The lock file is likely outdated, run \"composer update\" to update it.");
+                } else {
+                    self.get_io().write_error("No installed packages found. Please run \"composer install\" before running \"audit\" or pass \"--locked\" to audit the lock file.");
+                }
 
                 return Ok(Auditor::STATUS_FAILED);
             }

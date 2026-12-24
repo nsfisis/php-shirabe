@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/AuditCommandTest.php sha1:25e1decbffb0d5c7e5833a616473d126c15a777e
+//! ref: composer/tests/Composer/Test/Command/AuditCommandTest.php sha1:472424da5e1e5aa704879be49d359d5226294eea
 
 use crate::test_case::{
     RunOptions, TearDown, create_composer_lock, create_installed_json, get_application_tester,
@@ -66,7 +66,12 @@ fn test_error_auditing_lock_file_when_it_is_missing() {
 #[test]
 #[serial_test::serial]
 fn test_audit_package_with_no_security_vulnerabilities() {
-    let tear_down = init_temp_composer(None, None, None, true);
+    let tear_down = init_temp_composer(
+        Some(&serde_json::json!({"repositories": []})),
+        None,
+        None,
+        true,
+    );
     let packages: Vec<PackageInterfaceHandle> = vec![get_package("dummy/pkg", "1.0.0")];
     create_installed_json(&packages, &[], true);
     create_composer_lock(&packages, &[]);
@@ -118,6 +123,140 @@ fn test_error_audit_with_no_installed_packages() {
     );
 
     drop(tear_down);
+}
+
+#[test]
+#[serial_test::serial]
+fn test_error_audit_locked_with_no_locked_packages() {
+    let composer_json = serde_json::json!({ "require": { "dummy/pkg": "1.0.0" } });
+    let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+    create_composer_lock(&[], &[]);
+
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(
+            vec![
+                (ParameterName::of("command"), InputValue::from("audit")),
+                (ParameterName::of("--locked"), InputValue::from(true)),
+            ],
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    assert_eq!(
+        Auditor::STATUS_FAILED,
+        i64::from(app_tester.get_status_code())
+    );
+    assert!(
+        trim(app_tester.get_display()).contains_str("run \"composer update\""),
+        "unexpected display: {}",
+        app_tester.get_display().display_lossy()
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_successful_response_code_when_only_platform_packages_are_required() {
+    let composer_json =
+        serde_json::json!({ "require": { "php": "*" }, "require-dev": { "ext-json": "*" } });
+    let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+    create_composer_lock(&[], &[]);
+
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(
+            vec![
+                (ParameterName::of("command"), InputValue::from("audit")),
+                (ParameterName::of("--locked"), InputValue::from(true)),
+            ],
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    assert_eq!(0, app_tester.get_status_code());
+    assert_eq!(
+        "No packages - skipping audit.",
+        trim(app_tester.get_display())
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_successful_response_code_when_only_platform_packages_are_installed() {
+    let composer_json = serde_json::json!({ "require": { "php": "*", "ext-json": "*" } });
+    let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+    create_installed_json(&[], &[], true);
+
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(
+            vec![(ParameterName::of("command"), InputValue::from("audit"))],
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    assert_eq!(0, app_tester.get_status_code());
+    assert_eq!(
+        "No packages - skipping audit.",
+        trim(app_tester.get_display())
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_no_dev_ignores_missing_dev_requires() {
+    let composer_json =
+        serde_json::json!({ "require": { "php": "*" }, "require-dev": { "dummy/pkg": "1.0.0" } });
+    let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+    create_installed_json(&[], &[], true);
+
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(
+            vec![
+                (ParameterName::of("command"), InputValue::from("audit")),
+                (ParameterName::of("--no-dev"), InputValue::from(true)),
+            ],
+            RunOptions::default(),
+        )
+        .unwrap();
+    assert_eq!(0, app_tester.get_status_code());
+
+    app_tester
+        .run(
+            vec![(ParameterName::of("command"), InputValue::from("audit"))],
+            RunOptions::default(),
+        )
+        .unwrap();
+    assert_eq!(
+        Auditor::STATUS_FAILED,
+        i64::from(app_tester.get_status_code())
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_successful_response_code_when_requires_are_provided_by_root_package() {
+    let composer_json = serde_json::json!({
+        "require": { "acme/foo": "*", "acme/bar": "*" },
+        "provide": { "acme/foo": "1.0.0" },
+        "replace": { "acme/bar": "self.version" },
+    });
+    let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(
+            vec![(ParameterName::of("command"), InputValue::from("audit"))],
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    assert_eq!(0, app_tester.get_status_code());
+    assert_eq!(
+        "No packages - skipping audit.",
+        trim(app_tester.get_display())
+    );
 }
 
 #[test]
@@ -452,7 +591,12 @@ fn create_composer_lock_with_packages(packages: &serde_json::Value) {
 #[test]
 #[serial_test::serial]
 fn test_abandoned_replacement_is_printed_literally() {
-    let _tear_down = init_temp_composer(None, None, None, true);
+    let _tear_down = init_temp_composer(
+        Some(&serde_json::json!({"repositories": []})),
+        None,
+        None,
+        true,
+    );
     let package = get_complete_package("vendor/pkg", "1.0.0");
     package.set_abandoned(PhpMixed::string(BString::from("<fg=foo>new/pkg</>")));
     let packages: Vec<PackageInterfaceHandle> = vec![package.into()];

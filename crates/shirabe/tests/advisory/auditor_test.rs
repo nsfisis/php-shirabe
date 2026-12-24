@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Advisory/AuditorTest.php sha1:c80bc8dabd0df122576dd9445985da683c28f5e2
+//! ref: composer/tests/Composer/Test/Advisory/AuditorTest.php sha1:85789d8dafd8767801039b7ea81b32bf32d21389
 
 use crate::io_mock::{Expectation, get_io_mock};
 use crate::test_case::{get_complete_package, get_package};
@@ -1627,14 +1627,16 @@ fn test_needs_complete_advisory_load() {
         IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>,
         IndexMap<BString, Option<BString>>,
         bool,
+        IndexMap<BString, Option<BString>>,
     )> = vec![
         // no filter or advisories
-        (IndexMap::new(), ignore_list(vec![]), false),
+        (IndexMap::new(), ignore_list(vec![]), false, IndexMap::new()),
         // packagist filters are IDs so work fine with partial advisories
         (
             IndexMap::new(),
             ignore_list(vec![(BStr::new("PKSA-foo-bar"), None)]),
             false,
+            IndexMap::new(),
         ),
         // packagist filters are IDs so work fine with partial advisories/2
         (
@@ -1652,12 +1654,14 @@ fn test_needs_complete_advisory_load() {
                 Some(BStr::new("this is fine 🔥")),
             )]),
             false,
+            IndexMap::new(),
         ),
         // no advisories no need to load any further
         (
             IndexMap::new(),
             ignore_list(vec![(BStr::new("CVE-2025-1234"), None)]),
             false,
+            IndexMap::new(),
         ),
         // no advisories no need to load any further/2
         (
@@ -1669,6 +1673,7 @@ fn test_needs_complete_advisory_load() {
             },
             ignore_list(vec![(BStr::new("CVE-2025-1234"), None)]),
             false,
+            IndexMap::new(),
         ),
         // CVE filter or other non-packagist ones might need to fully load for safety if partial advisories are present
         (
@@ -1683,6 +1688,7 @@ fn test_needs_complete_advisory_load() {
             },
             ignore_list(vec![(BStr::new("CVE-2025-1234"), None)]),
             true,
+            IndexMap::new(),
         ),
         // filter does not trigger load if all advisories are fully loaded
         (
@@ -1698,14 +1704,25 @@ fn test_needs_complete_advisory_load() {
             },
             ignore_list(vec![(BStr::new("CVE-2025-1234"), None)]),
             false,
+            IndexMap::new(),
+        ),
+        // severity filter needs to fully load if partial advisories are present
+        (
+            IndexMap::from([(
+                BString::from("vendor1/package1"),
+                vec![partial_advisory(BStr::new("1234"))],
+            )]),
+            IndexMap::new(),
+            true,
+            IndexMap::from([(BString::from("low"), None)]),
         ),
     ];
 
     let auditor = Auditor::new(None);
-    for (advisories, ignore_list, expected) in cases {
+    for (advisories, ignore_list, expected, ignored_severities) in cases {
         assert_eq!(
             expected,
-            auditor.needs_complete_advisory_load(&advisories, &ignore_list)
+            auditor.needs_complete_advisory_load(&advisories, &ignore_list, &ignored_severities)
         );
     }
 }
