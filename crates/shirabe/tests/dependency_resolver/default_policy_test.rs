@@ -1,10 +1,12 @@
-//! ref: composer/tests/Composer/Test/DependencyResolver/DefaultPolicyTest.php sha1:b98d689c298f3566c253314d82f8f472a62ce4e0
+//! ref: composer/tests/Composer/Test/DependencyResolver/DefaultPolicyTest.php sha1:bb46866d47c045668c2eb9c69638eb4fb7e223d3
 
 use crate::test_case::get_package;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe::dependency_resolver::{DefaultPolicy, PolicyInterface};
-use shirabe::package::{CompleteAliasPackageHandle, CompletePackageHandle, Link};
+use shirabe::dependency_resolver::{DefaultPolicy, PolicyInterface, Pool};
+use shirabe::package::{
+    CompleteAliasPackageHandle, CompletePackageHandle, Link, PackageInterfaceHandle,
+};
 use shirabe::repository::{
     ArrayRepository, LockArrayRepository, LockArrayRepositoryHandle, RepositoryInterfaceHandle,
     RepositorySet,
@@ -852,4 +854,144 @@ fn test_select_lowest() {
         .unwrap();
 
     assert_eq!(expected, selected);
+}
+
+/// Builds a package replacing `replaces` in version 1.0.
+fn get_replacer(
+    name: &'static [u8],
+    version: &'static [u8],
+    replaces: &[&'static [u8]],
+) -> PackageInterfaceHandle {
+    let package = get_package(name, version);
+    as_complete(&package).__set_replaces(
+        replaces
+            .iter()
+            .map(|target| {
+                (
+                    BString::from(*target),
+                    link(
+                        BStr::new(name),
+                        BStr::new(*target),
+                        constraint(BStr::new("=="), BStr::new("1.0")),
+                        Link::TYPE_REPLACE,
+                    ),
+                )
+            })
+            .collect(),
+    );
+    package
+}
+
+/// Appends filler packages up to id 209, and `last` as id 210.
+fn create_pool_with_fillers(
+    mut packages: Vec<PackageInterfaceHandle>,
+    last: PackageInterfaceHandle,
+) -> Pool {
+    for i in packages.len() + 1..=209 {
+        packages.push(get_package(bformat!("filler/pkg-{}", i as i64), "1.0"));
+    }
+    packages.push(last);
+
+    Pool::new(
+        packages,
+        vec![],
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+    )
+}
+
+#[test]
+#[serial_test::serial]
+fn test_result_cache_key_does_not_collide_with_numeric_prefixed_vendor_name() {
+    let _tear_down = TearDown;
+    let policy = set_up().policy;
+
+    let pool = create_pool_with_fillers(
+        vec![
+            get_replacer(b"other/replacer", b"1.0", &[b"10up/pkg", b"up/pkg"]),
+            get_replacer(b"10up/replacer", b"1.0", &[b"10up/pkg"]),
+        ],
+        get_replacer(b"zzz/replacer", b"1.0", &[b"up/pkg"]),
+    );
+
+    assert_eq!(
+        vec![2, 1],
+        policy
+            .select_preferred_packages(&pool, vec![1, 2], Some("10up/pkg".into()))
+            .unwrap()
+    );
+    assert_eq!(
+        vec![1, 210],
+        policy
+            .select_preferred_packages(&pool, vec![1, 210], Some("up/pkg".into()))
+            .unwrap()
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_sorting_cache_key_does_not_collide_with_numeric_prefixed_vendor_name() {
+    let _tear_down = TearDown;
+    let policy = set_up().policy;
+
+    let pool = create_pool_with_fillers(
+        vec![
+            get_replacer(b"other/replacer", b"2.0", &[b"10up/pkg", b"up/pkg"]),
+            get_replacer(b"10up/replacer", b"1.0", &[b"10up/pkg"]),
+            get_replacer(b"other/replacer", b"1.0", &[b"10up/pkg", b"up/pkg"]),
+        ],
+        get_replacer(b"zzz/replacer", b"1.0", &[b"up/pkg"]),
+    );
+
+    // Result cache keys differ ('1,2,3...' vs '1,210...'), isolating the sorting cache key ('1.2' + '10up/pkg' vs '1.210' + 'up/pkg')
+    assert_eq!(
+        vec![2, 1],
+        policy
+            .select_preferred_packages(&pool, vec![1, 2, 3], Some("10up/pkg".into()))
+            .unwrap()
+    );
+    assert_eq!(
+        vec![1, 210],
+        policy
+            .select_preferred_packages(&pool, vec![1, 210], Some("up/pkg".into()))
+            .unwrap()
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_within_group_sorting_cache_key_does_not_collide_with_numeric_prefixed_vendor_name() {
+    let _tear_down = TearDown;
+    let policy = set_up().policy;
+
+    let pool = create_pool_with_fillers(
+        vec![
+            get_package("pkg/foo", "dev-a"),
+            CompleteAliasPackageHandle::new(
+                as_complete(&get_package("pkg/foo", "dev-origin")),
+                "dev-b".into(),
+                "dev-b".into(),
+            )
+            .unwrap()
+            .into(),
+            get_package("extra/pkg", "1.0"),
+        ],
+        get_package("pkg/foo", "dev-c"),
+    );
+
+    // Distinct dev branches preserve within-group usort order through pruneToBestVersion;
+    // 'i1.2' + '10up/pkg' (AliasPackage id 2 beats id 1) must not collide with 'i1.210' + 'up/pkg' (id 1 beats id 210).
+    assert_eq!(
+        vec![2, 3],
+        policy
+            .select_preferred_packages(&pool, vec![1, 2, 3], Some("10up/pkg".into()))
+            .unwrap()
+    );
+    assert_eq!(
+        vec![1],
+        policy
+            .select_preferred_packages(&pool, vec![1, 210], Some("up/pkg".into()))
+            .unwrap()
+    );
 }

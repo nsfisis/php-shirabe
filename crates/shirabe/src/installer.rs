@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Installer.php sha1:4fb7524bde207b8a203be3a2d03757c499d95830
+//! ref: composer/src/Composer/Installer.php sha1:1f3e3b36fac73b053dbdce44ca1637315aff564e
 
 mod binary_installer;
 mod binary_presence_interface;
@@ -677,7 +677,9 @@ impl Installer {
             io_interface::VERBOSE,
         );
 
+        // the policy caches results per pool address, which may get recycled, so drop it with the pool
         drop(pool);
+        drop(policy);
 
         if self
             .lock_transaction
@@ -696,12 +698,13 @@ impl Installer {
             }
         }
 
+        let policy = self.create_policy(true, Some(&request))?;
         let mut lock_transaction = self.lock_transaction.take().unwrap();
         let exit_code = self.extract_dev_packages(
             &mut lock_transaction,
             &platform_repo,
             &aliases,
-            policy.clone(),
+            policy,
             locked_repository.as_ref(),
         );
         self.lock_transaction = Some(lock_transaction);

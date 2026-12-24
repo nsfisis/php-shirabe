@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Package/Version/VersionParserTest.php sha1:ae8b539ae640cfcdbe5f182da498ebf1516da2b9
+//! ref: composer/tests/Composer/Test/Package/Version/VersionParserTest.php sha1:3073329d87dfa1a1c4ed726d4da6f8d75020a7cd
 
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -118,6 +118,17 @@ fn provide_is_upgrade_tests() -> Vec<(BString, BString, bool)> {
         ),
         (BString::from("1.0.0.0"), BString::from("dev-foo"), true),
         (BString::from("dev-foo"), BString::from("dev-foo"), true),
-        (BString::from("dev-foo"), BString::from("1.0.0.0"), true),
+        (BString::from("dev-foo"), BString::from("1.0.0.0"), false),
+        (
+            BString::from("dev-foo"),
+            VersionParser::DEFAULT_BRANCH_ALIAS.to_owned(),
+            false,
+        ),
+        (BString::from("dev-foo"), BString::from("dev-bar"), true),
+        (BString::from("dev-master"), BString::from("1.0.0.0"), false),
+        (BString::from("dev-main"), BString::from("1.0.0.0"), false),
+        (BString::from("1.0.0.0"), BString::from("dev-master"), true),
+        (BString::from("1.0.0.0"), BString::from("dev-main"), true),
+        (BString::from("dev-main"), BString::from("dev-master"), true),
     ]
 }
