@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Json/JsonManipulator.php sha1:195ac470c1481de40d082ec2f037c6d8f1683ac8
+//! ref: composer/src/Composer/Json/JsonManipulator.php sha1:f0db97673e7d486151bcf636fdb3acb3c5b6866d
 
 use crate::json::JsonFile;
 use crate::json::json_grammar::{self, ValueKind};
@@ -7,11 +7,12 @@ use crate::repository::PlatformRepository;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    InvalidArgumentException, LogicException, PhpMixed, ToPhpString, addcslashes, array_key_exists,
-    array_keys, array_reverse, bformat, boolval, empty, explode, explode_limit, implode,
-    in_array_loose, intval, is_array, is_int, is_numeric, json_decode_assoc, json_decode_obj,
-    php_regex, php_str, preg_is_match, preg_match, preg_quote, preg_replace, rtrim_chars,
-    str_repeat, str_replace, strnatcmp, strpos, substr, substr_count, trim_chars, uksort,
+    InvalidArgumentException, LogicException, PhpMixed, ToPhpString, addcslashes, array_is_list,
+    array_key_exists, array_keys, array_reverse, bformat, boolval, empty, explode, explode_limit,
+    implode, in_array_loose, intval, is_array, is_int, is_numeric, json_decode_assoc,
+    json_decode_obj, php_regex, php_str, preg_is_match, preg_match, preg_quote, preg_replace,
+    rtrim_chars, str_repeat, str_replace, strnatcmp, strpos, substr, substr_count, to_array,
+    trim_chars, uksort,
 };
 
 #[derive(Debug)]
@@ -81,7 +82,12 @@ impl JsonManipulator {
             JsonFile::parse_json(Some(&self.contents), Some(bstr::BStr::new("composer.json")))?;
 
         // no link of that type yet
-        if decoded.as_array().and_then(|a| a.get(B(r#type))).is_none() {
+        if decoded
+            .as_array()
+            .and_then(|a| a.get(B(r#type)))
+            .filter(|v| !v.is_null())
+            .is_none()
+        {
             let mut arr: IndexMap<BString, PhpMixed> = IndexMap::new();
             arr.insert(BString::from(package), PhpMixed::string(constraint));
             return self.add_main_key(r#type, PhpMixed::Array(arr));
@@ -101,7 +107,7 @@ impl JsonManipulator {
 
         let mut links = BString::from(&self.contents[m.value_pos..m.value_end]);
 
-        // try to find existing link
+        // try to find existing link, whatever its value (a null one must be replaced, not duplicated)
         if let Some((key_start, key_end, value_start, value_end)) =
             find_package_link(&links, package)
         {
@@ -807,6 +813,7 @@ impl JsonManipulator {
         if decoded
             .as_array()
             .and_then(|a| a.get(B(main_node)))
+            .filter(|v| !v.is_null())
             .is_none()
         {
             if let Some(ref sub) = sub_name {
@@ -854,14 +861,22 @@ impl JsonManipulator {
             let content_str = BString::from(&children[cm.value_pos..cm.value_end]);
             let mut value_local = value;
             if let Some(sub_name) = sub_name {
-                let mut cur_val = json_decode_assoc(&content_str).unwrap_or(PhpMixed::Null);
-                if !is_array(&cur_val) {
-                    cur_val = PhpMixed::Array(IndexMap::new());
-                }
-                if let Some(arr) = cur_val.as_array_mut() {
-                    arr.insert(sub_name, value_local.clone());
-                }
-                value_local = cur_val;
+                // decoded without assoc so objects stay objects and lists stay lists when formatted back
+                value_local = match json_decode_obj(&content_str)? {
+                    PhpMixed::Object(mut cur_val) => {
+                        cur_val.insert(sub_name, value_local);
+                        PhpMixed::Object(cur_val)
+                    }
+                    cur_val => {
+                        let mut cur_val = if is_array(&cur_val) {
+                            to_array(cur_val)
+                        } else {
+                            IndexMap::new()
+                        };
+                        cur_val.insert(sub_name, value_local);
+                        PhpMixed::Array(cur_val)
+                    }
+                };
             }
             let formatted = self.format(&value_local, 1, false)?;
             children = bformat!(
@@ -1006,19 +1021,16 @@ impl JsonManipulator {
             sub_name = Some(rest);
         }
 
-        // no node to remove
-        let main_arr = main_node_value
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default();
-        if !main_arr.contains_key(B(&name_owned))
-            || (sub_name.is_some()
-                && !main_arr
-                    .get(B(&name_owned))
-                    .and_then(|v| v.as_array())
-                    .map(|a| a.contains_key(B(sub_name.as_ref().unwrap())))
-                    .unwrap_or(false))
-        {
+        // no node to remove, a key set to null is still there
+        let has_node = main_node_value
+            .filter(|v| is_array(v))
+            .map(|v| to_array(v.clone()))
+            .and_then(|a| a.get(B(&name_owned)).cloned())
+            .is_some_and(|node| match &sub_name {
+                Some(sub_name) => is_array(&node) && array_key_exists(B(sub_name), &to_array(node)),
+                None => true,
+            });
+        if !has_node {
             return Ok(true);
         }
 
@@ -1047,27 +1059,16 @@ impl JsonManipulator {
 
             // we have a subname, so we restore the rest of $name
             if let Some(sub) = sub_name {
-                let mut cur_val = json_decode_assoc(&children)?;
-                if let Some(arr) = cur_val.as_array_mut() {
-                    if let Some(inner) = arr.get_mut(B(&name_owned)).and_then(|v| v.as_array_mut())
-                    {
-                        inner.shift_remove(B(&sub));
-                    }
-                    let now_empty = arr
-                        .get(B(&name_owned))
-                        .and_then(|v| v.as_array())
-                        .map(|a| a.is_empty())
-                        .unwrap_or(false);
-                    if now_empty {
-                        arr.insert(name_owned.clone(), PhpMixed::Object(IndexMap::new()));
-                    }
-                }
-                let val = cur_val
-                    .as_array()
-                    .and_then(|a| a.get(B(&name_owned)))
-                    .cloned()
-                    .unwrap_or(PhpMixed::Null);
-                self.add_sub_node(main_node, &name_owned, val, true)?;
+                let PhpMixed::Object(mut cur_val) = json_decode_obj(&children)? else {
+                    unreachable!("the node was matched as an object");
+                };
+                let node = cur_val.shift_remove(B(&name_owned)).unwrap();
+                self.add_sub_node(
+                    main_node,
+                    &name_owned,
+                    Self::remove_key(node, sub.as_bstr()),
+                    true,
+                )?;
             }
 
             return Ok(true);
@@ -1077,21 +1078,12 @@ impl JsonManipulator {
         // subkey removed when a sub_name is in play.
         let mut children_final = children_clean.clone();
         if let Some(ref sub) = sub_name {
-            let mut cur_val = json_decode_assoc(&children).unwrap_or(PhpMixed::Null);
-            if let Some(arr) = cur_val.as_array_mut() {
-                if let Some(inner) = arr.get_mut(B(&name_owned)).and_then(|v| v.as_array_mut()) {
-                    inner.shift_remove(B(sub));
-                }
-                let now_empty = arr
-                    .get(B(&name_owned))
-                    .and_then(|v| v.as_array())
-                    .map(|a| a.is_empty())
-                    .unwrap_or(false);
-                if now_empty {
-                    arr.insert(name_owned.clone(), PhpMixed::Object(IndexMap::new()));
-                }
-            }
-            children_final = self.format(&cur_val, 0, true)?;
+            let PhpMixed::Object(mut cur_val) = json_decode_obj(&children)? else {
+                unreachable!("the node was matched as an object");
+            };
+            let node = cur_val.get_mut(B(&name_owned)).unwrap();
+            *node = Self::remove_key(std::mem::take(node), sub.as_bstr());
+            children_final = self.format(&PhpMixed::Object(cur_val), 0, false)?;
         }
 
         self.contents = bformat!("{node_start}{children_final}{node_end}");
@@ -1112,6 +1104,7 @@ impl JsonManipulator {
         if decoded
             .as_array()
             .and_then(|a| a.get(B(main_node)))
+            .filter(|v| !v.is_null())
             .is_none()
             && !self.add_main_key(main_node, PhpMixed::List(vec![]))?
         {
@@ -1227,6 +1220,7 @@ impl JsonManipulator {
         if decoded
             .as_array()
             .and_then(|a| a.get(B(main_node)))
+            .filter(|v| !v.is_null())
             .is_none()
             && !self.add_main_key(main_node, PhpMixed::List(vec![]))?
         {
@@ -1386,7 +1380,7 @@ impl JsonManipulator {
             JsonFile::parse_json(Some(&self.contents), Some(bstr::BStr::new("composer.json")))?;
         let content = self.format(&content, 0, false)?;
 
-        // key exists already
+        // key exists already, possibly set to null
         let encoded_key = JsonFile::encode(&PhpMixed::string(key))?;
         let key_match = if decoded.as_array().and_then(|a| a.get(B(key))).is_some() {
             json_grammar::find_top_level_key(
@@ -1566,6 +1560,20 @@ impl JsonManipulator {
         Ok(true)
     }
 
+    fn remove_key(node: PhpMixed, key: &BStr) -> PhpMixed {
+        if let PhpMixed::Object(mut node) = node {
+            node.shift_remove(key);
+
+            return PhpMixed::Object(node);
+        }
+
+        // reindex so a list stays a list
+        let mut node = to_array(node);
+        node.shift_remove(key);
+
+        PhpMixed::List(node.into_values().collect())
+    }
+
     pub fn format(&self, data: &PhpMixed, depth: i64, was_object: bool) -> anyhow::Result<BString> {
         let mut data = data.clone();
         let mut was_object = was_object;
@@ -1590,9 +1598,9 @@ impl JsonManipulator {
                 });
             }
 
-            if let Some(list) = data.as_list().cloned() {
+            if !was_object && array_is_list(&data) {
                 let mut formatted: Vec<BString> = vec![];
-                for val in &list {
+                for val in to_array(data).values() {
                     formatted.push(self.format(val, depth + 1, false)?);
                 }
 
@@ -1641,10 +1649,10 @@ fn match_child(name: &BStr, children: &BStr) -> anyhow::Result<Option<json_gramm
     ))
 }
 
-// Reproduces the PHP package-link pattern `"package"\s*:\s*(?&string)` (case-insensitive, with an
+// Reproduces the PHP package-link pattern `"package"\s*:\s*(?&json)` (case-insensitive, with an
 // optional escaped slash where the name has `/`) over the `links` object text. Returns the byte
 // offsets `(key_quote_start, key_end, value_start, value_end)` of the first match, where `key_end`
-// is just past the key's closing quote and the value is a JSON string.
+// is just past the key's closing quote.
 fn find_package_link(
     links: impl AsRef<[u8]>,
     package: impl AsRef<[u8]>,
@@ -1663,10 +1671,7 @@ fn find_package_link(
             continue;
         }
         p = json_grammar::skip_ws(cb, p + 1);
-        if cb.get(p) != Some(&b'"') {
-            continue;
-        }
-        let Some(value_end) = json_grammar::scan_string(cb, p) else {
+        let Some(value_end) = json_grammar::scan_value(cb, p) else {
             continue;
         };
         return Some((i, key_end, p, value_end));
@@ -1698,68 +1703,4 @@ fn match_pkg_name(b: &[u8], start: usize, name: &[u8]) -> Option<usize> {
         return None;
     }
     Some(p + 1)
-}
-
-// Lightweight clone of JsonManipulator's formatting logic, used inside preg_replace_callback closures.
-struct ManipulatorFormatter {
-    newline: BString,
-    indent: BString,
-}
-
-impl ManipulatorFormatter {
-    fn format(&self, data: &PhpMixed, depth: i64, was_object: bool) -> anyhow::Result<BString> {
-        let mut data = data.clone();
-        let mut was_object = was_object;
-        if let Some(obj) = data.as_object() {
-            data = PhpMixed::Array(obj.clone());
-            was_object = true;
-        }
-
-        if is_array(&data) {
-            if data.as_array().map(|a| a.len()).unwrap_or(0) == 0
-                && data.as_list().map(|l| l.len()).unwrap_or(0) == 0
-            {
-                return Ok(if was_object {
-                    bformat!(
-                        "{{{}{}}}",
-                        self.newline,
-                        str_repeat(&self.indent, (depth + 1) as usize)
-                    )
-                } else {
-                    BString::from("[]")
-                });
-            }
-
-            if let Some(list) = data.as_list().cloned() {
-                let mut formatted: Vec<BString> = vec![];
-                for val in &list {
-                    formatted.push(self.format(val, depth + 1, false)?);
-                }
-
-                return Ok(bformat!("[{}]", implode(", ", &formatted)));
-            }
-
-            let out = bformat!("{{{}", self.newline);
-            let mut elems: Vec<BString> = vec![];
-            if let Some(arr) = data.as_array() {
-                for (key, val) in arr {
-                    elems.push(bformat!(
-                        "{}{}: {}",
-                        str_repeat(&self.indent, (depth + 2) as usize),
-                        JsonFile::encode(&PhpMixed::String(key.clone()))?,
-                        self.format(val, depth + 1, false)?
-                    ));
-                }
-            }
-
-            return Ok(bformat!(
-                "{out}{}{}{}}}",
-                implode(bformat!(",{}", self.newline), &elems),
-                self.newline,
-                str_repeat(&self.indent, (depth + 1) as usize)
-            ));
-        }
-
-        JsonFile::encode(&data)
-    }
 }

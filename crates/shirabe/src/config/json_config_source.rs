@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Config/JsonConfigSource.php sha1:472d9e96a90a9e7944a1e99ef422b1e16355aeda
+//! ref: composer/src/Composer/Config/JsonConfigSource.php sha1:f6837e491a18b920b7337733a5f88dd676467479
 
 use crate::config::ConfigSourceInterface;
 use crate::json::{JsonFile, JsonManipulator, JsonValidationException};
@@ -9,7 +9,7 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, PHP_EOL, PhpMixed, RuntimeException, array_is_list, bformat, chmod, explode,
     file_get_contents, implode, is_array, is_writable, path_to_bytes, php_regex, php_str,
-    preg_is_match, strpos,
+    preg_is_match, strpos, to_array,
 };
 
 /// JSON Configuration Source
@@ -557,16 +557,29 @@ impl ConfigSourceInterface for JsonConfigSource {
                 let Some(root) = cfg.as_array_mut() else {
                     return Ok(());
                 };
-                let had_key = matches!(
-                    root.get(B("repositories")),
-                    Some(PhpMixed::Array(m)) if m.contains_key(name)
-                );
-                if had_key {
-                    if let Some(PhpMixed::Array(m)) = root.get_mut(B("repositories")) {
-                        m.shift_remove(name);
+                match root.get_mut(B("repositories")) {
+                    Some(repositories)
+                        if !array_is_list(repositories)
+                            && repositories
+                                .as_array()
+                                .is_some_and(|m| m.contains_key(name)) =>
+                    {
+                        repositories.as_array_mut().unwrap().shift_remove(name);
                     }
-                } else {
-                    Self::dedupe_repositories_by_name(root, name);
+                    repositories => {
+                        let filtered = repositories
+                            .map(|repositories| to_array(std::mem::take(repositories)))
+                            .unwrap_or_default()
+                            .into_values()
+                            .filter(|val| {
+                                val.get("name").and_then(|v| v.as_string()) != Some(name)
+                                    && !matches!(val, PhpMixed::Array(m)
+                                        if m.len() == 1
+                                            && matches!(m.get(name), Some(PhpMixed::Bool(false))))
+                            })
+                            .collect();
+                        root.insert("repositories".into(), PhpMixed::List(filtered));
+                    }
                 }
                 let is_empty = match root.get(B("repositories")) {
                     Some(PhpMixed::List(l)) => l.is_empty(),
@@ -775,8 +788,8 @@ impl ConfigSourceInterface for JsonConfigSource {
                 };
                 if root
                     .get(r#type)
-                    .and_then(|links| links.get(name))
-                    .is_some_and(|link| !link.is_null())
+                    .and_then(|links| links.as_array())
+                    .is_some_and(|links| links.contains_key(name))
                 {
                     Self::unset_nested(root, &[r#type, name]);
                     if root.get(r#type).is_some_and(is_empty_array) {
