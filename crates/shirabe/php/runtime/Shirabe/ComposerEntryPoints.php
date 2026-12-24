@@ -107,7 +107,8 @@ final class ComposerEntryPoints
                 $constants = [];
                 foreach ($query['constants'] as $constant) {
                     if (defined($constant)) {
-                        $constants[$constant] = constant($constant);
+                        // MB_ONIGURUMA_VERSION is deprecated as of PHP 8.6.
+                        $constants[$constant] = @constant($constant);
                     }
                 }
 

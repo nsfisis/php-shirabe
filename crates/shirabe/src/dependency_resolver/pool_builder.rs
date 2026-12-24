@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/PoolBuilder.php sha1:85847cd2b4f2c978557d012c6fb00b8b1c83c0d3
+//! ref: composer/src/Composer/DependencyResolver/PoolBuilder.php sha1:b14fbfff56dee72f60a2a3f88da90bf121482b63
 
 use crate::dependency_resolver::{
     FilterListPoolFilter, Pool, PoolOptimizer, Request, SecurityAdvisoryPoolFilter,
@@ -33,7 +33,7 @@ pub struct PoolBuilder {
     event_dispatcher: Option<std::rc::Rc<dyn EventDispatcherInterface>>,
     pool_optimizer: Option<PoolOptimizer>,
     io: std::rc::Rc<dyn IOInterface>,
-    alias_map: IndexMap<BString, IndexMap<i64, AliasPackageHandle>>,
+    alias_map: IndexMap<i64, IndexMap<i64, AliasPackageHandle>>,
     packages_to_load: IndexMap<BString, AnyConstraint>,
     loaded_packages: IndexMap<BString, AnyConstraint>,
     loaded_per_repo: IndexMap<i64, IndexMap<BString, IndexMap<BString, PackageInterfaceHandle>>>,
@@ -192,7 +192,7 @@ impl PoolBuilder {
             }
         }
 
-        for (_, package) in request.get_fixed_or_locked_packages() {
+        for package in request.get_fixed_or_locked_packages() {
             // using MatchAllConstraint here because fixed packages do not need to retrigger
             // loading any packages
             self.loaded_packages.insert(
@@ -274,10 +274,7 @@ impl PoolBuilder {
 
                     let mut package_and_aliases: Vec<(i64, BasePackageHandle)> = Vec::new();
                     package_and_aliases.push((i, package.clone()));
-                    if let Some(aliases) = self
-                        .alias_map
-                        .get(package.ptr_id().to_php_string().as_bytes())
-                    {
+                    if let Some(aliases) = self.alias_map.get(&package.ptr_id()) {
                         for (idx, alias) in aliases {
                             package_and_aliases.push((*idx, alias.clone().into()));
                         }
@@ -625,7 +622,7 @@ impl PoolBuilder {
 
         if let Some(alias) = package.as_alias() {
             self.alias_map
-                .entry(alias.get_alias_of().ptr_id().to_php_string())
+                .entry(alias.get_alias_of().ptr_id())
                 .or_default()
                 .insert(index, alias);
         }
@@ -684,7 +681,7 @@ impl PoolBuilder {
             self.index_counter += 1;
             self.packages.insert(new_index, alias_handle.clone().into());
             self.alias_map
-                .entry(alias_handle.get_alias_of().ptr_id().to_php_string())
+                .entry(alias_handle.get_alias_of().ptr_id())
                 .or_default()
                 .insert(new_index, alias_handle);
         }
@@ -937,8 +934,7 @@ impl PoolBuilder {
         self.path_repo_unlocked.shift_remove(name);
 
         // remove locked package by this name which was already initialized
-        let locked_packages: Vec<BasePackageHandle> =
-            request.get_locked_packages().values().cloned().collect();
+        let locked_packages: Vec<BasePackageHandle> = request.get_locked_packages();
         for locked_package in &locked_packages {
             if locked_package.as_alias().is_none() && locked_package.get_name() == name {
                 // PHP: array_search($lockedPackage, $this->packages, true) — identity lookup
@@ -962,11 +958,8 @@ impl PoolBuilder {
                     // satisfied their requirements
                     // and if this package is replacing another that is required by a locked or fixed package, ensure
                     // that we load that replaced package in case an update to this package removes the replacement
-                    let fixed_or_locked: Vec<BasePackageHandle> = request
-                        .get_fixed_or_locked_packages()
-                        .values()
-                        .cloned()
-                        .collect();
+                    let fixed_or_locked: Vec<BasePackageHandle> =
+                        request.get_fixed_or_locked_packages();
                     for fixed_or_locked_package in &fixed_or_locked {
                         if fixed_or_locked_package.ptr_eq(locked_package) {
                             continue;
@@ -1054,8 +1047,8 @@ impl PoolBuilder {
             name_map.shift_remove(&package.get_version());
         }
         self.packages.shift_remove(&index);
-        let object_hash = package.ptr_id().to_php_string();
-        if let Some(aliases) = self.alias_map.shift_remove(bstr::B(&object_hash)) {
+        let object_id = package.ptr_id();
+        if let Some(aliases) = self.alias_map.shift_remove(&object_id) {
             for (alias_index, alias_package) in &aliases {
                 if repo_index >= 0
                     && let Some(repo_map) = self.loaded_per_repo.get_mut(&repo_index)

@@ -1,10 +1,10 @@
-//! ref: composer/src/Composer/DependencyResolver/Request.php sha1:06e74684f6b21653af9b2a255f9c421f1a365061
+//! ref: composer/src/Composer/DependencyResolver/Request.php sha1:e128b2f32d03d13b752f7946cf82bccfad16d530
 
 use crate::package::BasePackageHandle;
 use crate::repository::{LockArrayRepositoryHandle, RepositoryInterface};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{LogicException, ToPhpString, bformat, strtolower};
+use shirabe_php_shim::{LogicException, bformat, strtolower};
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint};
 
 /// Identifies a partial update for listed packages only, all dependencies will remain at locked versions
@@ -59,8 +59,8 @@ impl Request {
     /// their installation is generated for dependency resolution. Partial updates with dependencies
     /// cannot in any way modify these packages.
     pub fn fix_package(&mut self, package: BasePackageHandle) {
-        let hash = package.ptr_id().to_php_string();
-        self.fixed_packages.insert(hash, package);
+        let id = package.ptr_id();
+        self.fixed_packages.insert(id, package);
     }
 
     /// Mark a package as locked to a specific version but removable.
@@ -74,8 +74,8 @@ impl Request {
     /// a partial update these packages can be unlocked, meaning other versions can be installed if
     /// explicitly requested as part of the update.
     pub fn lock_package(&mut self, package: BasePackageHandle) {
-        let hash = package.ptr_id().to_php_string();
-        self.locked_packages.insert(hash, package);
+        let id = package.ptr_id();
+        self.locked_packages.insert(id, package);
     }
 
     /// Marks a locked package fixed. So it's treated irremovable like a platform package.
@@ -85,14 +85,13 @@ impl Request {
     /// be marked fixed, as error reporting would then report them as platform packages, so this
     /// still marks them as locked packages at the same time.
     pub fn fix_locked_package(&mut self, package: BasePackageHandle) {
-        let hash = package.ptr_id().to_php_string();
-        self.fixed_packages.insert(hash.clone(), package.clone());
-        self.fixed_locked_packages.insert(hash, package);
+        let id = package.ptr_id();
+        self.fixed_packages.insert(id, package.clone());
+        self.fixed_locked_packages.insert(id, package);
     }
 
     pub fn unlock_package(&mut self, package: BasePackageHandle) {
-        self.locked_packages
-            .shift_remove(package.ptr_id().to_php_string().as_slice());
+        self.locked_packages.shift_remove(&package.ptr_id());
     }
 
     pub fn set_update_allow_list(
@@ -123,42 +122,35 @@ impl Request {
         &self.requires
     }
 
-    pub fn get_fixed_packages(&self) -> &IndexMap<BString, BasePackageHandle> {
+    pub fn get_fixed_packages(&self) -> &IndexMap<i64, BasePackageHandle> {
         &self.fixed_packages
     }
 
     pub fn is_fixed_package(&self, package: BasePackageHandle) -> bool {
-        self.fixed_packages
-            .contains_key(package.ptr_id().to_php_string().as_slice())
+        self.fixed_packages.contains_key(&package.ptr_id())
     }
 
-    pub fn get_locked_packages(&self) -> IndexMap<BString, BasePackageHandle> {
-        // array_merge() of string-keyed arrays
-        let mut merged = self.locked_packages.clone();
-        for (hash, package) in &self.fixed_locked_packages {
-            merged.insert(hash.clone(), package.clone());
-        }
-        merged
+    pub fn get_locked_packages(&self) -> Vec<BasePackageHandle> {
+        // array_merge() of integer-keyed arrays
+        self.locked_packages
+            .values()
+            .chain(self.fixed_locked_packages.values())
+            .cloned()
+            .collect()
     }
 
     pub fn is_locked_package(&self, package: BasePackageHandle) -> bool {
-        let hash = package.ptr_id().to_php_string();
-        self.locked_packages.contains_key(bstr::B(&hash))
-            || self.fixed_locked_packages.contains_key(bstr::B(&hash))
+        let id = package.ptr_id();
+        self.locked_packages.contains_key(&id) || self.fixed_locked_packages.contains_key(&id)
     }
 
-    pub fn get_fixed_or_locked_packages(&self) -> IndexMap<BString, BasePackageHandle> {
-        let mut result: IndexMap<BString, BasePackageHandle> = self
-            .fixed_packages
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        result.extend(
-            self.locked_packages
-                .iter()
-                .map(|(k, v)| (k.clone(), v.clone())),
-        );
-        result
+    pub fn get_fixed_or_locked_packages(&self) -> Vec<BasePackageHandle> {
+        // array_merge() of integer-keyed arrays
+        self.fixed_packages
+            .values()
+            .chain(self.locked_packages.values())
+            .cloned()
+            .collect()
     }
 
     /// @TODO look into removing the packageIds option, the only place true is used
@@ -168,15 +160,15 @@ impl Request {
     pub fn get_present_map(
         &self,
         package_ids: bool,
-    ) -> anyhow::Result<IndexMap<BString, BasePackageHandle>> {
-        let mut present_map: IndexMap<BString, BasePackageHandle> = IndexMap::new();
+    ) -> anyhow::Result<IndexMap<i64, BasePackageHandle>> {
+        let mut present_map: IndexMap<i64, BasePackageHandle> = IndexMap::new();
 
         if let Some(ref locked_repository) = self.locked_repository {
             for package in locked_repository.get_packages()? {
                 let key = if package_ids {
-                    package.get_id().to_php_string()
+                    package.get_id()
                 } else {
-                    package.ptr_id().to_php_string()
+                    package.ptr_id()
                 };
                 present_map.insert(key, package);
             }
@@ -184,9 +176,9 @@ impl Request {
 
         for (_, package) in &self.fixed_packages {
             let key = if package_ids {
-                package.get_id().to_php_string()
+                package.get_id()
             } else {
-                package.ptr_id().to_php_string()
+                package.ptr_id()
             };
             present_map.insert(key, package.clone());
         }
@@ -232,9 +224,9 @@ pub enum UpdateAllowTransitiveDeps {
 pub struct Request {
     locked_repository: Option<LockArrayRepositoryHandle>,
     requires: IndexMap<BString, AnyConstraint>,
-    fixed_packages: IndexMap<BString, BasePackageHandle>,
-    locked_packages: IndexMap<BString, BasePackageHandle>,
-    fixed_locked_packages: IndexMap<BString, BasePackageHandle>,
+    fixed_packages: IndexMap<i64, BasePackageHandle>,
+    locked_packages: IndexMap<i64, BasePackageHandle>,
+    fixed_locked_packages: IndexMap<i64, BasePackageHandle>,
     update_allow_list: Vec<BString>,
     update_allow_transitive_dependencies: UpdateAllowTransitiveDeps,
     restrict_packages: Option<Vec<BString>>,

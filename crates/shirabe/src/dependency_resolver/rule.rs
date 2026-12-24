@@ -296,7 +296,7 @@ impl Rule {
         request: &Request,
         pool: &mut Pool,
         is_verbose: bool,
-        installed_map: &IndexMap<BString, BasePackageHandle>,
+        installed_map: &IndexMap<i64, BasePackageHandle>,
         _learned_pool: &Vec<Vec<std::rc::Rc<std::cell::RefCell<Rule>>>>,
     ) -> anyhow::Result<BString> {
         let mut literals = self.get_literals();
@@ -523,7 +523,7 @@ impl Rule {
                     let mut installed_packages: Vec<BasePackageHandle> = vec![];
                     let mut removable_packages: Vec<BasePackageHandle> = vec![];
                     for literal in &literals {
-                        if installed_map.contains_key(literal.abs().to_php_string().as_bytes()) {
+                        if installed_map.contains_key(&literal.abs()) {
                             installed_packages.push(pool.literal_to_package(*literal));
                         } else {
                             removable_packages.push(pool.literal_to_package(*literal));
@@ -576,9 +576,7 @@ impl Rule {
                     let mut groups: IndexMap<BString, Vec<BasePackageHandle>> = IndexMap::new();
                     for literal in &literals {
                         let package = pool.literal_to_package(*literal);
-                        let group = if installed_map
-                            .contains_key(package.id().to_php_string().as_bytes())
-                        {
+                        let group = if installed_map.contains_key(&package.id()) {
                             if *literal > 0 { "keep" } else { "remove" }
                         } else {
                             if *literal > 0 {

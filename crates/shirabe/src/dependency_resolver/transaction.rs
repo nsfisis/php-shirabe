@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/Transaction.php sha1:3bcb69f614ea3a729f5c59d600a0b0b8a6e2fc1b
+//! ref: composer/src/Composer/DependencyResolver/Transaction.php sha1:a566ecaf2fbc6ba7e70802e8c5775c9a8687d8ca
 
 use crate::dependency_resolver::LocalRepoTransaction;
 use crate::dependency_resolver::operation::{
@@ -11,8 +11,8 @@ use bstr::{B, BString};
 use indexmap::{IndexMap, IndexSet};
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
-    PhpMixed, ToPhpString, array_filter, array_intersect, array_keys, array_pop, array_unshift,
-    bformat, strcmp, uasort, uasort_map,
+    PhpMixed, array_filter, array_intersect, array_keys, array_pop, array_unshift, bformat, strcmp,
+    uasort, uasort_map,
 };
 
 #[derive(Debug, Clone)]
@@ -23,7 +23,7 @@ pub struct Transaction {
     present_packages: Vec<PackageInterfaceHandle>,
 
     /// Package set resulting from this transaction
-    result_package_map: IndexMap<BString, PackageInterfaceHandle>,
+    result_package_map: IndexMap<i64, PackageInterfaceHandle>,
 
     result_packages_by_name: IndexMap<BString, Vec<PackageInterfaceHandle>>,
 }
@@ -84,8 +84,7 @@ impl Transaction {
                     .or_default()
                     .push(package.clone());
             }
-            self.result_package_map
-                .insert(package.ptr_id().to_php_string(), package);
+            self.result_package_map.insert(package.ptr_id(), package);
         }
 
         uasort_map(&mut self.result_package_map, package_sort);
@@ -119,18 +118,18 @@ impl Transaction {
         let mut stack: Vec<PackageInterfaceHandle> =
             self.get_root_packages().into_values().collect();
 
-        let mut visited: IndexMap<BString, bool> = IndexMap::new();
-        let mut processed: IndexMap<BString, bool> = IndexMap::new();
+        let mut visited: IndexMap<i64, bool> = IndexMap::new();
+        let mut processed: IndexMap<i64, bool> = IndexMap::new();
 
         while !stack.is_empty() {
             let package = array_pop(&mut stack).unwrap();
 
-            if processed.contains_key(package.ptr_id().to_php_string().as_slice()) {
+            if processed.contains_key(&package.ptr_id()) {
                 continue;
             }
 
-            if !visited.contains_key(package.ptr_id().to_php_string().as_slice()) {
-                visited.insert(package.ptr_id().to_php_string(), true);
+            if !visited.contains_key(&package.ptr_id()) {
+                visited.insert(package.ptr_id(), true);
 
                 stack.push(package.clone());
                 if let Some(alias) = package.as_alias() {
@@ -144,8 +143,8 @@ impl Transaction {
                         }
                     }
                 }
-            } else if !processed.contains_key(package.ptr_id().to_php_string().as_slice()) {
-                processed.insert(package.ptr_id().to_php_string(), true);
+            } else if !processed.contains_key(&package.ptr_id()) {
+                processed.insert(package.ptr_id(), true);
 
                 if let Some(alias) = package.as_alias() {
                     let alias_key = bformat!("{}::{}", package.get_name(), package.get_version());
@@ -211,15 +210,15 @@ impl Transaction {
     ///
     /// These serve as a starting point to enumerate packages in a topological order despite potential cycles.
     /// If there are packages with a cycle on the top level the package with the lowest name gets picked
-    fn get_root_packages(&self) -> IndexMap<BString, PackageInterfaceHandle> {
-        let mut roots: IndexMap<BString, PackageInterfaceHandle> = self
+    fn get_root_packages(&self) -> IndexMap<i64, PackageInterfaceHandle> {
+        let mut roots: IndexMap<i64, PackageInterfaceHandle> = self
             .result_package_map
             .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
+            .map(|(k, v)| (*k, v.clone()))
             .collect();
 
-        for (package_hash, package) in &self.result_package_map {
-            if !roots.contains_key(package_hash) {
+        for (package_id, package) in &self.result_package_map {
+            if !roots.contains_key(package_id) {
                 continue;
             }
 
@@ -228,8 +227,8 @@ impl Transaction {
 
                 for require in possible_requires {
                     // PHP: if ($require !== $package) — strict reference inequality
-                    if require.ptr_id().to_php_string() != package.ptr_id().to_php_string() {
-                        roots.shift_remove(require.ptr_id().to_php_string().as_slice());
+                    if require.ptr_id() != package.ptr_id() {
+                        roots.shift_remove(&require.ptr_id());
                     }
                 }
             }

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/PoolOptimizer.php sha1:227e981be7368e2cac50148d3c1edc60eb590fab
+//! ref: composer/src/Composer/DependencyResolver/PoolOptimizer.php sha1:2036acb38351cbe71bf3d5db88cf5d63e1d407e3
 
 use crate::dependency_resolver::{PolicyInterface, Pool, Request};
 use crate::package::version::VersionParser;
@@ -18,7 +18,7 @@ pub struct PoolOptimizer {
     conflict_constraints_per_package: IndexMap<BString, IndexMap<BString, AnyConstraint>>,
     packages_to_remove: IndexMap<i64, bool>,
     aliases_per_package: IndexMap<i64, Vec<BasePackageHandle>>,
-    removed_versions_by_package: IndexMap<BString, IndexMap<BString, BString>>,
+    removed_versions_by_package: IndexMap<i64, IndexMap<BString, BString>>,
 }
 
 impl PoolOptimizer {
@@ -65,7 +65,7 @@ impl PoolOptimizer {
             IndexMap::new();
 
         // Mark fixed or locked packages as irremovable
-        for (_, package) in request.get_fixed_or_locked_packages() {
+        for package in request.get_fixed_or_locked_packages() {
             irremovable_package_constraint_groups
                 .entry(BString::from(&package.get_name()[..]))
                 .or_default()
@@ -457,7 +457,7 @@ impl PoolOptimizer {
 
         for (version, pretty_version) in versions {
             self.removed_versions_by_package
-                .entry(package.ptr_id().to_php_string())
+                .entry(package.ptr_id())
                 .or_default()
                 .insert(version.clone(), pretty_version.clone());
         }
@@ -499,7 +499,7 @@ impl PoolOptimizer {
                 .insert(package.id(), package.clone());
         }
 
-        for (_, package) in request.get_locked_packages() {
+        for package in request.get_locked_packages() {
             // If this locked package is no longer required by root or anything in the pool, it may get uninstalled so do not apply its requirements
             // In a case where a requirement WERE to appear in the pool by a package that would not be used, it would've been unlocked and so not filtered still
             let mut is_unused_package = true;

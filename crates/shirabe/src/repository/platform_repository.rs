@@ -866,7 +866,9 @@ impl PlatformRepository {
                         )?;
                     }
 
-                    if platform_info.has_constant("MB_ONIGURUMA_VERSION", None) {
+                    if shirabe_php_rpc::get_php_version()?.version_id < 90000
+                        && platform_info.has_constant("MB_ONIGURUMA_VERSION", None)
+                    {
                         let oniguruma = platform_info.get_constant("MB_ONIGURUMA_VERSION", None);
                         let oniguruma_str = match &oniguruma {
                             PhpMixed::String(s) => Some(s.clone()),
