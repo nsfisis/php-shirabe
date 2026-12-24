@@ -131,6 +131,28 @@
             "forwarded": true
         },
         {
+            "name": "getRunningCommand",
+            "rust": "get_running_command",
+            "declaredIn": "Composer\\Composer",
+            "static": true,
+            "params": [],
+            "returnType": "?string",
+            "docReturnType": "non-empty-string|null",
+            "funcNumArgs": false,
+            "forwarded": false
+        },
+        {
+            "name": "getRunningOperation",
+            "rust": "get_running_operation",
+            "declaredIn": "Composer\\Composer",
+            "static": true,
+            "params": [],
+            "returnType": "?string",
+            "docReturnType": "non-empty-string|null",
+            "funcNumArgs": false,
+            "forwarded": false
+        },
+        {
             "name": "getVersion",
             "rust": "get_version",
             "declaredIn": "Composer\\Composer",
@@ -393,6 +415,48 @@
             "docReturnType": null,
             "funcNumArgs": false,
             "forwarded": true
+        },
+        {
+            "name": "setRunningCommand",
+            "rust": "set_running_command",
+            "declaredIn": "Composer\\Composer",
+            "static": true,
+            "params": [
+                {
+                    "name": "command",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": true,
+                    "type": "?string",
+                    "docType": null
+                }
+            ],
+            "returnType": "void",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": false
+        },
+        {
+            "name": "setRunningOperation",
+            "rust": "set_running_operation",
+            "declaredIn": "Composer\\Composer",
+            "static": true,
+            "params": [
+                {
+                    "name": "operation",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": true,
+                    "type": "?string",
+                    "docType": null
+                }
+            ],
+            "returnType": "void",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": false
         }
     ],
     "constructor": {
@@ -510,6 +574,24 @@
             "readonly": false,
             "type": null,
             "docType": "RepositoryManager"
+        },
+        {
+            "name": "runningCommand",
+            "declaredIn": "Composer\\Composer",
+            "visibility": "private",
+            "static": true,
+            "readonly": false,
+            "type": null,
+            "docType": "non-empty-string|null"
+        },
+        {
+            "name": "runningOperation",
+            "declaredIn": "Composer\\Composer",
+            "visibility": "private",
+            "static": true,
+            "readonly": false,
+            "type": null,
+            "docType": "non-empty-string|null"
         }
     ]
 }

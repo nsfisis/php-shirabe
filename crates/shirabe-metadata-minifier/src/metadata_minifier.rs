@@ -1,4 +1,4 @@
-//! ref: composer/vendor/composer/metadata-minifier/src/MetadataMinifier.php sha1:78353ceb15436d7adef366c133f9f018e529195f
+//! ref: composer/vendor/composer/metadata-minifier/src/MetadataMinifier.php sha1:e2ef66f1091a5af950a2a43b98ded92120652436
 
 use bstr::BString;
 use indexmap::IndexMap;
