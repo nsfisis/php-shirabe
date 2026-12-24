@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/Vcs/GitLabDriverTest.php sha1:1599d89fa72c45d18f7ccf739d89cc49f102e62c
+//! ref: composer/tests/Composer/Test/Repository/Vcs/GitLabDriverTest.php sha1:447a85404753bf916ace0750d5ea40d592b2d857
 
 use crate::http_downloader_mock::{HttpDownloaderMockGuard, expect_full, get_http_downloader_mock};
 use crate::process_executor_mock::{ProcessExecutorMockGuard, get_process_executor_mock};
@@ -6,10 +6,13 @@ use crate::test_case::get_unique_tmp_directory;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::Config;
+use shirabe::downloader::TransportException;
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::repository::vcs::GitLabDriver;
 use shirabe::util::{HttpDownloader, HttpDownloaderMockHandler, MockHandler, ProcessExecutor};
-use shirabe_php_shim::{PhpMixed, ToPhpString, bformat, extension_loaded, path_to_bytes};
+use shirabe_php_shim::{
+    Catch as _, PhpMixed, RuntimeException, ToPhpString, bformat, extension_loaded, path_to_bytes,
+};
 
 // Mirrors GitLabDriverTest::setUp's configuration.
 fn make_config(home: &std::path::Path) -> Config {
@@ -964,5 +967,55 @@ fn test_protocol_override_repository_url_generation() {
         "https://gitlab.com/mygroup/myproject.git",
         driver.get_repository_url(),
         "Repository URL matches config request for http not git"
+    );
+}
+
+#[test]
+fn test_git_fallback_can_be_disabled() {
+    let fixtures = fixtures();
+
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![expect_full(
+            "https://gitlab.com/api/v4/projects/mygroup%2Fmyproject",
+            None,
+            404,
+            BString::default(),
+            vec![BString::default()],
+        )],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+    let (process, _process_guard) = get_process_executor_mock(
+        vec![],
+        false,
+        MockHandler {
+            r#return: 1,
+            ..Default::default()
+        },
+    );
+
+    let mut driver = GitLabDriver::new(
+        IndexMap::from([
+            (
+                BString::from("url"),
+                PhpMixed::string("https://gitlab.com/mygroup/myproject"),
+            ),
+            (BString::from("allow-git-fallback"), PhpMixed::Bool(false)),
+        ]),
+        fixtures.io.clone(),
+        fixtures.config.clone(),
+        http_downloader,
+        process,
+    );
+
+    let err = driver.initialize().unwrap_err();
+    let e = err
+        .catch::<RuntimeException>()
+        .expect("Expected the disabled git fallback to throw");
+    assert_eq!("Fallback to git driver disabled", e.get_message());
+    let previous = e.get_previous().unwrap();
+    assert_eq!(
+        404,
+        previous.catch::<TransportException>().unwrap().get_code()
     );
 }

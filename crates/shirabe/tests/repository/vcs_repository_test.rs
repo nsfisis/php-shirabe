@@ -1,16 +1,17 @@
-//! ref: composer/tests/Composer/Test/Repository/VcsRepositoryTest.php sha1:92a89f75e5413717ad00e0248996f221f82e1c19
+//! ref: composer/tests/Composer/Test/Repository/VcsRepositoryTest.php sha1:6fa79f22e02e235b7b682e5aec887d00ee6437a7
 
 use crate::test_case::get_unique_tmp_directory;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::{IndexMap, IndexSet};
 use shirabe::config::Config;
 use shirabe::io::{IOInterface, NullIO};
+use shirabe::package::BasePackageHandle;
 use shirabe::repository::vcs::{SvnDriver, VcsDriverInterface, VcsDriverKind};
 use shirabe::repository::{RepositoryInterface as _, VcsRepository};
 use shirabe::util::r#loop::Loop;
 use shirabe::util::{Filesystem, HttpDownloader, ProcessExecutor};
 use shirabe_php_shim::{
-    Catch as _, InvalidArgumentException, PhpMixed, ToPhpString, bformat, error_message, implode,
+    Catch as _, InvalidArgumentException, PhpMixed, ToPhpString, bformat, error_message,
     os_str_from_bytes, path_from_bytes, path_to_bytes,
 };
 
@@ -190,10 +191,10 @@ struct TearDown {
 }
 
 impl TearDown {
-    fn new(composer_home: std::path::PathBuf, git_repo: std::path::PathBuf) -> Self {
+    fn new(set_up: &SetUp) -> Self {
         TearDown {
-            composer_home,
-            git_repo,
+            composer_home: set_up.composer_home.path().to_path_buf(),
+            git_repo: set_up.git_repo.path().to_path_buf(),
         }
     }
 }
@@ -222,7 +223,7 @@ fn http_downloader(
 fn repository(
     composer_home: &std::path::Path,
     git_repo: &std::path::Path,
-    only_branches: Option<PhpMixed>,
+    filters: IndexMap<BString, PhpMixed>,
 ) -> anyhow::Result<VcsRepository> {
     let config = Config::new(true, None);
     let mut top: IndexMap<BString, PhpMixed> = IndexMap::new();
@@ -245,9 +246,7 @@ fn repository(
     let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
     repo_config.insert("url".into(), PhpMixed::string(path_to_bytes(git_repo)));
     repo_config.insert("type".into(), PhpMixed::string(BString::from("vcs")));
-    if let Some(only_branches) = only_branches {
-        repo_config.insert("only-branches".into(), only_branches);
-    }
+    repo_config.extend(filters);
 
     VcsRepository::new(
         repo_config,
@@ -270,6 +269,38 @@ fn string_list(items: &[&BStr]) -> PhpMixed {
     )
 }
 
+/// Loads the versions of the fixture repository, asserts that they are the expected ones, and
+/// returns the packages.
+fn assert_loaded_versions(
+    data_set: &BStr,
+    set_up: &SetUp,
+    filters: IndexMap<BString, PhpMixed>,
+    expected: Vec<&BStr>,
+) -> Vec<BasePackageHandle> {
+    let mut expected: IndexSet<&BStr> = expected.into_iter().collect();
+    let repo = repository(set_up.composer_home.path(), set_up.git_repo.path(), filters).unwrap();
+    let packages = repo.__get_packages().unwrap();
+
+    for package in &packages {
+        let pretty = package.get_pretty_version();
+        assert!(
+            expected.shift_remove(pretty.as_bstr()),
+            "{}: Unexpected version {}",
+            data_set.display_lossy(),
+            pretty.display_lossy()
+        );
+    }
+
+    assert!(
+        expected.is_empty(),
+        "{}: Missing versions: {:?}",
+        data_set.display_lossy(),
+        expected
+    );
+
+    packages
+}
+
 #[test]
 #[serial_test::serial]
 fn test_load_versions() {
@@ -277,49 +308,28 @@ fn test_load_versions() {
         // git binary unavailable; skip like markTestSkipped.
         return;
     };
-    let composer_home = set_up.composer_home.path().to_path_buf();
-    let git_repo = set_up.git_repo.path().to_path_buf();
+    let _tear_down = TearDown::new(&set_up);
 
-    let mut expected: IndexSet<BString> = [
-        "0.6.0",
-        "1.0.0",
-        "1.0.x-dev",
-        "1.1.x-dev",
-        "dev-feature-b",
-        "dev-feature/a-1.0-B",
-        "dev-foo+bar",
-        "dev-master",
-        "9999999-dev", // alias of dev-master
-    ]
-    .iter()
-    .map(|s| BString::from(*s))
-    .collect();
-
-    let repo = repository(&composer_home, &git_repo, None).unwrap();
-
-    let _tear_down = TearDown::new(composer_home, git_repo);
-
-    let packages = repo.__get_packages().unwrap();
-
-    for package in &packages {
-        let pretty = BString::from(&package.get_pretty_version()[..]);
-        assert!(
-            expected.shift_remove(&pretty),
-            "Unexpected version {}",
-            pretty.display_lossy()
-        );
+    let expected = vec![
+        BStr::new("0.6.0"),
+        BStr::new("1.0.0"),
+        BStr::new("1.0.x-dev"),
+        BStr::new("1.1.x-dev"),
+        BStr::new("dev-feature-b"),
+        BStr::new("dev-feature/a-1.0-B"),
+        BStr::new("dev-foo+bar"),
+        BStr::new("dev-master"),
+        BStr::new("9999999-dev"),
+    ];
+    for package in
+        assert_loaded_versions(BStr::new("no filter"), &set_up, IndexMap::new(), expected)
+    {
         assert!(
             package.get_published_date().is_none(),
             "published-time from composer.json must not be trusted for {}",
-            pretty.display_lossy()
+            package.get_pretty_version().display_lossy()
         );
     }
-
-    assert!(
-        expected.is_empty(),
-        "Missing versions: {}",
-        implode(", ", &expected.into_iter().collect::<Vec<_>>()).display_lossy()
-    );
 }
 
 fn provide_only_branches_filters() -> Vec<(&'static BStr, PhpMixed, Vec<&'static BStr>)> {
@@ -356,30 +366,98 @@ fn test_load_versions_with_only_branches_filter() {
         // git binary unavailable; skip like markTestSkipped.
         return;
     };
-    let composer_home = set_up.composer_home.path().to_path_buf();
-    let git_repo = set_up.git_repo.path().to_path_buf();
-    let _tear_down = TearDown::new(composer_home.clone(), git_repo.clone());
+    let _tear_down = TearDown::new(&set_up);
 
     for (data_set, only_branches, expected) in provide_only_branches_filters() {
-        let mut expected: IndexSet<&BStr> = expected.into_iter().collect();
-        let repo = repository(&composer_home, &git_repo, Some(only_branches)).unwrap();
+        let filters = IndexMap::from([(BString::from("only-branches"), only_branches)]);
+        assert_loaded_versions(data_set, &set_up, filters, expected);
+    }
+}
 
-        for package in repo.__get_packages().unwrap() {
-            let pretty = package.get_pretty_version();
-            assert!(
-                expected.shift_remove(pretty.as_bstr()),
-                "{}: Unexpected version {}",
-                data_set.display_lossy(),
-                pretty.display_lossy()
-            );
-        }
+fn provide_exclude_branches_filters() -> Vec<(
+    &'static BStr,
+    IndexMap<BString, PhpMixed>,
+    Vec<&'static BStr>,
+)> {
+    vec![
+        (
+            BStr::new("patterns"),
+            IndexMap::from([(
+                BString::from("exclude-branches"),
+                string_list(&[BStr::new("1.*"), BStr::new("feature/*")]),
+            )]),
+            vec![
+                BStr::new("0.6.0"),
+                BStr::new("1.0.0"),
+                BStr::new("dev-feature-b"),
+                BStr::new("dev-foo+bar"),
+                BStr::new("dev-master"),
+                BStr::new("9999999-dev"),
+            ],
+        ),
+        (
+            BStr::new("empty list loads all branches"),
+            IndexMap::from([(BString::from("exclude-branches"), string_list(&[]))]),
+            vec![
+                BStr::new("0.6.0"),
+                BStr::new("1.0.0"),
+                BStr::new("1.0.x-dev"),
+                BStr::new("1.1.x-dev"),
+                BStr::new("dev-feature-b"),
+                BStr::new("dev-feature/a-1.0-B"),
+                BStr::new("dev-foo+bar"),
+                BStr::new("dev-master"),
+                BStr::new("9999999-dev"),
+            ],
+        ),
+        (
+            BStr::new("default branch is always kept"),
+            IndexMap::from([(
+                BString::from("exclude-branches"),
+                string_list(&[BStr::new("*")]),
+            )]),
+            vec![
+                BStr::new("0.6.0"),
+                BStr::new("1.0.0"),
+                BStr::new("dev-master"),
+                BStr::new("9999999-dev"),
+            ],
+        ),
+        (
+            BStr::new("combined with only-branches"),
+            IndexMap::from([
+                (
+                    BString::from("only-branches"),
+                    string_list(&[BStr::new("1.*"), BStr::new("feature*")]),
+                ),
+                (
+                    BString::from("exclude-branches"),
+                    string_list(&[BStr::new("1.1.x"), BStr::new("feature-*")]),
+                ),
+            ]),
+            vec![
+                BStr::new("0.6.0"),
+                BStr::new("1.0.0"),
+                BStr::new("1.0.x-dev"),
+                BStr::new("dev-feature/a-1.0-B"),
+                BStr::new("dev-master"),
+                BStr::new("9999999-dev"),
+            ],
+        ),
+    ]
+}
 
-        assert!(
-            expected.is_empty(),
-            "{}: Missing versions: {:?}",
-            data_set.display_lossy(),
-            expected
-        );
+#[test]
+#[serial_test::serial]
+fn test_load_versions_with_exclude_branches_filter() {
+    let Some(set_up) = set_up() else {
+        // git binary unavailable; skip like markTestSkipped.
+        return;
+    };
+    let _tear_down = TearDown::new(&set_up);
+
+    for (data_set, filters, expected) in provide_exclude_branches_filters() {
+        assert_loaded_versions(data_set, &set_up, filters, expected);
     }
 }
 
@@ -470,13 +548,12 @@ impl VcsDriverInterface for FakeSvnDriver {
     }
 }
 
-#[test]
-fn test_only_branches_filter_keeps_svn_trunk() {
+fn assert_branch_filter_keeps_svn_trunk(filters: IndexMap<BString, PhpMixed>) {
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
     let config = std::rc::Rc::new(Config::new(true, None));
     let http_downloader = http_downloader(&io, &config);
     let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
-    let repo_config: IndexMap<BString, PhpMixed> = IndexMap::from([
+    let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::from([
         (
             BString::from("url"),
             PhpMixed::string(BString::from("svn://example.org/repo")),
@@ -485,11 +562,8 @@ fn test_only_branches_filter_keeps_svn_trunk() {
             BString::from("type"),
             PhpMixed::string(BString::from("svn")),
         ),
-        (
-            BString::from("only-branches"),
-            string_list(&[BStr::new("1.*")]),
-        ),
     ]);
+    repo_config.extend(filters);
     let mut driver = FakeSvnDriver {
         inner: SvnDriver::new(
             repo_config.clone(),
@@ -528,44 +602,59 @@ fn test_only_branches_filter_keeps_svn_trunk() {
     );
 }
 
-fn provide_invalid_only_branches() -> Vec<(&'static BStr, PhpMixed)> {
-    vec![
-        (BStr::new("string"), PhpMixed::string(BString::from("7.4"))),
-        (
-            BStr::new("non-string item"),
-            PhpMixed::List(vec![
-                PhpMixed::string(BString::from("7.4")),
-                string_list(&[BStr::new("8.*")]),
-            ]),
-        ),
-    ]
+#[test]
+fn test_branch_filters_keep_svn_trunk() {
+    for filters in [
+        IndexMap::from([(
+            BString::from("only-branches"),
+            string_list(&[BStr::new("1.*")]),
+        )]),
+        IndexMap::from([(
+            BString::from("exclude-branches"),
+            string_list(&[BStr::new("trunk"), BStr::new("2.*")]),
+        )]),
+    ] {
+        assert_branch_filter_keeps_svn_trunk(filters);
+    }
 }
 
 #[test]
 #[serial_test::serial]
-fn test_invalid_only_branches_throws() {
+fn test_invalid_branch_filter_throws() {
     let Some(set_up) = set_up() else {
         // git binary unavailable; skip like markTestSkipped.
         return;
     };
-    let composer_home = set_up.composer_home.path().to_path_buf();
-    let git_repo = set_up.git_repo.path().to_path_buf();
-    let _tear_down = TearDown::new(composer_home.clone(), git_repo.clone());
+    let _tear_down = TearDown::new(&set_up);
 
-    for (data_set, only_branches) in provide_invalid_only_branches() {
-        let err = repository(&composer_home, &git_repo, Some(only_branches)).unwrap_err();
-        assert!(
-            err.is_instanceof::<InvalidArgumentException>(),
-            "{}",
-            data_set.display_lossy()
-        );
-        assert!(
-            error_message(&err).contains_str(bformat!(
-                "\"only-branches\" key for repository {} should be an array of strings",
-                path_to_bytes(&git_repo)
-            )),
-            "{}",
-            data_set.display_lossy()
-        );
+    for key in ["only-branches", "exclude-branches"] {
+        for (data_set, filter) in [
+            ("string", PhpMixed::string("7.4")),
+            (
+                "non-string item",
+                PhpMixed::List(vec![
+                    PhpMixed::string("7.4"),
+                    string_list(&[BStr::new("8.*")]),
+                ]),
+            ),
+        ] {
+            let err = repository(
+                set_up.composer_home.path(),
+                set_up.git_repo.path(),
+                IndexMap::from([(BString::from(key), filter)]),
+            )
+            .unwrap_err();
+            assert!(
+                err.is_instanceof::<InvalidArgumentException>(),
+                "{key} {data_set}"
+            );
+            assert!(
+                error_message(&err).contains_str(bformat!(
+                    "\"{key}\" key for repository {} should be an array of strings",
+                    path_to_bytes(set_up.git_repo.path())
+                )),
+                "{key} {data_set}"
+            );
+        }
     }
 }

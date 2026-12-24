@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/RuleWatchChain.php sha1:1f995f0a43f5c01e4f668e3bd0fad3f13b9859cf
+//! ref: composer/src/Composer/DependencyResolver/RuleWatchChain.php sha1:318367c2621229ed896822635a7c8a78ebd5c7a9
 
 use crate::dependency_resolver::RuleWatchNode;
 
@@ -23,7 +23,7 @@ impl RuleWatchChain {
         }
     }
 
-    pub(crate) fn rewind(&mut self) {
+    pub fn rewind(&mut self) {
         self.current_offset = 0;
     }
 
@@ -31,19 +31,31 @@ impl RuleWatchChain {
         self.current_offset += 1;
     }
 
-    pub(crate) fn valid(&self) -> bool {
+    fn prev(&mut self) {
+        self.current_offset -= 1;
+    }
+
+    pub fn valid(&self) -> bool {
         self.current_offset < self.data.len()
     }
 
-    pub(crate) fn current(&self) -> &std::rc::Rc<std::cell::RefCell<RuleWatchNode>> {
-        &self.data[self.current_offset]
+    pub fn current(&self) -> Option<&std::rc::Rc<std::cell::RefCell<RuleWatchNode>>> {
+        self.data.get(self.current_offset)
+    }
+
+    pub fn count(&self) -> usize {
+        self.data.len()
+    }
+
+    pub fn push(&mut self, node: std::rc::Rc<std::cell::RefCell<RuleWatchNode>>) {
+        self.data.push(node);
     }
 
     pub(crate) fn unshift(&mut self, node: std::rc::Rc<std::cell::RefCell<RuleWatchNode>>) {
         self.data.insert(0, node);
     }
 
-    fn key(&self) -> usize {
+    pub fn key(&self) -> usize {
         self.current_offset
     }
 
@@ -60,9 +72,20 @@ impl RuleWatchChain {
     }
 
     /// Removes the current element from the list.
+    ///
+    /// The iterator is moved to the previous element before deleting, then advanced to the
+    /// following element.
     pub fn remove(&mut self) {
         let offset = self.key();
+        if offset == 0 {
+            self.offset_unset(0);
+            self.rewind();
+
+            return;
+        }
+
+        self.prev();
         self.offset_unset(offset);
-        self.seek(offset);
+        self.next();
     }
 }

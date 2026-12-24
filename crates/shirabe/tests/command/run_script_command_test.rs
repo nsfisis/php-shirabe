@@ -1,9 +1,44 @@
-//! ref: composer/tests/Composer/Test/Command/RunScriptCommandTest.php sha1:7c50bcf593da1c19b4df55a92e1a22018bae9523
+//! ref: composer/tests/Composer/Test/Command/RunScriptCommandTest.php sha1:1d120f35da0893dd9ad5275ca8eb5832bba5ebc0
 
 use crate::test_case::{RunOptions, get_application_tester, init_temp_composer};
 use bstr::ByteSlice as _;
 use shirabe_php_shim::{bformat, str_replace};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
+
+/// ref: RunScriptCommandTest::testCliScriptInheritsEnvironment
+#[test]
+#[serial_test::serial]
+fn test_cli_script_inherits_environment() {
+    let tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "scripts": {"check-env": "@php check-env.php"},
+        })),
+        None,
+        None,
+        true,
+    );
+    let directory = tear_down.working_dir();
+    std::fs::write(
+        "check-env.php",
+        r#"<?php echo getenv("COMPOSER_TEST_SCRIPT_ENV");"#,
+    )
+    .unwrap();
+    // PHP runs `[PHP_BINARY, 'bin/composer', ...]`.
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_shirabe"))
+        .args(["run-script", "check-env", "--no-interaction"])
+        .current_dir(directory)
+        .env("COMPOSER_TEST_SCRIPT_ENV", "inherited value")
+        .output()
+        .unwrap();
+
+    assert_eq!(
+        Some(0),
+        output.status.code(),
+        "{:?}",
+        output.stderr.as_bstr()
+    );
+    assert_eq!("inherited value", output.stdout.as_bstr());
+}
 
 /// ref: RunScriptCommandTest::testDetectAndPassDevModeToEventAndToDispatching
 ///

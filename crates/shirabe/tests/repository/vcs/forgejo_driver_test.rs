@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/Vcs/ForgejoDriverTest.php sha1:51f76b7136ed2d355179260c96ee37ec9ffda1cc
+//! ref: composer/tests/Composer/Test/Repository/Vcs/ForgejoDriverTest.php sha1:7c318dda6211b388b3195c424bbd8cd0c7cbf5ca
 
 use crate::http_downloader_mock::{HttpDownloaderMockGuard, expect_full, get_http_downloader_mock};
 use crate::process_executor_mock::{ProcessExecutorMockGuard, get_process_executor_mock};
@@ -6,10 +6,11 @@ use crate::test_case::get_unique_tmp_directory;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::Config;
+use shirabe::downloader::TransportException;
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::repository::vcs::ForgejoDriver;
 use shirabe::util::{Filesystem, HttpDownloader, HttpDownloaderMockHandler, MockHandler};
-use shirabe_php_shim::{PhpMixed, ToPhpString, path_to_bytes};
+use shirabe_php_shim::{Catch as _, PhpMixed, RuntimeException, ToPhpString, path_to_bytes};
 
 struct SetUp {
     home: tempfile::TempDir,
@@ -320,4 +321,45 @@ fn test_supports() {
             .unwrap()
         );
     }
+}
+
+#[test]
+fn test_git_fallback_can_be_disabled() {
+    let set_up = set_up();
+    let _tear_down = TearDown::new(set_up.home.path().to_path_buf());
+
+    let (http_downloader, _http_guard) = http_mock(vec![expect_full(
+        "https://codeberg.org/api/v1/repos/acme/repo",
+        None,
+        404,
+        BString::default(),
+        vec![BString::default()],
+    )]);
+    let (process, _process_guard) =
+        get_process_executor_mock(vec![], false, MockHandler::default());
+
+    let mut driver = ForgejoDriver::new(
+        IndexMap::from([
+            (
+                BString::from("url"),
+                PhpMixed::string("https://codeberg.org/acme/repo.git"),
+            ),
+            (BString::from("allow-git-fallback"), PhpMixed::Bool(false)),
+        ]),
+        set_up.io.clone(),
+        set_up.config.clone(),
+        http_downloader,
+        process,
+    );
+
+    let err = driver.initialize().unwrap_err();
+    let e = err
+        .catch::<RuntimeException>()
+        .expect("Expected the disabled git fallback to throw");
+    assert_eq!("Fallback to git driver disabled", e.get_message());
+    let previous = e.get_previous().unwrap();
+    assert_eq!(
+        404,
+        previous.catch::<TransportException>().unwrap().get_code()
+    );
 }

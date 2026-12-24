@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/GitDriver.php sha1:40a231f0ab13846fe3a17ea8c9bc3b83157b75a9
+//! ref: composer/src/Composer/Repository/Vcs/GitDriver.php sha1:403aaedbfb82bfa66bddb19a436f4ca669a1620c
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -22,6 +22,7 @@ pub struct GitDriver {
     pub(crate) branches: Option<IndexMap<BString, BString>>,
     pub(crate) root_identifier: Option<BString>,
     pub(crate) repo_dir: BString,
+    mirror_head_is_fresh: bool,
 }
 
 impl GitDriver {
@@ -38,6 +39,7 @@ impl GitDriver {
             branches: None,
             root_identifier: None,
             repo_dir: BString::default(),
+            mirror_head_is_fresh: false,
         }
     }
 
@@ -87,6 +89,7 @@ impl GitDriver {
                 .into());
             }
 
+            let is_fresh_clone = !is_dir(path_from_bytes(&self.repo_dir));
             let mut git_util = GitUtil::new(
                 self.inner.io.clone(),
                 self.inner.config.clone(),
@@ -102,6 +105,10 @@ impl GitDriver {
                     .into());
                 }
                 self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated</error>", Url::sanitize(&self.inner.url)));
+            } else {
+                // clone --mirror sets HEAD to the remote default branch
+                self.mirror_head_is_fresh =
+                    is_fresh_clone || GitUtil::fetch_updates_mirror_head(&self.inner.process)?;
             }
 
             cache_url = self.inner.url.clone();
@@ -138,7 +145,7 @@ impl GitDriver {
                 self.inner.process.clone(),
                 std::rc::Rc::new(Filesystem::new(None)),
             );
-            if !Filesystem::is_local_path(&self.inner.url) {
+            if !self.mirror_head_is_fresh && !Filesystem::is_local_path(&self.inner.url) {
                 let default_branch = git_util.get_mirror_default_branch(
                     self.inner.url.as_bstr(),
                     path_from_bytes(&self.repo_dir),

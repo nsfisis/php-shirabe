@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/RemoteFilesystemTest.php sha1:b3d1605f1cfaedaeb0aec5dc1332eb7ae851e950
+//! ref: composer/tests/Composer/Test/Util/RemoteFilesystemTest.php sha1:05418e9de09ff0cb5af820b43b7eb48b27cc019f
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_stub::IOStub;
@@ -296,6 +296,14 @@ fn test_copy_with_success_on_retry() {
 #[test]
 #[ignore = "requires a PHPUnit mock of RemoteFilesystem overriding getRemoteContents; the instance lives in the PHP worker, which has no mock-building seam"]
 fn test_redirect_to_disallowed_scheme_is_rejected() {
+    // TODO(mock): the test replaces the protected getRemoteContents of RemoteFilesystem with a
+    // PHPUnit mock. The instance lives in the PHP worker, which offers no seam to build one.
+    todo!()
+}
+
+#[test]
+#[ignore = "requires a PHPUnit mock of RemoteFilesystem overriding getRemoteContents; the instance lives in the PHP worker, which has no mock-building seam"]
+fn test_credential_headers_are_only_kept_on_same_origin_redirects() {
     // TODO(mock): the test replaces the protected getRemoteContents of RemoteFilesystem with a
     // PHPUnit mock. The instance lives in the PHP worker, which offers no seam to build one.
     todo!()

@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/ShowCommandTest.php sha1:c580e7f46d01a70156aad386fce473525f090626
+//! ref: composer/tests/Composer/Test/Command/ShowCommandTest.php sha1:30150d04ef5e0707b7164ca3f7dcff135f0e95cf
 
 use crate::test_case::{
     RunOptions, TearDown, get_application_tester, get_complete_package, get_package,
@@ -86,6 +86,35 @@ fn run_show_case(
 
 use crate::test_case::{create_composer_lock, create_installed_json};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
+
+#[test]
+#[serial_test::serial]
+fn test_show_licensed_package_as_json() {
+    let _tear_down = init_temp_composer(None, None, None, true);
+    let package = get_complete_package("vendor/package", "1.0.0");
+    package.set_license(vec!["MIT".into()]);
+    create_installed_json(&[package.into()], &[], true);
+    let mut app_tester = get_application_tester();
+    let status_code = app_tester
+        .run(
+            input(vec![
+                (BStr::new("command"), InputValue::from("show")),
+                (BStr::new("package"), InputValue::from("vendor/package")),
+                (BStr::new("--format"), InputValue::from("json")),
+            ]),
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    let json: serde_json::Value = serde_json::from_slice(&trim(app_tester.get_display())).unwrap();
+    assert_eq!(
+        serde_json::json!([
+            {"name": "MIT License", "osi": "MIT", "url": "https://spdx.org/licenses/MIT.html#licenseText"},
+        ]),
+        json["licenses"]
+    );
+}
 
 #[test]
 #[serial_test::serial]

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Http/Response.php sha1:91ebf5ab3a059cf6fcec453f44ed93db69a0df70
+//! ref: composer/src/Composer/Util/Http/Response.php sha1:0644338f61bf9a14c9b4b0678b6dd245ffa75c51
 
 use crate::json::JsonFile;
 use crate::util::Url;
@@ -87,8 +87,11 @@ impl Response {
     }
 
     pub fn find_header_value(headers: &[BString], name: &BStr) -> Option<BString> {
+        // Regex pattern compatibility:
+        // The `regex` crate has no possessive quantifiers. After the original `\s*+`, the value
+        // matched by `(.+?)` cannot start with whitespace, which `\S` requires here.
+        let pattern = bformat!("{{^{}:\\s*(\\S.*?)\\s*$}}i", preg_quote(name, None));
         let mut value = None;
-        let pattern = bformat!("{{^{}:\\s*(.+?)\\s*$}}i", preg_quote(name, None));
         for header in headers {
             if let Some(matches) = preg_match(&pattern, header)
                 && let Some(s) = matches.get(1)

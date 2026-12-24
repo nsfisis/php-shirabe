@@ -1,9 +1,9 @@
-//! ref: composer/src/Composer/Package/Comparer/Comparer.php sha1:1865cc72cd2b3be711187fdb382c6c56041c6e2c
+//! ref: composer/src/Composer/Package/Comparer/Comparer.php sha1:12ed66cabe8fded7de868eed191042908676c31c
 
 use crate::util::Platform;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe_php_shim::{bformat, chdir, hash_file, implode, path_from_bytes, path_to_bytes, trim};
+use shirabe_php_shim::{bformat, bwrite, chdir, hash_file, path_from_bytes, path_to_bytes, trim};
 
 #[derive(Debug)]
 pub struct Comparer {
@@ -56,14 +56,14 @@ impl Comparer {
             Some(c) => c,
         };
 
-        let mut strings: Vec<BString> = vec![];
+        let mut string = BString::default();
         for item_section in changed.values() {
             for item in item_section {
-                strings.push(bformat!("{item}\r\n"));
+                bwrite!(string, "{item}\r\n\r\n");
             }
         }
 
-        trim(implode("\r\n", &strings))
+        trim(string)
     }
 
     pub fn do_compare(&mut self) {

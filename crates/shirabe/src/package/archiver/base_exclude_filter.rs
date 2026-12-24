@@ -1,7 +1,7 @@
-//! ref: composer/src/Composer/Package/Archiver/BaseExcludeFilter.php sha1:16a9cbcc09a710ac828d7dd91d2b1812411fdb9d
+//! ref: composer/src/Composer/Package/Archiver/BaseExcludeFilter.php sha1:1a074fe5e59729b6e99e0c8d3eff359d82317ace
 
 use bstr::{BStr, BString, ByteSlice as _};
-use shirabe_php_shim::{bformat, ltrim_chars, preg_is_match, trim, trim_chars};
+use shirabe_php_shim::{bformat, empty, ltrim_chars, preg_is_match, trim, trim_chars};
 use shirabe_symfony_finder::Glob;
 
 #[derive(Debug)]
@@ -22,16 +22,19 @@ impl BaseExcludeFilterBase {
     where
         F: Fn(&BStr) -> Option<(BString, bool, bool)>,
     {
-        lines
-            .into_iter()
-            .filter_map(|line| {
-                let line = trim(&line);
-                if line.is_empty() || line.starts_with(b"#") {
-                    return None;
-                }
-                line_parser(line.as_bstr())
-            })
-            .collect()
+        let mut patterns = Vec::new();
+        for line in lines {
+            let line = trim(&line);
+            if empty(&line) || line.starts_with(b"#") {
+                continue;
+            }
+
+            if let Some(pattern) = line_parser(line.as_bstr()) {
+                patterns.push(pattern);
+            }
+        }
+
+        patterns
     }
 
     pub fn generate_patterns(&self, rules: Vec<BString>) -> Vec<(BString, bool, bool)> {

@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Json/JsonManipulatorTest.php sha1:68db64849c28336062a8d107ad2d53ca2c6ae8eb
+//! ref: composer/tests/Composer/Test/Json/JsonManipulatorTest.php sha1:c8b0c588937a67f90e84011a8741aa7cf1aebd42
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -1323,6 +1323,27 @@ fn test_add_link() {
         "heroku-sys/apache": "^2.4.10",
         "heroku-sys/nginx": "~1.8.0",
         "foo": "qux"
+    }
+}
+"#,
+            ),
+        ),
+        (
+            BStr::new(
+                r#"{
+    "require": {
+        "foo/bar": null
+    }
+}
+"#,
+            ),
+            BStr::new(r#"require"#),
+            BStr::new(r#"foo/bar"#),
+            BStr::new(r#"^1"#),
+            BStr::new(
+                r#"{
+    "require": {
+        "foo/bar": "^1"
     }
 }
 "#,
@@ -2880,6 +2901,26 @@ fn test_remove_list_item() {
             ),
             BStr::new(r#"main"#),
             2,
+        ),
+        (
+            BStr::new(
+                r#"{
+    "main": [
+        null,
+        2
+    ]
+}"#,
+            ),
+            BStr::new(
+                r#"{
+    "main": [
+        2
+    ]
+}
+"#,
+            ),
+            BStr::new(r#"main"#),
+            0,
         ),
     ];
     for (from, to, main_node, index_to_remove) in cases {
@@ -4551,6 +4592,228 @@ fn test_remove_config_setting_can_remove_sub_key_in_hash_with_siblings() {
 }
 
 #[test]
+fn test_remove_config_setting_keeps_empty_objects_in_siblings() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "config": {
+        "platform": {
+            "php": "8.2.0"
+        },
+        "allow-plugins": {},
+        "preferred-install": {
+            "*": "dist"
+        }
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(manipulator.remove_config_setting("platform.php").unwrap());
+    assert_eq!(
+        r#"{
+    "config": {
+        "platform": {
+        },
+        "allow-plugins": {
+        },
+        "preferred-install": {
+            "*": "dist"
+        }
+    }
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_remove_property_keeps_nested_objects() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "extra": {
+        "foo": {
+            "bar": "baz",
+            "map": {"0": "a"},
+            "empty": {}
+        }
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(manipulator.remove_property("extra.foo.bar").unwrap());
+    assert_eq!(
+        r#"{
+    "extra": {
+        "foo": {
+            "map": {
+                "0": "a"
+            },
+            "empty": {
+            }
+        }
+    }
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_add_property_keeps_nested_objects() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "extra": {
+        "foo": {
+            "map": {"0": "a"},
+            "empty": {}
+        }
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .add_property("extra.foo.bar", PhpMixed::string("baz"))
+            .unwrap()
+    );
+    assert_eq!(
+        r#"{
+    "extra": {
+        "foo": {
+            "map": {
+                "0": "a"
+            },
+            "empty": {
+            },
+            "bar": "baz"
+        }
+    }
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_sub_key_edits_keep_object_or_list_shape() {
+    let cases: Vec<(&BStr, &BStr, &BStr, Option<&BStr>, &BStr)> = vec![
+        (
+            BStr::new("add to object with numeric keys"),
+            BStr::new(r#"{"extra": {"foo": {"0": "a"}}}"#),
+            BStr::new("extra.foo.1"),
+            Some(BStr::new("b")),
+            BStr::new(
+                r#"{"extra": {"foo": {
+            "0": "a",
+            "1": "b"
+        }}}
+"#,
+            ),
+        ),
+        (
+            BStr::new("add to list"),
+            BStr::new(r#"{"extra": {"foo": ["a"]}}"#),
+            BStr::new("extra.foo.1"),
+            Some(BStr::new("b")),
+            BStr::new(
+                r#"{"extra": {"foo": ["a", "b"]}}
+"#,
+            ),
+        ),
+        (
+            BStr::new("remove from object leaving numeric keys"),
+            BStr::new(r#"{"extra": {"foo": {"0": "a", "1": "b", "x": "c"}, "o": 1}}"#),
+            BStr::new("extra.foo.x"),
+            None,
+            BStr::new(
+                r#"{"extra": {
+        "foo": {
+            "0": "a",
+            "1": "b"
+        },
+        "o": 1
+    }}
+"#,
+            ),
+        ),
+        (
+            BStr::new("remove from only child object leaving numeric keys"),
+            BStr::new(r#"{"extra": {"foo": {"0": "a", "1": "b", "x": "c"}}}"#),
+            BStr::new("extra.foo.x"),
+            None,
+            BStr::new(
+                r#"{"extra": {
+        "foo": {
+            "0": "a",
+            "1": "b"
+        }
+    }}
+"#,
+            ),
+        ),
+        (
+            BStr::new("remove first list item"),
+            BStr::new(r#"{"extra": {"foo": ["a", "b"], "o": 1}}"#),
+            BStr::new("extra.foo.0"),
+            None,
+            BStr::new(
+                r#"{"extra": {
+        "foo": ["b"],
+        "o": 1
+    }}
+"#,
+            ),
+        ),
+        (
+            BStr::new("remove last remaining list item"),
+            BStr::new(r#"{"extra": {"foo": ["a"], "o": 1}}"#),
+            BStr::new("extra.foo.0"),
+            None,
+            BStr::new(
+                r#"{"extra": {
+        "foo": [],
+        "o": 1
+    }}
+"#,
+            ),
+        ),
+        (
+            BStr::new("remove numeric sub-key of a string is a no-op"),
+            BStr::new(r#"{"extra": {"foo": "abc", "o": 1}}"#),
+            BStr::new("extra.foo.0"),
+            None,
+            BStr::new(
+                r#"{"extra": {"foo": "abc", "o": 1}}
+"#,
+            ),
+        ),
+        (
+            BStr::new("remove numeric sub-key of an only child string is a no-op"),
+            BStr::new(r#"{"extra": {"foo": "abc"}}"#),
+            BStr::new("extra.foo.0"),
+            None,
+            BStr::new(
+                r#"{"extra": {"foo": "abc"}}
+"#,
+            ),
+        ),
+    ];
+    for (name, input, property, value, expected) in cases {
+        let mut manipulator = JsonManipulator::new(input).unwrap();
+        match value {
+            None => assert!(manipulator.remove_property(property).unwrap(), "{name:?}"),
+            Some(value) => assert!(
+                manipulator.add_property(property, s(value)).unwrap(),
+                "{name:?}"
+            ),
+        }
+        assert_eq!(expected, manipulator.get_contents(), "{name:?}");
+    }
+}
+
+#[test]
 fn test_add_main_key() {
     let mut manipulator = JsonManipulator::new(
         r#"{
@@ -4994,6 +5257,91 @@ fn test_remove_main_key_removes_key_where_value_is_null() {
     assert_eq!(
         JsonFile::parse_json(Some(&expected), None).unwrap(),
         JsonFile::parse_json(Some(&manipulator.get_contents()), None).unwrap()
+    );
+}
+
+#[test]
+fn test_remove_sub_node_removes_key_where_value_is_null() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "extra": {
+        "foo": null,
+        "bar": {
+            "baz": null,
+            "qux": 1
+        }
+    },
+    "config": {
+        "cache-dir": null,
+        "sort-packages": true
+    },
+    "require": {
+        "foo/bar": null
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(manipulator.remove_property("extra.foo").unwrap());
+    assert!(manipulator.remove_property("extra.bar.baz").unwrap());
+    assert!(manipulator.remove_config_setting("cache-dir").unwrap());
+    assert!(manipulator.remove_link("require", "foo/bar").unwrap());
+    assert_eq!(
+        r#"{
+    "extra": {
+        "bar": {
+            "qux": 1
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_update_key_where_value_is_null() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "name": "foo/bar",
+    "homepage": null,
+    "extra": null,
+    "require": null
+}"#,
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .add_main_key("homepage", PhpMixed::string("https://example.org"))
+            .unwrap()
+    );
+    assert!(
+        manipulator
+            .add_property("extra.foo", PhpMixed::string("bar"))
+            .unwrap()
+    );
+    assert!(
+        manipulator
+            .add_link("require", "foo/baz", "^1", false)
+            .unwrap()
+    );
+    assert_eq!(
+        r#"{
+    "name": "foo/bar",
+    "homepage": "https://example.org",
+    "extra": {
+        "foo": "bar"
+    },
+    "require": {
+        "foo/baz": "^1"
+    }
+}
+"#,
+        manipulator.get_contents()
     );
 }
 

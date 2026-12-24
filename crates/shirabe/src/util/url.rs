@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Url.php sha1:41ede36bbb32517efe999ed68613fcc70c352c46
+//! ref: composer/src/Composer/Util/Url.php sha1:8461c8c036acb5aeb84d5d01cb336eee595613f9
 
 use crate::config::Config;
 use crate::util::GitHub;
@@ -6,7 +6,7 @@ use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
     InvalidArgumentException, PhpMixed, ToPhpString as _, TypeError, bformat, get_debug_type,
     in_array_strict, parse_url, php_regex, php_str, preg_is_match, preg_match, preg_replace,
-    preg_replace_callback, strlen, strtolower, substr,
+    preg_replace_callback, strlen, strpos, strtolower, substr,
 };
 
 pub struct Url;
@@ -216,6 +216,10 @@ impl Url {
         // GitHub repository rename result in redirect locations containing the access_token as GET parameter
         // e.g. https://api.github.com/repositories/9999999999?access_token=github_token
         let url = preg_replace(php_regex!(r"{([&?]access_token=)[^&]+}"), "$1***", url);
+
+        if strpos(&url, "@").is_none() {
+            return url;
+        }
 
         // matches every scheme://user:pass@ in the string as URLs are usually embedded in a longer
         // message, plus a scheme-less one at the very start for URLs passed in on their own

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/AuthHelper.php sha1:038a376e626e84ba365b5b7216ddf618f77d0a2d
+//! ref: composer/src/Composer/Util/AuthHelper.php sha1:71e9318a8b17204ba28ff4cbc7737113457d9db3
 
 use crate::config::Config;
 use crate::downloader::TransportException;
@@ -9,8 +9,8 @@ use indexmap::{IndexMap, IndexSet};
 use shirabe_php_shim::{
     E_USER_DEPRECATED, PhpMixed, RuntimeException, ToPhpString, TypeError, array_merge,
     base64_encode, bformat, bwrite, explode, get_debug_type, in_array_loose, in_array_strict,
-    is_array, is_string, json_decode_assoc, parse_url, php_regex, preg_is_match, str_replace,
-    strpos, strtolower, substr, trigger_error, trim,
+    is_array, is_string, json_decode_assoc, parse_url, php_regex, preg_is_match, preg_split,
+    str_replace, strpos, strtolower, substr, trigger_error, trim,
 };
 use shirabe_symfony_console::input::InputValue;
 
@@ -696,6 +696,62 @@ impl AuthHelper {
             }
         }
         None
+    }
+
+    /// Drops credential headers from request options when a redirect leaves the origin (scheme, host and port)
+    /// of the previous request. Auth configured per origin is re-added for the new URL by addAuthenticationOptions.
+    pub fn strip_credential_headers_on_redirect(
+        mut options: StreamContextOptions,
+        from_url: &BStr,
+        to_url: &BStr,
+    ) -> StreamContextOptions {
+        let Some(headers) = options.http().and_then(HttpOptions::header) else {
+            return options;
+        };
+        if Self::get_redirect_origin(from_url) == Self::get_redirect_origin(to_url) {
+            return options;
+        }
+
+        let headers: Vec<PhpMixed> = match headers {
+            PhpMixed::String(headers) => preg_split(php_regex!(r"{\r?\n}"), headers)
+                .into_iter()
+                .map(PhpMixed::String)
+                .collect(),
+            PhpMixed::List(headers) => headers.clone(),
+            PhpMixed::Array(headers) | PhpMixed::Object(headers) => {
+                headers.values().cloned().collect()
+            }
+            header => vec![header.clone()],
+        };
+        let headers = headers
+            .into_iter()
+            .filter(|header| {
+                header.as_string().is_none_or(|header| {
+                    !preg_is_match(php_regex!(r"{^\s*(?:authorization|cookie)\s*:}i"), header)
+                })
+            })
+            .collect();
+        options.http_mut().set_header(PhpMixed::List(headers));
+
+        options
+    }
+
+    fn get_redirect_origin(url: &BStr) -> BString {
+        let Some(parsed) = parse_url(url) else {
+            return "://:".into();
+        };
+        let scheme = strtolower(parsed.scheme.unwrap_or_default());
+        let port = parsed.port.or(match scheme.as_slice() {
+            b"https" => Some(443),
+            b"http" => Some(80),
+            _ => None,
+        });
+
+        bformat!(
+            "{scheme}://{}:{}",
+            strtolower(parsed.host.unwrap_or_default()),
+            port.map(|port| port.to_php_string()).unwrap_or_default()
+        )
     }
 
     pub fn is_public_bit_bucket_download(&self, url_to_bit_bucket_file: &BStr) -> bool {

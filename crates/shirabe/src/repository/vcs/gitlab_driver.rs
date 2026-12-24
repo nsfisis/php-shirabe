@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/GitLabDriver.php sha1:2167b4e1882d9b8fe42e3adfc56af9ac84641e5c
+//! ref: composer/src/Composer/Repository/Vcs/GitLabDriver.php sha1:ed1aeb7b1fb2350198432fd1cc964248ccd87f57
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -642,7 +642,25 @@ impl GitLabDriver {
         Ok(())
     }
 
-    fn attempt_clone_fallback(&mut self) -> anyhow::Result<bool> {
+    fn attempt_clone_fallback(
+        &mut self,
+        e: Option<std::sync::Arc<anyhow::Error>>,
+    ) -> anyhow::Result<bool> {
+        if self
+            .inner
+            .repo_config
+            .get(B("allow-git-fallback"))
+            .and_then(|v| v.as_bool())
+            == Some(false)
+        {
+            return Err(RuntimeException::with_code_and_previous(
+                BString::from("Fallback to git driver disabled"),
+                0,
+                e,
+            )
+            .into());
+        }
+
         let url = if !self.is_private {
             self.generate_public_url()
         } else {
@@ -761,7 +779,7 @@ impl GitLabDriver {
                         if !more_than_guest_access {
                             this.inner.io.write_error("<warning>GitLab token with Guest or Planner only access detected</warning>");
 
-                            this.attempt_clone_fallback()?;
+                            this.attempt_clone_fallback(None)?;
 
                             return Ok(Ok(Response::new(
                                 "dummy".into(),
@@ -835,7 +853,7 @@ impl GitLabDriver {
                 }
 
                 if !self.inner.io.is_interactive() {
-                    self.attempt_clone_fallback()?;
+                    self.attempt_clone_fallback(Some(std::sync::Arc::new((*e).into())))?;
 
                     return Ok(Ok(Response::new(
                         "dummy".into(),
@@ -869,7 +887,7 @@ impl GitLabDriver {
                 }
 
                 if !self.inner.io.is_interactive() && fetching_repo_data {
-                    self.attempt_clone_fallback()?;
+                    self.attempt_clone_fallback(Some(std::sync::Arc::new((*e).into())))?;
 
                     return Ok(Ok(Response::new(
                         "dummy".into(),

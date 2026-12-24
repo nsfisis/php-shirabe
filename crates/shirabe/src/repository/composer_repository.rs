@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:545fc3039caf770f4884372da72a972b7bd4d4f3
+//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:cb66848f8233542231b50348300dacae32c8ee62
 
 use crate::advisory::{AnySecurityAdvisory, PartialSecurityAdvisory};
 use crate::cache::Cache;
@@ -133,6 +133,9 @@ pub struct ComposerRepository {
     /// list of package names which returned a 404 and should not be re-fetched in case loadPackage is called several times
     /// useful for v2 metadata repositories with lazy providers
     packages_not_found_cache: PhpProp<std::rc::Rc<IndexMap<BString, bool>>>,
+    /// security-advisories API results by package name, None if the API returned nothing for the name
+    security_advisory_api_results:
+        PhpProp<std::rc::Rc<IndexMap<BString, Option<Vec<std::rc::Rc<AnySecurityAdvisory>>>>>>,
     version_parser: VersionParser,
     filter_api_client: PhpProp<Option<std::rc::Rc<FilterListApiClient>>>,
     filter_entry_builder: PhpProp<Option<std::rc::Rc<FilterListEntryBuilder>>>,
@@ -411,6 +414,7 @@ impl ComposerRepository {
             user_filter_config,
             fresh_metadata_urls: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
             packages_not_found_cache: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
+            security_advisory_api_results: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
             version_parser,
             filter_api_client: PhpProp::new(None),
             filter_entry_builder: PhpProp::new(None),
@@ -1131,103 +1135,135 @@ impl ComposerRepository {
             }
         }
 
-        if let Some(api_url) = api_url
-            && !package_constraint_map.is_empty()
-        {
-            let mut options = self.options.clone();
-            let http = options.http_mut();
-            http.set_method("POST");
-            http.cast_header_to_array();
-            http.push_header(PhpMixed::string(
-                "Content-type: application/x-www-form-urlencoded",
-            ))?;
-            http.set_timeout(10);
-
-            let names: Vec<&BString> = package_constraint_map.keys().collect();
-            let responses: Vec<anyhow::Result<Response>> = sync_executor::block_on(async {
-                let requests: futures::stream::FuturesOrdered<_> = names
-                    .chunks(Self::ADVISORY_API_BATCH_SIZE)
-                    .map(|batch| {
-                        let query: IndexMap<BString, PhpMixed> = IndexMap::from([(
-                            "packages".into(),
-                            PhpMixed::List(
-                                batch
-                                    .iter()
-                                    .map(|name| PhpMixed::string((*name).clone()))
-                                    .collect(),
-                            ),
-                        )]);
-                        let mut batch_options = options.clone();
-                        batch_options
-                            .http_mut()
-                            .set_content(http_build_query_mixed(&query, "", "&"));
-
-                        self.http_downloader.add(&api_url, batch_options)
-                    })
-                    .collect();
-                requests.collect().await
-            });
-            let responses: Vec<PhpMixed> = responses
+        if let Some(api_url) = api_url {
+            // lowercase names so the results cache does not depend on the caller's casing
+            let constraints_by_name: IndexMap<BString, AnyConstraint> = package_constraint_map
                 .into_iter()
-                .map(|response| response?.decode_json())
-                .collect::<anyhow::Result<_>>()?;
+                .map(|(name, constraint)| (strtolower(name), constraint))
+                .collect();
 
-            let mut repo_warnings_shown = false;
-            let mut warned_about_unrequested_names = false;
-            for decoded in responses {
-                if !repo_warnings_shown {
-                    ResponseWarnings::output(
-                        self.io.clone(),
-                        self.url.cloned(),
-                        decoded.as_array(),
-                    )?;
-                    repo_warnings_shown = true;
-                }
+            let api_results = self.security_advisory_api_results.cloned();
+            let names: Vec<&BString> = constraints_by_name
+                .keys()
+                .filter(|name| !api_results.contains_key(*name))
+                .collect();
+            if !names.is_empty() {
+                let mut options = self.options.clone();
+                let http = options.http_mut();
+                http.set_method("POST");
+                http.cast_header_to_array();
+                http.push_header(PhpMixed::string(
+                    "Content-type: application/x-www-form-urlencoded",
+                ))?;
+                http.set_timeout(10);
 
-                let advisories_response = decoded
-                    .as_array()
-                    .and_then(|a| a.get(B("advisories")))
-                    .and_then(|v| v.as_array())
-                    .cloned()
-                    .unwrap_or_default();
-                for (name, list_box) in advisories_response.iter() {
-                    if !package_constraint_map.contains_key(name) {
-                        if !warned_about_unrequested_names {
-                            let requested_list = if names.len() > 20 {
-                                bformat!(
-                                    "{} and {} more",
-                                    implode(", ", &names[..20]),
-                                    names.len() - 20
-                                )
-                            } else {
-                                implode(", ", &names)
-                            };
-                            self.io.write_error(bformat!("<warning>{} returned names which were not requested in response to the security-advisories API. {name} was not requested but is present in the response. Requested names were: {requested_list}</warning>", self.get_repo_name()));
-                            warned_about_unrequested_names = true;
-                        }
-                        continue;
+                let responses: Vec<anyhow::Result<Response>> = sync_executor::block_on(async {
+                    let requests: futures::stream::FuturesOrdered<_> = names
+                        .chunks(Self::ADVISORY_API_BATCH_SIZE)
+                        .map(|batch| {
+                            let query: IndexMap<BString, PhpMixed> = IndexMap::from([(
+                                "packages".into(),
+                                PhpMixed::List(
+                                    batch
+                                        .iter()
+                                        .map(|name| PhpMixed::string((*name).clone()))
+                                        .collect(),
+                                ),
+                            )]);
+                            let mut batch_options = options.clone();
+                            batch_options
+                                .http_mut()
+                                .set_content(http_build_query_mixed(&query, "", "&"));
+
+                            self.http_downloader.add(&api_url, batch_options)
+                        })
+                        .collect();
+                    requests.collect().await
+                });
+                let responses: Vec<PhpMixed> = responses
+                    .into_iter()
+                    .map(|response| response?.decode_json())
+                    .collect::<anyhow::Result<_>>()?;
+
+                let mut repo_warnings_shown = false;
+                let mut warned_about_unrequested_names = false;
+                for decoded in responses {
+                    if !repo_warnings_shown {
+                        ResponseWarnings::output(
+                            self.io.clone(),
+                            self.url.cloned(),
+                            decoded.as_array(),
+                        )?;
+                        repo_warnings_shown = true;
                     }
-                    let list = match list_box.as_list() {
-                        Some(l) => l.clone(),
-                        None => continue,
-                    };
-                    if !list.is_empty() {
-                        let mut entries: Vec<std::rc::Rc<AnySecurityAdvisory>> = Vec::new();
-                        for data_mixed in list.iter() {
-                            if let Some(data) = data_mixed.as_array() {
-                                let data_map: IndexMap<BString, PhpMixed> =
-                                    data.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-                                if let Some(adv) =
-                                    create(&data_map, name.as_bstr(), &package_constraint_map)?
-                                {
-                                    entries.push(adv);
-                                }
+
+                    let advisories_response = decoded
+                        .as_array()
+                        .and_then(|a| a.get(B("advisories")))
+                        .and_then(|v| v.as_array())
+                        .cloned()
+                        .unwrap_or_default();
+                    for (name, list) in advisories_response.iter() {
+                        let name = strtolower(name);
+                        if !names.contains(&&name) {
+                            // names the caller asked for but which were served from the cache are not unexpected
+                            if !warned_about_unrequested_names
+                                && !constraints_by_name.contains_key(&name)
+                            {
+                                let requested_list = if names.len() > 20 {
+                                    bformat!(
+                                        "{} and {} more",
+                                        implode(", ", &names[..20]),
+                                        names.len() - 20
+                                    )
+                                } else {
+                                    implode(", ", &names)
+                                };
+                                self.io.write_error(bformat!("<warning>{} returned names which were not requested in response to the security-advisories API. {name} was not requested but is present in the response. Requested names were: {requested_list}</warning>", self.get_repo_name()));
+                                warned_about_unrequested_names = true;
                             }
+                            continue;
                         }
-                        advisories.insert(name.clone(), entries);
+                        let Some(list) = list.as_list() else {
+                            continue;
+                        };
+                        let mut entries: Vec<std::rc::Rc<AnySecurityAdvisory>> = Vec::new();
+                        for data in list.iter().filter_map(|data| data.as_array()) {
+                            entries.push(std::rc::Rc::new(PartialSecurityAdvisory::create(
+                                name.as_bstr(),
+                                data,
+                                &parser,
+                            )?));
+                        }
+                        self.security_advisory_api_results.update(|results| {
+                            std::rc::Rc::make_mut(results).insert(name, Some(entries));
+                        });
                     }
-                    names_found.insert(name.clone(), true);
                 }
+
+                self.security_advisory_api_results.update(|results| {
+                    let results = std::rc::Rc::make_mut(results);
+                    for name in names {
+                        results.entry(name.clone()).or_insert(None);
+                    }
+                });
+            }
+
+            let api_results = self.security_advisory_api_results.cloned();
+            for (name, constraint) in &constraints_by_name {
+                let Some(Some(list)) = api_results.get(name) else {
+                    continue;
+                };
+                if !list.is_empty() {
+                    advisories.insert(
+                        name.clone(),
+                        list.iter()
+                            .filter(|advisory| advisory.affected_versions().matches(constraint))
+                            .cloned()
+                            .collect(),
+                    );
+                }
+                names_found.insert(name.clone(), true);
             }
         }
 
@@ -1689,18 +1725,20 @@ impl ComposerRepository {
         self.configure_package_transport_options(package);
     }
 
-    /// Returns true if one of the package's dist URLs belongs to this repository
+    /// Returns true if the package's dist URL belongs to this repository
     pub fn is_own_dist_url(&self, package: &PackageInterfaceHandle) -> bool {
-        // require a boundary after the base URL so e.g. https://example.org.example.net does not match https://example.org
+        let Some(url) = package.get_dist_url() else {
+            return false;
+        };
+
+        // only match on the canonical dist URL, never on mirrors, which may come from untrusted
+        // lock/installed data; require a boundary after the base URL so e.g.
+        // https://example.org.example.net does not match https://example.org
         let pattern = bformat!(
             "{{^{}(?:[/?#]|$)}}",
             preg_quote(self.base_url.cloned(), None)
         );
-
-        package
-            .get_dist_urls()
-            .iter()
-            .any(|url| preg_is_match(&pattern, url))
+        preg_is_match(&pattern, url)
     }
 
     /// Whether the cooldown policy must refuse versions from this repository that carry no published-time

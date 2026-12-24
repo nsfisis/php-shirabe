@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/Vcs/GitBitbucketDriverTest.php sha1:fe01cbe1eabc401a9b54d97714cd9815e0c2289f
+//! ref: composer/tests/Composer/Test/Repository/Vcs/GitBitbucketDriverTest.php sha1:4b5657f9e310c156f9edd485214433f7371045ea
 
 use crate::http_downloader_mock::{HttpDownloaderMockGuard, expect_full, get_http_downloader_mock};
 use crate::io_stub::IOStub;
@@ -6,6 +6,7 @@ use crate::test_case::get_unique_tmp_directory;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::Config;
+use shirabe::downloader::TransportException;
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::repository::vcs::GitBitbucketDriver;
 use shirabe::util::{Filesystem, HttpDownloader, HttpDownloaderMockHandler, ProcessExecutor};
@@ -395,5 +396,53 @@ fn test_supports() {
             false
         )
         .unwrap()
+    );
+}
+
+#[test]
+fn test_git_fallback_can_be_disabled() {
+    let SetUp { home, config } = set_up();
+    let _tear_down = TearDown::new(home.path().to_path_buf());
+
+    let config = std::rc::Rc::new(config);
+    let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(IOStub::new());
+
+    let (http_downloader, _http_guard): (_, HttpDownloaderMockGuard) = get_http_downloader_mock(
+        vec![expect_full(
+            "https://api.bitbucket.org/2.0/repositories/user/repo?fields=-project%2C-owner",
+            None,
+            404,
+            BString::default(),
+            vec![BString::default()],
+        )],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
+    let mut driver = GitBitbucketDriver::new(
+        IndexMap::from([
+            (
+                BString::from("url"),
+                PhpMixed::string("https://bitbucket.org/user/repo.git"),
+            ),
+            (BString::from("allow-git-fallback"), PhpMixed::Bool(false)),
+        ]),
+        io,
+        config,
+        http_downloader,
+        process,
+    );
+    driver.initialize().unwrap();
+
+    let err = driver.get_root_identifier().unwrap_err();
+    let e = err
+        .catch::<RuntimeException>()
+        .expect("Expected the disabled git fallback to throw");
+    assert_eq!("Fallback to git driver disabled", e.get_message());
+    let previous = e.get_previous().unwrap();
+    assert_eq!(
+        404,
+        previous.catch::<TransportException>().unwrap().get_code()
     );
 }

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:d727ac642636a7c9be6ad22aece34de7fa7b3f4d
+//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:827b0caa5fbb5bfa93e8d8709f51eb763be0ca27
 //!
 //! The downloader `HttpDownloader` hands http(s) requests to, in the place of Composer's
 //! `CurlDownloader`. It performs the requests in-process over reqwest instead of libcurl, so it
@@ -28,15 +28,15 @@ use crate::util::{
     AuthHelper, HttpOptions, Platform, PromptAuthResult, SslOptions, StoreAuth,
     StreamContextFactory, StreamContextOptions, Url,
 };
-use bstr::{B, BStr, BString, ByteSlice as _};
+use bstr::{B, BStr, BString, ByteSlice as _, ByteVec as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    CURLOPT_PROXY, CURLOPT_PROXYUSERPWD, PHP_EOL, PhpMixed, RuntimeException, ToPhpString,
-    TypeError, base64_encode, bformat, boolval, date_create_from_http_date, display_to_bytes,
-    get_debug_type, in_array_loose, in_array_strict, intval, json_decode_assoc, microtime,
-    parse_url, path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_quote, preg_replace,
-    rawurldecode, rename, stripos, strlen, strpos, strtolower, substr, time, trim, unlink,
-    utf8_text,
+    CURLOPT_PROXY, CURLOPT_PROXYUSERPWD, InvalidArgumentException, PHP_EOL, PhpMixed,
+    RuntimeException, ToPhpString, TypeError, base64_encode, bformat, boolval, ctype_digit,
+    date_create_from_http_date, display_to_bytes, get_debug_type, in_array_loose, in_array_strict,
+    intval, json_decode_assoc, microtime, parse_url, path_from_bytes, path_to_bytes, php_regex,
+    preg_is_match, preg_quote, preg_replace, rawurldecode, rename, stripos, strlen, strpos,
+    strtolower, substr, time, trim, unlink, utf8_text,
 };
 
 #[derive(Debug)]
@@ -46,6 +46,10 @@ pub struct NativeHttpDownloader {
     auth_helper: std::cell::RefCell<AuthHelper>,
     max_redirects: i64,
     max_retries: i64,
+    /// Seconds a transfer may go without receiving anything before it is given up on and retried, so a server
+    /// which accepted the connection but stopped answering does not hold the request for the whole CURLOPT_TIMEOUT
+    /// (0 disables it)
+    stall_timeout: u64,
     /// Retries which are waiting for their delay to elapse, see `restart_job_with_delay()`.
     delayed_jobs: std::cell::RefCell<IndexMap<u64, DelayedJob>>,
     next_delayed_job_id: std::cell::Cell<u64>,
@@ -347,12 +351,19 @@ impl NativeHttpDownloader {
 
         let auth_helper = std::cell::RefCell::new(AuthHelper::new(io.clone(), config.clone()));
 
+        let stall_timeout = Platform::get_env("COMPOSER_HTTP_STALL_TIMEOUT")
+            .filter(|stall_timeout| ctype_digit(stall_timeout))
+            .map_or(30, |stall_timeout| {
+                intval(&PhpMixed::string(stall_timeout)).max(0) as u64
+            });
+
         Self {
             io,
             config,
             auth_helper,
             max_redirects: 20,
             max_retries: 3,
+            stall_timeout,
             delayed_jobs: std::cell::RefCell::new(IndexMap::new()),
             next_delayed_job_id: std::cell::Cell::new(0),
             retry_after_origins: std::cell::RefCell::new(IndexMap::new()),
@@ -424,6 +435,17 @@ impl NativeHttpDownloader {
             attributes.insert("ipResolve".into(), PhpMixed::Int(6));
         }
 
+        for callable_option in ["prevent_url_access_callable", "prevent_ip_access_callable"] {
+            // A closure is no PhpMixed, so a set option is never one.
+            if options.isset(callable_option) {
+                return Err(InvalidArgumentException::new(bformat!(
+                    "The \"{callable_option}\" transport option must be a Closure, got {}.",
+                    get_debug_type(&options.get(callable_option).unwrap_or_default())
+                ))
+                .into());
+            }
+        }
+
         // check URL can be accessed (i.e. is not insecure), but allow insecure Packagist calls to
         // $hashed providers as file integrity is verified with sha256
         if !preg_is_match(php_regex!(r"{^http://(repo\.)?packagist\.org/p/}"), url)
@@ -439,9 +461,10 @@ impl NativeHttpDownloader {
         // not the chain it presents, so the chain is not checked.
 
         // TODO(type-model): PHP throws `Access to "<url>" is blocked.` when the
-        // `prevent_url_access_callable` option returns true for the URL, and rejects the job with
-        // `IP "<ip>" is blocked for "<url>".` when `prevent_ip_access_callable` returns true for the
-        // primary IP. StreamContextOptions holds no callables, so neither option is honored.
+        // `prevent_url_access_callable` closure returns true for the URL, and rejects the job with
+        // `IP "<ip>" is blocked for "<url>".` when the `prevent_ip_access_callable` closure returns
+        // true for the primary IP, before the request is sent where curl allows it.
+        // StreamContextOptions holds no closures, so neither option can be honored.
 
         // PHP added the auth options and ran StreamContextFactory::initOptions here, and would fail
         // up-front if the body temp file could not be opened. reqwest opens no file until
@@ -541,6 +564,12 @@ impl NativeHttpDownloader {
                         )
                         .await;
                     }
+                    // a retry of the same URL keeps its origin and thus every header
+                    options = AuthHelper::strip_credential_headers_on_redirect(
+                        options,
+                        current_url.as_bstr(),
+                        new_url.as_bstr(),
+                    );
                     current_url = new_url;
                     current_origin = Url::get_origin(&self.config, &current_url)?;
                     continue;
@@ -585,9 +614,13 @@ impl NativeHttpDownloader {
                     }
                     self.io.write_error_with_verbosity(
                         bformat!(
-                            "Retrying ({}) {} due to connection error",
+                            "Retrying ({}) {} due to {}",
                             retries + 1,
-                            Url::sanitize(url)
+                            Url::sanitize(url),
+                            match transport_err.errno {
+                                Some(errno) => bformat!("curl error {errno}"),
+                                None => "connection error".into(),
+                            }
                         ),
                         DEBUG,
                     );
@@ -613,12 +646,19 @@ impl NativeHttpDownloader {
                         MaxFileSizeExceededException::new(transport_err.message).into(),
                     ));
                 }
+                let mut message = transport_err.message;
+                if transport_err.is_stalled {
+                    message.push_str(" (if the server is merely slow to respond, set COMPOSER_HTTP_STALL_TIMEOUT to a higher number of seconds, or 0 to disable this check)");
+                }
                 return Ok(Decision::Failed(
                     TransportException::new(
                         bformat!(
-                            "curl error while downloading {}: {}",
-                            Url::sanitize(url),
-                            transport_err.message
+                            "curl error{} while downloading {}: {message}",
+                            transport_err
+                                .errno
+                                .map(|errno| bformat!(" {errno}"))
+                                .unwrap_or_default(),
+                            Url::sanitize(url)
                         ),
                         0,
                     )
@@ -810,25 +850,25 @@ impl NativeHttpDownloader {
         } else {
             runtime_client(connection)
         }
-        .map_err(|message| TransportError {
-            message,
-            retryable: false,
-            is_connect: false,
-            is_max_file_size: false,
-        })?;
+        .map_err(TransportError::new)?;
 
         let reqwest_method = reqwest::Method::from_bytes(method).unwrap_or(reqwest::Method::GET);
 
         // TODO(http): reqwest parses the URL as text, so a URL that is not valid UTF-8 fails here
         // as a transport error, where curl would send its bytes.
         let Some(url) = utf8_text(url) else {
-            return Err(TransportError {
-                message: display_to_bytes(format_args!("URL is not valid UTF-8: {:?}", url)),
-                retryable: false,
-                is_connect: false,
-                is_max_file_size: false,
-            });
+            return Err(TransportError::new(display_to_bytes(format_args!(
+                "URL is not valid UTF-8: {:?}",
+                url
+            ))));
         };
+        // reqwest would percent-encode these
+        if url.bytes().any(|byte| byte <= b' ' || byte == 0x7f) {
+            return Err(TransportError {
+                errno: Some(3),
+                ..TransportError::new("URL rejected: Malformed input to a URL function")
+            });
+        }
         let mut builder = client.request(reqwest_method, url);
         for header in headers {
             if let Some((name, value)) = header.split_once_str(":") {
@@ -847,12 +887,14 @@ impl NativeHttpDownloader {
             builder = builder.body(body);
         }
 
-        let resp = builder.send().await.map_err(|e| TransportError {
-            message: display_to_bytes(&e),
-            retryable: e.is_timeout() || e.is_connect() || e.is_request(),
-            is_connect: e.is_connect(),
-            is_max_file_size: false,
-        })?;
+        let resp = self
+            .unless_stalled(builder.send())
+            .await?
+            .map_err(|e| TransportError {
+                retryable: e.is_timeout() || e.is_connect() || e.is_request(),
+                is_connect: e.is_connect(),
+                ..TransportError::new(display_to_bytes(&e))
+            })?;
 
         let status = resp.status().as_u16() as i64;
         let status_line = bformat!(
@@ -875,14 +917,9 @@ impl NativeHttpDownloader {
             headers_out.push(bformat!("{}: {}", k.as_str(), v.as_bytes()));
         }
 
-        let body = Self::read_body_with_limit(resp, url.into(), max_file_size, filename)
-            .await
-            .map_err(|(message, is_max_file_size)| TransportError {
-                message,
-                retryable: false,
-                is_connect: false,
-                is_max_file_size,
-            })?;
+        let body = self
+            .read_body_with_limit(resp, url.into(), max_file_size, filename)
+            .await?;
 
         Ok(RawResponse {
             status,
@@ -891,15 +928,65 @@ impl NativeHttpDownloader {
         })
     }
 
+    /// Waits for the next part of a transfer, giving up after `stall_timeout` seconds without one,
+    /// as CURLOPT_LOW_SPEED_LIMIT and CURLOPT_LOW_SPEED_TIME do.
+    async fn unless_stalled<F: std::future::Future>(
+        &self,
+        part: F,
+    ) -> Result<F::Output, TransportError> {
+        if self.stall_timeout == 0 {
+            return Ok(part.await);
+        }
+
+        let mut part = std::pin::pin!(part);
+        // Counted second by second: while the event loop itself is blocked, for example by a
+        // prompt, the time that passes says nothing about the server.
+        for _ in 0..self.stall_timeout {
+            if let Ok(output) =
+                tokio::time::timeout(std::time::Duration::from_secs(1), part.as_mut()).await
+            {
+                return Ok(output);
+            }
+        }
+
+        Err(TransportError {
+            errno: Some(28),
+            retryable: true,
+            is_stalled: true,
+            ..TransportError::new(bformat!(
+                "Operation too slow. Less than 1 bytes/sec transferred the last {} seconds",
+                self.stall_timeout
+            ))
+        })
+    }
+
     /// Reads the body, enforcing max_file_size, writing to the `~` temp file when in file mode.
-    /// The `bool` in the error is `true` when the failure is a max_file_size violation.
     async fn read_body_with_limit(
+        &self,
         mut resp: reqwest::Response,
         url: &BStr,
         max_file_size: Option<u64>,
         filename: Option<&std::path::Path>,
-    ) -> Result<Body, (BString, bool)> {
+    ) -> Result<Body, TransportError> {
         use tokio::io::AsyncWriteExt as _;
+
+        let io_error = |e: std::io::Error| TransportError::new(display_to_bytes(&e));
+        let max_file_size_exceeded = |message: BString| TransportError {
+            is_max_file_size: true,
+            ..TransportError::new(message)
+        };
+
+        // TODO(http): reqwest drops the length of a response it decodes, so such a body is only
+        // rejected once it has grown over the limit.
+        if let Some(max) = max_file_size
+            && let Some(content_length) = resp.content_length()
+            && content_length > max
+        {
+            return Err(max_file_size_exceeded(bformat!(
+                "Maximum allowed download size reached. Content-length header indicates {content_length} bytes. Allowed {max} bytes for {}",
+                Url::sanitize(url)
+            )));
+        }
 
         let mut written: u64 = 0;
         enum Sink {
@@ -910,34 +997,28 @@ impl NativeHttpDownloader {
             Some(f) => Sink::File(
                 tokio::fs::File::create(Self::temp_file(f))
                     .await
-                    .map_err(|e| (display_to_bytes(&e), false))?,
+                    .map_err(io_error)?,
             ),
             None => Sink::Memory(Vec::new()),
         };
 
         loop {
-            let chunk = match resp.chunk().await {
+            let chunk = match self.unless_stalled(resp.chunk()).await? {
                 Ok(Some(chunk)) => chunk,
                 Ok(None) => break,
-                Err(e) => return Err((display_to_bytes(&e), false)),
+                Err(e) => return Err(TransportError::new(display_to_bytes(&e))),
             };
             written += chunk.len() as u64;
             if let Some(max) = max_file_size
                 && written > max
             {
-                return Err((
-                    bformat!(
-                        "Maximum allowed download size reached. Downloaded {written} of allowed {max} bytes for {}",
-                        Url::sanitize(url)
-                    ),
-                    true,
-                ));
+                return Err(max_file_size_exceeded(bformat!(
+                    "Maximum allowed download size reached. Downloaded {written} of allowed {max} bytes for {}",
+                    Url::sanitize(url)
+                )));
             }
             match &mut sink {
-                Sink::File(f) => f
-                    .write_all(&chunk)
-                    .await
-                    .map_err(|e| (display_to_bytes(&e), false))?,
+                Sink::File(f) => f.write_all(&chunk).await.map_err(io_error)?,
                 Sink::Memory(buf) => buf.extend_from_slice(&chunk),
             }
         }
@@ -947,7 +1028,7 @@ impl NativeHttpDownloader {
                 // tokio's File returns from write_all once the blocking write is queued, so the
                 // tail of the body can still be in flight after the loop above. flush waits for it
                 // and reports its error; without it the caller renames and copies a short file.
-                f.flush().await.map_err(|e| (display_to_bytes(&e), false))?;
+                f.flush().await.map_err(io_error)?;
                 Body::File
             }
             Sink::Memory(buf) => Body::Memory(buf),
@@ -1473,6 +1554,16 @@ impl NativeHttpDownloader {
         self.announce_retry_after_waits();
     }
 
+    /// For testing only: the private `stall_timeout`.
+    pub fn __get_stall_timeout(&self) -> u64 {
+        self.stall_timeout
+    }
+
+    /// For testing only: sets the private `stall_timeout`.
+    pub fn __set_stall_timeout(&mut self, stall_timeout: u64) {
+        self.stall_timeout = stall_timeout;
+    }
+
     /// For testing only: the origins of the retries waiting for their delay.
     pub fn __get_delayed_job_origins(&self) -> Vec<BString> {
         self.delayed_jobs
@@ -1610,10 +1701,27 @@ struct CurlRequestOptions {
 /// A transport-layer failure approximating the curl errno branches PHP inspected.
 struct TransportError {
     message: BString,
+    /// The curl errno, `None` for the failures of reqwest, which does not expose one.
+    errno: Option<i64>,
     retryable: bool,
     is_connect: bool,
+    /// The transfer was given up on after the stall timeout.
+    is_stalled: bool,
     /// The failure is a max_file_size violation (PHP MaxFileSizeExceededException), not a curl error.
     is_max_file_size: bool,
+}
+
+impl TransportError {
+    fn new(message: impl Into<BString>) -> Self {
+        Self {
+            message: message.into(),
+            errno: None,
+            retryable: false,
+            is_connect: false,
+            is_stalled: false,
+            is_max_file_size: false,
+        }
+    }
 }
 
 /// Raw send result before conversion to `NativeHttpResponse`.

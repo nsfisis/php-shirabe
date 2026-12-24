@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/RemoveCommandTest.php sha1:cf4952952d2a6fe6218df48d6bd8d55fa2da4790
+//! ref: composer/tests/Composer/Test/Command/RemoveCommandTest.php sha1:38475a6213b564f51e181f7dd77d835f4c7697a2
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester, get_package,

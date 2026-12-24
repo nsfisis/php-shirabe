@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:3c8efe859550e43562333ca55b32270f98c26c3c
+//! ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:3079b1e4056d061d1a8365b6b5e8537fc8c9f2c3
 
 use crate::installer::InstallationManagerInterface;
 use crate::json::JsonFile;
@@ -371,7 +371,19 @@ impl FilesystemRepository {
     }
 
     fn dump_to_php_code(&self, array: &IndexMap<BString, PhpMixed>, level: i64) -> BString {
-        let mut lines = BString::from("array(\n");
+        let mut lines = BString::default();
+        self.append_php_code(array, level, &mut lines);
+
+        lines
+    }
+
+    fn append_php_code(
+        &self,
+        array: &IndexMap<BString, PhpMixed>,
+        level: i64,
+        lines: &mut BString,
+    ) {
+        lines.extend_from_slice(b"array(\n");
         let level = level + 1;
 
         for (key, value) in array {
@@ -385,11 +397,7 @@ impl FilesystemRepository {
             if is_array(value) {
                 if let Some(inner_arr) = value.as_array() {
                     if !inner_arr.is_empty() {
-                        let inner_map: IndexMap<BString, PhpMixed> = inner_arr
-                            .iter()
-                            .map(|(k, v)| (k.clone(), v.clone()))
-                            .collect();
-                        lines.extend_from_slice(&self.dump_to_php_code(&inner_map, level));
+                        self.append_php_code(inner_arr, level, lines);
                     } else {
                         lines.extend_from_slice(b"array(),\n");
                     }
@@ -400,7 +408,7 @@ impl FilesystemRepository {
                             .enumerate()
                             .map(|(i, v)| (i.to_php_string(), v.clone()))
                             .collect();
-                        lines.extend_from_slice(&self.dump_to_php_code(&inner_map, level));
+                        self.append_php_code(&inner_map, level, lines);
                     } else {
                         lines.extend_from_slice(b"array(),\n");
                     }
@@ -438,8 +446,6 @@ impl FilesystemRepository {
         } else {
             b"),\n"
         });
-
-        lines
     }
 
     fn generate_installed_versions(

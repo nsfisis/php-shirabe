@@ -88,7 +88,7 @@ impl JsonFile {
     pub const LOCK_SCHEMA_PATH: &'static BStr =
         php_str(b"shirabe:///res/composer-lock-schema.json");
 
-    // ref: composer/res/composer-schema.json sha1:64d63812d3065ecd3f8361431b5857e2b2a9f736
+    // ref: composer/res/composer-schema.json sha1:15dbe2716a47efc83cc6dc0dd4388f0e0977bd5f
     pub const COMPOSER_SCHEMA_JSON: &'static [u8] =
         include_bytes!("../../../../composer/res/composer-schema.json");
     // ref: composer/res/composer-lock-schema.json sha1:ca08fe414ed26c0f1f489c7bb2639ced310fad3d

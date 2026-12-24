@@ -1,11 +1,11 @@
-//! ref: composer/vendor/composer/class-map-generator/src/PhpFileParser.php sha1:36d0bb5954ed629c4b54a8feee305828705f7594
+//! ref: composer/vendor/composer/class-map-generator/src/PhpFileParser.php sha1:4fcb50202df75f8cb41cc377b2a7bbeb7954ce41
 
 use crate::php_file_cleaner::PhpFileCleaner;
 use bstr::{BStr, BString, ByteSlice as _, ByteVec as _};
 use shirabe_php_shim::{
     PHP_EOL, RuntimeException, bformat, display_to_bytes, file_exists, file_get_contents, is_file,
     is_readable, ltrim_chars, path_from_bytes, php_strip_whitespace, preg_match_all,
-    str_replace_array, strrpos, strtolower, substr, trim,
+    str_replace_array, strpos, strrpos, strtolower, substr, trim,
 };
 
 pub struct PhpFileParser;
@@ -16,7 +16,15 @@ impl PhpFileParser {
         let fs_path = path_from_bytes(path);
 
         // Use @ here instead of Silencer to actively suppress 'unhelpful' output
-        let contents = match php_strip_whitespace(fs_path) {
+        // Avoid a tokenizer pass when the cleaner can process the original source.
+        // Preserve tokenizer handling of shell strings.
+        let raw_contents = file_get_contents(fs_path)
+            .ok()
+            .filter(|contents| !contents.is_empty() && strpos(contents, "`").is_none());
+        let is_raw = raw_contents.is_some();
+        let contents = match raw_contents
+            .map_or_else(|| php_strip_whitespace(fs_path), |raw| Ok(raw.into()))
+        {
             Ok(contents) if !contents.is_empty() => contents,
             stripped => {
                 let mut message: BString;
@@ -53,7 +61,7 @@ impl PhpFileParser {
             return Ok(vec![]);
         }
 
-        let mut p = PhpFileCleaner::new(contents, max_matches);
+        let mut p = PhpFileCleaner::new(contents, max_matches, is_raw)?;
         let contents = p.clean();
         drop(p);
 

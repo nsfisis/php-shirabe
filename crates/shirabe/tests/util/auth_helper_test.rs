@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:11a0f3d0bdc3f8b6d6492cb9638694e301dfc28e
+//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:9050068b56afe7deada5a940c0b8cb1adad15b8d
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_mock::{Expectation, IOMock, IOMockGuard, get_io_mock};
@@ -6,7 +6,7 @@ use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::ConfigSourceInterface;
 use shirabe::io::{IOInterface, io_interface};
-use shirabe::util::{AuthHelper, Bitbucket, StoreAuth};
+use shirabe::util::{AuthHelper, Bitbucket, StoreAuth, StreamContextOptions};
 use shirabe_php_shim::{
     Catch as _, PhpMixed, ToPhpString, base64_encode, bformat, error_message, json_encode, time,
 };
@@ -1288,4 +1288,58 @@ fn find_auth_origin_provider() -> Vec<(
             None,
         ),
     ]
+}
+
+#[test]
+fn test_strip_credential_headers_on_redirect() {
+    let options_with = |header: PhpMixed| {
+        let mut options = StreamContextOptions::new();
+        options.http_mut().set_header(header);
+        options
+    };
+    let strip = |options: &StreamContextOptions, to_url: &BStr| {
+        AuthHelper::strip_credential_headers_on_redirect(
+            options.clone(),
+            BStr::new("https://example.org/a"),
+            to_url,
+        )
+    };
+    let list = |headers: &[&BStr]| {
+        PhpMixed::List(
+            headers
+                .iter()
+                .map(|header| PhpMixed::string(*header))
+                .collect(),
+        )
+    };
+    let options = options_with(list(&[
+        BStr::new("Authorization: Bearer abc"),
+        BStr::new("Proxy-Authorization: Basic xyz"),
+        BStr::new("Cookie: a=b"),
+        BStr::new("Accept: */*"),
+    ]));
+
+    assert_eq!(
+        options.to_array(),
+        strip(&options, BStr::new("https://EXAMPLE.org:443/b")).to_array()
+    );
+    assert_eq!(
+        Some(&list(&[
+            BStr::new("Proxy-Authorization: Basic xyz"),
+            BStr::new("Accept: */*"),
+        ])),
+        strip(&options, BStr::new("https://example.net/b"))
+            .http()
+            .unwrap()
+            .header()
+    );
+
+    let string_headers = options_with(PhpMixed::string("Accept: */*\nAuthorization: Bearer abc"));
+    assert_eq!(
+        Some(&list(&[BStr::new("Accept: */*")])),
+        strip(&string_headers, BStr::new("http://example.org/b"))
+            .http()
+            .unwrap()
+            .header()
+    );
 }

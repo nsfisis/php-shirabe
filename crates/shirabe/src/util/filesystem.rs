@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Filesystem.php sha1:7ded0eda9d558e78b81eff2a021d722c8626a4c1
+//! ref: composer/src/Composer/Util/Filesystem.php sha1:a29e344d3702a749e26f20bc5cc5671c5502bc9d
 
 use crate::util::{Platform, ProcessExecutor};
 use bstr::{BString, ByteSlice as _, ByteVec as _};
@@ -13,8 +13,9 @@ use shirabe_php_shim::{
     is_writable, lstat, mkdir, os_str_from_bytes, path_from_bytes, path_to_bytes, php_regex,
     preg_is_match, preg_match, preg_replace, preg_replace_callback, random_bytes, realpath,
     recursive_directory_iterator, recursive_iterator_iterator, rename, rewind, rmdir, rtrim_chars,
-    stat, str_repeat, str_replace, stream_copy_to_stream, strlen, strpos, strtoupper, strtr,
-    substr, substr_count, symlink, touch_with_mtime_and_atime, umask, unlink, usleep, var_export,
+    stat, str_repeat, str_replace, stream_copy_to_stream, strlen, strncasecmp, strpos, strtoupper,
+    strtr, substr, substr_count, symlink, touch_with_mtime_and_atime, umask, unlink, usleep,
+    var_export,
 };
 use shirabe_symfony_filesystem::exception::IOException;
 use shirabe_symfony_finder::Finder;
@@ -737,10 +738,12 @@ impl Filesystem {
         }
 
         // extract a prefix being a protocol://, protocol:, protocol://drive: or simply drive:
-        if let Some(prefix_match) = preg_match(
-            php_regex!("{^( [0-9a-z]{2,}+: (?: // (?: [a-z]: )? )? | [a-z]: )}ix"),
-            &path,
-        ) {
+        if strpos(&path, ":").is_some()
+            && let Some(prefix_match) = preg_match(
+                php_regex!("{^( [0-9a-z]{2,}+: (?: // (?: [a-z]: )? )? | [a-z]: )}ix"),
+                &path,
+            )
+        {
             prefix = BString::from(prefix_match.get(1).unwrap_or_default());
             path = substr(&path, strlen(&prefix), None);
         }
@@ -762,14 +765,16 @@ impl Filesystem {
         }
 
         // ensure c: is normalized to C:
-        prefix = preg_replace_callback(
-            php_regex!("{(^|://)[a-z]:$}i"),
-            |m: &PregMatches| -> anyhow::Result<BString> {
-                Ok(strtoupper(m.get(0).unwrap_or_default()))
-            },
-            &prefix,
-        )
-        .expect("the replacement callback cannot fail");
+        if !prefix.is_empty() {
+            prefix = preg_replace_callback(
+                php_regex!("{(^|://)[a-z]:$}i"),
+                |m: &PregMatches| -> anyhow::Result<BString> {
+                    Ok(strtoupper(m.get(0).unwrap_or_default()))
+                },
+                &prefix,
+            )
+            .expect("the replacement callback cannot fail");
+        }
 
         path_from_bytes(&bformat!("{prefix}{absolute}{}", implode("/", &parts))).to_path_buf()
     }
@@ -778,12 +783,14 @@ impl Filesystem {
     ///
     /// And other possible unforeseen disasters, see https://github.com/composer/composer/pull/9422
     pub fn trim_trailing_slash(path: impl AsRef<std::path::Path>) -> std::path::PathBuf {
-        let mut path = BString::from(path_to_bytes(path.as_ref()));
-        if !preg_is_match(php_regex!("{^[/\\\\]+$}"), &path) {
-            path = rtrim_chars(&path, "/\\");
-        }
+        let path = path.as_ref();
+        let trimmed = rtrim_chars(path_to_bytes(path), "/\\");
 
-        path_from_bytes(&path).to_path_buf()
+        if trimmed.is_empty() {
+            path.to_path_buf()
+        } else {
+            path_from_bytes(&trimmed).to_path_buf()
+        }
     }
 
     /// Return if the given path is local
@@ -816,7 +823,11 @@ impl Filesystem {
             );
         }
 
-        path_from_bytes(&preg_replace(php_regex!("{^file://}i"), "", &path)).to_path_buf()
+        if strncasecmp(&path, "file://", 7) == 0 {
+            path = substr(&path, 7, None);
+        }
+
+        path_from_bytes(&path).to_path_buf()
     }
 
     /// Cross-platform safe version of is_readable()

@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Package/CompletePackageTest.php sha1:634da8c209cf4e15879fcb01f65070f5c9aa0012
+//! ref: composer/tests/Composer/Test/Package/CompletePackageTest.php sha1:9a1b5e6ff535b7740ed970e144c62850090ea5cc
 
 use bstr::{BStr, BString};
 use shirabe::package::{Package, PackageInterface};
@@ -89,6 +89,29 @@ fn test_get_target_dir() {
 
     package.set_target_dir(Some(BString::from("/foo/..//bar")));
     assert_eq!(Some("foo/bar".into()), package.get_target_dir());
+}
+
+#[test]
+fn test_target_directory_preserves_separators() {
+    for (target, expected) in [
+        (None, None),
+        (Some(""), Some("")),
+        (Some("src"), Some("src")),
+        (Some("//vendor/pkg"), Some("vendor/pkg")),
+        (Some("vendor/pkg/"), Some("vendor/pkg/")),
+        (Some(r"\Foo\Bar"), Some(r"\Foo\Bar")),
+        (Some("a.b/c"), Some("a.b/c")),
+        (Some("foo/../bar"), Some("foo/bar")),
+    ] {
+        let package = Package::new(
+            BString::from("a"),
+            BString::from("1.0.0.0"),
+            BString::from("1.0"),
+        );
+        package.set_target_dir(target.map(BString::from));
+
+        assert_eq!(expected.map(BString::from), package.get_target_dir());
+    }
 }
 
 #[test]

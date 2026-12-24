@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/ZipDownloader.php sha1:37dc7eade52f79edb4afbe166dda769097bf11c9
+//! ref: composer/src/Composer/Downloader/ZipDownloader.php sha1:eb17dac3bacc0f740f729e2ad686694c0fbbfb1f
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -337,6 +337,12 @@ impl ZipDownloader {
                         }
                     }
 
+                    // extract into a clean directory: a previous extractor (the unzip command tried
+                    // before falling back here) may have created symlinks, which extract_to() would
+                    // follow and write through to paths outside the target directory
+                    self.inner.filesystem.remove_directory(path)?;
+                    self.inner.filesystem.ensure_directory_exists(path)?;
+
                     let extract_result = zip_archive.extract_to(path)?;
 
                     if extract_result {
@@ -380,6 +386,16 @@ impl ZipDownloader {
             -1 => bformat!("'{file}' is a corrupted zip archive (0 bytes), try again."),
             _ => bformat!("'{file}' is not a valid zip archive, got error code: {retval}"),
         }
+    }
+
+    /// For testing only. Mirrors the `ReflectionMethod` invocation of `extractWithZipArchive`.
+    pub async fn __extract_with_zip_archive(
+        &self,
+        package: PackageInterfaceHandle,
+        file: &std::path::Path,
+        path: &std::path::Path,
+    ) -> anyhow::Result<Option<PhpMixed>> {
+        self.extract_with_zip_archive(package, file, path).await
     }
 
     /// For testing only. Mirrors the test's `setPrivateProperty('isWindows', ...)` reflection.

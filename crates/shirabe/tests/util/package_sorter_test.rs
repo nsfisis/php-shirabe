@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/PackageSorterTest.php sha1:4b88c411719eccf0ad4243f0938e16d009393493
+//! ref: composer/tests/Composer/Test/Util/PackageSorterTest.php sha1:3fc89be4f04f63c77e15dc86e085163df9c3e061
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -34,6 +34,27 @@ fn create_package(name: &BStr, requires: &[&BStr]) -> PackageInterfaceHandle {
 
 fn names(packages: &[PackageInterfaceHandle]) -> Vec<BString> {
     packages.iter().map(|p| p.get_name()).collect()
+}
+
+#[test]
+fn test_most_current_version_with_string_keys() {
+    let first = PackageHandle::new("foo/bar".into(), "1.0.0.0".into(), "1.0.0".into());
+    let latest = PackageHandle::new("foo/bar".into(), "2.0.0.0".into(), "2.0.0".into());
+    let packages: Vec<PackageInterfaceHandle> = vec![first.clone().into(), latest.clone().into()];
+    let most_current = || PackageSorter::get_most_current_version(packages.clone()).unwrap();
+
+    assert!(packages[1].ptr_eq(&most_current()));
+
+    first.__set_is_default_branch(true);
+    assert!(packages[0].ptr_eq(&most_current()));
+
+    latest.__set_is_default_branch(true);
+    assert!(packages[0].ptr_eq(&most_current()));
+}
+
+#[test]
+fn test_most_current_version_with_no_packages() {
+    assert!(PackageSorter::get_most_current_version(vec![]).is_none());
 }
 
 #[test]
