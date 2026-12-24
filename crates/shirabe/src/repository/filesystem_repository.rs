@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:e226fc7f56a4ab493782fe34d992b5460433d041
+//! ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:904625c7c3f824923a94a35a0e8b07025c2127ca
 
 use crate::installer::InstallationManagerInterface;
 use crate::json::JsonFile;
@@ -6,6 +6,7 @@ use crate::package::dumper::ArrayDumper;
 use crate::package::loader::{ArrayLoader, LoaderInterface};
 use crate::package::{BasePackageHandle, PackageInterfaceHandle, RootPackageInterfaceHandle};
 use crate::php_worker::installed_versions;
+use crate::php_worker::runtime::PhpRuntime;
 use crate::repository::{
     FindPackageConstraint, InvalidRepositoryException, LoadPackagesResult, PlatformRepository,
     ProviderInfo, RepositoryInterface, RepositoryInterfaceWeakHandle, RepositoryManagerInterface,
@@ -368,6 +369,17 @@ impl FilesystemRepository {
     /// the file passed the validation, this therefore returns nothing.
     pub fn safely_load_installed_versions(path: &std::path::Path) {
         installed_versions::safely_load(path);
+    }
+
+    /// Registering a class loader for a vendor dir makes InstalledVersions include that dir's installed.php
+    /// on the next lookup, so this pre-fills its cache with validated data to avoid running the file
+    ///
+    /// `InstalledVersions` lives in the PHP worker, so Composer's own method runs there.
+    pub(crate) fn prime_installed_versions_for_vendor_dir(
+        php: &PhpRuntime,
+        vendor_dir: &BStr,
+    ) -> anyhow::Result<()> {
+        php.prime_installed_versions_for_vendor_dir(vendor_dir)
     }
 
     fn dump_to_php_code(&self, array: &IndexMap<BString, PhpMixed>, level: i64) -> BString {

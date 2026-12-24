@@ -74,7 +74,7 @@ final class ComposerEntryPoints
                 return null;
             },
             '__shirabe_xdebug_active' => static fn($args) => self::xdebugActive(),
-            // ref: composer/vendor/composer/xdebug-handler/src/XdebugHandler.php sha1:b9341902dbfe674026faa2c362fc6513277ef605
+            // ref: composer/vendor/composer/xdebug-handler/src/XdebugHandler.php sha1:0ad583caa1a4f8d36f8970d1aa1ff2c865630d77
             '__shirabe_get_all_ini_files' => static function ($args) {
                 $paths = [(string) php_ini_loaded_file()];
                 $scanned = php_ini_scanned_files();
@@ -83,7 +83,7 @@ final class ComposerEntryPoints
                 }
                 return $paths;
             },
-            // ref: composer/src/Composer/Repository/PlatformRepository.php sha1:755316f37fd9d4bed58c70c3003c16004b23fd99
+            // ref: composer/src/Composer/Repository/PlatformRepository.php sha1:45d4ce4176086248a40df9d54ed6a399bf7807fe
             // The names reported on arrive with the query: constants as ltrim($class.'::'.$constant, ':'),
             // classes, and the extensions whose info() output is reported when they are loaded.
             '__shirabe_platform' => static function ($args) {
@@ -260,7 +260,7 @@ final class ComposerEntryPoints
                 self::enableScriptAutoloader();
                 return true;
             },
-            // ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:e6ebba4824a521a1e2825b6969bbd336644d91cc
+            // ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:aff1fe7e837c9ba34b4d06d815453e2d1e9cd0b6
             // The body of \Composer\Autoload\composerRequire (AutoloadGenerator.php), sharing its
             // $GLOBALS guard so files already required by a real Composer autoloader in this process
             // are not required twice.
@@ -273,7 +273,7 @@ final class ComposerEntryPoints
                 }
                 return true;
             },
-            // ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:e226fc7f56a4ab493782fe34d992b5460433d041
+            // ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:904625c7c3f824923a94a35a0e8b07025c2127ca
             // Mirrors the tail of FilesystemRepository::write into this child: the unconditional
             // `InstalledVersions::reload($versions)` plus the reflection-based selfDir /
             // installedIsLocalDir restore. Skipped only when the class is not even autoloadable here
@@ -375,7 +375,7 @@ final class ComposerEntryPoints
         ];
     }
 
-    // ref: composer/vendor/composer/xdebug-handler/src/XdebugHandler.php sha1:b9341902dbfe674026faa2c362fc6513277ef605
+    // ref: composer/vendor/composer/xdebug-handler/src/XdebugHandler.php sha1:0ad583caa1a4f8d36f8970d1aa1ff2c865630d77
     /**
      * Port of Composer\XdebugHandler\XdebugHandler::setXdebugDetails(), which the
      * `__shirabe_xdebug_active` query and the `__shirabe_diagnose` payload both report.

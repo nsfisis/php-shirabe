@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Plugin/PluginInstallerTest.php sha1:f49586bad35fa66e3050399d4223bb9c5f4d4beb
+//! ref: composer/tests/Composer/Test/Plugin/PluginInstallerTest.php sha1:3c8be3e400e53e5f6dd10fe76369e83e361dfc7d
 
 use crate::async_runtime::run;
 use crate::php_worker::{load_composer_php_runtime, lock_php_worker};
@@ -33,8 +33,8 @@ use shirabe::util::r#loop::Loop;
 use shirabe::util::{HttpDownloader, Platform, ProcessExecutor};
 use shirabe_php_rpc::RpcValue;
 use shirabe_php_shim::{
-    Catch as _, PhpMixed, PhpProp, RuntimeException, ToPhpString, UnexpectedValueException,
-    bformat, error_message, path_from_bytes, path_to_bytes,
+    Catch as _, Error, PhpMixed, PhpProp, RuntimeException, ToPhpString, TypeError,
+    UnexpectedValueException, bformat, error_message, path_from_bytes, path_to_bytes,
 };
 use shirabe_semver::VersionParser;
 use shirabe_symfony_console::output::VERBOSITY_NORMAL;
@@ -172,9 +172,20 @@ impl RepositoryManagerInterface for MockRepositoryManager {
 /// default (no-op / falsy).
 #[derive(Debug, Default)]
 struct MockInstallationManager {
-    /// The package whose real path is only returned from the second lookup on, with that path.
+    /// The package which is only seen as installed from the second check on, with its real path.
     installed_elsewhere: Option<(BString, std::path::PathBuf)>,
     installed_elsewhere_calls: std::rc::Rc<std::cell::Cell<usize>>,
+    installed_elsewhere_initialized: std::cell::Cell<bool>,
+}
+
+/// `__DIR__.'/Fixtures/'.$package->getPrettyName()`.
+fn fixture_path(package: &PackageInterfaceHandle) -> std::path::PathBuf {
+    let upstream = fixtures_dir().join(path_from_bytes(&package.get_pretty_name()));
+    if upstream.exists() {
+        return upstream;
+    }
+    // Shirabe-specific fixtures (subscriber_test) live next to this test binary.
+    shirabe_fixtures_dir().join(path_from_bytes(&package.get_pretty_name()))
 }
 
 #[async_trait::async_trait(?Send)]
@@ -188,9 +199,21 @@ impl InstallationManagerInterface for MockInstallationManager {
     fn is_package_installed(
         &self,
         _repo: &InstalledRepositoryInterfaceHandle,
-        _package: PackageInterfaceHandle,
+        package: PackageInterfaceHandle,
     ) -> anyhow::Result<bool> {
-        Ok(false)
+        if let Some((name, _)) = &self.installed_elsewhere
+            && package.get_name() == *name
+        {
+            let calls = self.installed_elsewhere_calls.get();
+            self.installed_elsewhere_calls.set(calls + 1);
+            if calls == 0 {
+                return Ok(false);
+            }
+            self.installed_elsewhere_initialized.set(true);
+            return Ok(true);
+        }
+
+        Ok(fixture_path(&package).is_dir())
     }
 
     fn ensure_binaries_presence(&self, _package: PackageInterfaceHandle) -> anyhow::Result<()> {
@@ -215,22 +238,14 @@ impl InstallationManagerInterface for MockInstallationManager {
         if let Some((name, real_path)) = &self.installed_elsewhere
             && package.get_name() == *name
         {
-            let calls = self.installed_elsewhere_calls.get();
-            self.installed_elsewhere_calls.set(calls + 1);
-            return Ok(Some(if calls == 0 {
-                fixtures_dir().join(path_from_bytes(name))
-            } else {
-                real_path.clone()
-            }));
+            if !self.installed_elsewhere_initialized.get() {
+                return Err(
+                    TypeError::new("Install path requested before isInstalled was called").into(),
+                );
+            }
+            return Ok(Some(real_path.clone()));
         }
-        let upstream = fixtures_dir().join(path_from_bytes(&package.get_pretty_name()));
-        if upstream.exists() {
-            return Ok(Some(upstream));
-        }
-        // Shirabe-specific fixtures (subscriber_test) live next to this test binary.
-        Ok(Some(
-            shirabe_fixtures_dir().join(path_from_bytes(&package.get_pretty_name())),
-        ))
+        Ok(Some(fixture_path(&package)))
     }
 
     fn set_output_progress(&self, _output_progress: bool) {}
@@ -277,7 +292,7 @@ pub(crate) fn set_up() -> SetUp {
     let mut packages = vec![];
     let directory = get_unique_tmp_directory();
     let directory_path = directory.path();
-    for i in 1..=8 {
+    for i in 1..=10 {
         std::fs::create_dir_all(
             directory_path.join(path_from_bytes(&bformat!("Fixtures/plugin-v{i}"))),
         )
@@ -458,6 +473,27 @@ fn test_install_new_plugin() {
 }
 
 #[test]
+fn test_plugin_failing_to_load_names_the_plugin() {
+    let _worker = lock_php_worker();
+    let set_up = set_up();
+
+    let e = set_up
+        .pm
+        .borrow_mut()
+        .register_package(set_up.packages[9].clone(), false, false)
+        .expect_err("Expected the plugin load failure to abort");
+
+    let e = e.catch::<RuntimeException>().unwrap();
+    assert!(
+        e.get_message()
+            .contains_str("The \"plugin-v10\" plugin failed to load: "),
+        "{e:?}"
+    );
+    assert!(e.get_message().contains_str("\"--no-plugins\""), "{e:?}");
+    assert!(e.get_previous().unwrap().is_instanceof::<Error>());
+}
+
+#[test]
 fn test_install_plugin_with_root_package_having_files_autoload() {
     let _worker = lock_php_worker();
     let set_up = set_up();
@@ -561,13 +597,15 @@ fn test_install_plugin_autoloads_missing_dependencies_once_install_path_is_known
     )
     .unwrap();
 
-    // the real path is only returned on the second lookup, as if the plugin registered an installer for it
+    // the first check is answered by the default installer, later ones as if the plugin registered an
+    // installer for it which, like some real ones, only knows the install path once isInstalled was called
     let calls = std::rc::Rc::new(std::cell::Cell::new(0));
     set_up
         .composer
         .set_installation_manager(std::rc::Rc::new(MockInstallationManager {
             installed_elsewhere: Some(("dummy/installed-elsewhere".into(), real_path)),
             installed_elsewhere_calls: calls.clone(),
+            installed_elsewhere_initialized: std::cell::Cell::new(false),
         }));
 
     set_up.repository.add_package(dependency).unwrap();
