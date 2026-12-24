@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Json/JsonManipulator.php sha1:7a8e9054fe8fa2e7cc3da5d6e4f709527f93b7bd
+//! ref: composer/src/Composer/Json/JsonManipulator.php sha1:621039ddacb3a6a3416b9b7b7e2d55ef956de104
 
 use crate::json::JsonFile;
 use crate::json::json_grammar::{self, ValueKind};
@@ -10,9 +10,8 @@ use shirabe_php_shim::{
     InvalidArgumentException, LogicException, PhpMixed, ToPhpString, addcslashes, array_key_exists,
     array_keys, array_reverse, bformat, boolval, empty, explode, explode_limit, implode,
     in_array_loose, intval, is_array, is_int, is_numeric, json_decode_assoc, json_decode_obj,
-    php_regex, php_str, preg_is_match, preg_match, preg_quote, preg_replace,
-    preg_replace_with_limit_and_count, rtrim_chars, str_repeat, str_replace, strlen, strnatcmp,
-    strpos, substr, substr_count, trim_chars, uksort,
+    php_regex, php_str, preg_is_match, preg_match, preg_quote, preg_replace, rtrim_chars,
+    str_repeat, str_replace, strnatcmp, strpos, substr, substr_count, trim_chars, uksort,
 };
 
 #[derive(Debug)]
@@ -826,16 +825,16 @@ impl JsonManipulator {
             return Ok(false);
         }
 
-        // child exists. The child pattern looks for the raw `"name"` key token within the children
-        // object and rewrites its value in place; the surrounding `"name"\s*:\s*` and optional comma
-        // are preserved as-is.
-        let child_key = bformat!("\"{name_owned}\"");
-        let child = json_grammar::find_top_level_key(
-            children.as_bytes(),
-            child_key.as_bytes(),
-            ValueKind::Json,
-        );
-        if let Some(cm) = child {
+        // child exists
+        if decoded
+            .as_array()
+            .and_then(|a| a.get(B(main_node)))
+            .and_then(|v| v.as_array())
+            .is_some_and(|a| a.contains_key(B(&name_owned)))
+        {
+            let Some(cm) = match_child(name_owned.as_bstr(), children.as_bstr())? else {
+                return Ok(false);
+            };
             let content_str = BString::from(&children[cm.value_pos..cm.value_end]);
             let mut value_local = value;
             if let Some(sub_name) = sub_name {
@@ -1007,50 +1006,20 @@ impl JsonManipulator {
             return Ok(true);
         }
 
-        // try and find a match for the subkey
-        let key_regex = str_replace("/", "\\\\?/", preg_quote(&name_owned, None));
-        let mut children_clean: Option<BString> = None;
-        if preg_is_match(bformat!("{{\"{key_regex}\"\\s*:}}i"), &children) {
-            // find best match for the value of "name". The PHP pattern `"name"\s*:\s*(?&json)` is
-            // not anchored, so it can match the key at several nesting levels; collect every such
-            // occurrence and keep the longest, reproducing PHP's behaviour.
-            let key_value_matches = find_key_value_matches(&children, &name_owned);
-            if !key_value_matches.is_empty() {
-                let mut best_match = BString::default();
-                for m in &key_value_matches {
-                    if strlen(&best_match) < strlen(m) {
-                        best_match = m.clone();
-                    }
-                }
-                let mut count_out: usize = 0;
-                let cleaned = preg_replace_with_limit_and_count(
-                    bformat!("{{,\\s*{}}}i", preg_quote(&best_match, None)),
-                    "",
-                    &children,
-                    -1,
-                    Some(&mut count_out),
-                );
-                if 1 != count_out {
-                    let cleaned2 = preg_replace_with_limit_and_count(
-                        bformat!("{{{}\\s*,?\\s*}}i", preg_quote(&best_match, None)),
-                        "",
-                        &cleaned,
-                        -1,
-                        Some(&mut count_out),
-                    );
-                    if 1 != count_out {
-                        return Ok(false);
-                    }
-                    children_clean = Some(cleaned2);
-                } else {
-                    children_clean = Some(cleaned);
-                }
-            }
-        } else {
-            children_clean = Some(children.clone());
-        }
+        let Some(child) = match_child(name_owned.as_bstr(), children.as_bstr())? else {
+            return Ok(false);
+        };
 
-        let children_clean = children_clean.ok_or_else(|| InvalidArgumentException::new(BString::from("JsonManipulator: $childrenClean is not defined. Please report at https://github.com/nsfisis/php-shirabe/issues/new.")))?;
+        // drop the pair along with the comma before it, or after it if it is the first pair
+        let (prefix, rest) = (&children[..child.key_pos], &children[child.value_end..]);
+        let children_clean = if preg_is_match(php_regex!(r"{,\s*$}"), prefix) {
+            bformat!("{}{rest}", preg_replace(php_regex!(r"{,\s*$}"), "", prefix))
+        } else {
+            bformat!(
+                "{prefix}{}",
+                preg_replace(php_regex!(r"{^\s*,?\s*}"), "", rest)
+            )
+        };
 
         // no child data left, $name was the only key in
         if let Some(empty_match) = preg_match(
@@ -1643,55 +1612,17 @@ impl JsonManipulator {
     }
 }
 
-// Reproduces the non-anchored PHP pattern `"name"\s*:\s*(?&json)` over `children`: returns every
-// substring where the raw key token `"name"` (allowing an escaped slash `\/` wherever the name has
-// `/`) is followed by `\s*:\s*` and a JSON value, in left-to-right, non-overlapping order.
-fn find_key_value_matches(children: impl AsRef<[u8]>, name: impl AsRef<[u8]>) -> Vec<BString> {
-    let cb = children.as_ref();
-    let name_bytes = name.as_ref();
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < cb.len() {
-        if let Some(end) = match_key_value(cb, i, name_bytes) {
-            out.push(BString::from(&cb[i..end]));
-            i = end;
-        } else {
-            i += 1;
-        }
-    }
-    out
-}
-
-fn match_key_value(cb: &[u8], start: usize, name: &[u8]) -> Option<usize> {
-    if cb.get(start) != Some(&b'"') {
-        return None;
-    }
-    let mut p = start + 1;
-    for &nc in name {
-        if nc == b'/' {
-            if cb.get(p) == Some(&b'\\') {
-                p += 1;
-            }
-            if cb.get(p) != Some(&b'/') {
-                return None;
-            }
-            p += 1;
-        } else {
-            if cb.get(p) != Some(&nc) {
-                return None;
-            }
-            p += 1;
-        }
-    }
-    if cb.get(p) != Some(&b'"') {
-        return None;
-    }
-    p = json_grammar::skip_ws(cb, p + 1);
-    if cb.get(p) != Some(&b':') {
-        return None;
-    }
-    p = json_grammar::skip_ws(cb, p + 1);
-    json_grammar::scan_value(cb, p)
+/// Matches the top-level pair for `name` in an object, skipping nested keys with the same name
+///
+/// Returns `None` if the pair could not be matched.
+fn match_child(name: &BStr, children: &BStr) -> anyhow::Result<Option<json_grammar::KeyMatch>> {
+    let key = JsonFile::encode(&PhpMixed::string(name))?;
+    Ok(json_grammar::find_top_level_key_by(
+        children,
+        // slashes may have been written escaped
+        |token| token == key || str_replace(r"\/", "/", token) == key,
+        ValueKind::Json,
+    ))
 }
 
 // Reproduces the PHP package-link pattern `"package"\s*:\s*(?&string)` (case-insensitive, with an
