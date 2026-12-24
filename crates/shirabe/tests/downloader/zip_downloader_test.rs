@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Downloader/ZipDownloaderTest.php sha1:e03d7d65c216ef52ffa54170c83c4c0489695dcf
+//! ref: composer/tests/Composer/Test/Downloader/ZipDownloaderTest.php sha1:d05feeffc10a0a373ef10df92d1f65122ed882bc
 //!
 //! `testSystemUnzipOnlyFailed` and `testSystemUnzipOnlyGood` are not ported. They set
 //! `hasZipArchive` to false, which cannot happen in Shirabe: it implements `ZipArchive` natively,
@@ -9,7 +9,7 @@ use crate::http_downloader_mock::{HttpDownloaderMockGuard, expect_full, get_http
 use crate::io_mock::{Expectation, get_io_mock};
 use crate::io_stub::IOStub;
 use crate::test_case::get_unique_tmp_directory;
-use bstr::{BStr, BString, ByteSlice as _};
+use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::cache::Cache;
 use shirabe::config::Config;
@@ -89,6 +89,9 @@ impl TearDown {
 impl Drop for TearDown {
     fn drop(&mut self) {
         tear_down(&self.test_dir);
+        // the extraction recreates its target directory, which is relative in some tests
+        let _ = std::fs::remove_dir("vendor/dir");
+        let _ = std::fs::remove_dir("vendor");
     }
 }
 
@@ -286,6 +289,101 @@ fn download_and_wait(
             .map(|_| ())
     });
     run(loop_.wait(vec![promise], None))
+}
+
+/// An archive with a single entry.
+fn create_zip(zip_file: &std::path::Path, name: &BStr, contents: &BStr) {
+    let entry = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(entry.path(), contents).unwrap();
+
+    let mut zip = ZipArchive::new();
+    zip.open(zip_file, ZipArchive::CREATE).unwrap();
+    assert!(zip.add_file(entry.path(), name, ZipArchive::OPSYS_UNIX, 0o644 << 16));
+    assert!(zip.close());
+}
+
+#[test]
+#[serial_test::serial]
+fn test_extract_with_zip_archive_does_not_write_through_preexisting_symlinks() {
+    let set_up = set_up();
+    let _tear_down = TearDown::new(set_up.test_dir.path().to_path_buf());
+
+    let fs = Filesystem::new(None);
+    let extract_dir = set_up.test_dir.path().join("extract");
+    fs.ensure_directory_exists(&extract_dir).unwrap();
+
+    // a file outside the extraction directory that must stay untouched
+    let outside = set_up.test_dir.path().join("outside.txt");
+    std::fs::write(&outside, "original").unwrap();
+
+    // mimic what the unzip command does with a symlink entry: a real symlink inside the
+    // extraction directory pointing at the outside file, left behind before the fallback runs
+    std::os::unix::fs::symlink("../outside.txt", extract_dir.join("payload.txt")).unwrap();
+
+    // a real archive whose regular entry has the same name as the planted symlink
+    let zip_file = set_up.test_dir.path().join("evil.zip");
+    create_zip(
+        &zip_file,
+        BStr::new("payload.txt"),
+        BStr::new("OVERWRITTEN"),
+    );
+
+    let downloader = make_downloader(&set_up);
+    run(downloader.__extract_with_zip_archive(set_up.package.clone(), &zip_file, &extract_dir))
+        .unwrap();
+
+    assert_eq!(
+        B("original"),
+        std::fs::read(&outside).unwrap(),
+        "the file outside the extraction directory must not be written through the symlink"
+    );
+    assert!(
+        !extract_dir.join("payload.txt").is_symlink(),
+        "the pre-existing symlink must be removed before extraction"
+    );
+    assert_eq!(
+        B("OVERWRITTEN"),
+        std::fs::read(extract_dir.join("payload.txt")).unwrap()
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_extract_with_zip_archive_does_not_write_through_preexisting_directory_symlink() {
+    let set_up = set_up();
+    let _tear_down = TearDown::new(set_up.test_dir.path().to_path_buf());
+
+    let fs = Filesystem::new(None);
+    let extract_dir = set_up.test_dir.path().join("extract");
+    fs.ensure_directory_exists(&extract_dir).unwrap();
+
+    // a directory outside the extraction directory that must stay empty
+    let outside_dir = set_up.test_dir.path().join("outside");
+    fs.ensure_directory_exists(&outside_dir).unwrap();
+
+    // mimic a symlink entry pointing at an outside directory, left behind before the fallback runs
+    std::os::unix::fs::symlink("../outside", extract_dir.join("sub")).unwrap();
+
+    // a real archive whose entry would be written into the planted directory symlink
+    let zip_file = set_up.test_dir.path().join("evil.zip");
+    create_zip(&zip_file, BStr::new("sub/evil.txt"), BStr::new("OWNED"));
+
+    let downloader = make_downloader(&set_up);
+    run(downloader.__extract_with_zip_archive(set_up.package.clone(), &zip_file, &extract_dir))
+        .unwrap();
+
+    assert!(
+        !outside_dir.join("evil.txt").exists(),
+        "nothing must be written through the directory symlink to outside the extraction directory"
+    );
+    assert!(
+        !extract_dir.join("sub").is_symlink(),
+        "the pre-existing directory symlink must be removed before extraction"
+    );
+    assert_eq!(
+        B("OWNED"),
+        std::fs::read(extract_dir.join("sub/evil.txt")).unwrap()
+    );
 }
 
 #[test]
