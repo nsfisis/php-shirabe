@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/Problem.php sha1:5b4fde9711f1ff2031a1e0308ac186776673d87f
+//! ref: composer/src/Composer/DependencyResolver/Problem.php sha1:f4be62f7c4ae0d5bf094bf05537c38e0e36be486
 
 use crate::dependency_resolver::{Pool, Request, Rule, rule};
 use crate::package::version::VersionParser;

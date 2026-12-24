@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/Pool.php sha1:da182f42bc8ff3e318ab0455e78b688b6e9b31c4
+//! ref: composer/src/Composer/DependencyResolver/Pool.php sha1:a67a6be062c923cd2886119d527c7f4c086d8439
 
 use crate::advisory::AnySecurityAdvisory;
 use crate::filter_list::FilterListEntry;
@@ -228,6 +228,10 @@ impl Pool {
 
                     seen.insert(entry_key, true);
 
+                    let source = match &entry.source {
+                        Some(source) if source.is_truthy() => bformat!(" reported by {source}"),
+                        _ => BString::default(),
+                    };
                     let url = match &entry.url {
                         Some(url) if url.is_truthy() => bformat!(" (see {url})"),
                         _ => BString::default(),
@@ -240,7 +244,7 @@ impl Pool {
                     lists
                         .entry(entry.list_name.clone())
                         .or_default()
-                        .push(bformat!("{url}{reason}"));
+                        .push(bformat!("{source}{url}{reason}"));
                 }
             }
         }

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Advisory/Auditor.php sha1:fbbef7fc58d77a93bc03fe929553bc2b4dfaca46
+//! ref: composer/src/Composer/Advisory/Auditor.php sha1:afc255d557ab61327328cc1a021b831dd777bd92
 
 use crate::advisory::{AnySecurityAdvisory, SecurityAdvisory};
 use crate::filter_list::filter_list_provider::FilterListProviderSet;
@@ -794,6 +794,9 @@ impl Auditor {
                     }
                     if let Some(url) = &entry.url {
                         parts.push(bformat!("URL: {url}"));
+                    }
+                    if let Some(source) = &entry.source {
+                        parts.push(bformat!("Source: {source}"));
                     }
                     io.write(bformat!("{}.", implode(". ", &parts)));
                 }
