@@ -215,7 +215,7 @@ impl Command for DumpAutoloadCommand {
         let locker = composer.get_locker();
         let autoload_generator = composer.get_autoload_generator();
 
-        let class_map = autoload_generator.dump(
+        let mut class_map = autoload_generator.dump(
             &config,
             local_repo_handle,
             package,
@@ -252,7 +252,8 @@ impl Command for DumpAutoloadCommand {
             .get_option("strict-ambiguous")?
             .as_bool()
             .unwrap_or(false)
-            && !class_map.get_ambiguous_classes(None)?.is_empty()
+            && (!class_map.get_ambiguous_classes(None)?.is_empty()
+                || !class_map.get_ambiguous_folders(None).is_empty())
         {
             return Ok(2);
         }
