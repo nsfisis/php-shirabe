@@ -1,8 +1,12 @@
-//! ref: composer/src/Composer/Util/Http/Response.php sha1:03cbb36fbfd3c9aa1dce23627100c2de3bc6a8db
+//! ref: composer/src/Composer/Util/Http/Response.php sha1:91ebf5ab3a059cf6fcec453f44ed93db69a0df70
 
 use crate::json::JsonFile;
+use crate::util::Url;
 use bstr::{BStr, BString};
-use shirabe_php_shim::{PhpMixed, bformat, php_regex, preg_is_match, preg_match, preg_quote};
+use shirabe_php_shim::{
+    Catch as _, PhpMixed, bformat, php_regex, preg_is_match, preg_match, preg_quote,
+};
+use shirabe_seld_json_lint::{ParsingException, ParsingExceptionDetails};
 
 #[derive(Debug)]
 pub struct Response {
@@ -56,7 +60,23 @@ impl Response {
     }
 
     pub fn decode_json(&self) -> anyhow::Result<PhpMixed> {
-        JsonFile::parse_json(self.body.as_deref(), Some(self.url.as_ref()))
+        JsonFile::parse_json(self.body.as_deref(), Some(self.url.as_ref())).map_err(|e| {
+            if e.is_instanceof::<ParsingException>() {
+                // The response body may contain sensitive information, so for safety we do not print it
+                // out: JsonLint would otherwise embed a window of the offending bytes into both the
+                // exception message and its details, so re-throw with only the URL. Local files are
+                // parsed through JsonFile directly and keep their detailed parse errors.
+                return ParsingException::new(
+                    bformat!(
+                        "\"{}\" does not contain valid JSON",
+                        Url::sanitize(&self.url)
+                    ),
+                    ParsingExceptionDetails::default(),
+                )
+                .into();
+            }
+            e
+        })
     }
 
     pub fn collect(&mut self) {
