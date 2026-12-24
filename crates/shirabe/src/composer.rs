@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Composer.php sha1:b67f7455c5f5264c85578584683e8d4e38de12a6
+//! ref: composer/src/Composer/Composer.php sha1:02a4fb8eca4bf5dd9b817e20f38bf22b941b0679
 //! ref: composer/src/Composer/PartialComposer.php sha1:dc5eb5f37ab64d0b51dbb5bbe66c442e8a71b063
 
 use crate::autoload::AutoloadGeneratorInterface;
@@ -18,9 +18,9 @@ use shirabe_php_shim::{PhpProp, bformat, php_regex, php_str, preg_is_match};
 /// The Composer version this port tracks. Kept as-is so `Composer::VERSION`, the `composer`
 /// platform package and the HTTP User-Agent keep reporting a value plugins and servers can
 /// interpret. What Shirabe calls itself is `SHIRABE_VERSION`.
-pub const VERSION: &BStr = php_str(b"2.10.0");
+pub const VERSION: &BStr = php_str(b"2.10.1");
 pub const BRANCH_ALIAS_VERSION: &BStr = php_str(b"");
-pub const RELEASE_DATE: &BStr = php_str(b"2026-05-28 11:22:08");
+pub const RELEASE_DATE: &BStr = php_str(b"2026-06-04 10:25:59");
 pub const SOURCE_VERSION: &BStr = php_str(b"");
 pub const RUNTIME_API_VERSION: &BStr = php_str(b"2.2.2");
 

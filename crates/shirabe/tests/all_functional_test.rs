@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/AllFunctionalTest.php sha1:fc0a05aadf7b6357625d063090ec1024ebd63948
+//! ref: composer/tests/Composer/Test/AllFunctionalTest.php sha1:640ef7b96acf2ef1de7b78820626f633d8890881
 
 // The phar build (testBuildPhar / bin/compile) has no Rust equivalent: the binary under test is
 // produced by cargo and located via CARGO_BIN_EXE_shirabe. testIntegration runs the .test
@@ -212,7 +212,7 @@ fn run_integration(test_filename: &BStr) {
     let composer_home = bformat!("{test_dir}home");
     let composer_cache_dir = bformat!("{test_dir}cache");
 
-    // PHP runs `escapeshellcmd(PHP_BINARY) . ' ' . escapeshellarg($pharPath) . ' --no-ansi ' . RUN`
+    // PHP runs `escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($pharPath) . ' --no-ansi ' . RUN`
     // via Process::fromShellCommandline; here the shirabe binary takes the place of php+phar. The
     // `2>&1` merges stderr into stdout at the OS level, reproducing the interleaved capture the PHP
     // callback performs.
