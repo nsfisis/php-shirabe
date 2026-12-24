@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/PlatformRepository.php sha1:0bf0ef70b423a02ec1928d6f4987614af7e3ab6a
+//! ref: composer/src/Composer/Repository/PlatformRepository.php sha1:9440eda5e552bafb40f87d124855c0e987e34323
 
 use crate::composer;
 use crate::package::version::VersionParser;
@@ -391,8 +391,11 @@ impl PlatformRepository {
                     let info = platform_info.get_extension_info(name);
 
                     // SSL Version => OpenSSL/1.0.1t
+                    // unversioned backends (=> Schannel) are not reported, the library must not span lines (#12615)
                     if let Some(ssl_matches) = preg_match(
-                        php_regex!("{^SSL Version => (?<library>[^/]+)/(?<version>.+)$}im"),
+                        php_regex!(
+                            r"{^SSL Version => (?<library>[^\r\n/]+)/(?<version>[^\r\n]+?)\r?$}im"
+                        ),
                         info,
                     ) {
                         let ssl_library_raw =
@@ -453,7 +456,7 @@ impl PlatformRepository {
                     // libSSH Version => libssh2/1.4.3
                     if let Some(ssh_matches) = preg_match(
                         php_regex!(
-                            "{^libSSH Version => (?<library>[^/]+)/(?<version>.+?)(?:/.*)?$}im"
+                            r"{^libSSH Version => (?<library>[^\r\n/]+)/(?<version>.+?)(?:/.*)?$}im"
                         ),
                         info,
                     ) {
@@ -1561,6 +1564,12 @@ impl PlatformRepository {
             Ok(v) => v,
             Err(_) => return Ok(()),
         };
+
+        // a parsing glitch in one of the extension info parsers above must not result in a bogus
+        // package name, as that would then be looked up as if it was a real package, see #12615
+        if !Self::is_platform_package(bformat!("lib-{name}")) {
+            return Ok(());
+        }
 
         // avoid adding the same lib twice even if two conflicting extensions provide the same lib
         // see https://github.com/composer/composer/issues/12082
