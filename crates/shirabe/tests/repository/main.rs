@@ -4,6 +4,9 @@ mod bootstrap;
 mod config_stub;
 #[path = "../common/http_downloader_mock.rs"]
 mod http_downloader_mock;
+#[path = "../common/io_mock.rs"]
+#[allow(dead_code)] // io_mock exposes more helpers than this binary uses
+mod io_mock;
 #[path = "../common/io_stub.rs"]
 mod io_stub;
 #[path = "../common/php_worker.rs"]

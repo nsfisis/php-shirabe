@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Git.php sha1:a02682ada12f0c29a0f157fd568639414b3932b0
+//! ref: composer/src/Composer/Util/Git.php sha1:ab74d1ebac77da087e909e5e4aec726468019eb7
 
 use crate::config::Config;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
@@ -744,8 +744,11 @@ impl Git {
                         "--".into(),
                         "%url%".into(),
                     ],
+                    // ensures HEAD follows the remote default branch even if the user disabled it globally
                     vec![
                         "git".into(),
+                        "-c".into(),
+                        "remote.origin.followRemoteHEAD=always".into(),
                         "remote".into(),
                         "update".into(),
                         "--prune".into(),
@@ -887,6 +890,15 @@ impl Git {
         }
 
         Ok(false)
+    }
+
+    /// Since git 2.48, fetching into a mirror moves HEAD along with the remote default branch
+    pub fn fetch_updates_mirror_head(
+        process: &std::rc::Rc<ProcessExecutor>,
+    ) -> anyhow::Result<bool> {
+        let git_version = Self::get_version(process)?;
+
+        Ok(git_version.is_some_and(|v| version_compare(&v, "2.48.0", CmpOp::Ge)))
     }
 
     pub fn get_no_show_signature_flag(
@@ -1218,6 +1230,17 @@ impl Git {
     /// done in VersionGuesserTest's setUp/tearDown.
     pub fn __reset_version() {
         *VERSION.lock().unwrap() = None;
+    }
+
+    /// For testing only. The cached git `version` static, for restoring it with
+    /// `__restore_version`. The outer `None` means that no version was looked up yet.
+    pub fn __cached_version() -> Option<Option<BString>> {
+        VERSION.lock().unwrap().clone()
+    }
+
+    /// For testing only. Restores what `__cached_version` returned.
+    pub fn __restore_version(version: Option<Option<BString>>) {
+        *VERSION.lock().unwrap() = version;
     }
 
     /// For testing only. Seeds the cached git `version` static, mirroring the

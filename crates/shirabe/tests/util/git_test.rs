@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/GitTest.php sha1:89527f2499c46cbfd87c590248724196a7150f5f
+//! ref: composer/tests/Composer/Test/Util/GitTest.php sha1:760594803354a6bcbb59b95dc272374faf9ef372
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::http_downloader_mock::{expect_full, get_http_downloader_mock};
@@ -751,7 +751,15 @@ fn test_sync_mirror_sanitizes_url_even_after_failed_update() {
                 "",
             ),
             cmd_full(
-                vec!["git", "remote", "update", "--prune", "origin"],
+                vec![
+                    "git",
+                    "-c",
+                    "remote.origin.followRemoteHEAD=always",
+                    "remote",
+                    "update",
+                    "--prune",
+                    "origin",
+                ],
                 1,
                 "",
                 "",
