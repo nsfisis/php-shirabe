@@ -273,7 +273,7 @@ final class ComposerEntryPoints
                 }
                 return true;
             },
-            // ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:3c8efe859550e43562333ca55b32270f98c26c3c
+            // ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:3079b1e4056d061d1a8365b6b5e8537fc8c9f2c3
             // Mirrors the tail of FilesystemRepository::write into this child: the unconditional
             // `InstalledVersions::reload($versions)` plus the reflection-based selfDir /
             // installedIsLocalDir restore. Skipped only when the class is not even autoloadable here
@@ -302,7 +302,7 @@ final class ComposerEntryPoints
                 }
                 return true;
             },
-            // ref: composer/src/Composer/Factory.php sha1:8ee64a5d7df075d7332cac602337102487e85e30
+            // ref: composer/src/Composer/Factory.php sha1:8ef46ae092b48f30b2a78778eb6d009c93525867
             // The InstalledVersions part of Factory::createComposer, run once the Composer PHP runtime is
             // loaded into this child. The project's installed.php is loaded only while no
             // InstalledVersions class is defined here yet, as in Composer.
