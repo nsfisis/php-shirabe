@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Loader/ArrayLoader.php sha1:bb4f25e74f9560f8c2d9bd8fce52a03e20982f6c
+//! ref: composer/src/Composer/Package/Loader/ArrayLoader.php sha1:7b28db5f43b9e3c5b3b153a65f019506056e645e
 
 use crate::package::loader::LoaderInterface;
 use crate::package::version::VersionParser;
@@ -59,7 +59,7 @@ impl ArrayLoader {
         let mut packages: Vec<PackageInterfaceHandle> = vec![];
         let mut link_cache: IndexMap<
             BString,
-            IndexMap<BString, IndexMap<BString, IndexMap<BString, (BString, Link)>>>,
+            IndexMap<BString, IndexMap<BString, IndexMap<BString, Link>>>,
         > = IndexMap::new();
 
         for mut version in versions {
@@ -589,7 +589,7 @@ impl ArrayLoader {
         &self,
         link_cache: &mut IndexMap<
             BString,
-            IndexMap<BString, IndexMap<BString, IndexMap<BString, (BString, Link)>>>,
+            IndexMap<BString, IndexMap<BString, IndexMap<BString, Link>>>,
         >,
         package: &mut CompleteOrRootPackage,
         config: &IndexMap<BString, PhpMixed>,
@@ -629,7 +629,7 @@ impl ArrayLoader {
                             .and_then(|m| m.get(&target))
                             .and_then(|m| m.get(&constraint_str))
                             .cloned();
-                        let (target, link) = if let Some(cached) = cached {
+                        let link = if let Some(cached) = cached {
                             cached
                         } else {
                             let link = self.create_link(
@@ -639,7 +639,6 @@ impl ArrayLoader {
                                 target.as_bstr(),
                                 constraint_str.as_bstr(),
                             )?;
-                            let entry = (target.clone(), link);
                             link_cache
                                 .entry(name.clone())
                                 .or_default()
@@ -647,8 +646,8 @@ impl ArrayLoader {
                                 .or_default()
                                 .entry(target.clone())
                                 .or_default()
-                                .insert(constraint_str.clone(), entry.clone());
-                            entry
+                                .insert(constraint_str.clone(), link.clone());
+                            link
                         };
                         links.insert(target, link);
                     }

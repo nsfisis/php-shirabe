@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Platform.php sha1:d174f0f519f64d3c8cf1f5798206c4599024bb0e
+//! ref: composer/src/Composer/Util/Platform.php sha1:05c63cffdde259496e18999ad0ea8f4de48ea376
 
 use crate::util::ProcessExecutor;
 use bstr::{BStr, BString, ByteSlice as _};
@@ -296,6 +296,10 @@ impl Platform {
                 Self::get_user_directory().unwrap(),
                 substr(path, 1, None)
             );
+        }
+
+        if !path.starts_with(b"$") && !path.starts_with(b"%") {
+            return path.into();
         }
 
         // Regex pattern compatibility:

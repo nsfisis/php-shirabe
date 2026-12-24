@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Locker.php sha1:327da37c31e601bfac6ab2871f8273ce6ba757dc
+//! ref: composer/src/Composer/Package/Locker.php sha1:80390ee5dd90e63ef0b6ee544e6153d99683e96b
 
 use crate::installer::InstallationManager;
 use crate::io::{IOInterface, IOInterfaceWrite as _};
@@ -22,9 +22,9 @@ use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
     Catch as _, DATE_RFC3339, LogicException, PhpMixed, PhpProp, RuntimeException, ToPhpString,
-    array_intersect, array_keys, array_map, array_merge, bformat, display_to_bytes, empty,
-    file_get_contents, filemtime, hash, implode, in_array_loose, intval, is_int, ksort, php_regex,
-    preg_is_match, preg_match, realpath, strcmp, strtolower, touch_with_mtime, trim, usort,
+    array_map, array_merge, bformat, display_to_bytes, empty, file_get_contents, filemtime, hash,
+    implode, in_array_loose, intval, is_int, ksort, php_regex, preg_is_match, preg_match, realpath,
+    strcmp, strtolower, touch_with_mtime, trim, usort,
 };
 use shirabe_seld_json_lint::ParsingException;
 
@@ -96,31 +96,25 @@ impl Locker {
             _ => IndexMap::new(),
         };
 
-        let relevant_keys: Vec<&BStr> = vec![
-            BStr::new("name"),
-            BStr::new("version"),
-            BStr::new("require"),
-            BStr::new("require-dev"),
-            BStr::new("conflict"),
-            BStr::new("replace"),
-            BStr::new("provide"),
-            BStr::new("minimum-stability"),
-            BStr::new("prefer-stable"),
-            BStr::new("repositories"),
-            BStr::new("extra"),
+        let relevant_keys = [
+            B("name"),
+            B("version"),
+            B("require"),
+            B("require-dev"),
+            B("conflict"),
+            B("replace"),
+            B("provide"),
+            B("minimum-stability"),
+            B("prefer-stable"),
+            B("repositories"),
+            B("extra"),
         ];
 
-        let mut relevant_content: IndexMap<BString, PhpMixed> = IndexMap::new();
-
-        let content_keys: Vec<BString> = array_keys(&content_map);
-        let relevant_keys_strings: Vec<BString> =
-            relevant_keys.iter().map(|s| BString::from(*s)).collect();
-        let intersected = array_intersect(&relevant_keys_strings, &content_keys);
-        for key in intersected {
-            if let Some(value) = content_map.get(&key) {
-                relevant_content.insert(key, value.clone());
-            }
-        }
+        let mut relevant_content: IndexMap<BString, PhpMixed> = content_map
+            .iter()
+            .filter(|(key, _)| relevant_keys.contains(&key.as_slice()))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
         let mut relevant_config: IndexMap<BString, PhpMixed> = IndexMap::new();
         // policy changes which versions an update may pick, so changing it should flag the lock as outdated
         for key in ["platform", "policy"] {

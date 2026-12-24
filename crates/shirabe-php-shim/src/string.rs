@@ -173,6 +173,11 @@ pub fn strcasecmp(s1: impl AsRef<[u8]>, s2: impl AsRef<[u8]>) -> i64 {
         .cmp(&s2.as_ref().to_ascii_lowercase()) as i64
 }
 
+pub fn strncasecmp(s1: impl AsRef<[u8]>, s2: impl AsRef<[u8]>, length: usize) -> i64 {
+    let (s1, s2) = (s1.as_ref(), s2.as_ref());
+    strcasecmp(&s1[..s1.len().min(length)], &s2[..s2.len().min(length)])
+}
+
 pub fn strpos(haystack: impl AsRef<[u8]>, needle: impl AsRef<[u8]>) -> Option<usize> {
     haystack.as_ref().find(needle.as_ref())
 }

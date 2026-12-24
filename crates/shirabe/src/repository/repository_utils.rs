@@ -1,11 +1,11 @@
-//! ref: composer/src/Composer/Repository/RepositoryUtils.php sha1:65b85d34acfe21bd69cadf5c2a7371449060236f
+//! ref: composer/src/Composer/Repository/RepositoryUtils.php sha1:90c4fce24a5723a224db813f94b58c3bf7791815
 
 use crate::package::{BasePackageHandle, Link, PackageInterfaceHandle};
 use crate::repository::{
     CompositeRepository, FilterRepository, InstalledRepository, RepositoryInterfaceHandle,
 };
 use bstr::BString;
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 
 pub struct RepositoryUtils;
 
@@ -16,6 +16,31 @@ impl RepositoryUtils {
         include_require_dev: bool,
         mut bucket: Vec<BasePackageHandle>,
     ) -> Vec<BasePackageHandle> {
+        let mut packages_by_name: IndexMap<BString, Vec<usize>> = IndexMap::new();
+        for (index, package) in packages.iter().enumerate() {
+            for name in package.get_names(true) {
+                packages_by_name.entry(name).or_default().push(index);
+            }
+        }
+
+        Self::collect_required_packages(
+            packages,
+            &packages_by_name,
+            requirer,
+            include_require_dev,
+            &mut bucket,
+        );
+
+        bucket
+    }
+
+    fn collect_required_packages(
+        packages: &[BasePackageHandle],
+        packages_by_name: &IndexMap<BString, Vec<usize>>,
+        requirer: PackageInterfaceHandle,
+        include_require_dev: bool,
+        bucket: &mut Vec<BasePackageHandle>,
+    ) {
         let mut requires: IndexMap<BString, Link> = (*requirer.get_requires()).clone();
         if include_require_dev {
             requires.extend(
@@ -26,31 +51,45 @@ impl RepositoryUtils {
             );
         }
 
-        for candidate in packages {
-            for name in candidate.get_names(true) {
-                if requires.contains_key(&name) {
-                    let already_in_bucket = bucket.iter().any(|b| b.ptr_eq(candidate));
-                    if !already_in_bucket {
-                        bucket.push(candidate.clone());
-                        bucket = Self::filter_required_packages(
-                            packages,
-                            candidate.clone(),
-                            false,
-                            bucket,
-                        );
-                    }
-                    break;
-                }
+        // visit in `packages` order to keep the output order stable
+        let mut matches: IndexSet<usize> = requires
+            .keys()
+            .filter_map(|name| packages_by_name.get(name))
+            .flatten()
+            .copied()
+            .collect();
+        matches.sort_unstable();
+
+        for index in matches {
+            let candidate = &packages[index];
+            if !bucket.iter().any(|b| b.ptr_eq(candidate)) {
+                bucket.push(candidate.clone());
+                Self::collect_required_packages(
+                    packages,
+                    packages_by_name,
+                    candidate.clone(),
+                    false,
+                    bucket,
+                );
             }
         }
-
-        bucket
     }
 
     pub fn flatten_repositories(
         repo: RepositoryInterfaceHandle,
         unwrap_filter_repos: bool,
     ) -> Vec<RepositoryInterfaceHandle> {
+        let mut repos = Vec::new();
+        Self::collect_flattened_repositories(repo, unwrap_filter_repos, &mut repos);
+
+        repos
+    }
+
+    fn collect_flattened_repositories(
+        repo: RepositoryInterfaceHandle,
+        unwrap_filter_repos: bool,
+        repos: &mut Vec<RepositoryInterfaceHandle>,
+    ) {
         let repo: RepositoryInterfaceHandle = if unwrap_filter_repos {
             let unwrapped = {
                 repo.as_any()
@@ -75,16 +114,14 @@ impl RepositoryUtils {
                         .map(|installed_repo| installed_repo.get_repositories().to_vec())
                 })
         };
-        if let Some(nested) = nested {
-            let mut repos = Vec::new();
-            for r in nested {
-                for r2 in Self::flatten_repositories(r, unwrap_filter_repos) {
-                    repos.push(r2);
-                }
-            }
-            repos
-        } else {
-            vec![repo]
+        let Some(nested) = nested else {
+            repos.push(repo);
+
+            return;
+        };
+
+        for r in nested {
+            Self::collect_flattened_repositories(r, unwrap_filter_repos, repos);
         }
     }
 }

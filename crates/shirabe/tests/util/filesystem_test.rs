@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/FilesystemTest.php sha1:68765db419c60baa8f10940d5622dc8f324d23e0
+//! ref: composer/tests/Composer/Test/Util/FilesystemTest.php sha1:353c162ca80419a74973775d484f7585025c36a8
 
 // These exercise Filesystem path helpers and on-disk operations (sizes, copy, symlinks and
 // junctions over a temp tree). The on-disk tests build their temp tree with tempfile::TempDir in
@@ -721,6 +721,56 @@ fn test_directory_size() {
 }
 
 /// provideNormalizedPaths: (expected, actual)
+#[test]
+fn test_trim_trailing_slash() {
+    for (expected, path) in [
+        ("", ""),
+        ("/", "/"),
+        ("//", "//"),
+        ("\\", "\\"),
+        ("/\\/", "/\\/"),
+        ("/foo", "/foo///"),
+        ("C:\\foo", "C:\\foo\\"),
+        ("relative/path", "relative/path"),
+        ("relative/path", "relative/path/\\"),
+        ("/foo/\n", "/foo/\n"),
+    ] {
+        assert_eq!(
+            BStr::new(expected),
+            path_to_bytes(&Filesystem::trim_trailing_slash(path))
+        );
+    }
+}
+
+#[test]
+fn test_get_platform_path() {
+    for (path, unix_path, windows_path) in [
+        ("", "", ""),
+        ("/foo", "/foo", "/foo"),
+        ("relative/path", "relative/path", "relative/path"),
+        ("file:///foo", "/foo", "/foo"),
+        ("FiLe:///foo", "/foo", "/foo"),
+        ("file:///c:/foo", "/c:/foo", "c:/foo"),
+        ("file:///C/foo", "/C/foo", "C:/foo"),
+        ("file://", "", ""),
+        ("file:/foo", "file:/foo", "file:/foo"),
+        (
+            "http://example.org",
+            "http://example.org",
+            "http://example.org",
+        ),
+    ] {
+        assert_eq!(
+            BStr::new(if Platform::is_windows() {
+                windows_path
+            } else {
+                unix_path
+            }),
+            path_to_bytes(&Filesystem::get_platform_path(path))
+        );
+    }
+}
+
 fn provide_normalized_paths() -> Vec<(&'static BStr, &'static BStr)> {
     vec![
         (BStr::new("../foo"), BStr::new("../foo")),

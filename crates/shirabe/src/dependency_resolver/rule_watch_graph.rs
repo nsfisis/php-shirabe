@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/RuleWatchGraph.php sha1:9ba61c4f5123fb10b5e00d565d609508acec2754
+//! ref: composer/src/Composer/DependencyResolver/RuleWatchGraph.php sha1:18d90f61f3184ed9914573a8fed4bd92bb552e2f
 
 use crate::dependency_resolver::{Decisions, Rule, RuleWatchChain, RuleWatchNode};
 use indexmap::IndexMap;
@@ -68,7 +68,13 @@ impl RuleWatchGraph {
 
         self.watch_chains.get_mut(&literal).unwrap().rewind();
         while self.watch_chains.get(&literal).unwrap().valid() {
-            let node = self.watch_chains.get(&literal).unwrap().current().clone();
+            let node = self
+                .watch_chains
+                .get(&literal)
+                .unwrap()
+                .current()
+                .unwrap()
+                .clone();
             let is_multi_conflict = node.borrow().get_rule().borrow().is_multi_conflict_rule();
             if !is_multi_conflict {
                 let other_watch = node.borrow().get_other_watch(literal);

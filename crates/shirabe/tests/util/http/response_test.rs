@@ -1,10 +1,67 @@
-//! ref: composer/tests/Composer/Test/Util/Http/ResponseTest.php sha1:879efda503d9a8d64e35155bfd6b308aa659c347
+//! ref: composer/tests/Composer/Test/Util/Http/ResponseTest.php sha1:29464011bb507e11b116ae3c380f1b6cccbc26fc
 
-use bstr::{BString, ByteSlice as _};
+use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::util::http::Response;
 use shirabe_php_shim::{Catch as _, PhpMixed, error_message};
 use shirabe_seld_json_lint::ParsingException;
+
+#[test]
+fn test_find_header_value() {
+    let cases: Vec<(Vec<&BStr>, &BStr, Option<&BStr>)> = vec![
+        (vec![], "Content-Type".into(), None),
+        (vec!["X-Other: value".into()], "Content-Type".into(), None),
+        (
+            vec!["content-type: application/json".into()],
+            "Content-Type".into(),
+            Some("application/json".into()),
+        ),
+        (
+            vec![
+                "Content-Type: text/plain".into(),
+                "HTTP/1.1 200 OK".into(),
+                "CONTENT-TYPE: application/json".into(),
+            ],
+            "Content-Type".into(),
+            Some("application/json".into()),
+        ),
+        (
+            vec!["Content-Type: \tapplication/json \t".into()],
+            "Content-Type".into(),
+            Some("application/json".into()),
+        ),
+        (vec!["Content-Type:".into()], "Content-Type".into(), None),
+        (vec!["Content-Type: ".into()], "Content-Type".into(), None),
+        (
+            vec!["Content-Type: \t ".into()],
+            "Content-Type".into(),
+            None,
+        ),
+        (
+            vec!["Content-Type:  text/html; charset=utf-8 ".into()],
+            "Content-Type".into(),
+            Some("text/html; charset=utf-8".into()),
+        ),
+        (
+            vec!["X.Foo: value".into(), "X-Foo: other".into()],
+            "X.Foo".into(),
+            Some("value".into()),
+        ),
+        (
+            vec!["X-Test: old".into(), "X-Test: new".into()],
+            "X-Test".into(),
+            Some("new".into()),
+        ),
+    ];
+    for (headers, name, expected) in cases {
+        let headers: Vec<BString> = headers.into_iter().map(BString::from).collect();
+        assert_eq!(
+            expected.map(BString::from),
+            Response::find_header_value(&headers, name),
+            "{headers:?}"
+        );
+    }
+}
 
 #[test]
 fn test_decode_json_parses_valid_body() {
