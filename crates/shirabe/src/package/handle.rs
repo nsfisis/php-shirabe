@@ -1167,6 +1167,14 @@ macro_rules! impl_real_package_test_setters {
                     .set_requires(requires);
             }
 
+            /// For testing only: mirrors PHP `Package::setIsDefaultBranch`.
+            pub fn __set_is_default_branch(&self, default_branch: bool) {
+                self.0
+                    .as_package()
+                    .expect("real package handle invariant")
+                    .set_is_default_branch(default_branch);
+            }
+
             /// For testing only: mirrors PHP `Package::setDevRequires`.
             pub fn __set_dev_requires(
                 &self,

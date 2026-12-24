@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/PackageSorter.php sha1:4488e3bf475de3b3fea9c14e739714bc8998b794
+//! ref: composer/src/Composer/Util/PackageSorter.php sha1:af63d5666a5a18d07a319c6d70726125fb1510e8
 
 use crate::package::{Link, PackageInterfaceHandle};
 use bstr::{BStr, BString};
@@ -15,9 +15,9 @@ impl PackageSorter {
             return None;
         }
 
-        let mut iter = packages.into_iter();
-        let mut highest = iter.next().unwrap();
-        for candidate in iter {
+        let mut highest = packages[0].clone();
+
+        for candidate in packages {
             if candidate.is_default_branch() {
                 return Some(candidate);
             }
