@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/RunScriptCommandTest.php sha1:1d120f35da0893dd9ad5275ca8eb5832bba5ebc0
+//! ref: composer/tests/Composer/Test/Command/RunScriptCommandTest.php sha1:d28af2e04a4939e149431a64864dea82d73baa30
 
 use crate::test_case::{RunOptions, get_application_tester, init_temp_composer};
 use bstr::ByteSlice as _;
@@ -102,6 +102,44 @@ fn test_can_list_scripts() {
     assert!(
         output.contains_str("Run the codestyle fixer"),
         "The custom description for the fix-cs script should be printed"
+    );
+
+    drop(tear_down);
+}
+
+/// ref: RunScriptCommandTest::testListEscapesAndSanitizesDescriptions
+#[test]
+#[serial_test::serial]
+fn test_list_escapes_and_sanitizes_descriptions() {
+    let tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "scripts": {
+                "fix-cs": "php-cs-fixer fix",
+            },
+            "scripts-descriptions": {
+                "fix-cs": "Run \x1B[31mthe <fg=foo>fixer</>",
+            },
+        })),
+        None,
+        None,
+        true,
+    );
+
+    let mut app_tester = get_application_tester();
+    let status_code = app_tester
+        .run(
+            vec![
+                (ParameterName::of("command"), InputValue::from("run-script")),
+                (ParameterName::of("--list"), InputValue::from(true)),
+            ],
+            RunOptions::default(),
+        )
+        .unwrap();
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    let output = app_tester.get_display();
+    assert!(
+        output.contains_str("Run the <fg=foo>fixer</>"),
+        "{output:?}"
     );
 
     drop(tear_down);

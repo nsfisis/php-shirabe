@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/CheckPlatformReqsCommandTest.php sha1:0a087e1d3d62ddbbbcd4da30a89dac5416c3829e
+//! ref: composer/tests/Composer/Test/Command/CheckPlatformReqsCommandTest.php sha1:514ac85f22500c100bc669504e03490be9741366
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester,
@@ -102,6 +102,45 @@ fn test_exception_thrown_if_no_lockfile_found() {
         error_message(&err).contains_str("No lockfile found. Unable to read locked packages"),
         "got: {}",
         err
+    );
+
+    drop(tear_down);
+}
+
+#[test]
+#[serial_test::serial]
+fn test_package_data_is_escaped_and_sanitized() {
+    let tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "require": { "ext-foobar": "^0.3 || dev-\x1B[31m<fg=foo>x" },
+        })),
+        None,
+        None,
+        true,
+    );
+
+    let packages: Vec<PackageInterfaceHandle> =
+        vec![get_complete_package("ext-foobar", "2.3.4").into()];
+    create_installed_json(&packages, &[], true);
+    create_composer_lock(&packages, &[]);
+
+    let mut app_tester = get_application_tester();
+    app_tester
+        .run(
+            vec![(
+                ParameterName::of("command"),
+                InputValue::from("check-platform-reqs"),
+            )],
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    assert_eq!(1, app_tester.get_status_code());
+    let output = app_tester.get_display();
+    assert!(!output.contains(&0x1B), "{output:?}");
+    assert!(
+        output.contains_str("requires ext-foobar (^0.3 || dev-<fg=foo>x)"),
+        "{output:?}"
     );
 
     drop(tear_down);

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/BaseCommand.php sha1:cbaa9a30630a713f184c96f28071b6a6e41e6f5b
+//! ref: composer/src/Composer/Command/BaseCommand.php sha1:560293f31955f80bc3d133709d8338ea257f7ec9
 //! ref: composer/vendor/symfony/console/Command/Command.php sha1:ff5e9f0b654e88fe02d8b81db7b1c7d6f1be8330
 
 use crate::advisory::{AuditConfig, Auditor};
@@ -10,7 +10,7 @@ use crate::factory::{DisablePlugins, Factory, LocalConfigInput};
 use crate::filter::platform_requirement_filter::{
     PlatformRequirementFilterFactory, PlatformRequirementFilterInterface,
 };
-use crate::io::{IOInterface, IOInterfaceWrite, NullIO};
+use crate::io::{ConsoleIO, IOInterface, IOInterfaceWrite, NullIO};
 use crate::package::version::VersionParser;
 use crate::plugin::{PluginEvents, PreCommandRunEvent};
 use crate::policy::{
@@ -631,7 +631,13 @@ impl BaseCommand for BaseCommandData {
             .set_rows(
                 table
                     .into_iter()
-                    .map(|row| row.into_iter().map(Cell::from).collect::<Vec<_>>().into())
+                    .map(|row| {
+                        // Table writes to the output directly so ConsoleIO does not get to sanitize the cells
+                        row.into_iter()
+                            .map(|cell| Cell::from(ConsoleIO::sanitize(cell, true)))
+                            .collect::<Vec<_>>()
+                            .into()
+                    })
                     .collect(),
             )
             .render()?;
