@@ -1,6 +1,6 @@
 //! `composerRequire()` is ported to `__shirabe_composer_require()` in shirabe-php-rpc, not here.
 //!
-//! ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:3ba9c4d7f0dd6a1c8077ac9fafd5fb1537f81de2
+//! ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:9cb7053d0837e52238f57b2cd00bb272bb2084a7
 
 use crate::autoload::ClassLoader;
 use crate::config::{Config, PlatformCheck};
@@ -536,20 +536,21 @@ impl AutoloadGenerator {
             }
 
             if suffix.is_none() {
-                suffix = Some(if let Some(l) = locker {
-                    let is_locked = l.is_locked();
-                    if is_locked {
-                        l.get_lock_data()?
-                            .get(B("content-hash"))
-                            .and_then(|v| v.as_string())
-                            .unwrap_or_default()
-                            .to_owned()
-                    } else {
-                        bin2hex(random_bytes(16))
-                    }
-                } else {
-                    bin2hex(random_bytes(16))
-                });
+                // a lock file with an unresolved merge conflict has its content-hash replaced by a
+                // human readable message, which would end up inside the autoloader class names
+                let content_hash = match locker {
+                    Some(locker) if locker.is_locked() => locker
+                        .get_lock_data()?
+                        .get(B("content-hash"))
+                        .and_then(|v| v.as_string())
+                        .map(ToOwned::to_owned),
+                    _ => None,
+                };
+                suffix = Some(
+                    content_hash
+                        .filter(|hash| preg_is_match(php_regex!("{^[a-f0-9]+$}"), hash))
+                        .unwrap_or_else(|| bin2hex(random_bytes(16))),
+                );
             }
         }
         let suffix = suffix.unwrap_or_default();

@@ -1,9 +1,9 @@
-//! ref: composer/tests/Composer/Test/Command/DumpAutoloadCommandTest.php sha1:41bb20c0bf948d9748398ec32689cbe462bdce89
+//! ref: composer/tests/Composer/Test/Command/DumpAutoloadCommandTest.php sha1:0c12161bf409a3128cd228715587fd34cf8aa2ad
 
 use crate::test_case::{RunOptions, get_application_tester, init_temp_composer};
 use bstr::ByteSlice as _;
 use regex::bytes::Regex;
-use shirabe_php_shim::error_message;
+use shirabe_php_shim::{error_message, php_regex, preg_is_match};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 /// ref: DumpAutoloadCommandTest::testDumpAutoload
@@ -424,6 +424,62 @@ fn test_with_existing_composer_lock_without_autoloader_suffix() {
     let contents =
         bstr::BString::from(std::fs::read(dir.join("vendor/autoload.php")).unwrap_or_default());
     assert!(contents.contains_str("ComposerAutoloaderInit2d4a6be9a93712c5d6a119b26734a047"));
+
+    drop(tear_down);
+}
+
+/// ref: DumpAutoloadCommandTest::testWithConflictedComposerLockWithoutAutoloaderSuffix
+#[test]
+#[serial_test::serial]
+fn test_with_conflicted_composer_lock_without_autoloader_suffix() {
+    let tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "name": "foo/bar",
+        })),
+        None,
+        Some(&serde_json::json!({
+            "_readme": [
+                "This file locks the dependencies of your project to a known state",
+                "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+                "This file is @generated automatically",
+            ],
+            // what JsonFile::parse_json() puts in place of a conflicted content-hash
+            "content-hash": "VCS merge conflict detected. Please run `composer update --lock`.",
+            "packages": [],
+            "packages-dev": [],
+            "aliases": [],
+            "minimum-stability": "stable",
+            "stability-flags": [],
+            "prefer-stable": false,
+            "prefer-lowest": false,
+            "platform": [],
+            "platform-dev": [],
+            "plugin-api-version": "2.6.0",
+        })),
+        true,
+    );
+    let dir = tear_down.working_dir();
+
+    let mut app_tester = get_application_tester();
+    let status_code = app_tester
+        .run(
+            vec![(
+                ParameterName::of("command"),
+                InputValue::from("dump-autoload"),
+            )],
+            RunOptions::default(),
+        )
+        .unwrap();
+    assert_eq!(0, status_code);
+
+    let contents =
+        bstr::BString::from(std::fs::read(dir.join("vendor/autoload.php")).unwrap_or_default());
+
+    assert!(!contents.contains_str("merge conflict detected"));
+    assert!(preg_is_match(
+        php_regex!(r"{ComposerAutoloaderInit[a-f0-9]{32}::getLoader\(\);}"),
+        &contents
+    ));
 
     drop(tear_down);
 }
