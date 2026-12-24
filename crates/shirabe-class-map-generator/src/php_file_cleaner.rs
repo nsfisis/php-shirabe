@@ -11,9 +11,8 @@ struct TypeConfigEntry {
     pattern: BString,
 }
 
-static TYPE_CONFIG: std::sync::Mutex<Option<IndexMap<u8, TypeConfigEntry>>> =
-    std::sync::Mutex::new(None);
-static REJECT_CHARS: std::sync::Mutex<Option<BString>> = std::sync::Mutex::new(None);
+static TYPE_CONFIG: std::sync::OnceLock<IndexMap<u8, TypeConfigEntry>> = std::sync::OnceLock::new();
+static REJECT_CHARS: std::sync::OnceLock<BString> = std::sync::OnceLock::new();
 
 #[derive(Debug)]
 pub struct PhpFileCleaner {
@@ -51,8 +50,8 @@ impl PhpFileCleaner {
         let keys: BString = type_config.keys().map(|&key| key as char).collect();
         let reject_chars = bformat!("?\"'</{keys}");
 
-        *REJECT_CHARS.lock().unwrap() = Some(reject_chars);
-        *TYPE_CONFIG.lock().unwrap() = Some(type_config);
+        REJECT_CHARS.get_or_init(|| reject_chars);
+        TYPE_CONFIG.get_or_init(|| type_config);
     }
 
     pub fn new(contents: impl Into<BString>, max_matches: usize) -> Self {
@@ -67,6 +66,12 @@ impl PhpFileCleaner {
     }
 
     pub fn clean(&mut self) -> BString {
+        let type_config = TYPE_CONFIG
+            .get()
+            .expect("setTypeConfig() runs before clean()");
+        let reject_chars = REJECT_CHARS
+            .get()
+            .expect("setTypeConfig() runs before clean()");
         let mut clean = BString::default();
 
         'outer: while self.index < self.len {
@@ -132,34 +137,22 @@ impl PhpFileCleaner {
                     }
                 }
 
-                if self.max_matches == 1 {
-                    let type_entry = {
-                        let guard = TYPE_CONFIG.lock().unwrap();
-                        guard.as_ref().and_then(|tc| tc.get(&char)).cloned()
-                    };
-                    if let Some(entry) = type_entry {
-                        let end = self.index + entry.length;
-                        if end <= self.len
-                            && self.contents[self.index..end] == *entry.name.as_bytes()
+                if self.max_matches == 1
+                    && let Some(entry) = type_config.get(&char)
+                {
+                    let end = self.index + entry.length;
+                    if end <= self.len && self.contents[self.index..end] == *entry.name.as_bytes() {
+                        let offset = if self.index > 0 { self.index - 1 } else { 0 };
+                        if let Some(r#match) = preg_match(&entry.pattern, &self.contents[offset..])
                         {
-                            let offset = if self.index > 0 { self.index - 1 } else { 0 };
-                            if let Some(r#match) =
-                                preg_match(&entry.pattern, &self.contents[offset..])
-                            {
-                                clean.extend_from_slice(r#match.get(0).unwrap_or_default());
-                                return clean;
-                            }
+                            clean.extend_from_slice(r#match.get(0).unwrap_or_default());
+                            return clean;
                         }
                     }
                 }
 
                 self.index += 1;
-                let reject_chars = REJECT_CHARS
-                    .lock()
-                    .unwrap()
-                    .clone()
-                    .expect("setTypeConfig() runs before clean()");
-                let skip = strcspn(&self.contents[self.index..], &reject_chars);
+                let skip = strcspn(&self.contents[self.index..], reject_chars);
                 if skip > 0 {
                     clean.push(char);
                     clean.extend_from_slice(&self.contents[self.index..self.index + skip]);
