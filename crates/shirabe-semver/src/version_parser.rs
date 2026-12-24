@@ -1,4 +1,4 @@
-//! ref: composer/vendor/composer/semver/src/VersionParser.php sha1:97feef6b409ee997ebbff1c03f9e44181990fa92
+//! ref: composer/vendor/composer/semver/src/VersionParser.php sha1:aaf81cf7d2b86d50ed15e57865a3335bec9828ca
 
 use crate::constraint::{AnyConstraint, MatchAllConstraint, MultiConstraint, SimpleConstraint};
 use bstr::{BStr, BString, ByteVec as _};
@@ -79,6 +79,10 @@ impl VersionParser {
         } else {
             stability
         })
+    }
+
+    pub fn is_valid(&self, version: impl AsRef<[u8]>) -> bool {
+        self.normalize(version, None).is_ok()
     }
 
     pub fn normalize(
@@ -630,8 +634,8 @@ impl VersionParser {
                     version = bformat!("{version}-{stab_mod}");
                 }
                 if op == b"<" || op == b">=" {
-                    let modifier_pattern = bformat!("{{-{MODIFIER_REGEX}$}}");
-                    if !preg_is_match(&modifier_pattern, strtolower(version_str))
+                    let modifier_pattern = bformat!("{{-{MODIFIER_REGEX}$}}i");
+                    if !preg_is_match(&modifier_pattern, version_str)
                         && !version_str.starts_with(b"dev-")
                     {
                         version.push_str("-dev");

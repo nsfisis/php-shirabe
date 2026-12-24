@@ -1,4 +1,4 @@
-//! ref: composer/vendor/composer/semver/src/Intervals.php sha1:7422d5459c9d2940adb1d5e3ebe84e0c9ade080c
+//! ref: composer/vendor/composer/semver/src/Intervals.php sha1:c31ddd546b5d2bd9e1363da744ae48420913fa56
 
 use crate::constraint::{
     AnyConstraint, MatchAllConstraint, MatchNoneConstraint, MultiConstraint, SimpleConstraint,
@@ -26,6 +26,13 @@ fn intervals_cache()
     INTERVALS_CACHE.get_or_init(|| std::sync::Mutex::new(IndexMap::new()))
 }
 
+static COMPACTED_CACHE: std::sync::OnceLock<std::sync::Mutex<IndexMap<BString, AnyConstraint>>> =
+    std::sync::OnceLock::new();
+
+fn compacted_cache() -> &'static std::sync::Mutex<IndexMap<BString, AnyConstraint>> {
+    COMPACTED_CACHE.get_or_init(|| std::sync::Mutex::new(IndexMap::new()))
+}
+
 static SUBSET_CACHE: std::sync::OnceLock<std::sync::Mutex<IndexMap<(BString, BString), bool>>> =
     std::sync::OnceLock::new();
 
@@ -49,6 +56,7 @@ pub struct Intervals;
 impl Intervals {
     pub fn clear() {
         *intervals_cache().lock().unwrap() = IndexMap::new();
+        *compacted_cache().lock().unwrap() = IndexMap::new();
         *subset_cache().lock().unwrap() = IndexMap::new();
     }
 
@@ -148,6 +156,21 @@ impl Intervals {
             return Ok(constraint.clone());
         }
 
+        let key = constraint.to_php_string();
+        if let Some(cached) = compacted_cache().lock().unwrap().get(&key) {
+            return Ok(cached.clone());
+        }
+
+        let compacted = Self::do_compact_constraint(constraint)?;
+        compacted_cache()
+            .lock()
+            .unwrap()
+            .insert(key, compacted.clone());
+
+        Ok(compacted)
+    }
+
+    fn do_compact_constraint(constraint: &AnyConstraint) -> anyhow::Result<AnyConstraint> {
         let intervals = Self::generate_intervals(constraint, false)?;
         let mut constraints: Vec<AnyConstraint> = Vec::new();
         let mut has_numeric_match_all = false;
@@ -161,8 +184,23 @@ impl Intervals {
             constraints.push(intervals.numeric[0].get_start().clone().into());
             has_numeric_match_all = true;
         } else {
+            // A bare != N matches all dev-* versions, so if the numeric part is the whole line minus
+            // some points, only compact it into unbounded != constraints when the branches already
+            // match all dev versions
+            let numeric = &intervals.numeric;
+            let count = numeric.len();
+            let skip_not_equal = !intervals.branches.exclude
+                && count > 1
+                && numeric[0].get_start().to_php_string() == Interval::from_zero().to_php_string()
+                && numeric[count - 1].get_end().to_php_string()
+                    == Interval::until_positive_infinity().to_php_string()
+                && numeric.windows(2).all(|pair| {
+                    pair[0].get_end().get_operator() == CmpOp::Lt
+                        && pair[1].get_start().get_operator() == CmpOp::Gt
+                        && pair[0].get_end().get_version() == pair[1].get_start().get_version()
+                });
+
             let mut un_equal_constraints: Vec<AnyConstraint> = Vec::new();
-            let count = intervals.numeric.len();
             let mut i = 0;
             while i < count {
                 let interval = &intervals.numeric[i];
@@ -172,7 +210,10 @@ impl Intervals {
                 // with the start of the current interval and end of next interval, so
                 // [>=M, <N] || [>N, <P] => [>=M, !=N, <P] but M/P can be skipped if they are
                 // zero/+inf
-                if interval.get_end().get_operator() == CmpOp::Lt && i + 1 < count {
+                if !skip_not_equal
+                    && interval.get_end().get_operator() == CmpOp::Lt
+                    && i + 1 < count
+                {
                     let next_interval = &intervals.numeric[i + 1];
                     if interval.get_end().get_version() == next_interval.get_start().get_version()
                         && next_interval.get_start().get_operator() == CmpOp::Gt
@@ -575,6 +616,14 @@ impl Intervals {
         }
         if matches!(op, CmpOp::Lt | CmpOp::Le) {
             // < & <=
+            // filter out the invalid interval >= 0.0.0.0-dev - < 0.0.0.0-dev
+            if op == CmpOp::Lt && constraint.get_version() == "0.0.0.0-dev" {
+                return Ok(IntervalCollection {
+                    numeric: vec![],
+                    branches: Interval::no_dev(),
+                });
+            }
+
             return Ok(IntervalCollection {
                 numeric: vec![Interval::new(Interval::from_zero(), constraint.clone())],
                 branches: Interval::no_dev(),

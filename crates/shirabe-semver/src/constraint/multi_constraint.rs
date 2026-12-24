@@ -1,8 +1,10 @@
-//! ref: composer/vendor/composer/semver/src/Constraint/MultiConstraint.php sha1:a4a8656b4a2edf9d780ca1aff5d1678bd98d6615
+//! ref: composer/vendor/composer/semver/src/Constraint/MultiConstraint.php sha1:9e549d7cb8d2cff2758ae00f6c2cdc1b6666dbab
 
 use crate::constraint::{AnyConstraint, Bound, MatchAllConstraint};
 use bstr::BString;
-use shirabe_php_shim::{CmpOp, PhpDisplay, ToPhpString, bformat, implode};
+use shirabe_php_shim::{
+    CmpOp, PhpDisplay, ToPhpString, bformat, implode, version_compare_ordering,
+};
 
 #[derive(Debug, Clone)]
 pub struct MultiConstraint {
@@ -71,12 +73,22 @@ impl MultiConstraint {
             }
 
             let constraint_upper = constraint.get_upper_bound();
-            if constraint_upper
-                .compare_to(
-                    current_upper.as_ref().unwrap(),
-                    if is_conj { "<" } else { ">" },
-                )
-                .expect("valid operator")
+            let cmp = version_compare_ordering(
+                constraint_upper.get_version(),
+                current_upper.as_ref().unwrap().get_version(),
+            );
+            if cmp == std::cmp::Ordering::Equal {
+                // same version: for upper bounds inclusive is higher (compare_to() assumes lower
+                // bounds)
+                if constraint_upper.is_inclusive() != is_conj {
+                    current_upper = Some(constraint_upper);
+                }
+            } else if cmp
+                == if is_conj {
+                    std::cmp::Ordering::Less
+                } else {
+                    std::cmp::Ordering::Greater
+                }
             {
                 current_upper = Some(constraint_upper);
             }
