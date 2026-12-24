@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/StatusCommand.php sha1:f06fd28e83aa8c1d61b61f3962a15f413cfd75af
+//! ref: composer/src/Composer/Command/StatusCommand.php sha1:196afe95751b5fa78139a2102be120985dbc00de
 
 use crate::command::{
     BaseCommand, BaseCommandData, base_command_complete, base_command_initialize,
@@ -15,7 +15,10 @@ use crate::script::ScriptEvents;
 use crate::util::ProcessExecutor;
 use bstr::{B, BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{bformat, explode, impl_php_class, implode, ltrim, path_to_bytes};
+use shirabe_php_shim::{
+    PhpMixed, bformat, explode, impl_php_class, implode, ltrim, path_from_bytes, path_to_bytes,
+    realpath,
+};
 use shirabe_symfony_console::command::Command;
 use shirabe_symfony_console::input::{InputInterface, InputInterfaceByName};
 use shirabe_symfony_console::output::OutputInterface;
@@ -107,10 +110,22 @@ impl StatusCommand {
 
             if let Some(change_reporter) = downloader.as_change_report_interface() {
                 if target_path.is_symlink() {
-                    errors.insert(
-                        target_dir.clone(),
-                        bformat!("{target_dir} is a symbolic link."),
-                    );
+                    // path repository packages are symlinked to their source dir, unless their symlink option forces a copy
+                    let is_path_repo_symlink = downloader.as_path_downloader().is_some()
+                        && !matches!(
+                            package.get_transport_options().get(B("symlink")),
+                            Some(PhpMixed::Bool(false))
+                        )
+                        && realpath(&target_path)
+                            == realpath(path_from_bytes(
+                                &package.get_dist_url().unwrap_or_default(),
+                            ));
+                    if !is_path_repo_symlink {
+                        errors.insert(
+                            target_dir.clone(),
+                            bformat!("{target_dir} is a symbolic link."),
+                        );
+                    }
                 }
 
                 if let Some(changes) = change_reporter

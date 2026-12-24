@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/PathDownloader.php sha1:c3739e3625a622f943c9d14090fbd9ebbcd31468
+//! ref: composer/src/Composer/Downloader/PathDownloader.php sha1:42d6720d907c71cf109a71bd72e3f5bdbf350985
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -17,7 +17,7 @@ use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     PhpMixed, RuntimeException, bformat, boolval, file_exists, impl_php_class, is_dir,
-    path_from_bytes, path_to_bytes, realpath,
+    path_from_bytes, path_to_bytes, realpath, trim,
 };
 use shirabe_symfony_filesystem::Filesystem as SymfonyFilesystem;
 
@@ -71,7 +71,16 @@ impl PathDownloader {
 
         let package_config = dumper.dump(package)?;
         let package_version = guesser.guess_version(&package_config, &path);
-        if let Ok(Some(version)) = package_version {
+        // a dir which is not the root of a git repository of its own would report the commit of an enclosing one, e.g. the root package's
+        let mut prefix = BString::default();
+        if let Ok(Some(version)) = package_version
+            && self.inner.process.execute(
+                &["git", "rev-parse", "--show-prefix"],
+                &mut prefix,
+                Some(&path),
+            )? == 0
+            && trim(&prefix).is_empty()
+        {
             return Ok(version.commit);
         }
 
@@ -205,6 +214,10 @@ impl DownloaderInterface for PathDownloader {
     }
 
     fn as_vcs_capable_downloader_interface(&self) -> Option<&dyn VcsCapableDownloaderInterface> {
+        Some(self)
+    }
+
+    fn as_path_downloader(&self) -> Option<&PathDownloader> {
         Some(self)
     }
 

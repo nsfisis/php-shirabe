@@ -1,7 +1,7 @@
 //! ref: composer/src/Composer/Downloader/DownloaderInterface.php sha1:ff1543a20f529978e3ab0539c09ed7ce90a93f70
 
 use crate::downloader::{
-    ChangeReportInterface, DvcsDownloaderInterface, VcsCapableDownloaderInterface,
+    ChangeReportInterface, DvcsDownloaderInterface, PathDownloader, VcsCapableDownloaderInterface,
 };
 use crate::package::PackageInterfaceHandle;
 use bstr::{BStr, BString};
@@ -91,6 +91,10 @@ pub trait DownloaderInterface: std::fmt::Debug + PhpClass {
     }
 
     fn as_dvcs_downloader_interface(&self) -> Option<&dyn DvcsDownloaderInterface> {
+        None
+    }
+
+    fn as_path_downloader(&self) -> Option<&PathDownloader> {
         None
     }
 }
