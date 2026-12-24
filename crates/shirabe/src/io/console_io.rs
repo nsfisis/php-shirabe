@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/IO/ConsoleIO.php sha1:fbed704342461392707a5c156a8c99dec4bb8d29
+//! ref: composer/src/Composer/IO/ConsoleIO.php sha1:42b67fbf015af9cc9f1c7a4ddbd91188e0b58a39
 
 use crate::config::Config;
 use crate::io::{BaseIO, IOInterface, io_interface};
@@ -157,6 +157,26 @@ impl ConsoleIO {
         stderr: bool,
         verbosity: i64,
     ) {
+        let decorated = if stderr {
+            self.get_error_output().borrow().is_decorated()
+        } else {
+            self.output.borrow().is_decorated()
+        };
+
+        // backspaces corrupt non-decorated output, so write a plain line instead
+        if !decorated {
+            if !messages.is_empty() {
+                self.do_write(messages, true, stderr, verbosity, false);
+            }
+            if stderr {
+                self.last_message_err.set(BString::from(messages));
+            } else {
+                self.last_message.set(BString::from(messages));
+            }
+
+            return;
+        }
+
         // since overwrite is supposed to overwrite last message...
         let size = size.unwrap_or_else(|| {
             // removing possible formatting of lastMessage with strip_tags

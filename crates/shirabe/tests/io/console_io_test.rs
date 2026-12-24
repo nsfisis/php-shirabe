@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/IO/ConsoleIOTest.php sha1:b1bbca3c0b7835dbab4922a1e9bc6b49e9f101f4
+//! ref: composer/tests/Composer/Test/IO/ConsoleIOTest.php sha1:862a7ff3155bd18bb72473372e168d3b5b67345e
 
 // PHP drives ConsoleIO with PHPUnit mocks of Symfony's InputInterface/OutputInterface/HelperSet
 // (and QuestionHelper). There is no mocking framework here, so the mocks are reproduced with real,
@@ -11,7 +11,7 @@
 //     `php://memory` input stream (exactly as StrictConfirmationQuestionTest does) and asserting on
 //     the returned value.
 
-use bstr::{BStr, BString};
+use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::{IndexMap, indexmap};
 use shirabe::io::{ConsoleIO, IOInterface, IOInterfaceWrite};
 use shirabe_php_shim::{PhpResource, bformat, fwrite, php_fopen_resource, rewind, str_repeat};
@@ -146,8 +146,9 @@ fn test_overwrite() {
     // PHP asserts the exact series of write() calls overwrite produces (backspaces, padding, etc.).
     // PHP's mock intercepts each raw write() argument, before the output formatter runs. A real
     // BufferedOutput captures the *rendered* text, so the `<question>/<comment>/<info>` tags are
-    // stripped while the backspace/space runs are identical. The backspace counts still derive from
-    // `strlen(strip_tags(lastMessage))`, so they match PHP exactly. The series, in order, is:
+    // turned into color codes while the backspace/space runs are identical. The backspace counts
+    // still derive from `strlen(strip_tags(lastMessage))`, so they match PHP exactly. The series, in
+    // order, is:
     //   'something (strlen = 23)' + "\n"   (initial write, newline defaults true)
     //   "\x08" * 23                        (clear previous, strip_tags len = 23)
     //   'shorter (12)'                     (new message, strip_tags len = 12)
@@ -160,7 +161,7 @@ fn test_overwrite() {
         std::cell::RefCell::new(ArrayInput::new(vec![], None).unwrap()),
     );
     let buffered = std::rc::Rc::new(std::cell::RefCell::new(BufferedOutput::new(
-        None, false, None,
+        None, true, None,
     )));
     let output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>> = buffered.clone();
     let console_io = ConsoleIO::new(input, output, QuestionHelper::default());
@@ -171,13 +172,61 @@ fn test_overwrite() {
 
     let bs = |n: usize| str_repeat("\u{08}", n);
     let expected = bformat!(
-        "something (strlen = 23)\n{}shorter (12){}{}{}something longer than initial (34)\n",
+        "something (\x1b[30;46mstrlen = 23\x1b[39;49m)\n{}shorter (\x1b[33m12\x1b[39m){}{}{}something longer than initial (\x1b[32m34\x1b[39m)\n",
         bs(23),
         str_repeat(" ", 11),
         bs(11),
         bs(12)
     );
     assert_eq!(expected, buffered.borrow().fetch());
+}
+
+#[test]
+fn test_overwrite_error_without_decoration_writes_no_backspaces() {
+    let input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>> = std::rc::Rc::new(
+        std::cell::RefCell::new(ArrayInput::new(vec![], None).unwrap()),
+    );
+    let buffered = std::rc::Rc::new(std::cell::RefCell::new(BufferedOutput::new(
+        None, false, None,
+    )));
+    let console_output = ConsoleOutput::new(None, Some(false), None).unwrap();
+    console_output.set_error_output(buffered.clone());
+    let output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>> =
+        std::rc::Rc::new(std::cell::RefCell::new(console_output));
+
+    let console_io = ConsoleIO::new(input, output, QuestionHelper::default());
+    console_io.write_error("Loading composer repositories with package information");
+    console_io.overwrite_error_no_newline("");
+
+    let written = buffered.borrow().fetch();
+    assert!(!written.contains_str("\x08"));
+    assert!(written.contains_str("Loading composer repositories with package information"));
+}
+
+#[test]
+fn test_overwrite_error_checks_the_error_output_decoration() {
+    // stdout is a decorated terminal but the error output is redirected (not decorated),
+    // so overwriteError must write a plain line and no backspaces to the error output
+    let input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>> = std::rc::Rc::new(
+        std::cell::RefCell::new(ArrayInput::new(vec![], None).unwrap()),
+    );
+
+    let error_output = std::rc::Rc::new(std::cell::RefCell::new(BufferedOutput::new(
+        None, false, None,
+    )));
+
+    let console_output = ConsoleOutput::new(None, Some(true), None).unwrap();
+    console_output.set_error_output(error_output.clone());
+    let output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>> =
+        std::rc::Rc::new(std::cell::RefCell::new(console_output));
+
+    let console_io = ConsoleIO::new(input, output, QuestionHelper::default());
+    console_io.write_error("Loading composer repositories with package information");
+    console_io.overwrite_error_no_newline("Reading composer.json of acme/foo (1.0.0)");
+
+    let written = error_output.borrow().fetch();
+    assert!(!written.contains_str("\x08"));
+    assert!(written.contains_str("Reading composer.json of acme/foo (1.0.0)"));
 }
 
 #[test]
