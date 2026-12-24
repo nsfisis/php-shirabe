@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/InstallerTest.php sha1:3f99930884ad1f56eea8aeaa30baa847cab5bb93
+//! ref: composer/tests/Composer/Test/InstallerTest.php sha1:d1bd91da3ad881932e36f5e742384f2e091485c3
 
 #[path = "common/bootstrap.rs"]
 mod bootstrap;
@@ -288,13 +288,13 @@ fn provide_installer() -> Vec<InstallerCase> {
 
     // when A requires B and B requires A, and A is a non-published root package
     // the install of B should succeed
-    let a = root_package(BStr::new("A"), BStr::new("1.0.0"));
+    let a = root_package(BStr::new("a/a"), BStr::new("1.0.0"));
     a.set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint("=", "1.0.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -303,13 +303,13 @@ fn provide_installer() -> Vec<InstallerCase> {
         .collect::<indexmap::IndexMap<_, _>>(),
     )
     .unwrap();
-    let b = get_package("B", "1.0.0");
+    let b = get_package("b/b", "1.0.0");
     b.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("a"),
+            BString::from("a/a"),
             link(
-                BStr::new("B"),
-                BStr::new("A"),
+                BStr::new("b/b"),
+                BStr::new("a/a"),
                 get_version_constraint("=", "1.0.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -330,13 +330,13 @@ fn provide_installer() -> Vec<InstallerCase> {
 
     // #480: when A requires B and B requires A, and A is a published root package
     // only B should be installed, as A is the root
-    let a = root_package(BStr::new("A"), BStr::new("1.0.0"));
+    let a = root_package(BStr::new("a/a"), BStr::new("1.0.0"));
     a.set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint("=", "1.0.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -345,13 +345,13 @@ fn provide_installer() -> Vec<InstallerCase> {
         .collect::<indexmap::IndexMap<_, _>>(),
     )
     .unwrap();
-    let b = get_package("B", "1.0.0");
+    let b = get_package("b/b", "1.0.0");
     b.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("a"),
+            BString::from("a/a"),
             link(
-                BStr::new("B"),
-                BStr::new("A"),
+                BStr::new("b/b"),
+                BStr::new("a/a"),
                 get_version_constraint("=", "1.0.0"),
                 Link::TYPE_REQUIRE,
             ),

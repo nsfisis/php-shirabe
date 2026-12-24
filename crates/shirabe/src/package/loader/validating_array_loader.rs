@@ -1,5 +1,6 @@
-//! ref: composer/src/Composer/Package/Loader/ValidatingArrayLoader.php sha1:e453f573d1c76ed4d95d3e342b848526a48a8bae
+//! ref: composer/src/Composer/Package/Loader/ValidatingArrayLoader.php sha1:c064c5b6cf74d78ae28998f286ff4184e499b6d2
 
+use crate::exception::SecurityException;
 use crate::package::loader::{InvalidPackageException, LoaderInterface};
 use crate::package::version::VersionParser;
 use crate::package::{PackageInterfaceHandle, STABILITIES, SUPPORTED_LINK_TYPES};
@@ -66,6 +67,65 @@ impl ValidatingArrayLoader {
 
     pub fn get_errors(&self) -> Vec<BString> {
         self.errors.borrow().clone()
+    }
+
+    /// Re-applies the security-sensitive subset of the load() validation to a resolved package
+    /// which may have been loaded via the non-validating ArrayLoader, before it is written to or
+    /// installed from the lock file. This guards against malicious package names and source/dist
+    /// URLs or references that could be interpreted as command-line options (argument injection)
+    /// by the VCS/download tooling.
+    ///
+    /// Fails with a SecurityException.
+    pub fn validate_package(package: &PackageInterfaceHandle) -> anyhow::Result<()> {
+        // The root package's name/metadata is locally controlled and already validated by
+        // RootPackageLoader (and its "__root__" placeholder name would be a false positive here).
+        // RootPackageInterface covers both RootPackage and RootAliasPackage.
+        if package.as_root().is_some() {
+            return Ok(());
+        }
+
+        let name = package.get_name();
+
+        // getName() is already lowercased, so the uppercase style branch never fires and only
+        // structural/security failures throw. Platform packages return null here.
+        if let Some(err) = Self::has_package_naming_error(BStr::new(&name[..]), false) {
+            return Err(SecurityException::new(bformat!(
+                "Invalid package found during dependency resolution, aborting: {err}"
+            ))
+            .into());
+        }
+
+        // A url or reference starting with a "-" may be misinterpreted as a command-line option
+        // by the VCS/download tooling, same protection as the source/dist checks done in load().
+        for (field, value) in [
+            ("source.url", package.get_source_url()),
+            ("source.reference", package.get_source_reference()),
+            ("dist.url", package.get_dist_url()),
+            ("dist.reference", package.get_dist_reference()),
+        ] {
+            if let Some(value) = value
+                && preg_is_match(php_regex!(r"{^\s*-}"), &value)
+            {
+                return Err(SecurityException::new(bformat!(
+                    "{name} has an invalid {field}, it must not start with a \"-\": {value}"
+                ))
+                .into());
+            }
+        }
+
+        // Bin paths are resolved relative to the package install dir and then chmod'd (and
+        // proxied) by BinaryInstaller. A ".." segment escapes that directory and lets a
+        // dependency chmod/point at an arbitrary host file (GHSA-gjfg-22fp-rrxx), so reject it.
+        for bin in package.get_binaries().iter() {
+            if preg_is_match(php_regex!(r"{(?:^|[\\/])\.\.(?:[\\/]|$)}"), bin) {
+                return Err(SecurityException::new(bformat!(
+                    "{name} has an invalid bin {bin}, it must not contain \"..\" path segments"
+                ))
+                .into());
+            }
+        }
+
+        Ok(())
     }
 
     pub fn has_package_naming_error(name: &BStr, is_link: bool) -> Option<BString> {
@@ -440,6 +500,46 @@ impl LoaderInterface for ValidatingArrayLoader {
                 self.validate_string(BStr::new("bin"), false);
             } else {
                 self.validate_flat_array(BStr::new("bin"), None, false)?;
+            }
+            // A ".." path segment in a bin escapes the package install directory and lets the
+            // package chmod/point at an arbitrary host file during install (GHSA-gjfg-22fp-rrxx).
+            let bin = self.config.borrow().get(B("bin")).cloned();
+            let entries: Vec<(BString, PhpMixed)> = match bin {
+                Some(PhpMixed::String(bin)) => {
+                    if preg_is_match(php_regex!(r"{(?:^|[\\/])\.\.(?:[\\/]|$)}"), &bin) {
+                        self.errors.borrow_mut().push(bformat!(
+                            "bin : invalid value ({bin}), must not contain a \"..\" path component"
+                        ));
+                        self.config.borrow_mut().shift_remove(B("bin"));
+                    }
+                    vec![]
+                }
+                Some(PhpMixed::List(list)) => list
+                    .into_iter()
+                    .enumerate()
+                    .map(|(key, bin)| (key.to_php_string(), bin))
+                    .collect(),
+                Some(PhpMixed::Array(array)) => array.into_iter().collect(),
+                _ => vec![],
+            };
+            let mut remaining = IndexMap::new();
+            let mut has_invalid_bin = false;
+            for (key, bin) in entries {
+                if let Some(bin) = bin.as_string()
+                    && preg_is_match(php_regex!(r"{(?:^|[\\/])\.\.(?:[\\/]|$)}"), bin)
+                {
+                    self.errors.borrow_mut().push(bformat!(
+                        "bin.{key} : invalid value ({bin}), must not contain a \"..\" path component"
+                    ));
+                    has_invalid_bin = true;
+                } else {
+                    remaining.insert(key, bin);
+                }
+            }
+            if has_invalid_bin {
+                self.config
+                    .borrow_mut()
+                    .insert("bin".into(), PhpMixed::Array(remaining));
             }
         }
 

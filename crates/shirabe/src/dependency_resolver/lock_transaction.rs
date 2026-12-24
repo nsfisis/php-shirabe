@@ -1,8 +1,9 @@
-//! ref: composer/src/Composer/DependencyResolver/LockTransaction.php sha1:8a0928374d9cc3e593bfede005a4802e880b9203
+//! ref: composer/src/Composer/DependencyResolver/LockTransaction.php sha1:cbef50f67134c642498d5c8169d2605da0bd0b8a
 
 use crate::dependency_resolver::operation::AnyOperation;
 use crate::dependency_resolver::{Decisions, Pool, Transaction};
 use crate::package::PackageInterfaceHandle;
+use crate::package::loader::ValidatingArrayLoader;
 use bstr::{BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
@@ -27,14 +28,14 @@ impl LockTransaction {
         present_map: IndexMap<BString, PackageInterfaceHandle>,
         unlockable_map: IndexMap<i64, PackageInterfaceHandle>,
         decisions: &Decisions,
-    ) -> Self {
+    ) -> anyhow::Result<Self> {
         let mut this = Self {
             inner: Transaction::default(),
             present_map,
             unlockable_map,
             result_packages: IndexMap::new(),
         };
-        this.set_result_packages(pool, decisions);
+        this.set_result_packages(pool, decisions)?;
         let all: Vec<PackageInterfaceHandle> = this
             .result_packages
             .get(b"all".as_slice())
@@ -42,10 +43,14 @@ impl LockTransaction {
             .unwrap_or_default();
         let present: Vec<PackageInterfaceHandle> = this.present_map.values().cloned().collect();
         this.inner = Transaction::new(present, all);
-        this
+        Ok(this)
     }
 
-    pub fn set_result_packages(&mut self, pool: &Pool, decisions: &Decisions) {
+    pub fn set_result_packages(
+        &mut self,
+        pool: &Pool,
+        decisions: &Decisions,
+    ) -> anyhow::Result<()> {
         let mut result_packages: IndexMap<BString, Vec<PackageInterfaceHandle>> = IndexMap::new();
         result_packages.insert(BString::from("all"), vec![]);
         result_packages.insert(BString::from("non-dev"), vec![]);
@@ -56,6 +61,8 @@ impl LockTransaction {
 
             if literal > 0 {
                 let package = pool.literal_to_package(literal);
+
+                ValidatingArrayLoader::validate_package(&package)?;
 
                 result_packages
                     .get_mut(bstr::B("all"))
@@ -71,6 +78,8 @@ impl LockTransaction {
         }
 
         self.result_packages = result_packages;
+
+        Ok(())
     }
 
     pub fn set_non_dev_packages(&mut self, extraction_result: &LockTransaction) {

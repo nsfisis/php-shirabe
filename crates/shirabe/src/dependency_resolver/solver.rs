@@ -312,7 +312,7 @@ impl Solver {
             present_map,
             unlockable_map,
             &self.decisions,
-        )))
+        )?))
     }
 
     /// Makes a decision and propagates it to all rules.
