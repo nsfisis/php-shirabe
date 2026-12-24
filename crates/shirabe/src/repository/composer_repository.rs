@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:cbde6bc4bff675f998187cb9b74b7f48b76165f3
+//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:9779df21fcb2a9827c5de82a6196dd341fbb5f75
 
 use crate::advisory::{AnySecurityAdvisory, PartialSecurityAdvisory};
 use crate::cache::Cache;
@@ -1369,8 +1369,10 @@ impl ComposerRepository {
             return filter_api_client;
         }
 
-        let filter_api_client =
-            std::rc::Rc::new(FilterListApiClient::new(self.http_downloader.clone()));
+        let filter_api_client = std::rc::Rc::new(FilterListApiClient::new(
+            self.http_downloader.clone(),
+            self.options.clone(),
+        ));
         self.filter_api_client.set(Some(filter_api_client.clone()));
 
         filter_api_client

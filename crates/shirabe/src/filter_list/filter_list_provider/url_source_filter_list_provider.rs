@@ -3,7 +3,7 @@
 use crate::filter_list::source::UrlSource;
 use crate::filter_list::{FilterListApiClient, FilterListEntry, FilterListEntryBuilder};
 use crate::repository::FilterListProviderInterface;
-use crate::util::HttpDownloader;
+use crate::util::{HttpDownloader, StreamContextOptions};
 use bstr::BString;
 use indexmap::IndexMap;
 use shirabe_php_shim::PhpMixed;
@@ -19,7 +19,7 @@ pub struct UrlSourceFilterListProvider {
 impl UrlSourceFilterListProvider {
     pub fn new(http_downloader: std::rc::Rc<HttpDownloader>, source: UrlSource) -> Self {
         Self {
-            api_client: FilterListApiClient::new(http_downloader),
+            api_client: FilterListApiClient::new(http_downloader, StreamContextOptions::default()),
             entry_builder: FilterListEntryBuilder::new(None),
             source,
         }
