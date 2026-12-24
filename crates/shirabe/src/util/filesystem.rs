@@ -6,13 +6,14 @@ use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
     CHILD_FIRST, InvalidArgumentException, LogicException, PhpMixed, PhpProp, PregMatches,
     RuntimeException, SELF_FIRST, SKIP_DOTS, array_pop, basename, bformat, chdir, clearstatcache,
-    clearstatcache_with_realpath_cache_and_filename, copy, dirname, display_to_bytes, explode,
-    fclose, feof, file_exists, file_get_contents, file_put_contents, fileatime, filemtime,
-    filesize, fopen, fread, fwrite, implode, is_dir, is_file, is_link, is_readable, lstat, mkdir,
-    path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_match, preg_replace,
-    preg_replace_callback, recursive_directory_iterator, recursive_iterator_iterator, rename,
-    rmdir, rtrim_chars, str_repeat, str_replace, stream_copy_to_stream, strlen, strpos, strtoupper,
-    strtr, substr, substr_count, symlink, touch, unlink, usleep, var_export,
+    clearstatcache_with_realpath_cache, clearstatcache_with_realpath_cache_and_filename, copy,
+    dirname, display_to_bytes, explode, fclose, feof, file_exists, file_get_contents,
+    file_put_contents, fileatime, filemtime, filesize, fopen, fread, fwrite, implode, is_dir,
+    is_file, is_link, is_readable, lstat, mkdir, path_from_bytes, path_to_bytes, php_regex,
+    preg_is_match, preg_match, preg_replace, preg_replace_callback, recursive_directory_iterator,
+    recursive_iterator_iterator, rename, rmdir, rtrim_chars, str_repeat, str_replace,
+    stream_copy_to_stream, strlen, strpos, strtoupper, strtr, substr, substr_count, symlink, touch,
+    unlink, usleep, var_export,
 };
 use shirabe_symfony_filesystem::exception::IOException;
 use shirabe_symfony_finder::Finder;
@@ -1141,14 +1142,18 @@ impl Filesystem {
 /// the tree first. Callers fall back to `Filesystem::remove_directory_php` on failure, which walks
 /// the remainder and surfaces the error.
 fn remove_directory_recursively(path: &std::path::Path) -> std::io::Result<()> {
-    match std::fs::remove_dir_all(path) {
+    let result = std::fs::remove_dir_all(path);
+    clearstatcache_with_realpath_cache(true);
+    match result {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }
 }
 
 async fn remove_directory_recursively_async(path: &std::path::Path) -> std::io::Result<()> {
-    match tokio::fs::remove_dir_all(path).await {
+    let result = tokio::fs::remove_dir_all(path).await;
+    clearstatcache_with_realpath_cache(true);
+    match result {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }

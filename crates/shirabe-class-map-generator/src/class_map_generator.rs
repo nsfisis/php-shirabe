@@ -4,6 +4,7 @@ use crate::class_map::ClassMap;
 use crate::file_list::FileList;
 use crate::php_file_parser::PhpFileParser;
 use bstr::{BStr, BString, ByteSlice as _};
+use indexmap::IndexMap;
 use shirabe_php_shim::{
     InvalidArgumentException, LogicException, PATHINFO_EXTENSION, RuntimeException, bformat,
     explode, getcwd, implode, is_dir, is_file, path_from_bytes, path_to_bytes, pathinfo, php_regex,
@@ -55,9 +56,7 @@ impl ClassMapGenerator {
     }
 
     /// Iterate over all files in the given directory searching for classes
-    pub fn create_map(
-        path: impl AsRef<[u8]>,
-    ) -> anyhow::Result<indexmap::IndexMap<BString, BString>> {
+    pub fn create_map(path: impl AsRef<[u8]>) -> anyhow::Result<IndexMap<BString, BString>> {
         let mut generator = Self::new_default();
         generator.scan_paths(path, None, BStr::new("classmap"), None, vec![])?;
         Ok(generator.get_class_map().get_map().clone())

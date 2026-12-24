@@ -1,7 +1,10 @@
 use crate::frame::{self, Frame};
 use crate::{global_state, session, value};
 use bstr::{BStr, BString};
-use shirabe_php_shim::{ToPhpString, bformat, exit, os_str_from_bytes, path_from_bytes, php_str};
+use shirabe_php_shim::{
+    ToPhpString, bformat, clearstatcache_with_realpath_cache, exit, os_str_from_bytes,
+    path_from_bytes, php_str,
+};
 use shirabe_symfony_process::PhpExecutableFinder;
 
 const GLUE_SCRIPT: &[u8] = include_bytes!("../php/worker.php");
@@ -134,8 +137,13 @@ pub(crate) fn send_frame(frame: &Frame) -> anyhow::Result<()> {
     })
 }
 
+/// Reads one frame. In Composer, plugins and scripts share the realpath cache, and what they remove
+/// or rename empties it. Here they do so in the worker, so the cache is emptied whenever the worker
+/// has been running.
 pub(crate) fn recv_frame() -> anyhow::Result<Frame> {
-    with_worker_stream(frame::read_frame)
+    let frame = with_worker_stream(frame::read_frame);
+    clearstatcache_with_realpath_cache(true);
+    frame
 }
 
 /// Runs `f` on the worker's socket. If it fails because the worker has ended, ends this process the

@@ -3,6 +3,7 @@ use crate::{
     path_from_bytes, path_to_bytes, php_str, utf8_text,
 };
 use bstr::{BStr, BString, ByteSlice as _};
+use indexmap::IndexMap;
 use std::io::{Read as _, Write as _};
 
 pub const PHP_EOL: &BStr = php_str(b"\n");
@@ -863,12 +864,14 @@ pub fn filemtime(filename: impl AsRef<std::path::Path>) -> Option<i64> {
 }
 
 pub fn unlink(path: impl AsRef<std::path::Path>) -> Result<(), std::io::Error> {
-    std::fs::remove_file(path)
+    std::fs::remove_file(path)?;
+    clearstatcache_with_realpath_cache(true);
+    Ok(())
 }
 
 pub fn unlink_silent(path: impl AsRef<std::path::Path>) -> bool {
     // PHP's `@unlink`: delete the file, suppressing any warning.
-    std::fs::remove_file(path.as_ref()).is_ok()
+    unlink(path).is_ok()
 }
 
 pub fn file_put_contents(path: impl AsRef<std::path::Path>, data: impl AsRef<[u8]>) -> Option<i64> {
@@ -990,14 +993,18 @@ pub fn mkdir(
 }
 
 pub fn rmdir(dir: impl AsRef<std::path::Path>) -> Result<(), std::io::Error> {
-    std::fs::remove_dir(dir)
+    std::fs::remove_dir(dir)?;
+    clearstatcache_with_realpath_cache(true);
+    Ok(())
 }
 
 pub fn rename(
     old_name: impl AsRef<std::path::Path>,
     new_name: impl AsRef<std::path::Path>,
 ) -> Result<(), std::io::Error> {
-    std::fs::rename(old_name, new_name)
+    std::fs::rename(old_name, new_name)?;
+    clearstatcache_with_realpath_cache(true);
+    Ok(())
 }
 
 pub fn copy(
@@ -1067,8 +1074,70 @@ pub fn pathinfo(path: impl AsRef<[u8]>, option: i64) -> BString {
     }
 }
 
+/// The default of PHP's `realpath_cache_ttl`.
+///
+/// TODO(php-runtime): the `realpath_cache_ttl` and `realpath_cache_size` settings of the PHP
+/// runtime are not consulted, and the size of the cache is not limited.
+const REALPATH_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// PHP's process-wide realpath cache: absolute paths, of directories and files alike, to what they
+/// resolved to and when. Paths that do not resolve are not cached.
+static REALPATH_CACHE: std::sync::LazyLock<
+    std::sync::Mutex<IndexMap<std::ffi::OsString, (std::path::PathBuf, std::time::Instant)>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(IndexMap::new()));
+
+/// PHP `realpath()`. As in PHP, what a path resolved to is remembered, together with every
+/// directory leading to it, for `REALPATH_CACHE_TTL` or until `unlink()`, `rmdir()` or `rename()`
+/// succeeds, so a path changed by another process may still resolve to its former target.
 pub fn realpath(path: impl AsRef<std::path::Path>) -> Option<std::path::PathBuf> {
-    path.as_ref().canonicalize().ok()
+    let path = absolute_path(path.as_ref())?;
+    // A trailing `/` or `/.` is looked up without it, and then requires a directory. Left in place,
+    // it would make lstat(2) follow a symlink, which would pass for the directory it points to.
+    let without_trailing_slash = path.components().as_path();
+    let real_path = realpath_cached(
+        without_trailing_slash,
+        &mut REALPATH_CACHE.lock().unwrap(),
+        std::time::Instant::now(),
+    )?;
+    if without_trailing_slash.as_os_str() != path.as_os_str()
+        && std::fs::metadata(&real_path).is_ok_and(|metadata| !metadata.is_dir())
+    {
+        return None;
+    }
+    Some(real_path)
+}
+
+fn realpath_cached(
+    path: &std::path::Path,
+    cache: &mut IndexMap<std::ffi::OsString, (std::path::PathBuf, std::time::Instant)>,
+    now: std::time::Instant,
+) -> Option<std::path::PathBuf> {
+    if let Some((real_path, cached_at)) = cache.get(path.as_os_str())
+        && now.saturating_duration_since(*cached_at) < REALPATH_CACHE_TTL
+    {
+        return Some(real_path.clone());
+    }
+
+    let real_path = match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !std::fs::symlink_metadata(path).ok()?.is_symlink() => {
+            realpath_cached(parent, cache, now)?.join(name)
+        }
+        _ => path.canonicalize().ok()?,
+    };
+    cache.insert(path.as_os_str().to_owned(), (real_path.clone(), now));
+    Some(real_path)
+}
+
+/// `path` with the working directory prepended if it is relative. An empty path is the working
+/// directory itself.
+fn absolute_path(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    if path.is_absolute() {
+        Some(path.to_path_buf())
+    } else if path.as_os_str().is_empty() {
+        std::env::current_dir().ok()
+    } else {
+        Some(std::env::current_dir().ok()?.join(path))
+    }
 }
 
 pub fn dirname(path: impl AsRef<[u8]>) -> BString {
@@ -1116,12 +1185,25 @@ pub fn clearstatcache() {
     // cache to invalidate.
 }
 
+/// PHP `clearstatcache($clear_realpath_cache)`: unlike `clearstatcache()`, it also empties the
+/// realpath cache if told to.
+pub fn clearstatcache_with_realpath_cache(clear_realpath_cache: bool) {
+    // Rust performs a fresh syscall for every metadata query; there is no stat
+    // cache to invalidate.
+    if clear_realpath_cache {
+        REALPATH_CACHE.lock().unwrap().clear();
+    }
+}
+
 pub fn clearstatcache_with_realpath_cache_and_filename(
-    _clear_realpath_cache: bool,
-    _filename: impl AsRef<std::path::Path>,
+    clear_realpath_cache: bool,
+    filename: impl AsRef<std::path::Path>,
 ) {
     // Rust performs a fresh syscall for every metadata query; there is no stat
     // cache to invalidate.
+    if clear_realpath_cache && let Some(path) = absolute_path(filename.as_ref()) {
+        REALPATH_CACHE.lock().unwrap().swap_remove(path.as_os_str());
+    }
 }
 
 /// PHP `disk_free_space()`: the number of available bytes on the filesystem containing `directory`,
@@ -1376,6 +1458,96 @@ fn glob_split_top_commas(inner: &[u8]) -> Vec<&[u8]> {
 mod tests {
     use super::*;
     use crate::stream_get_contents;
+
+    // The expected values of the realpath() tests are what PHP 8.5 returns.
+    #[test]
+    #[serial_test::serial(realpath_cache)]
+    fn realpath_resolves_like_php() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        std::fs::create_dir_all(root.join("a/b")).unwrap();
+        std::fs::create_dir_all(root.join("c/d")).unwrap();
+        std::fs::write(root.join("a/f"), b"").unwrap();
+        std::fs::write(root.join("c/x"), b"").unwrap();
+        symlink(root.join("c/d"), root.join("a/l")).unwrap();
+        symlink(root.join("nope"), root.join("dangling")).unwrap();
+
+        // The second round is answered from the cache where the first one filled it.
+        for _ in 0..2 {
+            for (path, expected) in [
+                ("a/f", Some("a/f")),
+                ("a/l", Some("c/d")),
+                ("a/l/", Some("c/d")),
+                ("a/l/..", Some("c")),
+                ("a/./b//", Some("a/b")),
+                ("a/b/..", Some("a")),
+                ("a//b", Some("a/b")),
+                ("a/l/.", Some("c/d")),
+                ("a/l/../x", Some("c/x")),
+                ("a/l/../../a/l", Some("c/d")),
+                ("a/f/", None),
+                ("a/f/.", None),
+                ("a/f/x", None),
+                ("a/f/..", None),
+                ("a/f/./x", None),
+                ("a/f/../b", None),
+                ("a/none/../b", None),
+                ("dangling", None),
+                ("a/none/..", None),
+            ] {
+                assert_eq!(
+                    realpath(root.join(path)),
+                    expected.map(|expected| root.join(expected)),
+                    "{path}"
+                );
+            }
+        }
+        assert_eq!(
+            realpath(""),
+            std::env::current_dir().unwrap().canonicalize().ok()
+        );
+        assert_eq!(realpath("."), realpath(""));
+    }
+
+    #[test]
+    #[serial_test::serial(realpath_cache)]
+    fn realpath_cache_is_invalidated_like_php() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let (dir, file, other) = (root.join("a"), root.join("a/f"), root.join("other"));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::create_dir(root.join("empty")).unwrap();
+        // Fills the cache with a path that no longer exists.
+        let cache_missing_file = || {
+            std::fs::write(&file, b"").unwrap();
+            assert!(realpath(&file).is_some());
+            std::fs::remove_file(&file).unwrap();
+            assert!(realpath(&file).is_some());
+        };
+
+        cache_missing_file();
+        clearstatcache();
+        assert!(unlink(&other).is_err());
+        clearstatcache_with_realpath_cache_and_filename(false, &file);
+        clearstatcache_with_realpath_cache_and_filename(true, &dir);
+        clearstatcache_with_realpath_cache_and_filename(true, root.join("a//f"));
+        assert!(realpath(&file).is_some());
+        clearstatcache_with_realpath_cache_and_filename(true, &file);
+        assert!(realpath(&file).is_none());
+
+        cache_missing_file();
+        std::fs::write(&other, b"").unwrap();
+        rename(&other, root.join("renamed")).unwrap();
+        assert!(realpath(&file).is_none());
+
+        cache_missing_file();
+        unlink(root.join("renamed")).unwrap();
+        assert!(realpath(&file).is_none());
+
+        cache_missing_file();
+        rmdir(root.join("empty")).unwrap();
+        assert!(realpath(&file).is_none());
+    }
 
     #[test]
     fn reads_return_raw_bytes() {

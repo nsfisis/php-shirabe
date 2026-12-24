@@ -52,7 +52,7 @@ impl ArchivableFilesFinder {
 
         let sources_clone = sources.clone();
         let filter = move |file: &std::path::Path| -> bool {
-            let Ok(realpath) = file.canonicalize() else {
+            let Some(realpath) = realpath(file) else {
                 return false;
             };
             if file.is_symlink()

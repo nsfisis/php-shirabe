@@ -8,7 +8,8 @@ use crate::util::Platform;
 use bstr::BString;
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    PhpMixed, RuntimeException, bformat, chmod, dirname, path_from_bytes, path_to_bytes, touch,
+    PhpMixed, RuntimeException, bformat, chmod, dirname, path_from_bytes, path_to_bytes, realpath,
+    touch,
 };
 use shirabe_symfony_console::input::{InputInterface, InputInterfaceByName};
 use shirabe_symfony_console::output::OutputInterface;
@@ -67,8 +68,8 @@ pub trait BaseConfigCommand: BaseCommand {
         if (config_file.as_os_str() == "composer.json"
             || config_file.as_os_str() == "./composer.json")
             && !std::path::Path::new(&config_file).exists()
-            && std::fs::canonicalize(Platform::get_cwd(false)?).ok()
-                == std::fs::canonicalize(path_from_bytes(&config_rc.get_home()?)).ok()
+            && realpath(Platform::get_cwd(false)?)
+                == realpath(path_from_bytes(&config_rc.get_home()?))
         {
             std::fs::write(&config_file, "{\n}\n")?;
         }
