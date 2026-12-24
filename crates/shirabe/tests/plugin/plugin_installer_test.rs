@@ -1,8 +1,8 @@
-//! ref: composer/tests/Composer/Test/Plugin/PluginInstallerTest.php sha1:c1cfde10acceb463d88483981762a813783e4e09
+//! ref: composer/tests/Composer/Test/Plugin/PluginInstallerTest.php sha1:f49586bad35fa66e3050399d4223bb9c5f4d4beb
 
 use crate::async_runtime::run;
 use crate::php_worker::{load_composer_php_runtime, lock_php_worker};
-use crate::test_case::get_unique_tmp_directory;
+use crate::test_case::{get_package, get_unique_tmp_directory};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::autoload::AutoloadGenerator;
@@ -19,7 +19,7 @@ use shirabe::io::{BufferIO, IOInterface};
 use shirabe::json::JsonFile;
 use shirabe::package::loader::{ArrayLoader, JsonLoader, JsonLoaderInput};
 use shirabe::package::{
-    CompletePackageHandle, Locker, LockerInterface, PackageInterfaceHandle, RootPackageHandle,
+    CompletePackageHandle, Link, Locker, LockerInterface, PackageInterfaceHandle, RootPackageHandle,
 };
 use shirabe::php_worker::call::PhpCall;
 use shirabe::php_worker::proxy::{__as_php_capability_proxy, __as_php_plugin_proxy};
@@ -170,8 +170,12 @@ impl RepositoryManagerInterface for MockRepositoryManager {
 /// PHP mocks `Composer\Installer\InstallationManager` so that getInstallPath maps a package to
 /// `__DIR__.'/Fixtures/'.$package->getPrettyName()`; every other method keeps the PHPUnit mock
 /// default (no-op / falsy).
-#[derive(Debug)]
-struct MockInstallationManager;
+#[derive(Debug, Default)]
+struct MockInstallationManager {
+    /// The package whose real path is only returned from the second lookup on, with that path.
+    installed_elsewhere: Option<(BString, std::path::PathBuf)>,
+    installed_elsewhere_calls: std::rc::Rc<std::cell::Cell<usize>>,
+}
 
 #[async_trait::async_trait(?Send)]
 impl InstallationManagerInterface for MockInstallationManager {
@@ -208,6 +212,17 @@ impl InstallationManagerInterface for MockInstallationManager {
         &self,
         package: PackageInterfaceHandle,
     ) -> anyhow::Result<Option<std::path::PathBuf>> {
+        if let Some((name, real_path)) = &self.installed_elsewhere
+            && package.get_name() == *name
+        {
+            let calls = self.installed_elsewhere_calls.get();
+            self.installed_elsewhere_calls.set(calls + 1);
+            return Ok(Some(if calls == 0 {
+                fixtures_dir().join(path_from_bytes(name))
+            } else {
+                real_path.clone()
+            }));
+        }
         let upstream = fixtures_dir().join(path_from_bytes(&package.get_pretty_name()));
         if upstream.exists() {
             return Ok(Some(upstream));
@@ -254,7 +269,7 @@ pub(crate) struct SetUp {
     // Keeps the Composer alive; PluginManager only holds a weak back-reference to it.
     pub(crate) composer: ComposerHandle,
     // PHP's tearDown() removes this directory; TempDir does the same on drop.
-    _directory: tempfile::TempDir,
+    directory: tempfile::TempDir,
 }
 
 pub(crate) fn set_up() -> SetUp {
@@ -293,7 +308,7 @@ pub(crate) fn set_up() -> SetUp {
         repositories: vec![],
     };
 
-    let installation_manager = MockInstallationManager;
+    let installation_manager = MockInstallationManager::default();
 
     let io = std::rc::Rc::new(BufferIO::new(BString::default(), VERBOSITY_NORMAL, None).unwrap());
     let io_dyn: std::rc::Rc<dyn IOInterface> = io.clone();
@@ -395,7 +410,7 @@ pub(crate) fn set_up() -> SetUp {
         packages,
         repository,
         composer,
-        _directory: directory,
+        directory,
     }
 }
 
@@ -471,6 +486,103 @@ fn test_install_plugin_with_root_package_having_files_autoload() {
     assert_eq!(
         "installer-v1",
         plugin_property(&plugins[0], BStr::new("version"))
+    );
+}
+
+/// Makes the first plugin package require `dependency` besides the plugin API.
+fn require_dependency(set_up: &SetUp, dependency: &BStr) {
+    let link = |target: &BStr, constraint: &BStr| {
+        (
+            target.to_owned(),
+            Link::new(
+                set_up.packages[0].get_name(),
+                target.to_owned(),
+                VersionParser.parse_constraints(constraint).unwrap(),
+                Some(Link::TYPE_REQUIRE.to_owned()),
+                Some(constraint.to_owned()),
+            ),
+        )
+    };
+    set_up.packages[0].__set_requires(IndexMap::from([
+        link(BStr::new("composer-plugin-api"), BStr::new("^2.0")),
+        link(dependency, BStr::new("*")),
+    ]));
+}
+
+#[test]
+fn test_install_plugin_skips_autoload_of_dependencies_missing_from_their_install_path() {
+    let _worker = lock_php_worker();
+    let set_up = set_up();
+    // e.g. a package installed outside of vendor/ by an installer which is not registered yet
+    let dependency = get_package("dummy/not-at-install-path", "1.0.0");
+    dependency.__set_autoload(IndexMap::from([
+        (
+            "classmap".into(),
+            PhpMixed::List(vec![PhpMixed::string(BString::from("src/"))]),
+        ),
+        (
+            "files".into(),
+            PhpMixed::List(vec![PhpMixed::string(BString::from("bootstrap.php"))]),
+        ),
+    ]));
+    require_dependency(&set_up, BStr::new("dummy/not-at-install-path"));
+
+    set_up.repository.add_package(dependency).unwrap();
+    let installer = new_installer(&set_up);
+    set_up.pm.borrow_mut().load_installed_plugins().unwrap();
+
+    run(installer.install(&set_up.repository, set_up.packages[0].clone())).unwrap();
+
+    let pm = set_up.pm.borrow();
+    let plugins = pm.get_plugins();
+    assert_eq!(
+        "installer-v1",
+        plugin_property(&plugins[0], BStr::new("version"))
+    );
+    assert_eq!("activate v1\n", set_up.io.get_output());
+}
+
+#[test]
+fn test_install_plugin_autoloads_missing_dependencies_once_install_path_is_known() {
+    let _worker = lock_php_worker();
+    let set_up = set_up();
+    let dependency = get_package("dummy/installed-elsewhere", "1.0.0");
+    dependency.__set_autoload(IndexMap::from([(
+        "classmap".into(),
+        PhpMixed::List(vec![PhpMixed::string(BString::from("src/"))]),
+    )]));
+    require_dependency(&set_up, BStr::new("dummy/installed-elsewhere"));
+
+    let real_path = set_up.directory.path().join("custom/installed-elsewhere");
+    std::fs::create_dir_all(real_path.join("src")).unwrap();
+    std::fs::write(
+        real_path.join("src/Foo.php"),
+        "<?php class PluginDependencyInstalledElsewhere {}",
+    )
+    .unwrap();
+
+    // the real path is only returned on the second lookup, as if the plugin registered an installer for it
+    let calls = std::rc::Rc::new(std::cell::Cell::new(0));
+    set_up
+        .composer
+        .set_installation_manager(std::rc::Rc::new(MockInstallationManager {
+            installed_elsewhere: Some(("dummy/installed-elsewhere".into(), real_path)),
+            installed_elsewhere_calls: calls.clone(),
+        }));
+
+    set_up.repository.add_package(dependency).unwrap();
+    let installer = new_installer(&set_up);
+    set_up.pm.borrow_mut().load_installed_plugins().unwrap();
+
+    run(installer.install(&set_up.repository, set_up.packages[0].clone())).unwrap();
+
+    assert_eq!("activate v1\n", set_up.io.get_output());
+    assert_eq!(2, calls.get());
+    assert_eq!(
+        RpcValue::Bool(true),
+        PhpCall::Function(BStr::new("class_exists"))
+            .run::<RpcValue>(vec![RpcValue::string("PluginDependencyInstalledElsewhere")])
+            .unwrap()
     );
 }
 
