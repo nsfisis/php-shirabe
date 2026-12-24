@@ -16,6 +16,7 @@ use crate::json::JsonFile;
 use crate::package::base_package;
 use crate::plugin::{CommandEvent, PluginEvents};
 use crate::repository::RepositoryInterface;
+use crate::util::Filesystem;
 use bstr::{B, BStr, BString, ByteSlice as _, ByteVec as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
@@ -657,7 +658,7 @@ impl Command for RemoveCommand {
             io.write_error(bformat!(
                 "\n<error>Removal failed, reverting {file} to its original content.</error>"
             ));
-            std::fs::write(json_file.get_path(), &composer_backup)?;
+            Filesystem::safe_file_put_contents(json_file.get_path(), &composer_backup);
         }
 
         if !dry_run {

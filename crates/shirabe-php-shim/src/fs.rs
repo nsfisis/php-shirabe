@@ -723,6 +723,20 @@ pub fn lstat(filename: impl AsRef<std::path::Path>) -> Option<FileStat> {
     ))
 }
 
+pub fn stat(filename: impl AsRef<std::path::Path>) -> Option<FileStat> {
+    Some(FileStat::from_metadata(&std::fs::metadata(filename).ok()?))
+}
+
+/// PHP `chown($path, $user)` with a numeric user.
+pub fn chown(path: impl AsRef<std::path::Path>, user: i64) -> bool {
+    std::os::unix::fs::chown(path, Some(user as u32), None).is_ok()
+}
+
+/// PHP `chgrp($path, $group)` with a numeric group.
+pub fn chgrp(path: impl AsRef<std::path::Path>, group: i64) -> bool {
+    std::os::unix::fs::chown(path, None, Some(group as u32)).is_ok()
+}
+
 /// PHP `touch($path)`: creates the file when it is missing and stamps mtime/atime with the current
 /// time. Returns `false` (PHP failure) on error.
 pub fn touch(path: impl AsRef<std::path::Path>) -> bool {
@@ -893,6 +907,19 @@ pub fn file_get_contents(path: impl AsRef<std::path::Path>) -> std::io::Result<V
         .strip_prefix(b"file://")
         .map_or(path, path_from_bytes);
     std::fs::read(path)
+}
+
+/// PHP `file_get_contents()` with an `$offset`.
+pub fn file_get_contents_with_offset(
+    path: impl AsRef<std::path::Path>,
+    offset: u64,
+) -> std::io::Result<Vec<u8>> {
+    use std::io::{Read as _, Seek as _};
+    let mut file = std::fs::File::open(path)?;
+    file.seek(std::io::SeekFrom::Start(offset))?;
+    let mut contents = Vec::new();
+    file.read_to_end(&mut contents)?;
+    Ok(contents)
 }
 
 pub fn file_get_contents_with_max_length(

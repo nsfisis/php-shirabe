@@ -1,14 +1,14 @@
-//! ref: composer/tests/Composer/Test/Util/FilesystemTest.php sha1:78faaa186186548f6c2fb9e64ddaa92c01fb6058
+//! ref: composer/tests/Composer/Test/Util/FilesystemTest.php sha1:68765db419c60baa8f10940d5622dc8f324d23e0
 
 // These exercise Filesystem path helpers and on-disk operations (sizes, copy, symlinks and
 // junctions over a temp tree). The on-disk tests build their temp tree with tempfile::TempDir in
 // place of TestCase::getUniqueTmpDirectory, which is not ported.
 use crate::test_case::get_unique_tmp_directory;
-use bstr::{BStr, ByteSlice as _};
+use bstr::{BStr, BString, ByteSlice as _};
 use shirabe::util::{Filesystem, Platform};
 use shirabe_php_shim::{
-    error_message, file_exists, file_put_contents, is_dir, mkdir, path_from_bytes, path_to_bytes,
-    symlink, touch,
+    chgrp, chmod, error_message, file_exists, file_get_contents, file_put_contents, is_dir,
+    is_link, mkdir, path_from_bytes, path_to_bytes, stat, symlink, touch,
 };
 
 // PHP's setUp/tearDown build workingDir/testFile under TestCase::getUniqueTmpDirectory; the
@@ -1002,6 +1002,175 @@ fn test_copy() {
         .unwrap();
     assert!(result2);
     assert!(file_exists(working_dir.join("testfile.file")));
+}
+
+fn file_inode(path: impl AsRef<std::path::Path>) -> i64 {
+    stat(path).unwrap().ino
+}
+
+fn sorted_file_names(dir: &std::path::Path) -> Vec<BString> {
+    let mut names: Vec<BString> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| path_to_bytes(std::path::Path::new(&entry.unwrap().file_name())).into())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn test_safe_file_put_contents_replaces_the_file_instead_of_rewriting_it_in_place() {
+    let working_dir = get_unique_tmp_directory();
+    let file = working_dir.path().join("file");
+    let hardlink = working_dir.path().join("hardlink");
+    file_put_contents(&file, b"original");
+
+    if std::fs::hard_link(&file, &hardlink).is_err() {
+        eprintln!("Hardlinks are not supported here");
+        return;
+    }
+
+    assert_eq!(Some(3), Filesystem::safe_file_put_contents(&file, "new"));
+
+    assert_eq!(file_get_contents(&file).unwrap(), b"new");
+    // the hardlinked file shares the inode of the original file, it must not have been rewritten
+    assert_eq!(file_get_contents(&hardlink).unwrap(), b"original");
+
+    assert_ne!(
+        file_inode(&hardlink),
+        file_inode(&file),
+        "The file should have been replaced by a new inode"
+    );
+}
+
+#[test]
+fn test_safe_file_put_contents_leaves_no_temp_file_behind() {
+    let working_dir = get_unique_tmp_directory();
+    let file = working_dir.path().join("file");
+
+    assert_eq!(Some(3), Filesystem::safe_file_put_contents(&file, "new"));
+    assert_eq!(
+        Some(7),
+        Filesystem::safe_file_put_contents(&file, "updated")
+    );
+
+    assert_eq!(file_get_contents(&file).unwrap(), b"updated");
+    assert_eq!(sorted_file_names(working_dir.path()), ["file"]);
+}
+
+#[test]
+fn test_safe_file_put_contents_preserves_permissions() {
+    if Platform::is_windows() {
+        return;
+    }
+
+    let working_dir = get_unique_tmp_directory();
+    let file = working_dir.path().join("file");
+    file_put_contents(&file, b"original");
+    chmod(&file, 0o640);
+
+    Filesystem::safe_file_put_contents(&file, "new");
+
+    assert_eq!(0o640, stat(&file).unwrap().mode & 0o777);
+}
+
+#[test]
+fn test_safe_file_put_contents_preserves_group() {
+    if Platform::is_windows() {
+        return;
+    }
+
+    let egid = nix::unistd::getegid();
+    let groups = nix::unistd::getgroups().unwrap_or_default();
+    let Some(group) = groups.into_iter().find(|group| *group != egid) else {
+        eprintln!("Requires the current user to be in a secondary group");
+        return;
+    };
+    let group = i64::from(group.as_raw());
+
+    let working_dir = get_unique_tmp_directory();
+    let file = working_dir.path().join("file");
+    file_put_contents(&file, b"original");
+    if !chgrp(&file, group) {
+        eprintln!("Could not change the file group");
+        return;
+    }
+
+    Filesystem::safe_file_put_contents(&file, "new");
+
+    assert_eq!(file_get_contents(&file).unwrap(), b"new");
+    assert_eq!(group, stat(&file).unwrap().gid);
+}
+
+#[test]
+fn test_safe_file_put_contents_writes_through_symlinks() {
+    let working_dir = get_unique_tmp_directory();
+    let file = working_dir.path().join("file");
+    let symlink_path = working_dir.path().join("symlink");
+    file_put_contents(&file, b"original");
+
+    if symlink(&file, &symlink_path).is_err() {
+        eprintln!("Symlinks are not supported here");
+        return;
+    }
+
+    Filesystem::safe_file_put_contents(&symlink_path, "new");
+
+    assert!(
+        is_link(&symlink_path),
+        "The symlink should not have been replaced by a regular file"
+    );
+    assert_eq!(file_get_contents(&file).unwrap(), b"new");
+}
+
+#[test]
+fn test_file_put_contents_if_modified_leaves_unmodified_files_alone() {
+    let working_dir = get_unique_tmp_directory();
+    let file = working_dir.path().join("file");
+    let hardlink = working_dir.path().join("hardlink");
+    file_put_contents(&file, b"original");
+
+    if std::fs::hard_link(&file, &hardlink).is_err() {
+        eprintln!("Hardlinks are not supported here");
+        return;
+    }
+
+    let inode = file_inode(&file);
+    let fs = Filesystem::new(None);
+    assert_eq!(
+        0,
+        fs.file_put_contents_if_modified(&file, "original").unwrap()
+    );
+
+    assert_eq!(
+        inode,
+        file_inode(&file),
+        "The file should not have been touched at all"
+    );
+}
+
+#[test]
+fn test_safe_copy_replaces_the_target_instead_of_rewriting_it_in_place() {
+    let working_dir = get_unique_tmp_directory();
+    let source = working_dir.path().join("source");
+    let target = working_dir.path().join("target");
+    let hardlink = working_dir.path().join("hardlink");
+    file_put_contents(&source, b"new");
+    file_put_contents(&target, b"original");
+
+    if std::fs::hard_link(&target, &hardlink).is_err() {
+        eprintln!("Hardlinks are not supported here");
+        return;
+    }
+
+    let fs = Filesystem::new(None);
+    fs.safe_copy(&source, &target).unwrap();
+
+    assert_eq!(file_get_contents(&target).unwrap(), b"new");
+    assert_eq!(file_get_contents(&hardlink).unwrap(), b"original");
+    assert_eq!(
+        sorted_file_names(working_dir.path()),
+        ["hardlink", "source", "target"]
+    );
 }
 
 #[test]

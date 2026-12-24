@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Json/JsonFile.php sha1:1769fe849f0bf7f8e0727be30497de38ce137aac
+//! ref: composer/src/Composer/Json/JsonFile.php sha1:0df079059dfd6a721bb843c7bcf3764b425be53a
 
 use crate::downloader::TransportException;
 use crate::io::{IOInterface, IOInterfaceWrite};
@@ -77,6 +77,9 @@ impl JsonFile {
 
     pub const INDENT_DEFAULT: &'static BStr = php_str(b"    ");
 
+    pub const CONFLICTED_CONTENT_HASH: &'static BStr =
+        php_str(b"VCS merge conflict detected. Please run `shirabe update --lock`.");
+
     /// PHP points these at Composer's res/ directory; here the schemas are embedded in the
     /// binary and SchemaRetriever resolves these URIs back to the constants below. The res/
     /// path segment matters: composer-lock-schema.json reaches the composer schema through the
@@ -85,7 +88,7 @@ impl JsonFile {
     pub const LOCK_SCHEMA_PATH: &'static BStr =
         php_str(b"shirabe:///res/composer-lock-schema.json");
 
-    // ref: composer/res/composer-schema.json sha1:a47c2c4c036a122507aab82af24c4c9fea8b3ef5
+    // ref: composer/res/composer-schema.json sha1:64d63812d3065ecd3f8361431b5857e2b2a9f736
     pub const COMPOSER_SCHEMA_JSON: &'static [u8] =
         include_bytes!("../../../../composer/res/composer-schema.json");
     // ref: composer/res/composer-lock-schema.json sha1:ca08fe414ed26c0f1f489c7bb2639ced310fad3d
@@ -269,7 +272,7 @@ impl JsonFile {
     ) -> anyhow::Result<Option<i64>> {
         let current_content = file_get_contents(path).ok();
         if current_content.is_none() || current_content.as_deref() != Some(content.as_bytes()) {
-            return Ok(file_put_contents(path, content.as_bytes()));
+            return Ok(Filesystem::safe_file_put_contents(path, content));
         }
 
         Ok(Some(0))
@@ -466,7 +469,10 @@ impl JsonFile {
                     php_regex!(
                         r#"{\r?\n<<<<<<< [^\r\n]+\r?\n\s+"content-hash": *"[0-9a-f]+", *\r?\n(?:\|{7} [^\r\n]+\r?\n\s+"content-hash": *"[0-9a-f]+", *\r?\n)?=======\r?\n\s+"content-hash": *"[0-9a-f]+", *\r?\n>>>>>>> [^\r\n]+(\r?\n)}"#
                     ),
-                    "    \"content-hash\": \"VCS merge conflict detected. Please run `shirabe update --lock`.\",$1",
+                    bformat!(
+                        "    \"content-hash\": \"{}\",$1",
+                        Self::CONFLICTED_CONTENT_HASH
+                    ),
                     json,
                     -1,
                     Some(&mut count),

@@ -605,7 +605,7 @@ impl RequireCommand {
 
         let _ = manipulator.remove_main_key_if_empty(remove_key);
 
-        file_put_contents(json.get_path(), manipulator.get_contents().as_bytes());
+        Filesystem::safe_file_put_contents(json.get_path(), manipulator.get_contents());
 
         true
     }
@@ -634,9 +634,9 @@ impl RequireCommand {
                 &*self.file.borrow()
             );
             self.get_io().write_error(&msg);
-            file_put_contents(json.get_path(), &*self.composer_backup.borrow());
+            Filesystem::safe_file_put_contents(json.get_path(), &*self.composer_backup.borrow());
             if let Some(ref lock_backup) = *self.lock_backup.borrow() {
-                file_put_contents(&lock, lock_backup);
+                Filesystem::safe_file_put_contents(&lock, lock_backup);
             }
         }
     }
@@ -743,7 +743,7 @@ impl Command for RequireCommand {
             return Ok(1);
         }
         if filesize(&file) == Some(0) {
-            file_put_contents(&file, b"{\n}\n");
+            Filesystem::safe_file_put_contents(&file, b"{\n}\n");
         }
 
         *self.json.borrow_mut() = Some(std::rc::Rc::new(JsonFile::new(file.clone(), None, None)?));
