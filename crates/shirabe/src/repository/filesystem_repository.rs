@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:3079b1e4056d061d1a8365b6b5e8537fc8c9f2c3
+//! ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:e226fc7f56a4ab493782fe34d992b5460433d041
 
 use crate::installer::InstallationManagerInterface;
 use crate::json::JsonFile;

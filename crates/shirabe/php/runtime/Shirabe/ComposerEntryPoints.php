@@ -273,7 +273,7 @@ final class ComposerEntryPoints
                 }
                 return true;
             },
-            // ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:3079b1e4056d061d1a8365b6b5e8537fc8c9f2c3
+            // ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:e226fc7f56a4ab493782fe34d992b5460433d041
             // Mirrors the tail of FilesystemRepository::write into this child: the unconditional
             // `InstalledVersions::reload($versions)` plus the reflection-based selfDir /
             // installedIsLocalDir restore. Skipped only when the class is not even autoloadable here
