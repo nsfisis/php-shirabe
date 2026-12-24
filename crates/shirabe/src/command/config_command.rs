@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/ConfigCommand.php sha1:091fff6bc6d7e6bcc45b9fa650698acf05bde280
+//! ref: composer/src/Composer/Command/ConfigCommand.php sha1:3b07418f7aadb341e9ef29f1900f8bf20c7acef8
 
 use crate::command::{BaseCommand, BaseCommandData, BaseConfigCommand, base_command_complete};
 use crate::config::{Config, ConfigSourceInterface, JsonConfigSource};
@@ -2075,6 +2075,10 @@ fn build_unique_config_values() -> IndexMap<BString, (ValidatorFn, NormalizerFn)
     );
     m.insert(
         "optimize-autoloader".into(),
+        (Box::new(boolean_validator), Box::new(boolean_normalizer)),
+    );
+    m.insert(
+        "strict-psr-autoloader".into(),
         (Box::new(boolean_validator), Box::new(boolean_normalizer)),
     );
     m.insert(

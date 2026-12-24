@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/RemoveCommand.php sha1:2caa65f2a30d1a2d498ed9125165d5bf729df799
+//! ref: composer/src/Composer/Command/RemoveCommand.php sha1:53316681e026ea9463fcda806eb3af04a4e3446e
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -186,7 +186,7 @@ impl Command for RemoveCommand {
             "The <info>remove</info> command removes a package from the current\n\
                 list of installed packages\n\n\
                 <info>shirabe remove</info>\n\n\
-                Read more at https://getcomposer.org/doc/03-cli.md#remove-rm"
+                Read more at https://getcomposer.org/doc/03-cli.md#remove--rm--uninstall"
                 .into(),
         );
         Ok(())

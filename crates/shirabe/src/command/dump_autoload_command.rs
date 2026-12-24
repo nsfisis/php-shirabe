@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/DumpAutoloadCommand.php sha1:940644a813d290de4cf46a71c886aac126410f3c
+//! ref: composer/src/Composer/Command/DumpAutoloadCommand.php sha1:6c559fea9b64415efb6391e986b7d2941db3853f
 
 use crate::command::{
     BaseCommand, BaseCommandData, base_command_complete, base_command_initialize,
@@ -60,7 +60,7 @@ impl Command for DumpAutoloadCommand {
         ]);
         self.set_help(
             "<info>shirabe dump-autoload</info>\n\n\
-            Read more at https://getcomposer.org/doc/03-cli.md#dump-autoload-dumpautoload"
+            Read more at https://getcomposer.org/doc/03-cli.md#dump-autoload--dumpautoload"
                 .into(),
         );
         Ok(())
@@ -115,6 +115,12 @@ impl Command for DumpAutoloadCommand {
             .as_bool()
             .unwrap_or(false)
             || config.get_truthy("classmap-authoritative")?;
+        let strict_psr = input
+            .borrow()
+            .get_option("strict-psr")?
+            .as_bool()
+            .unwrap_or(false)
+            || config.get_bool("strict-psr-autoloader");
         let apcu_prefix = input
             .borrow()
             .get_option("apcu-prefix")?
@@ -128,14 +134,7 @@ impl Command for DumpAutoloadCommand {
                 .unwrap_or(false)
             || config.get_truthy("apcu-autoloader")?;
 
-        if input
-            .borrow()
-            .get_option("strict-psr")?
-            .as_bool()
-            .unwrap_or(false)
-            && !optimize
-            && !authoritative
-        {
+        if strict_psr && !optimize && !authoritative {
             return Err(InvalidArgumentException::new(BString::from("--strict-psr mode only works with optimized autoloader, use --optimize or --classmap-authoritative if you want a strict return value."))
             .into());
         }
@@ -236,14 +235,7 @@ impl Command for DumpAutoloadCommand {
             self.get_io().write("<info>Generated autoload files</info>");
         }
 
-        if missing_dependencies
-            || (input
-                .borrow()
-                .get_option("strict-psr")?
-                .as_bool()
-                .unwrap_or(false)
-                && !class_map.get_psr_violations().is_empty())
-        {
+        if missing_dependencies || (strict_psr && !class_map.get_psr_violations().is_empty()) {
             return Ok(1);
         }
 

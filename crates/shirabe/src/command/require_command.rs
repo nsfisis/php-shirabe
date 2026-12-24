@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/RequireCommand.php sha1:6b1c5672e401aee2d0c4dad0da1c84dd7da88c10
+//! ref: composer/src/Composer/Command/RequireCommand.php sha1:832e62d2a42618e10747f9e53af9b8b1e41dcf44
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -672,7 +672,7 @@ impl Command for RequireCommand {
             InputOption::new("prefer-source", None, Some(InputOption::VALUE_NONE), "Forces installation from package sources when possible, including VCS information.", None).unwrap().into(),
             InputOption::new("prefer-dist", None, Some(InputOption::VALUE_NONE), "Forces installation from package dist (default behavior).", None).unwrap().into(),
             InputOption::with_suggested_values("prefer-install", None, Some(InputOption::VALUE_REQUIRED), "Forces installation from package dist|source|auto (auto chooses source for dev versions, dist for the rest).", None, self.suggest_prefer_install()).unwrap().into(),
-            InputOption::new("fixed", None, Some(InputOption::VALUE_NONE), "Write fixed version to the composer.json.", None).unwrap().into(),
+            InputOption::new("fixed", None, Some(InputOption::VALUE_NONE), "Write the exact resolved version to the composer.json instead of the recommended constraint (only allowed when the root package type is \"project\", or with --dev).", None).unwrap().into(),
             InputOption::new("no-suggest", None, Some(InputOption::VALUE_NONE), "DEPRECATED: This flag does not exist anymore.", None).unwrap().into(),
             InputOption::new("no-progress", None, Some(InputOption::VALUE_NONE), "Do not output download progress.", None).unwrap().into(),
             InputOption::new("no-update", None, Some(InputOption::VALUE_NONE), "Disables the automatic update of the dependencies (implies --no-install).", None).unwrap().into(),
@@ -708,7 +708,7 @@ impl Command for RequireCommand {
             \n\
             If you do not want to install the new dependencies immediately you can call it with --no-update\n\
             \n\
-            Read more at https://getcomposer.org/doc/03-cli.md#require-r".into()
+            Read more at https://getcomposer.org/doc/03-cli.md#require--r".into()
         );
         Ok(())
     }
@@ -801,7 +801,7 @@ impl Command for RequireCommand {
             if package_type != "project"
                 && !input.borrow().get_option("dev")?.as_bool().unwrap_or(false)
             {
-                self.get_io().write_error("<error>The \"--fixed\" option is only allowed for packages with a \"project\" type or for dev dependencies to prevent possible misuses.</error>");
+                self.get_io().write_error("<error>The \"--fixed\" option is only allowed when the root package has a \"project\" type or for dev dependencies to prevent possible misuses.</error>");
 
                 if config.get("type").is_none() {
                     self.get_io().write_error("<error>If your package is not a library, you can explicitly specify the \"type\" by using \"shirabe config type project\".</error>");

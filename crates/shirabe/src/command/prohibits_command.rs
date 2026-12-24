@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/ProhibitsCommand.php sha1:79ea52c04b3bca3b42cb1f47ec94aae1941d95bd
+//! ref: composer/src/Composer/Command/ProhibitsCommand.php sha1:ee5f645138b2bb3b130774568ae8d7c6f6b3179d
 
 use crate::command::{
     BaseCommand, BaseCommandData, BaseDependencyCommand, CompletionTrait, base_command_complete,
@@ -107,7 +107,7 @@ impl Command for ProhibitsCommand {
         self.set_help(
             "Displays detailed information about why a package cannot be installed.\n\n\
             <info>shirabe prohibits composer/composer</info>\n\n\
-            Read more at https://getcomposer.org/doc/03-cli.md#prohibits-why-not"
+            Read more at https://getcomposer.org/doc/03-cli.md#prohibits--why-not"
                 .into(),
         );
         Ok(())

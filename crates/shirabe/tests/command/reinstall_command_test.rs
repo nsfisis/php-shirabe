@@ -1,11 +1,12 @@
-//! ref: composer/tests/Composer/Test/Command/ReinstallCommandTest.php sha1:7e95f88a54d07278b8d0bde60becb57264152ac0
+//! ref: composer/tests/Composer/Test/Command/ReinstallCommandTest.php sha1:f6cea8fbd2fbc588df86950277cad907f95bbb30
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester, get_package,
     init_temp_composer,
 };
-use bstr::{BStr, BString};
-use shirabe_php_shim::trim;
+use bstr::{BStr, BString, ByteSlice as _};
+use shirabe::exception::SecurityException;
+use shirabe_php_shim::{Catch as _, error_message, trim};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 fn input(pairs: Vec<(&BStr, InputValue)>) -> Vec<(ParameterName, InputValue)> {
@@ -115,4 +116,32 @@ fn test_reinstall_command() {
             label = label.display_lossy()
         );
     }
+}
+
+#[test]
+#[serial_test::serial]
+fn test_reinstall_aborts_on_invalid_installed_package_name() {
+    let _tear_down = init_temp_composer(None, None, None, true);
+
+    let package = get_package("root/../../evil", "1.0.0");
+    package.__set_type(BString::from("metapackage"));
+    create_installed_json(&[package], &[], true);
+
+    let e = get_application_tester()
+        .run(
+            input(vec![
+                (BStr::new("command"), InputValue::from("reinstall")),
+                (BStr::new("--no-progress"), InputValue::from(true)),
+                (BStr::new("--no-plugins"), InputValue::from(true)),
+                (
+                    BStr::new("packages"),
+                    InputValue::Array(vec!["root/*".into()]),
+                ),
+            ]),
+            RunOptions::default(),
+        )
+        .expect_err("expected SecurityException");
+
+    assert!(e.is_instanceof::<SecurityException>(), "{e:?}");
+    assert!(error_message(&e).contains_str("root/../../evil is invalid"));
 }

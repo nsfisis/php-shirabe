@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/UpdateCommand.php sha1:2c0ef7a9a638ecf9d2fdf8842add1564af33ca87
+//! ref: composer/src/Composer/Command/UpdateCommand.php sha1:17462c9b0efc10aeb2a81c361bae573fb0b30a29
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -266,7 +266,7 @@ impl Command for UpdateCommand {
             InputOption::new("verbose", Some("v|vv|vvv".into()), Some(InputOption::VALUE_NONE), "Shows more details including new commits pulled in when updating packages.", None).unwrap().into(),
             InputOption::new("optimize-autoloader", Some("o".into()), Some(InputOption::VALUE_NONE), "Optimize autoloader during autoloader dump.", None).unwrap().into(),
             InputOption::new("classmap-authoritative", Some("a".into()), Some(InputOption::VALUE_NONE), "Autoload classes from the classmap only. Implicitly enables `--optimize-autoloader`.", None).unwrap().into(),
-            InputOption::new("strict-psr-autoloader", None, Some(InputOption::VALUE_NONE), "Return a failed status code (6) if PSR-4 or PSR-0 mapping errors are present. Requires --optimize-autoloader to work.", None).unwrap().into(),
+            InputOption::new("strict-psr-autoloader", None, Some(InputOption::VALUE_NONE), "Return a failed status code (6) if PSR-4 or PSR-0 mapping errors are present. Requires --optimize-autoloader or --classmap-authoritative to work.", None).unwrap().into(),
             InputOption::new("apcu-autoloader", None, Some(InputOption::VALUE_NONE), "Use APCu to cache found/not-found classes.", None).unwrap().into(),
             InputOption::new("apcu-autoloader-prefix", None, Some(InputOption::VALUE_REQUIRED), "Use a custom prefix for the APCu autoloader cache. Implicitly enables --apcu-autoloader", None).unwrap().into(),
             InputOption::new("ignore-platform-req", None, Some(InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), "Ignore a specific platform requirement (php & ext- packages).", None).unwrap().into(),
@@ -295,7 +295,7 @@ impl Command for UpdateCommand {
             To run a partial update with more restrictive constraints you can use the shorthand:\n\n\
             <info>shirabe update vendor/package:1.0.*</info>\n\n\
             To select packages names interactively with auto-completion use <info>-i</info>.\n\n\
-            Read more at https://getcomposer.org/doc/03-cli.md#update-u-upgrade\n".into(),
+            Read more at https://getcomposer.org/doc/03-cli.md#update--u--upgrade\n".into(),
         );
         Ok(())
     }
@@ -548,6 +548,12 @@ impl Command for UpdateCommand {
             .as_bool()
             .unwrap_or(false)
             || config.get_truthy("classmap-authoritative")?;
+        let strict_psr_autoloader = input
+            .borrow()
+            .get_option("strict-psr-autoloader")?
+            .as_bool()
+            .unwrap_or(false)
+            || config.get_bool("strict-psr-autoloader");
         let apcu_prefix: Option<BString> = input
             .borrow()
             .get_option("apcu-autoloader-prefix")?
@@ -567,14 +573,7 @@ impl Command for UpdateCommand {
             .unwrap_or(false)
             || config.get_truthy("update-with-minimal-changes")?;
 
-        if input
-            .borrow()
-            .get_option("strict-psr-autoloader")?
-            .as_bool()
-            .unwrap_or(false)
-            && !optimize
-            && !authoritative
-        {
+        if strict_psr_autoloader && !optimize && !authoritative {
             return Err(InvalidArgumentException::new(BString::from(
                 "--strict-psr-autoloader mode only works with optimized autoloader, use --optimize-autoloader or --classmap-authoritative if you want a strict return value.",
             ))
@@ -633,13 +632,7 @@ impl Command for UpdateCommand {
             )
             .set_optimize_autoloader(optimize)
             .set_class_map_authoritative(authoritative)
-            .set_strict_psr_autoloader(
-                input
-                    .borrow()
-                    .get_option("strict-psr-autoloader")?
-                    .as_bool()
-                    .unwrap_or(false),
-            )
+            .set_strict_psr_autoloader(strict_psr_autoloader)
             .set_apcu_autoloader(apcu, apcu_prefix)
             .set_update(true)
             .set_install(

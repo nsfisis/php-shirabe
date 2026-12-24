@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/ShowCommand.php sha1:642e86b7272ebdbe29416da4ef521a4e0c3e64dd
+//! ref: composer/src/Composer/Command/ShowCommand.php sha1:959d23c3ea403af66c63a79661c0ee4e5ae306a8
 
 use crate::cache::Cache;
 use crate::command::{
@@ -1646,7 +1646,7 @@ impl Command for ShowCommand {
         self.set_help(
             "The show command displays detailed information about a package, or\n\
              lists all packages available.\n\n\
-             Read more at https://getcomposer.org/doc/03-cli.md#show-info"
+             Read more at https://getcomposer.org/doc/03-cli.md#show--info"
                 .into(),
         );
         Ok(())

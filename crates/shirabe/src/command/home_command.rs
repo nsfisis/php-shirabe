@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/HomeCommand.php sha1:5061876538d1ca2bacd748bf99b98c2333ee55fd
+//! ref: composer/src/Composer/Command/HomeCommand.php sha1:d0777944399805949403ef58b297288c3e615301
 
 use crate::command::{
     BaseCommand, BaseCommandData, CompletionTrait, base_command_complete, base_command_initialize,
@@ -171,7 +171,7 @@ impl Command for HomeCommand {
             homepage in your default browser.\n\n\
             To open the homepage by default, use -H or --homepage.\n\
             To show instead of open the repository or homepage URL, use -s or --show.\n\n\
-            Read more at https://getcomposer.org/doc/03-cli.md#browse-home"
+            Read more at https://getcomposer.org/doc/03-cli.md#browse--home"
                 .into(),
         );
         Ok(())

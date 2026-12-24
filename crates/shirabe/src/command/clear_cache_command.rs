@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/ClearCacheCommand.php sha1:f8702b19db8724cfbb8cf8424192b612dbfe4b99
+//! ref: composer/src/Composer/Command/ClearCacheCommand.php sha1:69b2edf67cfd128eb84593727cd4baceb7692a53
 
 use crate::cache::Cache;
 use crate::command::{
@@ -58,7 +58,7 @@ impl Command for ClearCacheCommand {
         self.set_help(
             "The <info>clear-cache</info> deletes all cached packages from composer's\n\
             cache directory.\n\n\
-            Read more at https://getcomposer.org/doc/03-cli.md#clear-cache-clearcache-cc"
+            Read more at https://getcomposer.org/doc/03-cli.md#clear-cache--clearcache--cc"
                 .into(),
         );
         Ok(())
@@ -103,6 +103,15 @@ impl Command for ClearCacheCommand {
         for (key, cache_path) in cache_paths {
             // only individual dirs get garbage collected
             if key == "cache-dir" && gc {
+                continue;
+            }
+
+            // check before realpath() as e.g. "nul" does not resolve on Windows
+            if !Cache::is_usable(&cache_path) {
+                io.write_error(bformat!(
+                    "<info>Cache is not enabled ({key}): {cache_path}</info>"
+                ));
+
                 continue;
             }
 

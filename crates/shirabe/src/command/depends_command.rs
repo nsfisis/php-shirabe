@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/DependsCommand.php sha1:ef866385da112c0e53ce15edb1616d96952d6d55
+//! ref: composer/src/Composer/Command/DependsCommand.php sha1:4c5553b990fc1184da54888bb62844e13a838538
 
 use crate::command::{
     ARGUMENT_PACKAGE, BaseCommand, BaseCommandData, BaseDependencyCommand, CompletionTrait,
@@ -97,7 +97,7 @@ impl Command for DependsCommand {
         self.set_help(
             "Displays detailed information about where a package is referenced.\n\n\
             <info>shirabe depends composer/composer</info>\n\n\
-            Read more at https://getcomposer.org/doc/03-cli.md#depends-why"
+            Read more at https://getcomposer.org/doc/03-cli.md#depends--why"
                 .into(),
         );
         Ok(())
