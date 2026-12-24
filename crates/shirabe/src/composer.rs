@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Composer.php sha1:02a4fb8eca4bf5dd9b817e20f38bf22b941b0679
+//! ref: composer/src/Composer/Composer.php sha1:7a2ceb0fdf9309bbcd77cc57b2de8ebe349a362d
 //! ref: composer/src/Composer/PartialComposer.php sha1:dc5eb5f37ab64d0b51dbb5bbe66c442e8a71b063
 
 use crate::autoload::AutoloadGeneratorInterface;
@@ -8,6 +8,7 @@ use crate::event_dispatcher::EventDispatcherInterface;
 use crate::installer::InstallationManagerInterface;
 use crate::package::archiver::ArchiveManagerInterface;
 use crate::package::{LockerInterface, RootPackageInterfaceHandle};
+use crate::php_worker;
 use crate::plugin::PluginManager;
 use crate::repository::RepositoryManagerInterface;
 use crate::util::r#loop::Loop;
@@ -58,6 +59,41 @@ pub fn get_version() -> BString {
         return bformat!("{BRANCH_ALIAS_VERSION}+{VERSION}");
     }
     BString::from(VERSION)
+}
+
+thread_local! {
+    /// Name of the command currently being executed, used for telemetry in outgoing requests
+    static RUNNING_COMMAND: std::cell::RefCell<Option<BString>> =
+        const { std::cell::RefCell::new(None) };
+
+    /// 'install' or 'update' — the operation the Installer is currently running, used for telemetry
+    static RUNNING_OPERATION: std::cell::RefCell<Option<BString>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// PHP: `Composer::setRunningCommand()`. The PHP worker's copy, which the requests plugin code
+/// makes there report, is set along with this one.
+pub fn set_running_command(command: Option<BString>) -> anyhow::Result<()> {
+    let command = command.filter(|command| !command.is_empty());
+    RUNNING_COMMAND.set(command.clone());
+    // a new outer command resets any operation left over from a prior context
+    RUNNING_OPERATION.set(None);
+    php_worker::composer::push_running_command(command)
+}
+
+pub fn get_running_command() -> Option<BString> {
+    RUNNING_COMMAND.with_borrow(Clone::clone)
+}
+
+/// PHP: `Composer::setRunningOperation()`. See [`set_running_command`] for the PHP worker's copy.
+pub fn set_running_operation(operation: Option<BString>) -> anyhow::Result<()> {
+    let operation = operation.filter(|operation| !operation.is_empty());
+    RUNNING_OPERATION.set(operation.clone());
+    php_worker::composer::push_running_operation(operation)
+}
+
+pub fn get_running_operation() -> Option<BString> {
+    RUNNING_OPERATION.with_borrow(Clone::clone)
 }
 
 /// Internal data type corresponding to \Composer\PartialComposer.

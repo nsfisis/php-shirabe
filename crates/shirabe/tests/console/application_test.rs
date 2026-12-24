@@ -1,19 +1,13 @@
-//! ref: composer/tests/Composer/Test/ApplicationTest.php sha1:295a619c49ad8dc40e9be415a23b6d4b5b7552c7
+//! ref: composer/tests/Composer/Test/Console/ApplicationTest.php sha1:84082d4843963fec516c6457199c066aa3310f66
 
-#[path = "common/bootstrap.rs"]
-mod bootstrap;
-#[path = "common/test_case.rs"]
-mod test_case;
-
+use crate::test_case::init_temp_composer;
 use bstr::{BStr, BString, ByteSlice as _};
-use shirabe_symfony_console::input::{ArrayInput, InputInterface, InputValue, ParameterName};
-use test_case::init_temp_composer;
-
-use shirabe::command::{AboutCommand, SelfUpdateCommand};
+use shirabe::command::{AboutCommand, ScriptAliasCommand, SelfUpdateCommand};
 use shirabe::console::{Application, ApplicationHandle};
 use shirabe::util::Platform;
 use shirabe_php_shim::{PHP_EOL, PHP_SERVER, RuntimeException, bformat, time};
-use shirabe_symfony_console::command::Command;
+use shirabe_symfony_console::command::{Command, HelpCommand};
+use shirabe_symfony_console::input::{ArrayInput, InputInterface, InputValue, ParameterName};
 use shirabe_symfony_console::output::{BufferedOutput, OutputInterface};
 
 fn set_up() {
@@ -261,6 +255,42 @@ fn test_script_command_takes_priority_over_abbreviated_builtin_command() {
         app_output.borrow().fetch().contains_str("hello"),
         "The \"check\" script should have been executed instead of the check-platform-reqs command"
     );
+}
+
+/// ref: ApplicationTest::testGetTelemetryCommandName
+#[test]
+fn test_get_telemetry_command_name() {
+    for (name, command, expected) in provide_telemetry_command_names() {
+        assert_eq!(
+            expected,
+            Application::__get_telemetry_command_name(&*command),
+            "{name:?}"
+        );
+    }
+}
+
+/// ref: ApplicationTest::provideTelemetryCommandNames
+fn provide_telemetry_command_names() -> Vec<(&'static BStr, Box<dyn Command>, &'static BStr)> {
+    vec![
+        // built-in Composer command reports its own name
+        (
+            BStr::new("composer command"),
+            Box::new(AboutCommand::new()),
+            BStr::new("about"),
+        ),
+        // composer.json script aliases are reported generically as "script"
+        (
+            BStr::new("script alias"),
+            Box::new(ScriptAliasCommand::new(BStr::new("myscript"), None, vec![]).unwrap()),
+            BStr::new("script"),
+        ),
+        // Symfony's built-in console commands report their own name
+        (
+            BStr::new("symfony builtin"),
+            Box::new(HelpCommand::new()),
+            BStr::new("help"),
+        ),
+    ]
 }
 
 #[test]

@@ -2,7 +2,17 @@
 //! edit by hand. The static properties the worker and the Rust side share whose state lives in
 //! the worker, each with the function that pushes the Rust side's state there.
 
-use crate::php_worker::{error_handler, installed_versions};
+use crate::php_worker::{composer, error_handler, installed_versions};
+
+/// `Composer\Composer::$runningCommand`.
+const _: () = {
+    let _ = composer::push_running_command;
+};
+
+/// `Composer\Composer::$runningOperation`.
+const _: () = {
+    let _ = composer::push_running_operation;
+};
 
 /// `Composer\InstalledVersions::$installed`.
 const _: () = {

@@ -7,6 +7,7 @@ mod by_value;
 pub mod call;
 pub mod callable;
 pub mod codec;
+pub(crate) mod composer;
 pub(crate) mod console;
 pub(crate) mod context;
 pub mod diagnostics;

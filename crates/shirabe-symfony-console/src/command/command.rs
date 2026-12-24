@@ -494,9 +494,8 @@ pub trait Command: std::fmt::Debug + AsAny + PhpClass {
 
 impl PhpClass for CommandData {
     fn php_class_name(&self) -> &BStr {
-        panic!(
-            "php_class_name called on the base command state; concrete commands supply their class name"
-        );
+        // `Command` is not abstract: a command made of the base state alone is an instance of it.
+        BStr::new(r"Symfony\Component\Console\Command\Command")
     }
 }
 
