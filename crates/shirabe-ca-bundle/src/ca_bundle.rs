@@ -1,4 +1,4 @@
-//! ref: composer/vendor/composer/ca-bundle/src/CaBundle.php sha1:92ad546e5ab4e5c9d1894783733902a30814c3af
+//! ref: composer/vendor/composer/ca-bundle/src/CaBundle.php sha1:2654132056fff5b57cadb71439cf3766f9ca3006
 
 use shirabe_php_shim::{PHP_SERVER, base64_decode_strict, getenv, hash, strpos};
 
