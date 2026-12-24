@@ -721,6 +721,9 @@ impl Factory {
                                 file_get_contents(composer_file_path).unwrap_or_default(),
                                 process,
                             );
+                            locker.set_repository_manager(
+                                composer_full.get_repository_manager().clone(),
+                            );
                             composer_full.set_locker(std::rc::Rc::new(locker));
                         } else {
                             let lock_contents = JsonFile::encode(&PhpMixed::Array(
@@ -739,6 +742,9 @@ impl Factory {
                                 im,
                                 &lock_contents,
                                 process,
+                            );
+                            locker.set_repository_manager(
+                                composer_full.get_repository_manager().clone(),
                             );
                             composer_full.set_locker(std::rc::Rc::new(locker));
                         }
@@ -847,7 +853,7 @@ impl Factory {
     fn add_local_repository(
         &self,
         io: std::rc::Rc<dyn IOInterface>,
-        rm: &RepositoryManager,
+        rm: &std::rc::Rc<RepositoryManager>,
         vendor_dir: &BStr,
         root_package: RootPackageInterfaceHandle,
         process: Option<&std::rc::Rc<ProcessExecutor>>,
@@ -863,20 +869,20 @@ impl Factory {
 
         let fs = process.map(|p| std::rc::Rc::new(Filesystem::new(Some(p.clone()))));
 
-        rm.set_local_repository(RepositoryInterfaceHandle::new(
-            InstalledFilesystemRepository::new(
-                JsonFile::new(
-                    path_from_bytes(vendor_dir).join("composer/installed.json"),
-                    None,
-                    Some(io.clone()),
-                )
-                .expect("installed.json path is always valid"),
-                true,
-                Some(root_package),
-                fs,
+        let local_repo = InstalledFilesystemRepository::new(
+            JsonFile::new(
+                path_from_bytes(vendor_dir).join("composer/installed.json"),
+                None,
+                Some(io.clone()),
             )
-            .expect("InstalledFilesystemRepository::new should not fail"),
-        ));
+            .expect("installed.json path is always valid"),
+            true,
+            Some(root_package),
+            fs,
+        )
+        .expect("InstalledFilesystemRepository::new should not fail");
+        local_repo.set_repository_manager(rm.clone());
+        rm.set_local_repository(RepositoryInterfaceHandle::new(local_repo));
     }
 
     fn create_global_composer(

@@ -150,6 +150,18 @@ impl RepositoryManagerInterface for MockRepositoryManager {
         self.local.set(repository);
     }
 
+    fn restore_http_headers(&self, _package: PackageInterfaceHandle) -> anyhow::Result<()> {
+        unimplemented!("not exercised by PluginInstallerTest")
+    }
+
+    fn remove_restorable_http_headers(
+        &self,
+        _package: PackageInterfaceHandle,
+        _data: IndexMap<BString, PhpMixed>,
+    ) -> anyhow::Result<IndexMap<BString, PhpMixed>> {
+        unimplemented!("not exercised by PluginInstallerTest")
+    }
+
     fn get_http_downloader(&self) -> std::rc::Rc<HttpDownloader> {
         unimplemented!("not exercised by PluginInstallerTest")
     }

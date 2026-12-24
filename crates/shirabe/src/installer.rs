@@ -51,6 +51,7 @@ use crate::filter::platform_requirement_filter::{
 use crate::filter_list::FilterListAuditor;
 use crate::filter_list::filter_list_provider::FilterListProviderSet;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
+use crate::json::JsonFile;
 use crate::package::dumper::ArrayDumper;
 use crate::package::loader::{ArrayLoader, LoaderInterface};
 use crate::package::version::VersionParser;
@@ -67,7 +68,7 @@ use crate::repository::{
 };
 use crate::script::ScriptEvents;
 use crate::util::Platform;
-use bstr::{BStr, BString, ByteSlice as _};
+use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, PhpMixed, RuntimeException, ToPhpString, array_map, array_unique, bformat, implode,
@@ -966,6 +967,22 @@ impl Installer {
         local_repo: RepositoryInterfaceHandle,
         already_solved: bool,
     ) -> anyhow::Result<i64> {
+        if !already_solved
+            && self
+                .locker
+                .get_lock_data()?
+                .get(B("content-hash"))
+                .and_then(|content_hash| content_hash.as_string())
+                == Some(JsonFile::CONFLICTED_CONTENT_HASH)
+        {
+            self.io.write_error_with_verbosity(
+                bformat!("<error>{}</error>", JsonFile::CONFLICTED_CONTENT_HASH),
+                io_interface::QUIET,
+            );
+
+            return Ok(Self::ERROR_LOCK_FILE_INVALID);
+        }
+
         if self.config.get_bool("lock") {
             self.io.write_error(bformat!(
                 "<info>Installing dependencies from lock file{}</info>",

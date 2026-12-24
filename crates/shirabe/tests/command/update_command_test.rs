@@ -5,7 +5,8 @@ use crate::test_case::{
     init_temp_composer,
 };
 use bstr::{BStr, BString, ByteSlice as _};
-use shirabe::package::Link;
+use shirabe::json::JsonFile;
+use shirabe::package::{Link, Locker};
 use shirabe_php_shim::{ToPhpString, error_message, trim, utf8_text};
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
@@ -15,6 +16,46 @@ fn input(pairs: Vec<(&BStr, InputValue)>) -> Vec<(ParameterName, InputValue)> {
         .into_iter()
         .map(|(k, v)| (ParameterName::of(k), v))
         .collect()
+}
+
+#[test]
+#[serial_test::serial]
+fn test_update_lock_repairs_conflicted_content_hash() {
+    let composer_json = serde_json::json!({ "name": "vendor/test", "repositories": [] });
+    let tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+    let dir = tear_down.working_dir();
+    std::fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../composer/tests/Composer/Test/Json/Fixtures/composer-lock-merge-conflict-simple.txt"),
+        dir.join("composer.lock"),
+    )
+    .unwrap();
+
+    let mut app_tester = get_application_tester();
+    let exit_code = app_tester
+        .run(
+            input(vec![
+                (BStr::new("command"), InputValue::from("update")),
+                (BStr::new("--lock"), InputValue::from(true)),
+                (BStr::new("--no-audit"), InputValue::from(true)),
+            ]),
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    assert_eq!(0, exit_code, "{:?}", app_tester.get_display());
+    let expected_hash =
+        Locker::get_content_hash(std::fs::read(dir.join("composer.json")).unwrap()).unwrap();
+    let lock = JsonFile::new(dir.join("composer.lock"), None, None)
+        .unwrap()
+        .read()
+        .unwrap();
+    assert_eq!(
+        Some(expected_hash.as_bstr()),
+        lock.get("content-hash").and_then(|hash| hash.as_string())
+    );
+
+    drop(tear_down);
 }
 
 /// Minimal port of PHPUnit's `assertStringMatchesFormat` covering the placeholders these fixtures

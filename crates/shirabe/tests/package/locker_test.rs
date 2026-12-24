@@ -1,17 +1,23 @@
 //! ref: composer/tests/Composer/Test/Package/LockerTest.php sha1:ee0b07a0d06518399706b1b00cdc0459e819cbf3
 
+use crate::config_stub::ConfigStubBuilder;
 use crate::test_case::installation_manager;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe::io::{IOInterface, NullIO};
+use shirabe::io::{BufferIO, IOInterface, NullIO};
 use shirabe::json::{JsonEncodeOptions, JsonFile};
-use shirabe::package::{CompletePackageHandle, Locker, PackageInterfaceHandle};
+use shirabe::package::{CompletePackageHandle, Locker, PackageHandle, PackageInterfaceHandle};
 use shirabe::plugin::plugin_interface;
-use shirabe::repository::{FindPackageConstraint, RepositoryInterfaceHandle};
-use shirabe::util::ProcessExecutor;
-use shirabe_php_shim::{
-    Catch as _, LogicException, PhpMixed, ToPhpString, bformat, hash, trim, utf8_text,
+use shirabe::repository::{
+    ComposerRepository, FilterRepository, FindPackageConstraint, RepositoryInterfaceHandle,
+    RepositoryManager,
 };
+use shirabe::util::{HttpDownloader, ProcessExecutor};
+use shirabe_php_shim::{
+    Catch as _, LogicException, PhpMixed, ToPhpString, bformat, hash, json_decode_assoc,
+    path_to_bytes, trim, utf8_text,
+};
+use shirabe_symfony_console::output::VERBOSITY_NORMAL;
 
 fn null_io() -> std::rc::Rc<dyn IOInterface> {
     std::rc::Rc::new(NullIO::new())
@@ -42,13 +48,20 @@ fn make_locker(
     json_content: &BStr,
     lock_contents: Option<&BStr>,
 ) -> (Locker, tempfile::TempDir, std::rc::Rc<dyn IOInterface>) {
+    make_locker_with_io(null_io(), json_content, lock_contents)
+}
+
+fn make_locker_with_io(
+    io: std::rc::Rc<dyn IOInterface>,
+    json_content: &BStr,
+    lock_contents: Option<&BStr>,
+) -> (Locker, tempfile::TempDir, std::rc::Rc<dyn IOInterface>) {
     let temp_dir = tempfile::TempDir::new().unwrap();
     let lock_path = temp_dir.path().join("composer.lock");
     if let Some(contents) = lock_contents {
         std::fs::write(&lock_path, contents).unwrap();
     }
 
-    let io = null_io();
     let json_file = JsonFile::new(&lock_path, None, None).unwrap();
     let process = std::rc::Rc::new(ProcessExecutor::new(Some(io.clone())));
     let locker = Locker::new(
@@ -300,4 +313,244 @@ fn test_is_fresh_false_with_content_hash() {
     let (locker, _temp_dir, _io) = make_locker(json_content.as_bstr(), Some(lock.as_bstr()));
 
     assert!(!locker.is_fresh().unwrap());
+}
+
+#[test]
+fn test_content_hash_includes_policy_config() {
+    let content_hash =
+        |json: serde_json::Value| Locker::get_content_hash(serde_json::to_vec(&json).unwrap());
+    let base = content_hash(
+        serde_json::json!({ "name": "test", "config": { "platform": { "php": "8.1.0" } } }),
+    )
+    .unwrap();
+    let with_policy = content_hash(serde_json::json!({
+        "name": "test",
+        "config": {
+            "platform": { "php": "8.1.0" },
+            "policy": { "cooldown": { "period": "7days" } },
+        },
+    }))
+    .unwrap();
+    let with_other_config = content_hash(serde_json::json!({
+        "name": "test",
+        "config": { "platform": { "php": "8.1.0" }, "sort-packages": true },
+    }))
+    .unwrap();
+
+    assert_ne!(base, with_policy);
+    assert_eq!(base, with_other_config);
+}
+
+fn from_json(json: serde_json::Value) -> IndexMap<BString, PhpMixed> {
+    match json_decode_assoc(serde_json::to_vec(&json).unwrap()).unwrap() {
+        PhpMixed::Array(array) => array,
+        PhpMixed::List(list) if list.is_empty() => IndexMap::new(),
+        _ => unreachable!(),
+    }
+}
+
+fn create_repository_manager_with_headers() -> (std::rc::Rc<RepositoryManager>, tempfile::TempDir) {
+    let io = null_io();
+    let home = tempfile::tempdir().unwrap();
+    let config = ConfigStubBuilder::new()
+        .with("home", PhpMixed::string(path_to_bytes(home.path())))
+        .build_shared();
+    let http_downloader = std::rc::Rc::new(HttpDownloader::__new_mock(io.clone(), config.clone()));
+
+    let composer_repository = |repo_config: serde_json::Value| {
+        RepositoryInterfaceHandle::new(
+            ComposerRepository::new(
+                from_json(repo_config),
+                io.clone(),
+                &config,
+                http_downloader.clone(),
+                None,
+            )
+            .unwrap(),
+        )
+    };
+
+    let rm = RepositoryManager::new(
+        io.clone(),
+        config.clone(),
+        http_downloader.clone(),
+        None,
+        None,
+    );
+    rm.add_repository(composer_repository(serde_json::json!({
+        "url": "https://example.org",
+        "options": { "http": { "header": ["API-TOKEN: base"] } },
+    })));
+    // added after its parent URL so the longest match has to win, and filtered as only/exclude/canonical would do
+    rm.add_repository(RepositoryInterfaceHandle::new(
+        FilterRepository::new(
+            composer_repository(serde_json::json!({
+                "url": "https://example.org/team",
+                "options": { "http": { "header": ["API-TOKEN: team"] } },
+            })),
+            from_json(serde_json::json!({ "canonical": false })),
+        )
+        .unwrap(),
+    ));
+    rm.add_repository(composer_repository(
+        serde_json::json!({ "url": "https://no-header.example.org" }),
+    ));
+
+    (std::rc::Rc::new(rm), home)
+}
+
+fn get_package_with_dist(
+    name: impl Into<BString>,
+    dist_url: impl Into<BString>,
+    transport_options: serde_json::Value,
+) -> PackageInterfaceHandle {
+    let package = PackageHandle::new(name.into(), "1.0.0.0".into(), "1.0.0".into());
+    package.set_dist_type(Some("zip".into()));
+    package.set_dist_url(Some(dist_url.into()));
+    let package: PackageInterfaceHandle = package.into();
+    package.set_transport_options(from_json(transport_options));
+
+    package
+}
+
+#[test]
+fn test_set_lock_data_removes_restorable_http_headers() {
+    let io = std::rc::Rc::new(BufferIO::new(BString::default(), VERBOSITY_NORMAL, None).unwrap());
+    let (locker, temp_dir, _io) =
+        make_locker_with_io(io.clone(), get_json_content(&[]).as_bstr(), None);
+    let (rm, _home) = create_repository_manager_with_headers();
+    locker.set_repository_manager(rm);
+
+    let packages = vec![
+        get_package_with_dist(
+            "a/base",
+            "https://example.org/dists/a.zip",
+            serde_json::json!({ "http": { "header": ["API-TOKEN: base"] } }),
+        ),
+        get_package_with_dist(
+            "b/team",
+            "https://example.org/team/dists/b.zip",
+            serde_json::json!({ "http": { "header": ["API-TOKEN: team"], "timeout": 10 }, "ssl": { "verify_peer": false } }),
+        ),
+        get_package_with_dist(
+            "c/other-header",
+            "https://example.org/dists/c.zip",
+            serde_json::json!({ "http": { "header": ["API-TOKEN: other"] } }),
+        ),
+        get_package_with_dist(
+            "d/inline",
+            "https://inline.example.net/d.zip",
+            serde_json::json!({ "http": { "header": ["API-TOKEN: inline"] } }),
+        ),
+    ];
+
+    locker
+        .set_lock_data(
+            packages.clone(),
+            Some(vec![]),
+            IndexMap::new(),
+            IndexMap::new(),
+            vec![],
+            BStr::new("dev"),
+            IndexMap::new(),
+            false,
+            false,
+            IndexMap::new(),
+            true,
+        )
+        .unwrap();
+
+    let written: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(temp_dir.path().join("composer.lock")).unwrap())
+            .unwrap();
+    let transport_options: Vec<(&serde_json::Value, Option<&serde_json::Value>)> =
+        written["packages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|package| (&package["name"], package.get("transport-options")))
+            .collect();
+    assert_eq!(
+        vec![
+            (&serde_json::json!("a/base"), None),
+            (
+                &serde_json::json!("b/team"),
+                Some(
+                    &serde_json::json!({ "http": { "timeout": 10 }, "ssl": { "verify_peer": false } })
+                )
+            ),
+            (
+                &serde_json::json!("c/other-header"),
+                Some(&serde_json::json!({ "http": { "header": ["API-TOKEN: other"] } }))
+            ),
+            (
+                &serde_json::json!("d/inline"),
+                Some(&serde_json::json!({ "http": { "header": ["API-TOKEN: inline"] } }))
+            ),
+        ],
+        transport_options
+    );
+    let output = io.get_output();
+    assert!(output.contains_str("The transport options of c/other-header, d/inline contain http headers which will be stored in composer.lock"), "{output:?}");
+    // the packages themselves keep their options for the install that follows
+    assert_eq!(
+        from_json(serde_json::json!({ "http": { "header": ["API-TOKEN: base"] } })),
+        *packages[0].get_transport_options()
+    );
+}
+
+#[test]
+fn test_get_locked_repository_restores_http_headers() {
+    let lock = serde_json::json!({
+        "packages": [
+            { "name": "a/base", "version": "1.0.0", "dist": { "type": "zip", "url": "https://example.org/dists/a.zip" } },
+            { "name": "b/team", "version": "1.0.0", "dist": { "type": "zip", "url": "https://example.org/team/dists/b.zip" }, "transport-options": { "ssl": { "verify_peer": false } } },
+            { "name": "c/stored-header", "version": "1.0.0", "dist": { "type": "zip", "url": "https://example.org/dists/c.zip" }, "transport-options": { "http": { "header": ["API-TOKEN: stored"] } } },
+            { "name": "d/no-header-repo", "version": "1.0.0", "dist": { "type": "zip", "url": "https://no-header.example.org/dists/d.zip" }, "transport-options": { "ssl": { "verify_peer": false } } },
+            { "name": "e/elsewhere", "version": "1.0.0", "dist": { "type": "zip", "url": "https://elsewhere.example.net/e.zip" } },
+        ],
+    });
+    let (locker, _temp_dir, _io) = make_locker(
+        get_json_content(&[]).as_bstr(),
+        Some(BStr::new(&serde_json::to_vec(&lock).unwrap())),
+    );
+    let (rm, _home) = create_repository_manager_with_headers();
+    locker.set_repository_manager(rm);
+
+    let locked_repository: RepositoryInterfaceHandle =
+        locker.get_locked_repository(false).unwrap().into();
+    let packages = locked_repository.get_packages().unwrap();
+    let transport_options: Vec<(BString, IndexMap<BString, PhpMixed>)> = packages
+        .iter()
+        .map(|package| {
+            (
+                package.get_name(),
+                (*package.get_transport_options()).clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        vec![
+            (
+                "a/base".into(),
+                from_json(serde_json::json!({ "http": { "header": ["API-TOKEN: base"] } }))
+            ),
+            (
+                "b/team".into(),
+                from_json(
+                    serde_json::json!({ "ssl": { "verify_peer": false }, "http": { "header": ["API-TOKEN: team"] } })
+                )
+            ),
+            (
+                "c/stored-header".into(),
+                from_json(serde_json::json!({ "http": { "header": ["API-TOKEN: stored"] } }))
+            ),
+            (
+                "d/no-header-repo".into(),
+                from_json(serde_json::json!({ "ssl": { "verify_peer": false } }))
+            ),
+            ("e/elsewhere".into(), IndexMap::new()),
+        ],
+        transport_options
+    );
 }

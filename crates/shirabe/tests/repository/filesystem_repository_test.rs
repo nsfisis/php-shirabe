@@ -1,16 +1,23 @@
-//! ref: composer/tests/Composer/Test/Repository/FilesystemRepositoryTest.php sha1:4154499d3819d9388049af193e825d43d1ef8fae
+//! ref: composer/tests/Composer/Test/Repository/FilesystemRepositoryTest.php sha1:c3dd651c12669273d782d39c88ee81fc7744eca4
 
+use crate::config_stub::ConfigStubBuilder;
 use crate::php_worker::{load_composer_php_runtime, php_call_static};
 use crate::test_case::{get_alias_package, get_package, get_unique_tmp_directory};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::dependency_resolver::operation::AnyOperation;
 use shirabe::installer::{InstallationManagerInterface, InstallerInterface};
-use shirabe::io::IOInterface;
+use shirabe::io::{IOInterface, NullIO};
 use shirabe::json::JsonFile;
 use shirabe::package::loader::ArrayLoader;
-use shirabe::package::{Link, PackageInterfaceHandle, RootAliasPackageHandle, RootPackageHandle};
-use shirabe::repository::{FilesystemRepository, RepositoryInterface};
+use shirabe::package::{
+    Link, PackageHandle, PackageInterfaceHandle, RootAliasPackageHandle, RootPackageHandle,
+};
+use shirabe::repository::{
+    ComposerRepository, FilesystemRepository, RepositoryInterface, RepositoryInterfaceHandle,
+    RepositoryManager,
+};
+use shirabe::util::HttpDownloader;
 use shirabe_php_rpc::{RpcValue, ToRpcValue};
 use shirabe_php_shim::{
     Catch as _, PhpMixed, ToPhpString, bformat, path_from_bytes, path_to_bytes,
@@ -150,6 +157,78 @@ fn test_repository_write() {
         "dev-package-names": ["mypkg2"],
     });
     assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_repository_write_removes_restorable_http_headers() {
+    let temp = get_unique_tmp_directory();
+    let dir = temp.path().to_path_buf();
+    let file = dir.join("vendor/composer/installed.json");
+
+    let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
+    let config = ConfigStubBuilder::new()
+        .with("home", PhpMixed::string(path_to_bytes(&dir.join("home"))))
+        .build_shared();
+    let http_downloader = std::rc::Rc::new(HttpDownloader::__new_mock(io.clone(), config.clone()));
+    let rm = std::rc::Rc::new(RepositoryManager::new(
+        io.clone(),
+        config.clone(),
+        http_downloader.clone(),
+        None,
+        None,
+    ));
+    let options = IndexMap::from([(
+        BString::from("http"),
+        PhpMixed::Array(IndexMap::from([(
+            BString::from("header"),
+            PhpMixed::List(vec![PhpMixed::string("API-TOKEN: secret")]),
+        )])),
+    )]);
+    rm.add_repository(RepositoryInterfaceHandle::new(
+        ComposerRepository::new(
+            IndexMap::from([
+                ("url".into(), PhpMixed::string("https://example.org")),
+                ("options".into(), PhpMixed::Array(options.clone())),
+            ]),
+            io,
+            &config,
+            http_downloader,
+            None,
+        )
+        .unwrap(),
+    ));
+
+    let mut im = MockInstallationManager::new();
+    let install_path = dir.join("vendor/a/a");
+    im.expect_get_install_path()
+        .returning(move |_| Ok(Some(install_path.clone())));
+
+    let package = PackageHandle::new("a/a".into(), "1.0.0.0".into(), "1.0.0".into());
+    package.set_dist_type(Some("zip".into()));
+    package.set_dist_url(Some("https://example.org/dists/a.zip".into()));
+    let package: PackageInterfaceHandle = package.into();
+    package.set_transport_options(options.clone());
+
+    let repository =
+        FilesystemRepository::new(JsonFile::new(&file, None, None).unwrap(), false, None, None)
+            .unwrap();
+    repository.set_repository_manager(rm.clone());
+    repository.add_package(package).unwrap();
+    repository.write(true, &im).unwrap();
+
+    let data: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!("a/a", data["packages"][0]["name"]);
+    assert!(data["packages"][0].get("transport-options").is_none());
+
+    // e.g. composer reinstall downloads from the installed packages again so they need their headers
+    let repository =
+        FilesystemRepository::new(JsonFile::new(&file, None, None).unwrap(), false, None, None)
+            .unwrap();
+    repository.set_repository_manager(rm);
+    assert_eq!(
+        options,
+        *repository.get_packages().unwrap()[0].get_transport_options()
+    );
 }
 
 /// chdir()s into a fresh temp dir on construction and restores the previous cwd on drop, mirroring

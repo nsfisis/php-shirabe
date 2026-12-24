@@ -570,6 +570,12 @@ mod mock_repository_manager {
             ) -> anyhow::Result<RepositoryInterfaceHandle>;
             fn add_repository(&self, repository: RepositoryInterfaceHandle);
             fn set_local_repository(&self, repository: RepositoryInterfaceHandle);
+            fn restore_http_headers(&self, package: PackageInterfaceHandle) -> anyhow::Result<()>;
+            fn remove_restorable_http_headers(
+                &self,
+                package: PackageInterfaceHandle,
+                data: IndexMap<BString, PhpMixed>,
+            ) -> anyhow::Result<IndexMap<BString, PhpMixed>>;
             fn get_http_downloader(&self) -> std::rc::Rc<HttpDownloader>;
         }
     }

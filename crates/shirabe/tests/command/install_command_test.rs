@@ -1,10 +1,11 @@
-//! ref: composer/tests/Composer/Test/Command/InstallCommandTest.php sha1:674debfae1f3df3f994d48d125b0304f70f47c28
+//! ref: composer/tests/Composer/Test/Command/InstallCommandTest.php sha1:08cdfda05bb0c0aed0b8e816f999a71d4fd2b87b
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester, get_package,
     init_temp_composer,
 };
-use bstr::{BStr, BString};
+use bstr::{BStr, BString, ByteSlice as _};
+use shirabe::installer::Installer;
 use shirabe_php_shim::trim;
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
@@ -13,6 +14,38 @@ fn input(pairs: Vec<(&BStr, InputValue)>) -> Vec<(ParameterName, InputValue)> {
         .into_iter()
         .map(|(k, v)| (ParameterName::of(k), v))
         .collect()
+}
+
+#[test]
+#[serial_test::serial]
+fn test_install_rejects_conflicted_lock_file() {
+    let composer_json = serde_json::json!({ "name": "vendor/test" });
+    let tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+    let dir = tear_down.working_dir();
+    std::fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../composer/tests/Composer/Test/Json/Fixtures/composer-lock-merge-conflict-simple.txt"),
+        dir.join("composer.lock"),
+    )
+    .unwrap();
+
+    let mut app_tester = get_application_tester();
+    let exit_code = app_tester
+        .run(
+            input(vec![(BStr::new("command"), InputValue::from("install"))]),
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    assert_eq!(Installer::ERROR_LOCK_FILE_INVALID, i64::from(exit_code));
+    let display = app_tester.get_display();
+    assert!(
+        display.contains_str("VCS merge conflict detected. Please run `shirabe update --lock`."),
+        "{display:?}"
+    );
+    assert!(!dir.join("vendor").exists());
+
+    drop(tear_down);
 }
 
 /// ref: InstallCommandTest::errorCaseProvider
