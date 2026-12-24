@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/RequireCommandTest.php sha1:18c1fc4efe124df60bc39706ec390ac8e43a34ed
+//! ref: composer/tests/Composer/Test/Command/RequireCommandTest.php sha1:57427b71ac9705510ff4176695d664c8d73038ca
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester, get_package,
@@ -471,6 +471,14 @@ fn test_require_keeps_empty_remove_key() {
             label = label.display_lossy()
         );
     }
+}
+
+// TODO(mock): lowers pcre.backtrack_limit to make the JsonManipulator regexes fail. The port of
+// JsonManipulator does not use PCRE, so nothing can make it fail on this input.
+#[test]
+#[ignore = "requires JsonManipulator to fail by lowering pcre.backtrack_limit"]
+fn test_update_file_fallback_matches_manipulator() {
+    todo!()
 }
 
 /// ref: RequireCommandTest::provideInconsistentRequireKeys
