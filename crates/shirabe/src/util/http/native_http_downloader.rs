@@ -863,6 +863,16 @@ impl NativeHttpDownloader {
         }
 
         if !target_url.is_empty() {
+            if !Url::is_allowed_redirect(&target_url) {
+                return Ok(Err(Box::new(TransportException::new(
+                    bformat!(
+                        "Could not follow the redirect to \"{}\" because only http and https redirects are supported.",
+                        Url::sanitize(target_url)
+                    ),
+                    0,
+                ))));
+            }
+
             self.io.write_error_with_verbosity(
                 bformat!(
                     "Following redirect ({}) {}",
@@ -1198,6 +1208,8 @@ impl RawResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::io::NullIO;
+    use shirabe_php_shim::error_message;
     use std::io::{Read as _, Write as _};
 
     // Serves one HTTP/1.1 request on a loopback port with a fixed response, and hands the request
@@ -1277,6 +1289,56 @@ mod tests {
             base64_encode("us:er:p@ss:word")
         );
         assert!(request.contains_str(&header), "{request:?}");
+    }
+
+    #[test]
+    fn redirects_are_followed_to_http_urls_only() {
+        let downloader = NativeHttpDownloader::new(
+            std::rc::Rc::new(NullIO::new()),
+            std::rc::Rc::new(Config::new(false, None)),
+            StreamContextOptions::new(),
+            false,
+        );
+        let handle_redirect = |location: &BStr| {
+            let response = NativeHttpResponse::new(
+                BString::from("http://example.org/packages.json"),
+                Some(302),
+                vec![
+                    BString::from("HTTP/1.1 302 Found"),
+                    bformat!("Location: {location}"),
+                ],
+                None,
+                IndexMap::new(),
+            );
+            downloader
+                .handle_redirect(
+                    BStr::new("http://example.org/packages.json"),
+                    &IndexMap::new(),
+                    &response,
+                )
+                .unwrap()
+        };
+
+        for location in [
+            "file://localhost/etc/passwd",
+            "phar://archive.phar/file",
+            "data://text/plain;base64,Zm9v",
+        ] {
+            let error = handle_redirect(BStr::new(location)).unwrap_err();
+            assert!(
+                error_message(&(*error).into())
+                    .contains_str("only http and https redirects are supported"),
+                "{location}"
+            );
+        }
+        assert_eq!(
+            handle_redirect(BStr::new("https://example.org/foo")).unwrap(),
+            "https://example.org/foo"
+        );
+        assert_eq!(
+            handle_redirect(BStr::new("/foo")).unwrap(),
+            "http://example.org/foo"
+        );
     }
 
     #[test]

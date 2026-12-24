@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/UrlTest.php sha1:6ca1da7618e67cba369c8f01c5ff637aff17b75f
+//! ref: composer/tests/Composer/Test/Util/UrlTest.php sha1:7842eca9d32be325e502ef756bdeb43349a92e0d
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -178,6 +178,28 @@ fn test_sanitize_is_idempotent() {
     for (expected, url) in sanitize_provider() {
         assert_eq!(expected, Url::sanitize(Url::sanitize(url)));
     }
+}
+
+#[test]
+fn test_is_allowed_redirect() {
+    for (expected, url) in is_allowed_redirect_provider() {
+        assert_eq!(expected, Url::is_allowed_redirect(url), "{url:?}");
+    }
+}
+
+fn is_allowed_redirect_provider() -> Vec<(bool, &'static BStr)> {
+    vec![
+        (true, BStr::new("http://example.org/foo")),
+        (true, BStr::new("https://example.org/foo")),
+        (true, BStr::new("HTTPS://example.org/foo")),
+        (false, BStr::new("file://localhost/etc/passwd")),
+        (false, BStr::new("file:///etc/passwd")),
+        (false, BStr::new("phar://archive.phar/file")),
+        (false, BStr::new("data://text/plain;base64,Zm9v")),
+        (false, BStr::new("ftp://example.org/foo")),
+        (false, BStr::new("/foo/bar")),
+        (false, BStr::new("example.org/foo")),
+    ]
 }
 
 fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {

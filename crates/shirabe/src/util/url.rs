@@ -1,11 +1,11 @@
-//! ref: composer/src/Composer/Util/Url.php sha1:7ae83c642d0c3aba7f229b3fc2399eda2b4ce59f
+//! ref: composer/src/Composer/Util/Url.php sha1:bd23ebb4157f4d8a1bad3eaefb6286b6f87dd0d7
 
 use crate::config::Config;
 use crate::util::GitHub;
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
     PhpMixed, TypeError, bformat, get_debug_type, in_array_strict, parse_url, php_regex, php_str,
-    preg_is_match, preg_match, preg_replace, preg_replace_callback, strlen, substr,
+    preg_is_match, preg_match, preg_replace, preg_replace_callback, strlen, strtolower, substr,
 };
 
 pub struct Url;
@@ -180,6 +180,14 @@ impl Url {
         }
 
         Ok(origin)
+    }
+
+    /// Whether a redirect to the given URL may be followed. Composer only follows
+    /// redirects to http(s) targets, never to other stream wrappers (file://, etc.).
+    pub fn is_allowed_redirect(url: impl AsRef<[u8]>) -> bool {
+        let scheme = parse_url(url).and_then(|parsed| parsed.scheme);
+
+        scheme.is_some_and(|scheme| ["http", "https"].iter().any(|s| strtolower(&scheme) == *s))
     }
 
     pub fn sanitize(url: impl AsRef<[u8]>) -> BString {
