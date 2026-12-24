@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/ForgejoDriver.php sha1:254fc430536c258ed548600692124259481024df
+//! ref: composer/src/Composer/Repository/Vcs/ForgejoDriver.php sha1:1608d19fb0d69b39c75b0964486cdda2b8322fb7
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -496,23 +496,13 @@ impl ForgejoDriver {
     }
 
     fn setup_git_driver(&mut self, url: &BStr) -> anyhow::Result<()> {
-        let mut git_driver = GitDriver {
-            inner: VcsDriverBase::new(
-                {
-                    let mut m = IndexMap::new();
-                    m.insert("url".into(), PhpMixed::string(BString::from(url)));
-                    m
-                },
-                self.inner.io.clone(),
-                self.inner.config.clone(),
-                self.inner.http_downloader.clone(),
-                self.inner.process.clone(),
-            ),
-            tags: None,
-            branches: None,
-            root_identifier: None,
-            repo_dir: BString::default(),
-        };
+        let mut git_driver = GitDriver::new(
+            IndexMap::from([("url".into(), PhpMixed::string(url))]),
+            self.inner.io.clone(),
+            self.inner.config.clone(),
+            self.inner.http_downloader.clone(),
+            self.inner.process.clone(),
+        );
         git_driver.initialize()?;
         self.git_driver = Some(git_driver);
         Ok(())
@@ -572,7 +562,7 @@ impl ForgejoDriver {
                 }
 
                 if !self.inner.io.is_interactive() {
-                    self.attempt_clone_fallback()?;
+                    self.attempt_clone_fallback(Some(std::sync::Arc::new((*e).into())))?;
 
                     return Ok(Ok(Response::new(
                         "dummy".into(),
@@ -619,7 +609,25 @@ impl ForgejoDriver {
     }
 
     // Returns true on success, throws on failure.
-    fn attempt_clone_fallback(&mut self) -> anyhow::Result<bool> {
+    fn attempt_clone_fallback(
+        &mut self,
+        e: Option<std::sync::Arc<anyhow::Error>>,
+    ) -> anyhow::Result<bool> {
+        if self
+            .inner
+            .repo_config
+            .get(B("allow-git-fallback"))
+            .and_then(|v| v.as_bool())
+            == Some(false)
+        {
+            return Err(RuntimeException::with_code_and_previous(
+                BString::from("Fallback to git driver disabled"),
+                0,
+                e,
+            )
+            .into());
+        }
+
         let ssh_url = self.forgejo_url.as_ref().unwrap().generate_ssh_url();
         match self.setup_git_driver(ssh_url.as_bstr()) {
             Ok(()) => Ok(true),

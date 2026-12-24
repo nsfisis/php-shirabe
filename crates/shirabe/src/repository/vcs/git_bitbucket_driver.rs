@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/GitBitbucketDriver.php sha1:ee8cd8744b995643e55a420eee0bf14a9a7930ef
+//! ref: composer/src/Composer/Repository/Vcs/GitBitbucketDriver.php sha1:f488629d75a1056ad57c33744981e1458de85f81
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -635,7 +635,7 @@ impl GitBitbucketDriver {
             }
 
             if !self.inner.io.is_interactive() && fetching_repo_data {
-                self.attempt_clone_fallback()?;
+                self.attempt_clone_fallback(Some(std::sync::Arc::new((*e).into())))?;
 
                 return Ok(Response::new(
                     "dummy".into(),
@@ -659,7 +659,25 @@ impl GitBitbucketDriver {
         )
     }
 
-    fn attempt_clone_fallback(&mut self) -> anyhow::Result<bool> {
+    fn attempt_clone_fallback(
+        &mut self,
+        e: Option<std::sync::Arc<anyhow::Error>>,
+    ) -> anyhow::Result<bool> {
+        if self
+            .inner
+            .repo_config
+            .get(B("allow-git-fallback"))
+            .and_then(|v| v.as_bool())
+            == Some(false)
+        {
+            return Err(RuntimeException::with_code_and_previous(
+                BString::from("Fallback to git driver disabled"),
+                0,
+                e,
+            )
+            .into());
+        }
+
         match self.setup_fallback_driver(self.generate_ssh_url().as_bstr()) {
             Ok(()) => Ok(true),
             Err(e) => {
