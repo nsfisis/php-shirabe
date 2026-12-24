@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/AdvisoryProviderInterface.php sha1:79781b3ede3676bac2c45dedc20a84704456babc
+//! ref: composer/src/Composer/Repository/AdvisoryProviderInterface.php sha1:eda6f81cbc5c4b06369c57643aee48cbe2b4ac92
 
 use crate::advisory::AnySecurityAdvisory;
 use bstr::BString;

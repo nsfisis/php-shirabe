@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Autoload/AutoloadGeneratorTest.php sha1:49ef7fbbc645f03edff5d75bd89005271cbfffd2
+//! ref: composer/tests/Composer/Test/Autoload/AutoloadGeneratorTest.php sha1:744056d64cbd4ee3b88e229a2392163f5641188c
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::test_case::get_unique_tmp_directory;
@@ -1377,6 +1377,139 @@ fn test_vendors_class_map_autoloading() {
     );
     assert_eq!(&expected, class_map.get_map());
     assert_autoload_files(BStr::new("classmap4"), &composer_out, BStr::new("classmap"));
+}
+
+fn requires_b_b() -> IndexMap<BString, Link> {
+    requires(vec![(
+        BStr::new("b/b"),
+        link(BStr::new("a"), BStr::new("b/b"), match_all(), None),
+    )])
+}
+
+fn class_map_entry(
+    class: impl AsRef<[u8]>,
+    path: impl AsRef<std::path::Path>,
+) -> (BString, BString) {
+    (class.as_ref().into(), path_to_bytes(path.as_ref()).into())
+}
+
+#[test]
+#[serial_test::serial]
+fn test_root_class_map_excludes_vendor_dir_when_scanned() {
+    // A root classmap entry that contains the vendor dir (e.g. ".") must not
+    // map the installed packages living inside vendor, consistently with the
+    // psr-0/psr-4 handling. See https://github.com/composer/composer/issues/12867
+    let mut s = set_up();
+    let package = new_root_pkg(BStr::new("root/a"));
+    package.__set_autoload(autoload(vec![(
+        BStr::new("classmap"),
+        str_list(&[BStr::new(".")]),
+    )]));
+    package.set_requires(requires_b_b()).unwrap();
+
+    // The vendor package declares no autoload: the only way its class could
+    // reach the classmap is the root "." scan wrongly descending into vendor.
+    s.set_canonical_packages(vec![new_pkg(BStr::new("b/b")).into()]);
+
+    s.ensure_dir(s.vendor_dir.join("composer"));
+    s.put(
+        s.working_dir.join("src/RootClass.php"),
+        BStr::new("<?php class RootClass {}"),
+    );
+    s.put(
+        s.vendor_dir.join("b/b/src/VendorClass.php"),
+        BStr::new("<?php class VendorClass {}"),
+    );
+
+    let class_map = dump(&mut s, package.into(), true, BStr::new("_12867")).unwrap();
+
+    assert!(s.vendor_dir.join("composer/autoload_classmap.php").exists());
+    assert_eq!(
+        &IndexMap::from([
+            class_map_entry(
+                "Composer\\InstalledVersions",
+                s.vendor_dir.join("composer/InstalledVersions.php"),
+            ),
+            class_map_entry("RootClass", s.working_dir.join("src/RootClass.php")),
+        ]),
+        class_map.get_map()
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_root_scan_excludes_vendor_dir_with_regex_chars_in_path() {
+    let mut s = set_up();
+    let working_dir = s.working_dir.join("c++ (x86) [x]");
+    s.vendor_dir = working_dir.join("vendor");
+    s.ensure_dir(&working_dir);
+    std::env::set_current_dir(&working_dir).unwrap();
+    s.im = std::rc::Rc::new(make_installation_manager(&s.vendor_dir, s.io.clone()));
+
+    let package = new_root_pkg(BStr::new("root/a"));
+    package.__set_autoload(autoload(vec![
+        (BStr::new("classmap"), str_list(&[BStr::new(".")])),
+        (
+            BStr::new("psr-4"),
+            str_map(&[(BStr::new(""), pstr(BStr::new(".")))]),
+        ),
+    ]));
+    package.set_requires(requires_b_b()).unwrap();
+
+    s.set_canonical_packages(vec![new_pkg(BStr::new("b/b")).into()]);
+
+    s.ensure_dir(s.vendor_dir.join("composer"));
+    s.put(
+        working_dir.join("RootClass.php"),
+        BStr::new("<?php class RootClass {}"),
+    );
+    s.put(
+        s.vendor_dir.join("b/b/src/VendorClass.php"),
+        BStr::new("<?php class VendorClass {}"),
+    );
+
+    let class_map = dump(&mut s, package.into(), true, BStr::new("_regexchars")).unwrap();
+
+    assert_eq!(
+        &IndexMap::from([
+            class_map_entry(
+                "Composer\\InstalledVersions",
+                s.vendor_dir.join("composer/InstalledVersions.php"),
+            ),
+            class_map_entry("RootClass", working_dir.join("RootClass.php")),
+        ]),
+        class_map.get_map()
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_create_loader_excludes_vendor_dir_from_root_class_map() {
+    let s = set_up();
+    s.put(
+        s.working_dir.join("src/RootClass.php"),
+        BStr::new("<?php class RootClass {}"),
+    );
+    s.put(
+        s.vendor_dir.join("b/b/src/VendorClass.php"),
+        BStr::new("<?php class VendorClass {}"),
+    );
+
+    let loader = s
+        .generator
+        .create_loader(
+            &autoload(vec![(BStr::new("classmap"), str_list(&[BStr::new(".")]))]),
+            Some(path_to_bytes(&s.vendor_dir).into()),
+        )
+        .unwrap();
+
+    assert_eq!(
+        &IndexMap::from([class_map_entry(
+            "RootClass",
+            s.working_dir.join("src/RootClass.php")
+        )]),
+        &*loader.get_class_map()
+    );
 }
 
 #[test]

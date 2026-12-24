@@ -1,9 +1,10 @@
-//! ref: composer/src/Composer/Downloader/ZipDownloader.php sha1:c0dad9a7265a79790e7da5a524fe7292a114ce69
+//! ref: composer/src/Composer/Downloader/ZipDownloader.php sha1:37dc7eade52f79edb4afbe166dda769097bf11c9
 
 use crate::cache::Cache;
 use crate::config::Config;
 use crate::downloader::{
-    ArchiveDownloader, ChangeReportInterface, DownloaderInterface, FileDownloader, RESPONSE_HEADERS,
+    ArchiveDownloader, ChangeReportInterface, DownloaderInterface, FileDownloader,
+    RESPONSE_HEADERS, TransportException,
 };
 use crate::event_dispatcher::EventDispatcher;
 use crate::io::{IOInterface, IOInterfaceWrite};
@@ -14,9 +15,9 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, CmpOp, ErrorException, PhpMixed, RuntimeException, ToPhpString,
     UnexpectedValueException, ZipArchive, bformat, bin2hex, error_message, file_exists,
-    file_get_contents, filesize, hash_file, impl_php_class, implode, is_file, json_encode,
-    path_to_bytes, php_regex, preg_match, random_int, rtrim, str_replace, strlen, substr,
-    version_compare,
+    file_get_contents, file_get_contents_with_offset, filesize, hash_file, impl_php_class, implode,
+    is_file, json_encode, path_to_bytes, php_regex, preg_match, random_int, rtrim, str_replace,
+    strlen, substr, version_compare,
 };
 use shirabe_symfony_process::ExecutableFinder;
 
@@ -55,6 +56,31 @@ impl ZipDownloader {
             cleanup_executed: std::cell::RefCell::new(IndexMap::new()),
             zip_archive_object: std::cell::RefCell::new(None),
         })
+    }
+
+    fn validate_downloaded_file(
+        package: &PackageInterfaceHandle,
+        file_name: &std::path::Path,
+    ) -> anyhow::Result<()> {
+        let Some(size) = filesize(file_name) else {
+            return Ok(());
+        };
+
+        // the end of central directory record is 22 bytes followed by an up to 64KiB comment, a truncated download lacks it
+        let tail =
+            file_get_contents_with_offset(file_name, std::cmp::max(0, size - 22 - 65535) as u64);
+        if tail.is_ok_and(|tail| !tail.contains_str("PK\x05\x06")) {
+            return Err(TransportException::new(
+                bformat!(
+                    "The downloaded archive for {} is truncated or corrupt, zip end of central directory not found (file size: {size} bytes)",
+                    package.get_name()
+                ),
+                0,
+            )
+            .into());
+        }
+
+        Ok(())
     }
 
     async fn extract_with_system_unzip(
@@ -513,7 +539,13 @@ impl DownloaderInterface for ZipDownloader {
         }
 
         self.inner
-            .download_with_output(package, path, prev_package, output)
+            .base_download(
+                package,
+                path,
+                prev_package,
+                output,
+                &Self::validate_downloaded_file,
+            )
             .await
     }
 

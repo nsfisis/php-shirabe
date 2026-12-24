@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Installer.php sha1:ef4317639dac5423bd78aac2b967564fa5ea42e3
+//! ref: composer/src/Composer/Installer.php sha1:690995b723116c6a36c536725ad638e5448a298d
 
 mod binary_installer;
 mod binary_presence_interface;
@@ -38,8 +38,8 @@ use crate::config::Config;
 use crate::console::GithubActionError;
 use crate::dependency_resolver::operation::AnyOperation;
 use crate::dependency_resolver::{
-    AnyTransaction, DefaultPolicy, FilterListPoolFilter, LocalRepoTransaction, LockTransaction,
-    PolicyInterface, PoolOptimizer, Request, SecurityAdvisoryPoolFilter, Solver,
+    AnyTransaction, CooldownPoolFilter, DefaultPolicy, FilterListPoolFilter, LocalRepoTransaction,
+    LockTransaction, PolicyInterface, PoolOptimizer, Request, SecurityAdvisoryPoolFilter, Solver,
     UpdateAllowTransitiveDeps,
 };
 use crate::downloader::{DownloadManagerInterface, TransportException};
@@ -51,6 +51,7 @@ use crate::filter::platform_requirement_filter::{
 use crate::filter_list::FilterListAuditor;
 use crate::filter_list::filter_list_provider::FilterListProviderSet;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
+use crate::json::JsonFile;
 use crate::package::dumper::ArrayDumper;
 use crate::package::loader::{ArrayLoader, LoaderInterface};
 use crate::package::version::VersionParser;
@@ -67,7 +68,7 @@ use crate::repository::{
 };
 use crate::script::ScriptEvents;
 use crate::util::Platform;
-use bstr::{BStr, BString, ByteSlice as _};
+use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, PhpMixed, RuntimeException, ToPhpString, array_map, array_unique, bformat, implode,
@@ -449,17 +450,18 @@ impl Installer {
 
         if audit_config.audit {
             let (packages, target) = if self.update && !self.install {
-                (locked_repository.get_canonical_packages()?, "locked")
+                // aliases are included as a branch alias version can match advisories which the dev-* branch cannot
+                (locked_repository.get_packages()?, "locked")
             } else {
                 (
                     self.repository_manager
                         .get_local_repository()
-                        .get_canonical_packages()?,
+                        .get_packages()?,
                     "installed",
                 )
             };
             if !packages.is_empty() {
-                let auditor = Auditor;
+                let auditor = Auditor::new(None);
                 let mut repo_set = RepositorySet::new(
                     "stable",
                     IndexMap::new(),
@@ -578,7 +580,6 @@ impl Installer {
             .write_error("<info>Loading composer repositories with package information</info>");
 
         // creating repository set
-        let policy = self.create_policy(true, locked_repository.as_ref())?;
         let mut repository_set =
             self.create_repository_set(true, &platform_repo, &aliases, None)?;
         let repository_manager = self.repository_manager.clone();
@@ -606,6 +607,7 @@ impl Installer {
             );
         }
 
+        let policy = self.create_policy(true, Some(&request))?;
         let pool = std::rc::Rc::new(std::cell::RefCell::new(repository_set.create_pool(
             &mut request,
             self.io.clone(),
@@ -615,6 +617,7 @@ impl Installer {
             self.allowed_types.clone(),
             self.create_security_audit_pool_filter()?,
             self.create_filter_list_pool_filter(list_policy_config::BLOCK_SCOPE_UPDATE)?,
+            self.create_cooldown_pool_filter()?,
         )?));
 
         self.io.write_error("<info>Updating dependencies</info>");
@@ -965,6 +968,22 @@ impl Installer {
         local_repo: RepositoryInterfaceHandle,
         already_solved: bool,
     ) -> anyhow::Result<i64> {
+        if !already_solved
+            && self
+                .locker
+                .get_lock_data()?
+                .get(B("content-hash"))
+                .and_then(|content_hash| content_hash.as_string())
+                == Some(JsonFile::CONFLICTED_CONTENT_HASH)
+        {
+            self.io.write_error_with_verbosity(
+                bformat!("<error>{}</error>", JsonFile::CONFLICTED_CONTENT_HASH),
+                io_interface::QUIET,
+            );
+
+            return Ok(Self::ERROR_LOCK_FILE_INVALID);
+        }
+
         if self.config.get_bool("lock") {
             self.io.write_error(bformat!(
                 "<info>Installing dependencies from lock file{}</info>",
@@ -1057,6 +1076,7 @@ impl Installer {
                 self.allowed_types.clone(),
                 None,
                 self.create_filter_list_pool_filter(list_policy_config::BLOCK_SCOPE_INSTALL)?,
+                None,
             )?));
 
             // solve dependencies
@@ -1362,7 +1382,7 @@ impl Installer {
     fn create_policy(
         &mut self,
         for_update: bool,
-        locked_repo: Option<&LockArrayRepositoryHandle>,
+        request: Option<&Request>,
     ) -> anyhow::Result<std::rc::Rc<dyn PolicyInterface>> {
         let mut prefer_stable: Option<bool> = None;
         let mut prefer_lowest: Option<bool> = None;
@@ -1382,19 +1402,13 @@ impl Installer {
         let mut preferred_versions: Option<IndexMap<BString, BString>> = None;
         if for_update
             && self.minimal_update
-            && let Some(locked_repo) = locked_repo
+            && let Some(request) = request
+            && let Some(locked_repo) = request.get_locked_repository()
         {
             let mut versions: IndexMap<BString, BString> = IndexMap::new();
-            let pkgs = locked_repo.get_canonical_packages()?;
-            for pkg in pkgs {
+            for pkg in locked_repo.get_packages()? {
                 if pkg.as_alias().is_some()
-                    || (self.update_allow_list.is_some()
-                        && self
-                            .update_allow_list
-                            .as_ref()
-                            .unwrap()
-                            .iter()
-                            .any(|s| s == &pkg.get_name()))
+                    || request.is_in_update_allow_list(bstr::BStr::new(&pkg.get_name()))
                 {
                     continue;
                 }
@@ -1618,7 +1632,7 @@ impl Installer {
             && !update_mirrors
         {
             return Ok(Some(SecurityAdvisoryPoolFilter::new(
-                Auditor,
+                Auditor::new(None),
                 policy_config.clone(),
                 io,
             )));
@@ -1666,6 +1680,27 @@ impl Installer {
             self.repository_manager.get_repositories(),
             self.io.clone(),
         )))
+    }
+
+    fn create_cooldown_pool_filter(&mut self) -> anyhow::Result<Option<CooldownPoolFilter>> {
+        let update_mirrors = self.update_mirrors;
+        let policy_config = self.get_policy_config()?;
+
+        // Cooldown blocks during update/require only for now, and is skipped when
+        // only refreshing mirror/dist information (no version changes happen then)
+        if policy_config.enabled
+            && policy_config
+                .cooldown
+                .should_block(list_policy_config::BLOCK_SCOPE_UPDATE)
+            && !update_mirrors
+        {
+            return Ok(Some(CooldownPoolFilter::new(
+                policy_config.cooldown.clone(),
+                None,
+            )));
+        }
+
+        Ok(None)
     }
 
     /// Create Installer

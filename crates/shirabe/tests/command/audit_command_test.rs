@@ -1,14 +1,16 @@
-//! ref: composer/tests/Composer/Test/Command/AuditCommandTest.php sha1:97d4777ec72ecba8e5fc89f1e4c5ee5f3ec6a509
+//! ref: composer/tests/Composer/Test/Command/AuditCommandTest.php sha1:c419f1f3cbd8f5788bbba1e17c88c97a62be1898
 
 use crate::test_case::{
     RunOptions, TearDown, create_composer_lock, create_installed_json, get_application_tester,
     get_package, init_temp_composer,
 };
-use bstr::ByteSlice as _;
+use bstr::{BStr, BString, ByteSlice as _};
+use indexmap::IndexMap;
 use shirabe::advisory::Auditor;
-use shirabe::package::PackageInterfaceHandle;
+use shirabe::package::{Link, PackageInterfaceHandle};
 use shirabe::policy::list_policy_config;
 use shirabe_php_shim::{error_message, trim, utf8_text};
+use shirabe_semver::constraint::MatchAllConstraint;
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 #[test]
@@ -153,7 +155,7 @@ fn test_audit_with_malware_and_custom_list_both_fail() {
         { "name": "malicious/pkg", "version": "1.0.0" },
         { "name": "banned/pkg", "version": "1.0.0" },
     ]);
-    let tear_down = init_temp_composer_with_filter_lists(&packages);
+    let tear_down = init_temp_composer_with_filter_lists(&packages, serde_json::json!({}));
     create_composer_lock_with_packages(&packages);
 
     let mut app_tester = get_application_tester();
@@ -245,9 +247,98 @@ fn test_audit_with_custom_list_audit_report_does_not_fail() {
     drop(tear_down);
 }
 
+fn run_audit(options: &[&'static BStr]) -> (i64, BString) {
+    let mut app_tester = get_application_tester();
+    let mut input = vec![(ParameterName::of("command"), InputValue::from("audit"))];
+    input.extend(
+        options
+            .iter()
+            .map(|option| (ParameterName::of(option), InputValue::from(true))),
+    );
+    let exit_code = app_tester.run(input, RunOptions::default()).unwrap();
+    (i64::from(exit_code), app_tester.get_display())
+}
+
+#[test]
+#[serial_test::serial]
+fn test_audit_direct_skips_transitive_dependencies() {
+    let packages = serde_json::json!([
+        { "name": "safe/pkg", "version": "1.0.0" },
+        { "name": "malicious/pkg", "version": "1.0.0" },
+    ]);
+    let tear_down = init_temp_composer_with_filter_lists(
+        &packages,
+        serde_json::json!({ "require": { "safe/pkg": "1.0.0" } }),
+    );
+    create_composer_lock_with_packages(&packages);
+
+    for options in [
+        &[BStr::new("--direct")][..],
+        &[BStr::new("--direct"), BStr::new("--locked")],
+    ] {
+        let (exit_code, display) = run_audit(options);
+
+        assert_eq!(Auditor::STATUS_OK, exit_code);
+        assert!(!display.contains_str("malicious/pkg"), "{display:?}");
+    }
+
+    assert_eq!(
+        Auditor::STATUS_FAILED,
+        run_audit(&[BStr::new("--locked")]).0
+    );
+
+    drop(tear_down);
+}
+
+#[test]
+#[serial_test::serial]
+fn test_audit_direct_includes_replacing_package() {
+    let tear_down = init_temp_composer_with_filter_lists(
+        &serde_json::json!([{ "name": "malicious/pkg", "version": "1.0.0" }]),
+        serde_json::json!({ "require": { "replaced/pkg": "*" } }),
+    );
+    let package = get_package("malicious/pkg", "1.0.0");
+    package.__set_replaces(IndexMap::from([(
+        "replaced/pkg".into(),
+        Link::new(
+            "malicious/pkg".into(),
+            "replaced/pkg".into(),
+            MatchAllConstraint::new(None).into(),
+            Some(Link::TYPE_REPLACE.to_owned()),
+            Some("*".into()),
+        ),
+    )]));
+    create_installed_json(&[package], &[], true);
+
+    let (exit_code, display) = run_audit(&[BStr::new("--direct")]);
+
+    assert_eq!(Auditor::STATUS_FAILED, exit_code);
+    assert!(display.contains_str("malicious/pkg"), "{display:?}");
+
+    drop(tear_down);
+}
+
+#[test]
+#[serial_test::serial]
+fn test_audit_direct_with_no_direct_packages_installed() {
+    let composer_json = serde_json::json!({ "require": { "php": "*" } });
+    let tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+    create_installed_json(&[get_package("dummy/pkg", "1.0.0")], &[], true);
+
+    let (exit_code, display) = run_audit(&[BStr::new("--direct")]);
+
+    assert_eq!(0, exit_code);
+    assert_eq!("No direct dependencies - skipping audit.", trim(display));
+
+    drop(tear_down);
+}
+
 /// `$packages` is a list of `{name, version}` objects.
-fn init_temp_composer_with_filter_lists(packages: &serde_json::Value) -> TearDown {
-    let composer_json = serde_json::json!({
+fn init_temp_composer_with_filter_lists(
+    packages: &serde_json::Value,
+    extra_config: serde_json::Value,
+) -> TearDown {
+    let mut composer_json = serde_json::json!({
         "repositories": {
             "packages": {
                 "type": "package",
@@ -268,6 +359,10 @@ fn init_temp_composer_with_filter_lists(packages: &serde_json::Value) -> TearDow
             },
         },
     });
+    composer_json
+        .as_object_mut()
+        .unwrap()
+        .extend(extra_config.as_object().unwrap().clone());
     init_temp_composer(Some(&composer_json), None, None, true)
 }
 

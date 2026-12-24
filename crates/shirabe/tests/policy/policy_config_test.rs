@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Policy/PolicyConfigTest.php sha1:b3508c2d379be5a9fc768a1b994ef730554f73c3
+//! ref: composer/tests/Composer/Test/Policy/PolicyConfigTest.php sha1:c48a93d60dbdf0636a69ec3e0741b687b172c3bd
 
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -17,6 +17,7 @@ fn tear_down() {
     Platform::clear_env("COMPOSER_POLICY_ABANDONED_BLOCK").unwrap();
     Platform::clear_env("COMPOSER_SECURITY_BLOCKING_ABANDONED").unwrap();
     Platform::clear_env("COMPOSER_AUDIT_ABANDONED").unwrap();
+    Platform::clear_env("COMPOSER_POLICY_COOLDOWN_PERIOD").unwrap();
 }
 
 struct TearDown;
@@ -497,6 +498,19 @@ fn test_abandoned_canonical_env_block_overrides_when_list_explicitly_disabled() 
     let policy_config = PolicyConfig::from_config(&config).unwrap();
 
     assert!(policy_config.abandoned.block());
+}
+
+#[test]
+#[serial_test::serial]
+fn test_cooldown_env_age_ignored_when_policy_disabled() {
+    let _tear_down = TearDown;
+    Platform::put_env("COMPOSER_POLICY_COOLDOWN_PERIOD", "2 days").unwrap();
+
+    let config = Config::new(true, None);
+    merge_config(&config, arr(vec![(B("policy"), PhpMixed::Bool(false))]));
+    let policy_config = PolicyConfig::from_config(&config).unwrap();
+
+    assert!(!policy_config.cooldown.has_cooldown());
 }
 
 #[test]

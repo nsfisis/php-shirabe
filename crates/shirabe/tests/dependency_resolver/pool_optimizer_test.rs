@@ -231,8 +231,6 @@ fn run_test_pool_optimizer(
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
-        IndexMap::new(),
-        IndexMap::new(),
     );
     let mut pool_optimizer = PoolOptimizer::new(std::rc::Rc::new(DefaultPolicy::new(
         prefer_stable,
@@ -315,8 +313,6 @@ fn test_removed_versions_by_package_includes_versions_from_replacement_name_grou
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
-        IndexMap::new(),
-        IndexMap::new(),
     );
     let mut pool_optimizer =
         PoolOptimizer::new(std::rc::Rc::new(DefaultPolicy::new(false, false, None)));
@@ -372,8 +368,6 @@ fn test_keeping_an_alias_records_removed_versions_for_alias_of_and_sibling_alias
             package111_alias,
         ],
         vec![],
-        IndexMap::new(),
-        IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),

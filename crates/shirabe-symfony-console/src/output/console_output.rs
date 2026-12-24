@@ -109,6 +109,10 @@ impl ConsoleOutput {
         stripos(implode(";", &checks), "OS400").is_some()
     }
 
+    pub fn get_stream(&self) -> &PhpResource {
+        self.inner.get_stream()
+    }
+
     /// For testing only. Overwrites the inner `StreamOutput`'s private `stream` field, mirroring
     /// what `Symfony\Component\Console\Tester\TesterTrait::initOutput` does via reflection on the
     /// parent `StreamOutput::$stream` property of a `ConsoleOutput`.

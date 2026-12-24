@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/ReinstallCommand.php sha1:87dab56e3f81a929fe8f8ed8ebdd2d13480e4267
+//! ref: composer/src/Composer/Command/ReinstallCommand.php sha1:9736259e9c2fd78ab135c53e23dcfaa66c1c9c04
 
 use crate::command::{
     BaseCommand, BaseCommandData, CompletionTrait, base_command_complete, base_command_initialize,
@@ -63,15 +63,16 @@ impl Command for ReinstallCommand {
             InputOption::new("apcu-autoloader-prefix", None, Some(InputOption::VALUE_REQUIRED), "Use a custom prefix for the APCu autoloader cache. Implicitly enables --apcu-autoloader", None).unwrap().into(),
             InputOption::new("ignore-platform-req", None, Some(InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), "Ignore a specific platform requirement (php & ext- packages).", None).unwrap().into(),
             InputOption::new("ignore-platform-reqs", None, Some(InputOption::VALUE_NONE), "Ignore all platform requirements (php & ext- packages).", None).unwrap().into(),
-            InputOption::with_suggested_values("type", None, Some(InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), "Filter packages to reinstall by type(s)", None, self.suggest_installed_package_types(false)).unwrap().into(),
+            InputOption::with_suggested_values("type", None, Some(InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY), "Filter packages to reinstall by exact type(s)", None, self.suggest_installed_package_types(false)).unwrap().into(),
             InputArgument::with_suggested_values("packages", Some(InputArgument::IS_ARRAY), "List of package names to reinstall, can include a wildcard (*) to match any substring.", None, self.suggest_installed_package(false, false)).unwrap().into(),
         ]);
         self.set_help(
-            "The <info>reinstall</info> command looks up installed packages by name,\n\
-            uninstalls them and reinstalls them. This lets you do a clean install\n\
+            "The <info>reinstall</info> command looks up installed packages by name\n\
+            (or by type with --type), uninstalls them and reinstalls them. This lets you do a clean install\n\
             of a package if you messed with its files, or if you wish to change\n\
             the installation type using --prefer-install.\n\n\
-            <info>shirabe reinstall acme/foo \"acme/bar-*\"</info>\n\n\
+            <info>shirabe reinstall acme/foo \"acme/bar-*\"</info>\n\
+            <info>shirabe reinstall --type=composer-plugin</info>\n\n\
             Read more at https://getcomposer.org/doc/03-cli.md#reinstall"
                 .into(),
         );
@@ -162,7 +163,7 @@ impl Command for ReinstallCommand {
             })
             .collect();
 
-        let transaction = Transaction::new(present_packages, result_packages);
+        let transaction = Transaction::new(present_packages, result_packages)?;
         let install_operations = transaction.get_operations();
 
         let mut install_order = indexmap::IndexMap::new();

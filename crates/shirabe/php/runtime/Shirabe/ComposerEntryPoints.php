@@ -83,7 +83,7 @@ final class ComposerEntryPoints
                 }
                 return $paths;
             },
-            // ref: composer/src/Composer/Repository/PlatformRepository.php sha1:9440eda5e552bafb40f87d124855c0e987e34323
+            // ref: composer/src/Composer/Repository/PlatformRepository.php sha1:755316f37fd9d4bed58c70c3003c16004b23fd99
             // The names reported on arrive with the query: constants as ltrim($class.'::'.$constant, ':'),
             // classes, and the extensions whose info() output is reported when they are loaded.
             '__shirabe_platform' => static function ($args) {
@@ -225,7 +225,7 @@ final class ComposerEntryPoints
                 ini_set('phar.require_hash', '1');
                 return $read === $bundleId;
             },
-            // ref: composer/src/Composer/EventDispatcher/EventDispatcher.php sha1:2bfbcd6927d1862ffba7b7c5cf96a58bde4ac4fa
+            // ref: composer/src/Composer/EventDispatcher/EventDispatcher.php sha1:b0becb54d769145a7aae243fec14fc1e9e735f83
             // Hosts a `scripts` Command class in a throwaway, bare Symfony Application (not
             // Composer's), as EventDispatcher::doDispatch does, and reports how the run ended.
             '__shirabe_run_command_script' => static function ($args) {
@@ -260,7 +260,7 @@ final class ComposerEntryPoints
                 self::enableScriptAutoloader();
                 return true;
             },
-            // ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:9cb7053d0837e52238f57b2cd00bb272bb2084a7
+            // ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:e6ebba4824a521a1e2825b6969bbd336644d91cc
             // The body of \Composer\Autoload\composerRequire (AutoloadGenerator.php), sharing its
             // $GLOBALS guard so files already required by a real Composer autoloader in this process
             // are not required twice.
@@ -273,7 +273,7 @@ final class ComposerEntryPoints
                 }
                 return true;
             },
-            // ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:5d96f85f11239302b49400fe9625697a25ad0428
+            // ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:3c8efe859550e43562333ca55b32270f98c26c3c
             // Mirrors the tail of FilesystemRepository::write into this child: the unconditional
             // `InstalledVersions::reload($versions)` plus the reflection-based selfDir /
             // installedIsLocalDir restore. Skipped only when the class is not even autoloadable here
@@ -302,7 +302,7 @@ final class ComposerEntryPoints
                 }
                 return true;
             },
-            // ref: composer/src/Composer/Factory.php sha1:b12b1b7d1aa6db46e058faa9081ef6c0e3c05909
+            // ref: composer/src/Composer/Factory.php sha1:8ee64a5d7df075d7332cac602337102487e85e30
             // The InstalledVersions part of Factory::createComposer, run once the Composer PHP runtime is
             // loaded into this child. The project's installed.php is loaded only while no
             // InstalledVersions class is defined here yet, as in Composer.

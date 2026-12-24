@@ -22,6 +22,8 @@
 //! Termination goes through `exit_with_last_signal`, which restores the default disposition and
 //! re-raises the signal so the parent shell sees a signalled child rather than an ordinary exit.
 
+use bstr::BString;
+
 const HANDLED_SIGNALS: [nix::sys::signal::Signal; 3] = [
     nix::sys::signal::Signal::SIGINT,
     nix::sys::signal::Signal::SIGTERM,
@@ -47,6 +49,77 @@ extern "C" fn handle_signal(signal: nix::libc::c_int) {
         std::sync::atomic::Ordering::SeqCst,
     );
     SIGNAL_SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// What `write_and_terminate` writes, set by the live `TerminationOutput`.
+static TERMINATION_OUTPUT: std::sync::atomic::AtomicPtr<BString> =
+    std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+
+extern "C" fn write_and_terminate(signal: nix::libc::c_int) {
+    // SAFETY: only async-signal-safe functions are called, and the pointer is null or points to a
+    // leaked string.
+    unsafe {
+        if let Some(output) = TERMINATION_OUTPUT
+            .load(std::sync::atomic::Ordering::SeqCst)
+            .as_ref()
+        {
+            nix::libc::write(
+                nix::libc::STDERR_FILENO,
+                output.as_ptr().cast(),
+                output.len(),
+            );
+        }
+        // The signal is blocked until this handler returns, and terminates the process then.
+        nix::libc::signal(signal, nix::libc::SIG_DFL);
+        nix::libc::raise(signal);
+    }
+}
+
+/// Writes a sequence to stderr when SIGINT, SIGTERM or SIGHUP terminates the process outside every
+/// `SignalSubscription`, for as long as it is alive.
+///
+/// Composer subscribes to the signals around the whole command to report to the terminal that the
+/// program is gone. There is no checkpoint that would notice the signal in an arbitrary command, so
+/// what to write is prepared upfront and written by the signal handler itself.
+#[derive(Debug)]
+pub struct TerminationOutput {
+    saved_sigactions: Vec<(nix::sys::signal::Signal, nix::sys::signal::SigAction)>,
+}
+
+impl TerminationOutput {
+    // TODO(windows): Windows delivers console control events (CTRL_C_EVENT, CTRL_BREAK_EVENT)
+    // rather than signals, and they are not subscribed to here.
+    pub fn new(output: BString) -> Self {
+        // Leaked, as a handler running in another thread may still read it after the drop.
+        TERMINATION_OUTPUT.store(
+            Box::into_raw(Box::new(output)),
+            std::sync::atomic::Ordering::SeqCst,
+        );
+        let action = nix::sys::signal::SigAction::new(
+            nix::sys::signal::SigHandler::Handler(write_and_terminate),
+            nix::sys::signal::SaFlags::SA_RESTART,
+            nix::sys::signal::SigSet::empty(),
+        );
+        let saved_sigactions = HANDLED_SIGNALS
+            .into_iter()
+            .map(|signal| {
+                let previous = unsafe { nix::sys::signal::sigaction(signal, &action) }
+                    .expect("failed to install a signal handler");
+                (signal, previous)
+            })
+            .collect();
+        Self { saved_sigactions }
+    }
+}
+
+impl Drop for TerminationOutput {
+    fn drop(&mut self) {
+        for (signal, action) in self.saved_sigactions.drain(..) {
+            unsafe { nix::sys::signal::sigaction(signal, &action) }
+                .expect("failed to restore a signal handler");
+        }
+        TERMINATION_OUTPUT.store(std::ptr::null_mut(), std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 /// Subscribes to SIGINT, SIGTERM and SIGHUP for as long as it is alive. Outside every subscription

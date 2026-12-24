@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/PlatformRepositoryTest.php sha1:e54ef4718c6c381b8577eb0f6200bedd004ce478
+//! ref: composer/tests/Composer/Test/Repository/PlatformRepositoryTest.php sha1:aebc7b7ef86e52916cdfc3d1c5579d9ddf9a95f2
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -1249,7 +1249,17 @@ Multibyte regex (oniguruma) version => 6.1.3"),
             ),
             expectations: vec![
                 (BStr::new("lib-mbstring-libmbfl"), Exp::Version(BStr::new("1.3.2"))),
-                (BStr::new("lib-mbstring-oniguruma"), Exp::Version(BStr::new("7.0.0"))),
+                // the constant is not read on 8.6+, the version then comes from the extension info
+                (
+                    BStr::new("lib-mbstring-oniguruma"),
+                    Exp::Version(BStr::new(
+                        if shirabe_php_rpc::get_php_version().unwrap().version_id < 80600 {
+                            "7.0.0"
+                        } else {
+                            "6.1.3"
+                        },
+                    )),
+                ),
             ],
             functions: vec![],
             constants: vec![(BStr::new("MB_ONIGURUMA_VERSION"), None, s(BStr::new("7.0.0")))],

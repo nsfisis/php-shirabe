@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Config/JsonConfigSource.php sha1:2d9bd242f81ad2768230860f5491aff922f99807
+//! ref: composer/src/Composer/Config/JsonConfigSource.php sha1:893082ea5032e845ffcf166b4a0906f8685c786b
 
 use crate::config::ConfigSourceInterface;
 use crate::json::{JsonFile, JsonManipulator, JsonValidationException};
@@ -7,9 +7,9 @@ use crate::util::Filesystem;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    Catch as _, PHP_EOL, PhpMixed, RuntimeException, ToPhpString, bformat, chmod, explode,
-    file_get_contents, file_put_contents, implode, is_array, is_writable, path_to_bytes, php_str,
-    strpos,
+    Catch as _, PHP_EOL, PhpMixed, RuntimeException, ToPhpString, array_is_list, bformat, chmod,
+    explode, file_get_contents, implode, is_array, is_writable, path_to_bytes, php_regex, php_str,
+    preg_is_match, strpos,
 };
 
 /// JSON Configuration Source
@@ -61,7 +61,7 @@ impl JsonConfigSource {
         // try to update cleanly
         let manipulator_result: bool = clean(&mut manipulator)?;
         if manipulator_result {
-            file_put_contents(self.file.get_path(), manipulator.get_contents());
+            Filesystem::safe_file_put_contents(self.file.get_path(), manipulator.get_contents());
         } else {
             // on failed clean update, call the fallback and rewrite the whole file
             let mut config = self.file.read()?;
@@ -160,7 +160,7 @@ impl JsonConfigSource {
                     return Err(e);
                 };
                 // restore contents to the original state
-                file_put_contents(self.file.get_path(), &contents);
+                Filesystem::safe_file_put_contents(self.file.get_path(), &contents);
                 let message = bformat!(
                     "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json). {PHP_EOL}{}",
                     implode(PHP_EOL, jve.get_errors())
@@ -245,6 +245,73 @@ impl JsonConfigSource {
     }
 
     /// Set a value at a nested key path, creating intermediate maps as needed.
+    /// Mirrors JsonManipulator's key handling: extra/scripts nest at most two levels deep, the rest stays a literal dotted key
+    fn split_property_key(key: &BStr) -> Vec<BString> {
+        let (main_node, name) = key.split_once_str(".").unwrap();
+        let mut bits = vec![BString::from(main_node)];
+        if main_node == b"extra" || main_node == b"scripts" {
+            bits.extend(name.splitn_str(2, ".").map(BString::from));
+        } else {
+            bits.push(BString::from(name));
+        }
+
+        bits
+    }
+
+    /// Takes the entries of an array, with the keys PHP has for them.
+    fn take_entries(array: &mut PhpMixed) -> IndexMap<BString, PhpMixed> {
+        match std::mem::replace(array, PhpMixed::Null) {
+            PhpMixed::Array(map) => map,
+            PhpMixed::List(list) => list
+                .into_iter()
+                .enumerate()
+                .map(|(i, value)| (bformat!("{i}"), value))
+                .collect(),
+            _ => IndexMap::new(),
+        }
+    }
+
+    fn set_property(array: &mut PhpMixed, bits: &[BString], last: BString, value: PhpMixed) {
+        let mut entries = Self::take_entries(array);
+        match bits.split_first() {
+            None => {
+                entries.insert(last, value);
+            }
+            Some((bit, bits)) => {
+                let child = entries.entry(bit.clone()).or_insert(PhpMixed::Null);
+                Self::set_property(child, bits, last, value);
+            }
+        }
+        *array = PhpMixed::Array(entries);
+        if array_is_list(array) {
+            *array = PhpMixed::List(Self::take_entries(array).into_values().collect());
+        }
+    }
+
+    fn unset_property(array: &mut PhpMixed, bits: &[BString], last: &BStr) {
+        if !is_array(array) {
+            return;
+        }
+        if let Some((bit, bits)) = bits.split_first() {
+            if let Some(child) = array.as_array_mut().and_then(|map| map.get_mut(bit)) {
+                Self::unset_property(child, bits, last);
+            }
+            return;
+        }
+
+        let was_list = array_is_list(array);
+        let mut entries = Self::take_entries(array);
+        entries.shift_remove(last);
+        // keep lists as lists and emptied objects as objects, as JsonManipulator does
+        *array = if was_list {
+            PhpMixed::List(entries.into_values().collect())
+        } else if entries.is_empty() {
+            PhpMixed::Object(entries)
+        } else {
+            PhpMixed::Array(entries)
+        };
+    }
+
     fn set_nested(root: &mut IndexMap<BString, PhpMixed>, path: &[&BStr], value: PhpMixed) {
         let (last, heads) = path.split_last().unwrap();
         let mut cursor = root;
@@ -663,37 +730,11 @@ impl ConfigSourceInterface for JsonConfigSource {
         self.manipulate_json(
             move |m| m.add_property(name, value_cloned),
             move |cfg| {
-                let Some(root) = cfg.as_array_mut() else {
-                    return Ok(());
-                };
-                if name.starts_with(b"extra.") || name.starts_with(b"scripts.") {
-                    let mut bits: Vec<&[u8]> = name.split_str(".").collect();
+                if preg_is_match(php_regex!(r"{^(suggest|extra|scripts)\.}"), name) {
+                    let mut bits = Self::split_property_key(name);
                     let last = bits.pop().unwrap();
-                    let first = bits[0];
-                    let entry = root
-                        .entry(BString::from(first))
-                        .or_insert_with(|| PhpMixed::Array(IndexMap::new()));
-                    if !matches!(entry, PhpMixed::Array(_)) {
-                        *entry = PhpMixed::Array(IndexMap::new());
-                    }
-                    let mut cursor = match entry {
-                        PhpMixed::Array(m) => m,
-                        _ => unreachable!(),
-                    };
-                    for bit in &bits {
-                        let e = cursor
-                            .entry(BString::from(*bit))
-                            .or_insert_with(|| PhpMixed::Array(IndexMap::new()));
-                        if !matches!(e, PhpMixed::Array(_)) {
-                            *e = PhpMixed::Array(IndexMap::new());
-                        }
-                        cursor = match e {
-                            PhpMixed::Array(m) => m,
-                            _ => unreachable!(),
-                        };
-                    }
-                    cursor.insert(BString::from(last), value);
-                } else {
+                    Self::set_property(cfg, &bits, last, value);
+                } else if let Some(root) = cfg.as_array_mut() {
                     root.insert(BString::from(name), value);
                 }
                 Ok(())
@@ -705,32 +746,14 @@ impl ConfigSourceInterface for JsonConfigSource {
         self.manipulate_json(
             move |m| m.remove_property(name),
             move |cfg| {
-                let Some(root) = cfg.as_array_mut() else {
-                    return Ok(());
-                };
-                let lower = name.to_ascii_lowercase();
-                if name.starts_with(b"extra.")
-                    || name.starts_with(b"scripts.")
-                    || lower.starts_with(b"autoload.")
-                    || lower.starts_with(b"autoload-dev.")
-                {
-                    let mut bits: Vec<&[u8]> = name.split_str(".").collect();
+                if preg_is_match(
+                    php_regex!(r"{^(suggest|extra|scripts|autoload|autoload-dev)\.}"),
+                    name,
+                ) {
+                    let mut bits = Self::split_property_key(name);
                     let last = bits.pop().unwrap();
-                    let first = bits[0];
-                    let Some(entry) = root.get_mut(first) else {
-                        return Ok(());
-                    };
-                    let mut cursor: &mut PhpMixed = entry;
-                    for bit in &bits {
-                        cursor = match cursor {
-                            PhpMixed::Array(m) if m.contains_key(*bit) => m.get_mut(*bit).unwrap(),
-                            _ => return Ok(()),
-                        };
-                    }
-                    if let PhpMixed::Array(m) = cursor {
-                        m.shift_remove(last);
-                    }
-                } else {
+                    Self::unset_property(cfg, &bits, last.as_bstr());
+                } else if let Some(root) = cfg.as_array_mut() {
                     root.shift_remove(name);
                 }
                 Ok(())

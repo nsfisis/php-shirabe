@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/RequireCommand.php sha1:6b1c5672e401aee2d0c4dad0da1c84dd7da88c10
+//! ref: composer/src/Composer/Command/RequireCommand.php sha1:832e62d2a42618e10747f9e53af9b8b1e41dcf44
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -6,13 +6,14 @@ use crate::command::{
     base_command_initialize,
 };
 use crate::composer::composer_full;
+use crate::console::ProgramStatus;
 use crate::console::input::{InputArgument, InputOption, SuggestedValues};
 use crate::delegate_base_command_trait_impls_to_inner;
 use crate::dependency_resolver::UpdateAllowTransitiveDeps;
 use crate::event_dispatcher::Callable;
 use crate::factory::Factory;
 use crate::installer::{Installer, InstallerEvents};
-use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
+use crate::io::{ConsoleIO, IOInterface, IOInterfaceWrite, io_interface};
 use crate::json::{JsonFile, JsonManipulator};
 use crate::package::loader::{ArrayLoader, RootPackageLoader};
 use crate::package::version::{VersionParser, VersionSelector};
@@ -442,6 +443,7 @@ impl RequireCommand {
                 IndexMap::new(),
             ))),
             None,
+            None,
         )?;
         let repo: RepositoryInterfaceHandle = if locker_is_locked {
             composer.get_locker().get_locked_repository(true)?.into()
@@ -605,7 +607,7 @@ impl RequireCommand {
 
         let _ = manipulator.remove_main_key_if_empty(remove_key);
 
-        file_put_contents(json.get_path(), manipulator.get_contents().as_bytes());
+        Filesystem::safe_file_put_contents(json.get_path(), manipulator.get_contents());
 
         true
     }
@@ -634,9 +636,9 @@ impl RequireCommand {
                 &*self.file.borrow()
             );
             self.get_io().write_error(&msg);
-            file_put_contents(json.get_path(), &*self.composer_backup.borrow());
+            Filesystem::safe_file_put_contents(json.get_path(), &*self.composer_backup.borrow());
             if let Some(ref lock_backup) = *self.lock_backup.borrow() {
-                file_put_contents(&lock, lock_backup);
+                Filesystem::safe_file_put_contents(&lock, lock_backup);
             }
         }
     }
@@ -670,15 +672,16 @@ impl Command for RequireCommand {
             InputOption::new("prefer-source", None, Some(InputOption::VALUE_NONE), "Forces installation from package sources when possible, including VCS information.", None).unwrap().into(),
             InputOption::new("prefer-dist", None, Some(InputOption::VALUE_NONE), "Forces installation from package dist (default behavior).", None).unwrap().into(),
             InputOption::with_suggested_values("prefer-install", None, Some(InputOption::VALUE_REQUIRED), "Forces installation from package dist|source|auto (auto chooses source for dev versions, dist for the rest).", None, self.suggest_prefer_install()).unwrap().into(),
-            InputOption::new("fixed", None, Some(InputOption::VALUE_NONE), "Write fixed version to the composer.json.", None).unwrap().into(),
+            InputOption::new("fixed", None, Some(InputOption::VALUE_NONE), "Write the exact resolved version to the composer.json instead of the recommended constraint (only allowed when the root package type is \"project\", or with --dev).", None).unwrap().into(),
             InputOption::new("no-suggest", None, Some(InputOption::VALUE_NONE), "DEPRECATED: This flag does not exist anymore.", None).unwrap().into(),
             InputOption::new("no-progress", None, Some(InputOption::VALUE_NONE), "Do not output download progress.", None).unwrap().into(),
             InputOption::new("no-update", None, Some(InputOption::VALUE_NONE), "Disables the automatic update of the dependencies (implies --no-install).", None).unwrap().into(),
             InputOption::new("no-install", None, Some(InputOption::VALUE_NONE), "Skip the install step after updating the composer.lock file.", None).unwrap().into(),
             InputOption::new("no-audit", None, Some(InputOption::VALUE_NONE), "Skip the audit step after updating the composer.lock file (can also be set via the COMPOSER_NO_AUDIT=1 env var).", None).unwrap().into(),
             InputOption::with_suggested_values("audit-format", None, Some(InputOption::VALUE_REQUIRED), "Audit output format. Must be \"table\", \"plain\", \"json\", or \"summary\".", Some(InputValue::from(Auditor::FORMAT_SUMMARY)), SuggestedValues::List(Auditor::FORMATS.iter().map(|s| (*s).to_owned()).collect())).unwrap().into(),
-            InputOption::new("no-security-blocking", None, Some(InputOption::VALUE_NONE), "DEPRECATED: use --no-blocking instead. Allows installing packages with security advisories or that are abandoned (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var).", None).unwrap().into(),
-            InputOption::new("no-blocking", None, Some(InputOption::VALUE_NONE), "Disables all policy blocking during this command (can also be set via the COMPOSER_NO_BLOCKING=1 env var).", None).unwrap().into(),
+            InputOption::new("no-security-blocking", None, Some(InputOption::VALUE_NONE), "DEPRECATED: use --no-blocking instead. Allows installing packages with security advisories, that are abandoned or that are still in the cooldown period (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var).", None).unwrap().into(),
+            InputOption::new("no-blocking", None, Some(InputOption::VALUE_NONE), "Disables all policy blocking during this command, including the cooldown period (can also be set via the COMPOSER_NO_BLOCKING=1 env var).", None).unwrap().into(),
+            InputOption::new("no-cooldown", None, Some(InputOption::VALUE_NONE), "Disables the cooldown policy blocking during this command, other policies still apply.", None).unwrap().into(),
             InputOption::new("update-no-dev", None, Some(InputOption::VALUE_NONE), "Run the dependency update with the --no-dev option.", None).unwrap().into(),
             InputOption::new("update-with-dependencies", Some("w".into()), Some(InputOption::VALUE_NONE), "Allows inherited dependencies to be updated, except those that are root requirements (can also be set via the COMPOSER_WITH_DEPENDENCIES=1 env var).", None).unwrap().into(),
             InputOption::new("update-with-all-dependencies", Some("W".into()), Some(InputOption::VALUE_NONE), "Allows all inherited dependencies to be updated, including those that are root requirements (can also be set via the COMPOSER_WITH_ALL_DEPENDENCIES=1 env var).", None).unwrap().into(),
@@ -705,7 +708,7 @@ impl Command for RequireCommand {
             \n\
             If you do not want to install the new dependencies immediately you can call it with --no-update\n\
             \n\
-            Read more at https://getcomposer.org/doc/03-cli.md#require-r".into()
+            Read more at https://getcomposer.org/doc/03-cli.md#require--r".into()
         );
         Ok(())
     }
@@ -743,7 +746,7 @@ impl Command for RequireCommand {
             return Ok(1);
         }
         if filesize(&file) == Some(0) {
-            file_put_contents(&file, b"{\n}\n");
+            Filesystem::safe_file_put_contents(&file, b"{\n}\n");
         }
 
         *self.json.borrow_mut() = Some(std::rc::Rc::new(JsonFile::new(file.clone(), None, None)?));
@@ -764,6 +767,9 @@ impl Command for RequireCommand {
                 io_interface::DEBUG,
             );
             self.revert_composer_file();
+            if let Some(console_io) = ConsoleIO::from_io(&*self.get_io()) {
+                console_io.write_program_status(ProgramStatus::idle(None));
+            }
             signals.exit_with_last_signal();
         };
 
@@ -795,7 +801,7 @@ impl Command for RequireCommand {
             if package_type != "project"
                 && !input.borrow().get_option("dev")?.as_bool().unwrap_or(false)
             {
-                self.get_io().write_error("<error>The \"--fixed\" option is only allowed for packages with a \"project\" type or for dev dependencies to prevent possible misuses.</error>");
+                self.get_io().write_error("<error>The \"--fixed\" option is only allowed when the root package has a \"project\" type or for dev dependencies to prevent possible misuses.</error>");
 
                 if config.get("type").is_none() {
                     self.get_io().write_error("<error>If your package is not a library, you can explicitly specify the \"type\" by using \"shirabe config type project\".</error>");

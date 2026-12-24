@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Json/JsonManipulator.php sha1:7a8e9054fe8fa2e7cc3da5d6e4f709527f93b7bd
+//! ref: composer/src/Composer/Json/JsonManipulator.php sha1:621039ddacb3a6a3416b9b7b7e2d55ef956de104
 //!
 //! Hand-written port of the recursive JSON grammar that `JsonManipulator` expresses in PHP via a
 //! PCRE `(?(DEFINE) ... )` block with `(?&json)` subroutine calls. The `regex` crate cannot express
@@ -210,6 +210,15 @@ pub fn find_top_level_key(
     encoded_key: &[u8],
     kind: ValueKind,
 ) -> Option<KeyMatch> {
+    find_top_level_key_by(contents, |token| token == encoded_key, kind)
+}
+
+/// Like [`find_top_level_key`], with a predicate on the raw `"key"` token.
+pub fn find_top_level_key_by(
+    contents: &[u8],
+    is_key: impl Fn(&[u8]) -> bool,
+    kind: ValueKind,
+) -> Option<KeyMatch> {
     let mut i = skip_ws(contents, 0);
     if contents.get(i) != Some(&b'{') {
         return None;
@@ -222,7 +231,7 @@ pub fn find_top_level_key(
         }
         let key_pos = i;
         let key_end = scan_string(contents, i)?;
-        let is_target = &contents[key_pos..key_end] == encoded_key;
+        let is_target = is_key(&contents[key_pos..key_end]);
 
         let colon = skip_ws(contents, key_end);
         if contents.get(colon) != Some(&b':') {

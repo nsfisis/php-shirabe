@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/RequireCommandTest.php sha1:699145737ac37108490bf89958e81fb907e07c17
+//! ref: composer/tests/Composer/Test/Command/RequireCommandTest.php sha1:18c1fc4efe124df60bc39706ec390ac8e43a34ed
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester, get_package,
@@ -6,7 +6,9 @@ use crate::test_case::{
 };
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe::json::JsonFile;
-use shirabe_php_shim::{Catch as _, InvalidArgumentException, error_message, trim};
+use shirabe_php_shim::{
+    Catch as _, InvalidArgumentException, date_utc, error_message, time, trim, utf8_text,
+};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 fn input(pairs: Vec<(&BStr, InputValue)>) -> Vec<(ParameterName, InputValue)> {
@@ -52,6 +54,48 @@ fn test_require_throws_if_none_matches() {
             "Package required/pkg has requirements incompatible with your PHP version, PHP extensions and Composer version:"
         ) && error_message(&err)
             .contains_str("- required/pkg 1.0.0 requires ext-foobar ^1 but it is not present."),
+        "got: {err}"
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_require_reports_stability_when_only_prerelease_is_in_cooldown() {
+    let time = date_utc("Y-m-d H:i:s", Some(time() - 3600));
+    let composer_json = serde_json::json!({
+        "repositories": {
+            "packages": {
+                "type": "package",
+                "package": [
+                    { "name": "required/pkg", "version": "1.0.0-beta1", "time": utf8_text(&time) },
+                ],
+            },
+        },
+        "config": { "policy": { "cooldown": { "period": "7 days" } } },
+    });
+    let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+
+    let mut app_tester = get_application_tester();
+    let err = app_tester
+        .run(
+            input(vec![
+                (BStr::new("command"), InputValue::from("require")),
+                (BStr::new("--dry-run"), InputValue::from(true)),
+                (BStr::new("--no-audit"), InputValue::from(true)),
+                (
+                    BStr::new("packages"),
+                    InputValue::Array(vec!["required/pkg".into()]),
+                ),
+            ]),
+            RunOptions::default(),
+        )
+        .unwrap_err();
+
+    let exception = err.catch::<InvalidArgumentException>().unwrap();
+    assert!(
+        exception.get_message().contains_str(
+            "Could not find a version of package required/pkg matching your minimum-stability (stable)."
+        ),
         "got: {err}"
     );
 }

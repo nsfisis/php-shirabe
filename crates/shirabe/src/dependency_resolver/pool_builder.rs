@@ -1,7 +1,8 @@
-//! ref: composer/src/Composer/DependencyResolver/PoolBuilder.php sha1:b14fbfff56dee72f60a2a3f88da90bf121482b63
+//! ref: composer/src/Composer/DependencyResolver/PoolBuilder.php sha1:a584397005f7e14892c7adfe07c3c729367f2cd1
 
 use crate::dependency_resolver::{
-    FilterListPoolFilter, Pool, PoolOptimizer, Request, SecurityAdvisoryPoolFilter,
+    CooldownPoolFilter, FilterListPoolFilter, Pool, PoolOptimizer, Request,
+    SecurityAdvisoryPoolFilter,
 };
 use crate::event_dispatcher::EventDispatcherInterface;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
@@ -64,6 +65,7 @@ pub struct PoolBuilder {
     index_counter: i64,
     security_advisory_pool_filter: Option<SecurityAdvisoryPoolFilter>,
     filter_list_pool_filter: Option<FilterListPoolFilter>,
+    cooldown_pool_filter: Option<CooldownPoolFilter>,
 }
 
 impl PoolBuilder {
@@ -81,6 +83,7 @@ impl PoolBuilder {
         temporary_constraints: IndexMap<BString, AnyConstraint>,
         security_advisory_pool_filter: Option<SecurityAdvisoryPoolFilter>,
         filter_list_pool_filter: Option<FilterListPoolFilter>,
+        cooldown_pool_filter: Option<CooldownPoolFilter>,
     ) -> Self {
         Self {
             acceptable_stabilities,
@@ -93,6 +96,7 @@ impl PoolBuilder {
             temporary_constraints,
             security_advisory_pool_filter,
             filter_list_pool_filter,
+            cooldown_pool_filter,
             alias_map: IndexMap::new(),
             packages_to_load: IndexMap::new(),
             loaded_packages: IndexMap::new(),
@@ -127,6 +131,7 @@ impl PoolBuilder {
         repositories: Vec<RepositoryInterfaceHandle>,
         request: &mut Request,
     ) -> anyhow::Result<Pool> {
+        let start = microtime();
         self.restricted_packages_list = if request.get_restricted_packages().is_some() {
             Some(
                 request
@@ -153,7 +158,7 @@ impl PoolBuilder {
             }
 
             for locked_package in request.get_locked_repository().unwrap().get_packages()? {
-                if !self.is_update_allowed(locked_package.clone()) {
+                if !request.is_in_update_allow_list(locked_package.get_name().as_bstr()) {
                     // remember which packages we skipped loading remote content for in this partial update
                     self.skipped_load
                         .entry(BString::from(&locked_package.get_name()[..]))
@@ -334,8 +339,6 @@ impl PoolBuilder {
             IndexMap::new(),
             IndexMap::new(),
             IndexMap::new(),
-            IndexMap::new(),
-            IndexMap::new(),
         );
 
         self.alias_map = IndexMap::new();
@@ -348,12 +351,19 @@ impl PoolBuilder {
         self.skipped_load = IndexMap::new();
         self.index_counter = 0;
 
-        self.io.debug("Built pool.", &[]);
+        self.io.debug(
+            bformat!(
+                "Built pool in {}s",
+                PhpMixed::Float(microtime() - start).to_php_string()
+            ),
+            &[],
+        );
 
         // filter vulnerable packages before optimizing the pool otherwise we may end up with inconsistent state where the optimizer took away versions
         // that were not vulnerable and now suddenly the vulnerable ones are removed and we are missing some versions to make it solvable
         pool = self.run_security_advisory_filter(pool, &repositories, request)?;
         pool = self.run_filter_list_filter(pool, request)?;
+        pool = self.run_cooldown_filter(pool, request)?;
         pool = self.run_optimizer(request, pool)?;
 
         Intervals::clear();
@@ -811,18 +821,6 @@ impl PoolBuilder {
         matches
     }
 
-    /// Checks whether the update allow list allows this package in the lock file to be updated
-    fn is_update_allowed(&self, package: PackageInterfaceHandle) -> bool {
-        for pattern in &self.update_allow_list {
-            let pattern_regexp = base_package::package_name_to_regexp(pattern);
-            if preg_is_match(&pattern_regexp, package.get_name()) {
-                return true;
-            }
-        }
-
-        false
-    }
-
     fn warn_about_non_matching_update_allow_list(&self, request: &Request) -> anyhow::Result<()> {
         if request.get_locked_repository().is_none() {
             return Err(LogicException::new(BString::from(
@@ -1129,6 +1127,96 @@ impl PoolBuilder {
         );
 
         Ok(pool)
+    }
+
+    fn run_cooldown_filter(&mut self, pool: Pool, request: &Request) -> anyhow::Result<Pool> {
+        let Some(cooldown_pool_filter) = &mut self.cooldown_pool_filter else {
+            return Ok(pool);
+        };
+
+        self.io.debug("Running cooldown pool filter.", &[]);
+
+        let before = microtime();
+        let total = pool.get_packages().len();
+
+        let pool = cooldown_pool_filter.filter(pool, request)?;
+        Self::write_cooldown_unverified_versions(&self.io, cooldown_pool_filter);
+
+        let filtered = total - pool.get_packages().len();
+
+        if 0 == filtered {
+            return Ok(pool);
+        }
+
+        self.io.write_with_verbosity(
+            sprintf(
+                "Cooldown pool filter completed in %.3f seconds",
+                &[PhpMixed::Float(microtime() - before)],
+            ),
+            io_interface::VERY_VERBOSE,
+        );
+        self.io.write_error(bformat!(
+            "<warning>{} package version(s) withheld by the cooldown policy{}</warning>",
+            filtered,
+            if self.io.is_very_verbose() {
+                ":"
+            } else {
+                " (run with -vv to list them)."
+            }
+        ));
+        self.write_cooldown_removed_versions(&pool);
+
+        Ok(pool)
+    }
+
+    fn write_cooldown_removed_versions(&self, pool: &Pool) {
+        if !self.io.is_very_verbose() {
+            return;
+        }
+
+        for (package_name, versions) in pool.get_all_policy_removed_versions() {
+            for reason in versions.values() {
+                // Withheld versions are also recorded under replaced names for problem reporting, list each package once
+                let Some(info) = reason
+                    .get_cooldown_info()
+                    .filter(|_| reason.get_package_name() == package_name)
+                else {
+                    continue;
+                };
+
+                self.io.write_error(bformat!(
+                    "  - {} ({}) published {}, available in {}",
+                    package_name,
+                    reason.get_pretty_version(),
+                    info.release_date,
+                    info.available_in
+                ));
+            }
+        }
+    }
+
+    fn write_cooldown_unverified_versions(
+        io: &std::rc::Rc<dyn IOInterface>,
+        filter: &CooldownPoolFilter,
+    ) {
+        for (repo_name, versions) in filter.get_unverified_versions() {
+            io.write_error(bformat!(
+                "<warning>The publication date of {} package version(s) from {} could not be verified, the cooldown policy relied on the time field set by the package authors{}</warning>",
+                versions.len(),
+                repo_name,
+                if io.is_very_verbose() {
+                    ":"
+                } else {
+                    " (run with -vv to list them)."
+                }
+            ));
+
+            if io.is_very_verbose() {
+                for version in versions {
+                    io.write_error(bformat!("  - {version}"));
+                }
+            }
+        }
     }
 
     fn run_security_advisory_filter(

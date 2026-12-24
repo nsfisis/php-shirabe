@@ -1,9 +1,11 @@
-//! ref: composer/src/Composer/Command/ShowCommand.php sha1:642e86b7272ebdbe29416da4ef521a4e0c3e64dd
+//! ref: composer/src/Composer/Command/ShowCommand.php sha1:959d23c3ea403af66c63a79661c0ee4e5ae306a8
 
+use crate::cache::Cache;
 use crate::command::{
     BaseCommand, BaseCommandData, CompletionTrait, base_command_complete, base_command_initialize,
 };
 use crate::composer::{PartialComposerHandle, composer_full};
+use crate::config::Config;
 use crate::console::input::{InputArgument, InputOption, SuggestedValues};
 use crate::delegate_base_command_trait_impls_to_inner;
 use crate::dependency_resolver::{DefaultPolicy, PolicyInterface};
@@ -17,6 +19,7 @@ use crate::package::{
     RootPackageInterfaceHandle, base_package,
 };
 use crate::plugin::{CommandEvent, PluginEvents};
+use crate::policy::{CooldownPolicyConfig, ListPolicyConfig as _};
 use crate::repository::{
     ComposerRepository, CompositeRepository, FilterRepository, InstalledArrayRepository,
     InstalledRepository, PlatformRepository, PlatformRepositoryHandle, RepositoryFactory,
@@ -25,14 +28,15 @@ use crate::repository::{
 };
 use crate::util::PackageInfo;
 use bstr::{BStr, BString, ByteSlice as _, ByteVec as _};
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use shirabe_php_shim::{
-    CmpOp, DATE_ATOM, InvalidArgumentException, LogicException, PhpMixed, STR_PAD_RIGHT,
-    ToPhpString, UnexpectedValueException, array_search, bformat, bwrite, date_format_to_strftime,
-    date_local, display_to_bytes, extension_loaded, get_class, impl_php_class, implode,
-    in_array_loose, in_array_strict, intval, json_bytes, ltrim_chars, path_to_bytes, php_regex,
-    preg_is_match, preg_match, preg_quote, preg_replace, realpath, rtrim, str_pad, str_repeat,
-    str_replace, strtok_first, strtolower, version_compare,
+    Catch as _, CmpOp, DATE_ATOM, InvalidArgumentException, LogicException, PhpMixed,
+    RuntimeException, STR_PAD_RIGHT, ToPhpString, UnexpectedValueException, array_search, bformat,
+    bwrite, date_format_to_strftime, date_local, date_time_immutable_now, display_to_bytes,
+    extension_loaded, get_class, impl_php_class, implode, in_array_loose, in_array_strict, intval,
+    json_bytes, ltrim_chars, path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_match,
+    preg_quote, preg_replace, realpath, rtrim, str_pad, str_repeat, str_replace, strtok_first,
+    strtolower, version_compare,
 };
 use shirabe_semver::Semver;
 use shirabe_semver::constraint::AnyConstraint;
@@ -160,14 +164,17 @@ impl ShowCommand {
                     let marker = update_status
                         .replace("up-to-date", "=")
                         .replace("semver-safe-update", "!")
-                        .replace("update-possible", "~");
+                        .replace("update-possible", "~")
+                        .replace("cooldown", "c");
                     latest_version = bformat!("{marker} {latest_version}");
                 }
                 let width_pad = if pad_latest { latest_length } else { 0 };
-                io.write_no_newline(bformat!(
-                    " <{style}>{}</{style}>",
-                    str_pad(&latest_version, width_pad, " ", STR_PAD_RIGHT)
-                ));
+                let latest_version = str_pad(&latest_version, width_pad, " ", STR_PAD_RIGHT);
+                io.write_no_newline(if style.is_empty() {
+                    bformat!(" {latest_version}")
+                } else {
+                    bformat!(" <{style}>{latest_version}</{style}>")
+                });
                 if write_release_date && let Some(age) = &package.release_age {
                     let width_pad = if pad_release_date {
                         release_date_length
@@ -352,8 +359,15 @@ impl ShowCommand {
         versions: &IndexMap<BString, BString>,
         installed_repo: &dyn RepositoryInterface,
         latest_package: Option<PackageInterfaceHandle>,
+        withheld: Option<&WithheldRelease>,
     ) -> anyhow::Result<()> {
-        self.print_meta(package.clone(), versions, installed_repo, latest_package)?;
+        self.print_meta(
+            package.clone(),
+            versions,
+            installed_repo,
+            latest_package,
+            withheld,
+        )?;
         self.print_links(package.clone(), Link::TYPE_REQUIRE, None)?;
         self.print_links(
             package.clone(),
@@ -382,6 +396,7 @@ impl ShowCommand {
         versions: &IndexMap<BString, BString>,
         installed_repo: &dyn RepositoryInterface,
         latest_package: Option<PackageInterfaceHandle>,
+        withheld: Option<&WithheldRelease>,
     ) -> anyhow::Result<()> {
         let is_installed_package = !PlatformRepository::is_platform_package(package.get_name())
             && installed_repo.has_package(package.clone().into())?;
@@ -407,26 +422,43 @@ impl ShowCommand {
                 display_to_bytes(rd.format(date_format_to_strftime(b"Y-m-d")))
             ));
         }
-        let latest: PackageInterfaceHandle = if let Some(latest) = latest_package {
-            let style = self.get_version_style(latest.clone(), package.clone().into())?;
-            let released_time = match latest.get_release_date() {
-                None => BString::default(),
-                Some(rd) => {
-                    let rel = self.get_relative_time(&rd);
-                    bformat!(
-                        " released {}, {rel}",
-                        display_to_bytes(rd.format(date_format_to_strftime(b"Y-m-d")))
-                    )
+        let has_installable_update =
+            Self::has_installable_update(latest_package.as_ref(), &package.clone().into());
+        let latest: PackageInterfaceHandle =
+            if let Some(withheld) = withheld.filter(|_| !has_installable_update) {
+                self.get_io().write(bformat!(
+                    "<info>latest</info>   : {} (still in the cooldown period, {} left)",
+                    withheld.package.get_pretty_version(),
+                    withheld.available_in
+                ));
+                latest_package.unwrap_or_else(|| package.clone().into())
+            } else if let Some(latest) = latest_package {
+                let style = self.get_version_style(latest.clone(), package.clone().into())?;
+                let released_time = match latest.get_release_date() {
+                    None => BString::default(),
+                    Some(rd) => {
+                        let rel = self.get_relative_time(&rd);
+                        bformat!(
+                            " released {}, {rel}",
+                            display_to_bytes(rd.format(date_format_to_strftime(b"Y-m-d")))
+                        )
+                    }
+                };
+                self.get_io().write(bformat!(
+                    "<info>latest</info>   : <{style}>{}</{style}>{released_time}",
+                    latest.get_pretty_version()
+                ));
+                if let Some(withheld) = withheld {
+                    self.get_io().write(bformat!(
+                        "<info>cooldown</info> : {} (still in the cooldown period, {} left)",
+                        withheld.package.get_pretty_version(),
+                        withheld.available_in
+                    ));
                 }
+                latest
+            } else {
+                package.clone().into()
             };
-            self.get_io().write(bformat!(
-                "<info>latest</info>   : <{style}>{}</{style}>{released_time}",
-                latest.get_pretty_version()
-            ));
-            latest
-        } else {
-            package.clone().into()
-        };
         self.get_io()
             .write(bformat!("<info>type</info>     : {}", package.get_type()));
         self.print_licenses(package.clone());
@@ -625,6 +657,7 @@ impl ShowCommand {
         versions: &IndexMap<BString, BString>,
         installed_repo: &dyn RepositoryInterface,
         latest_package: Option<PackageInterfaceHandle>,
+        withheld: Option<&WithheldRelease>,
     ) -> anyhow::Result<()> {
         let mut json = PackageInfoJson {
             name: package.get_pretty_name(),
@@ -636,6 +669,9 @@ impl ShowCommand {
             versions: Vec::new(),
             licenses: None,
             latest: None,
+            latest_status: None,
+            cooldown_latest: None,
+            cooldown_available_in: None,
             source: None,
             dist: None,
             path: None,
@@ -655,12 +691,24 @@ impl ShowCommand {
         Self::append_versions(&mut json, versions);
         Self::append_licenses(&mut json, package.clone());
 
-        let latest: PackageInterfaceHandle = if let Some(latest) = latest_package {
-            json.latest = Some(latest.get_pretty_version());
-            latest
-        } else {
-            package.clone().into()
-        };
+        let has_installable_update =
+            Self::has_installable_update(latest_package.as_ref(), &package.clone().into());
+        let latest: PackageInterfaceHandle =
+            if let Some(withheld) = withheld.filter(|_| !has_installable_update) {
+                json.latest = Some(withheld.package.get_pretty_version());
+                json.latest_status = Some("cooldown".into());
+                json.cooldown_available_in = Some(withheld.available_in.clone());
+                latest_package.unwrap_or_else(|| package.clone().into())
+            } else if let Some(latest) = latest_package {
+                json.latest = Some(latest.get_pretty_version());
+                if let Some(withheld) = withheld {
+                    json.cooldown_latest = Some(withheld.package.get_pretty_version());
+                    json.cooldown_available_in = Some(withheld.available_in.clone());
+                }
+                latest
+            } else {
+                package.clone().into()
+            };
 
         if let Some(source_type) = package.get_source_type() {
             json.source = Some(PackageReferenceJson {
@@ -941,6 +989,7 @@ impl ShowCommand {
             let mut tree_child_desc = PackageTreeChild {
                 name: require_name.clone(),
                 version: BString::from(require.get_pretty_constraint()?),
+                installed: self.get_installed_version(installed_repo, require_name)?,
                 requires: None,
             };
 
@@ -1052,6 +1101,7 @@ impl ShowCommand {
                 let mut tree_child_desc = PackageTreeChild {
                     name: require_name.clone(),
                     version: BString::from(require.get_pretty_constraint()?),
+                    installed: self.get_installed_version(installed_repo, require_name)?,
                     requires: None,
                 };
 
@@ -1076,14 +1126,53 @@ impl ShowCommand {
         Ok(children)
     }
 
+    /// Returns the pretty version of the installed package matching the given
+    /// name (honoring replace/provide), or null if it is not installed.
+    fn get_installed_version(
+        &self,
+        installed_repo: &RepositoryInterfaceHandle,
+        name: &BString,
+    ) -> anyhow::Result<Option<BString>> {
+        let installed_repo = installed_repo
+            .as_any()
+            .downcast_ref::<InstalledRepository>()
+            .expect("the installed repository is an InstalledRepository");
+        let Some(mut package) = installed_repo
+            .find_packages_with_replacers_and_providers(name.as_ref(), None)?
+            .into_iter()
+            .next()
+        else {
+            return Ok(None);
+        };
+
+        // resolve aliases to report the actually installed version rather than the alias version
+        while let Some(alias) = package.as_alias() {
+            package = alias.get_alias_of().into();
+        }
+
+        Ok(Some(package.get_pretty_version()))
+    }
+
+    fn has_installable_update(
+        latest_package: Option<&PackageInterfaceHandle>,
+        package: &PackageInterfaceHandle,
+    ) -> bool {
+        latest_package.is_some_and(|latest_package| {
+            latest_package.get_full_pretty_version(true, DisplayMode::SourceRefIfDev)
+                != package.get_full_pretty_version(true, DisplayMode::SourceRefIfDev)
+        })
+    }
+
     fn update_status_to_version_style(update_status: &BStr) -> &'static BStr {
         // 'up-to-date' is printed green
         // 'semver-safe-update' is printed red
         // 'update-possible' is printed yellow
+        // 'cooldown' is printed without color, as it is neither fine nor actionable yet
         BStr::new(match update_status.as_bytes() {
             b"up-to-date" => "info",
             b"semver-safe-update" => "highlight",
             b"update-possible" => "comment",
+            b"cooldown" => "",
             _ => "comment",
         })
     }
@@ -1127,7 +1216,8 @@ impl ShowCommand {
         }
     }
 
-    /// Given a package, this finds the latest package matching it
+    /// Given a package, this finds the latest package matching it, and the release still in the cooldown
+    /// period that becomes installable first when a cooldown policy applies
     #[allow(clippy::too_many_arguments, reason = "to keep PHP signature")]
     fn find_latest_package(
         &self,
@@ -1138,12 +1228,14 @@ impl ShowCommand {
         minor_only: bool,
         patch_only: bool,
         platform_req_filter: std::rc::Rc<dyn PlatformRequirementFilterInterface>,
-    ) -> anyhow::Result<Option<PackageInterfaceHandle>> {
+        cooldown: Option<&CooldownPolicyConfig>,
+    ) -> anyhow::Result<LatestPackage> {
         // find the latest version allowed in this repo set
         let name = package.get_name();
         let repo_set = self.get_repository_set(composer)?;
         let composer_ref = composer_full(composer);
-        let mut version_selector = VersionSelector::new(repo_set, Some(&**platform_repo))?;
+        let mut version_selector =
+            VersionSelector::new(repo_set, Some(&**platform_repo), cooldown.cloned())?;
         let mut stability = composer_ref.get_package().get_minimum_stability();
         let flags = composer_ref.get_package().get_stability_flags();
         if let Some(flag_value) = flags.get(bstr::B(&name)) {
@@ -1168,7 +1260,10 @@ impl ShowCommand {
 
             // dev-x branches are considered to be on the latest major version always, do not look up for a new commit as that is deemed a minor upgrade (albeit risky)
             if major_only {
-                return Ok(None);
+                return Ok(LatestPackage {
+                    latest: None,
+                    withheld: None,
+                });
             }
         }
 
@@ -1242,7 +1337,107 @@ impl ShowCommand {
             }
         }
 
-        Ok(candidate)
+        let mut latest = candidate;
+        // versions exist but none is installable on this platform, so there is nothing to update to
+        if latest.is_none()
+            && !version_selector
+                .get_platform_rejected_candidates()
+                .is_empty()
+        {
+            latest = Some(package.clone());
+        }
+        let mut withheld: Option<WithheldRelease> = None;
+        if let Some(cooldown) = cooldown
+            && !package.get_version().starts_with(b"dev-")
+        {
+            // a waiting release is only worth mentioning if it is newer than what can be installed already
+            let baseline = latest
+                .as_ref()
+                .filter(|latest| {
+                    version_compare(latest.get_version(), package.get_version(), CmpOp::Gt)
+                })
+                .unwrap_or(&package);
+            let mut installed_is_withheld = false;
+            for withheld_candidate in version_selector.get_withheld_candidates() {
+                let mut withheld_package = withheld_candidate.package.clone();
+                while let Some(alias) = withheld_package.as_alias() {
+                    withheld_package = alias.get_alias_of().into();
+                }
+                if withheld_package.get_version() == package.get_version() {
+                    installed_is_withheld = true;
+                }
+                // the first release to clear the cooldown period among those newer than the baseline,
+                // a withheld backport to an older branch is no update
+                if !version_compare(
+                    withheld_package.get_version(),
+                    baseline.get_version(),
+                    CmpOp::Gt,
+                ) {
+                    continue;
+                }
+                if withheld
+                    .as_ref()
+                    .is_none_or(|withheld| withheld_candidate.release_date < withheld.release_date)
+                {
+                    withheld = Some(WithheldRelease {
+                        package: withheld_package,
+                        release_date: withheld_candidate.release_date,
+                        available_in: cooldown.format_time_until_available(
+                            &withheld_candidate.release_date,
+                            &date_time_immutable_now(),
+                            false,
+                        ),
+                    });
+                }
+            }
+
+            // the installed version is itself still in the cooldown period, e.g. the period was configured after
+            // installing it, so the older releases the selector fell back to are no update either
+            if installed_is_withheld
+                && latest.as_ref().is_none_or(|latest| {
+                    version_compare(latest.get_version(), package.get_version(), CmpOp::Lt)
+                })
+            {
+                latest = Some(package);
+            }
+        }
+
+        Ok(LatestPackage { latest, withheld })
+    }
+
+    /// The cooldown policy to apply while looking up latest versions, so that the result matches what
+    /// update would install, or null when no cooldown period applies
+    fn get_cooldown_policy_config(
+        &self,
+        config: &Config,
+        input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>>,
+    ) -> anyhow::Result<Option<CooldownPolicyConfig>> {
+        let r#override = input.borrow().get_option("cooldown-period")?.to_php_mixed();
+        if !r#override.is_null() {
+            let period = match CooldownPolicyConfig::parse_duration(&r#override) {
+                Ok(period) => period,
+                Err(e) if e.is_instanceof::<RuntimeException>() => {
+                    return Err(InvalidArgumentException::new(bformat!(
+                        "Invalid --cooldown-period value \"{}\", use an integer number of seconds or a duration like \"7 days\".",
+                        r#override.to_php_string()
+                    ))
+                    .into());
+                }
+                Err(e) => return Err(e),
+            };
+            // an explicit period simulates an enabled, blocking policy whatever the configuration says
+            let configured = self.create_policy_config(config, Some(input))?.cooldown;
+            let cooldown = CooldownPolicyConfig::new(
+                true,
+                configured.audit().to_owned(),
+                configured.ignore().clone(),
+                period,
+            );
+
+            return Ok(Some(cooldown).filter(|cooldown| cooldown.has_cooldown()));
+        }
+
+        self.get_blocking_cooldown_policy(config, Some(input))
     }
 
     fn get_repository_set(
@@ -1403,6 +1598,15 @@ impl Command for ShowCommand {
                 Some(BStr::new("A")),
                 BStr::new("Displays the installed version's age, and sorts packages oldest first. Use with the --latest or --outdated option."),
             ),
+            InputOption::new(
+                "cooldown-period",
+                None,
+                Some(InputOption::VALUE_REQUIRED),
+                "Overrides the configured policy.cooldown.period while looking up latest versions, even when the policy is disabled or not blocking, 0 disables it for this run. Use with the --latest or --outdated option",
+                None,
+            )
+            .unwrap()
+            .into(),
             opt_none(
                 BStr::new("direct"),
                 Some(BStr::new("D")),
@@ -1442,7 +1646,7 @@ impl Command for ShowCommand {
         self.set_help(
             "The show command displays detailed information about a package, or\n\
              lists all packages available.\n\n\
-             Read more at https://getcomposer.org/doc/03-cli.md#show-info"
+             Read more at https://getcomposer.org/doc/03-cli.md#show--info"
                 .into(),
         );
         Ok(())
@@ -1799,6 +2003,14 @@ impl Command for ShowCommand {
                 .set_option("latest", InputValue::Bool(false));
         }
 
+        let mut cooldown: Option<CooldownPolicyConfig> = None;
+        if input.borrow().get_option("latest")?.as_bool() == Some(true)
+            && let Some(composer) = &composer
+        {
+            let config = composer_full(composer).get_config().clone();
+            cooldown = self.get_cooldown_policy_config(&config, input.clone())?;
+        }
+
         let package_filter: Option<BString> = input
             .borrow()
             .get_argument("package")?
@@ -1891,8 +2103,9 @@ impl Command for ShowCommand {
             }
 
             let mut latest_package: Option<PackageInterfaceHandle> = None;
+            let mut withheld: Option<WithheldRelease> = None;
             if input.borrow().get_option("latest")?.as_bool() == Some(true) {
-                latest_package = self.find_latest_package(
+                let found = self.find_latest_package(
                     package.clone().into(),
                     composer.as_ref().unwrap(),
                     &platform_repo,
@@ -1912,7 +2125,10 @@ impl Command for ShowCommand {
                         .as_bool()
                         .unwrap_or(false),
                     platform_req_filter.clone(),
+                    cooldown.as_ref(),
                 )?;
+                latest_package = found.latest;
+                withheld = found.withheld;
             }
             if input.borrow().get_option("outdated")?.as_bool() == Some(true)
                 && input.borrow().get_option("strict")?.as_bool() == Some(true)
@@ -1957,6 +2173,7 @@ impl Command for ShowCommand {
                     &versions_map,
                     &*installed_repo,
                     latest_package,
+                    withheld.as_ref(),
                 )?;
             } else {
                 self.print_package_info(
@@ -1964,6 +2181,7 @@ impl Command for ShowCommand {
                     &versions_map,
                     &*installed_repo,
                     latest_package,
+                    withheld.as_ref(),
                 )?;
             }
 
@@ -2126,12 +2344,55 @@ impl Command for ShowCommand {
         );
         let indent = BStr::new(if show_all_types { "  " } else { "" });
         let mut latest_packages: IndexMap<BString, PackageInterfaceHandle> = IndexMap::new();
+        // newer releases still in the cooldown period than the newest installable version
+        let mut withheld_packages: IndexMap<BString, WithheldRelease> = IndexMap::new();
         let mut exit_code: i64 = 0;
         let mut view_data: IndexMap<BString, Vec<PackageViewData>> = IndexMap::new();
         let mut view_meta_data: IndexMap<BString, ViewMetaData> = IndexMap::new();
 
         let mut write_version = false;
         let mut write_description = false;
+
+        let mut latest_lookups: IndexMap<&'static BStr, Vec<PackageInterfaceHandle>> =
+            IndexMap::new();
+        if show_latest {
+            for r#type in [
+                BStr::new("platform"),
+                BStr::new("locked"),
+                BStr::new("installed"),
+            ] {
+                for package_or_name in packages.get(r#type).into_iter().flat_map(IndexMap::values) {
+                    if let PackageOrName::Pkg(package) = package_or_name
+                        && !preg_is_match(&ignored_packages_regex, package.get_pretty_name())
+                    {
+                        latest_lookups
+                            .entry(r#type)
+                            .or_default()
+                            .push(package.clone());
+                    }
+                }
+            }
+
+            // load all metadata in parallel upfront so the per-package lookups hit the fresh cache, which needs the cache to be usable
+            if !latest_lookups.is_empty()
+                && let Some(composer) = &composer
+                && Cache::is_usable(path_from_bytes(
+                    &composer_full(composer)
+                        .get_config()
+                        .get_path("cache-repo-dir")?,
+                ))
+            {
+                let names: IndexSet<BString> = latest_lookups
+                    .values()
+                    .flatten()
+                    .map(|package| package.get_name())
+                    .collect();
+                let names: Vec<BString> = names.into_iter().collect();
+                self.get_repository_set(composer)?
+                    .borrow()
+                    .preload_packages(&names)?;
+            }
+        }
 
         let type_order: Vec<(&BStr, bool)> = vec![
             (BStr::new("platform"), true),
@@ -2148,26 +2409,23 @@ impl Command for ShowCommand {
                 let mut latest_length: usize = 0;
                 let mut release_date_length: usize = 0;
 
-                if show_latest && *show_version {
-                    for package_or_name in type_packages.values() {
-                        if let PackageOrName::Pkg(package) = package_or_name
-                            && !preg_is_match(&ignored_packages_regex, package.get_pretty_name())
-                        {
-                            let latest = self.find_latest_package(
-                                package.clone(),
-                                composer.as_ref().unwrap(),
-                                &platform_repo,
-                                show_major_only,
-                                show_minor_only,
-                                show_patch_only,
-                                platform_req_filter.clone(),
-                            )?;
-                            if latest.is_none() {
-                                continue;
-                            }
-
-                            latest_packages.insert(package.get_pretty_name(), latest.unwrap());
-                        }
+                for package in latest_lookups.get(*r#type).into_iter().flatten() {
+                    withheld_packages.shift_remove(&package.get_pretty_name());
+                    let found = self.find_latest_package(
+                        package.clone(),
+                        composer.as_ref().unwrap(),
+                        &platform_repo,
+                        show_major_only,
+                        show_minor_only,
+                        show_patch_only,
+                        platform_req_filter.clone(),
+                        cooldown.as_ref(),
+                    )?;
+                    if let Some(latest) = found.latest {
+                        latest_packages.insert(package.get_pretty_name(), latest);
+                    }
+                    if let Some(withheld) = found.withheld {
+                        withheld_packages.insert(package.get_pretty_name(), withheld);
                     }
                 }
 
@@ -2220,14 +2478,17 @@ impl Command for ShowCommand {
                             package_is_up_to_date || (latest_package.is_none() && show_major_only);
                         let package_is_ignored =
                             preg_is_match(&ignored_packages_regex, package.get_pretty_name());
+                        let withheld = withheld_packages.get(&package.get_pretty_name());
                         if input.borrow().get_option("outdated")?.as_bool() == Some(true)
-                            && (package_is_up_to_date || package_is_ignored)
+                            && (package_is_ignored || (package_is_up_to_date && withheld.is_none()))
                         {
                             continue;
                         }
 
-                        if input.borrow().get_option("outdated")?.as_bool() == Some(true)
-                            || input.borrow().get_option("strict")?.as_bool() == Some(true)
+                        // a release still in the cooldown period cannot be installed yet, so it does not make the package outdated
+                        if (input.borrow().get_option("outdated")?.as_bool() == Some(true)
+                            || input.borrow().get_option("strict")?.as_bool() == Some(true))
+                            && !package_is_up_to_date
                         {
                             has_outdated_packages = true;
                         }
@@ -2278,24 +2539,63 @@ impl Command for ShowCommand {
                                 package_view_data.release_date = Some(BString::default());
                             }
                         }
-                        if write_latest && let Some(latest) = latest_package {
-                            let mut latest_version_str =
-                                latest.get_full_pretty_version(true, DisplayMode::SourceRefIfDev);
+                        // the installable update takes the slot, else the release waiting for the cooldown period to end
+                        let has_installable_update =
+                            Self::has_installable_update(latest_package, package);
+                        let shown_package = match withheld {
+                            Some(withheld) if !has_installable_update => Some(&withheld.package),
+                            _ => latest_package,
+                        };
+                        if write_latest && let Some(shown_package) = shown_package {
+                            let short_available_in = match (withheld, &cooldown) {
+                                (Some(withheld), Some(cooldown)) => cooldown
+                                    .format_time_until_available(
+                                        &withheld.release_date,
+                                        &date_time_immutable_now(),
+                                        true,
+                                    ),
+                                _ => BString::default(),
+                            };
+                            let mut latest = shown_package
+                                .get_full_pretty_version(true, DisplayMode::SourceRefIfDev);
                             if format == "text" {
-                                latest_version_str = ltrim_chars(&latest_version_str, "v");
+                                latest = ltrim_chars(&latest, "v");
                             }
-                            let update_status =
-                                Self::get_update_status(latest.clone(), package.clone())?;
-                            latest_length = latest_length.max(latest_version_str.len());
-                            package_view_data.latest = Some(latest_version_str);
-                            package_view_data.latest_status = Some(update_status);
-
-                            if let Some(rd) = latest.get_release_date() {
-                                package_view_data.latest_release_date =
-                                    Some(display_to_bytes(rd.format(DATE_ATOM)));
+                            package_view_data.latest_release_date =
+                                Some(match shown_package.get_release_date() {
+                                    Some(rd) => display_to_bytes(rd.format(DATE_ATOM)),
+                                    None => BString::default(),
+                                });
+                            if let Some(withheld) = withheld.filter(|_| !has_installable_update) {
+                                package_view_data.latest_status = Some("cooldown".into());
+                                package_view_data.cooldown_available_in =
+                                    Some(withheld.available_in.clone());
+                                if format == "text" {
+                                    bwrite!(latest, " ({short_available_in} left)");
+                                }
                             } else {
-                                package_view_data.latest_release_date = Some(BString::default());
+                                package_view_data.latest_status = Some(Self::get_update_status(
+                                    shown_package.clone(),
+                                    package.clone(),
+                                )?);
+                                if let Some(withheld) = withheld {
+                                    let cooldown_latest = withheld
+                                        .package
+                                        .get_full_pretty_version(true, DisplayMode::SourceRefIfDev);
+                                    if format == "text" {
+                                        bwrite!(
+                                            latest,
+                                            " ({} in {short_available_in})",
+                                            ltrim_chars(&cooldown_latest, "v")
+                                        );
+                                    }
+                                    package_view_data.cooldown_latest = Some(cooldown_latest);
+                                    package_view_data.cooldown_available_in =
+                                        Some(withheld.available_in.clone());
+                                }
                             }
+                            latest_length = latest_length.max(latest.len());
+                            package_view_data.latest = Some(latest);
                         } else if write_latest {
                             package_view_data.latest = Some(BString::from("[none matched]"));
                             package_view_data.latest_status = Some(BString::from("up-to-date"));
@@ -2380,6 +2680,11 @@ impl Command for ShowCommand {
                     io.write_error("Legend:");
                     io.write_error("! patch or minor release available - update recommended");
                     io.write_error("~ major release available - update possible");
+                    if cooldown.is_some() {
+                        io.write_error(
+                            "c newer release still in the cooldown period - not installable yet",
+                        );
+                    }
                     if input.borrow().get_option("outdated")?.as_bool() != Some(true) {
                         io.write_error("= up to date version");
                     }
@@ -2389,6 +2694,9 @@ impl Command for ShowCommand {
                     io.write_error(
                         "- <comment>major</comment> release available - update possible",
                     );
+                    if cooldown.is_some() {
+                        io.write_error("- release still in the cooldown period - not installable yet (shown without color)");
+                    }
                     if input.borrow().get_option("outdated")?.as_bool() != Some(true) {
                         io.write_error("- <info>up to date</info> version");
                     }
@@ -2542,6 +2850,20 @@ impl BaseCommand for ShowCommand {
     delegate_base_command_trait_impls_to_inner!(base_command_data);
 }
 
+/// A release still in the cooldown period that is newer than what can be installed already.
+#[derive(Debug)]
+struct WithheldRelease {
+    package: PackageInterfaceHandle,
+    release_date: chrono::DateTime<chrono::FixedOffset>,
+    available_in: BString,
+}
+
+#[derive(Debug)]
+struct LatestPackage {
+    latest: Option<PackageInterfaceHandle>,
+    withheld: Option<WithheldRelease>,
+}
+
 #[derive(Debug)]
 pub enum PackageOrName {
     Pkg(PackageInterfaceHandle),
@@ -2572,6 +2894,24 @@ struct PackageInfoJson {
         serialize_with = "json_bytes::option_str"
     )]
     latest: Option<BString>,
+    #[serde(
+        rename = "latest-status",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "json_bytes::option_str"
+    )]
+    latest_status: Option<BString>,
+    #[serde(
+        rename = "cooldown-latest",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "json_bytes::option_str"
+    )]
+    cooldown_latest: Option<BString>,
+    #[serde(
+        rename = "cooldown-available-in",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "json_bytes::option_str"
+    )]
+    cooldown_available_in: Option<BString>,
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<PackageReferenceJson>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2684,6 +3024,11 @@ struct PackageTreeChild {
     name: BString,
     #[serde(serialize_with = "json_bytes::str")]
     version: BString,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "json_bytes::option_str"
+    )]
+    installed: Option<BString>,
     #[serde(skip_serializing_if = "Option::is_none")]
     requires: Option<Vec<PackageTreeChild>>,
 }
@@ -2760,17 +3105,29 @@ struct PackageViewData {
     )]
     latest: Option<BString>,
     #[serde(
+        rename = "latest-release-date",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "json_bytes::option_str"
+    )]
+    latest_release_date: Option<BString>,
+    #[serde(
         rename = "latest-status",
         skip_serializing_if = "Option::is_none",
         serialize_with = "json_bytes::option_str"
     )]
     latest_status: Option<BString>,
     #[serde(
-        rename = "latest-release-date",
+        rename = "cooldown-latest",
         skip_serializing_if = "Option::is_none",
         serialize_with = "json_bytes::option_str"
     )]
-    latest_release_date: Option<BString>,
+    cooldown_latest: Option<BString>,
+    #[serde(
+        rename = "cooldown-available-in",
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "json_bytes::option_str"
+    )]
+    cooldown_available_in: Option<BString>,
     #[serde(
         skip_serializing_if = "Option::is_none",
         serialize_with = "json_bytes::option_option_str"

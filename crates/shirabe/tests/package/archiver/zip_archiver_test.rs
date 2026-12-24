@@ -81,7 +81,7 @@ impl ArchiverTestCase {
 
         let mut zip_contents: IndexMap<BString, Option<BString>> = IndexMap::new();
         for i in 0..zip.num_files {
-            let path = zip.get_name_index(i);
+            let path = zip.get_name_index(i).unwrap();
             let contents = zip.get_from_name(&path).map(BString::from);
             zip_contents.insert(path, contents);
         }

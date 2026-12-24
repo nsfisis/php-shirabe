@@ -1,13 +1,14 @@
-//! ref: composer/src/Composer/Repository/RepositorySet.php sha1:7490ced01ccc5798f516c0cb26ee12018ec5e304
+//! ref: composer/src/Composer/Repository/RepositorySet.php sha1:969adabb0bab8361a4e82b82120ac6ec993e6539
 
 use crate::advisory::AnySecurityAdvisory;
 use crate::dependency_resolver::{
-    FilterListPoolFilter, Pool, PoolBuilder, PoolOptimizer, Request, SecurityAdvisoryPoolFilter,
+    CooldownPoolFilter, FilterListPoolFilter, Pool, PoolBuilder, PoolOptimizer, Request,
+    SecurityAdvisoryPoolFilter,
 };
 use crate::downloader::TransportException;
 use crate::event_dispatcher::EventDispatcherInterface;
 use crate::io::{IOInterface, NullIO};
-use crate::package::version::StabilityFilter;
+use crate::package::version::{StabilityFilter, VersionParser};
 use crate::package::{
     AliasPackageHandle, BasePackageHandle, CompleteAliasPackageHandle, PackageInterfaceHandle,
     STABILITIES, stability_priority,
@@ -266,6 +267,9 @@ impl RepositorySet {
             {
                 continue;
             }
+            if Self::is_unversioned_branch(&package) {
+                continue;
+            }
             // key by version so duplicate versions collapse and the resulting OR constraint stays flat
             // (nesting one MultiConstraint per version produces trees deep enough to blow the stack, see composer/semver#177)
             let version = BString::from(&package.get_version()[..]);
@@ -383,6 +387,36 @@ impl RepositorySet {
         )
     }
 
+    /// dev-* branches and the default branch alias have no version ordering, so advisory ranges cannot meaningfully match them, unlike numeric branches such as 3.3.x-dev
+    pub fn is_unversioned_branch(package: &PackageInterfaceHandle) -> bool {
+        let version = package.get_version();
+        version.starts_with(b"dev-") || version == VersionParser::DEFAULT_BRANCH_ALIAS
+    }
+
+    /// Loads packages from all repositories in one batch per repository, to warm up caches before many findPackages() calls
+    pub fn preload_packages(&self, names: &[BString]) -> anyhow::Result<()> {
+        let mut name_map: IndexMap<BString, Option<AnyConstraint>> =
+            names.iter().map(|name| (name.clone(), None)).collect();
+        for repository in &self.repositories {
+            if name_map.is_empty() {
+                break;
+            }
+
+            let result = repository.load_packages(
+                name_map.clone(),
+                self.acceptable_stabilities.clone(),
+                self.stability_flags.clone(),
+                IndexMap::new(),
+            )?;
+            for name in &result.names_found {
+                // like findPackages, do not query lower priority repositories for names already found
+                name_map.shift_remove(name);
+            }
+        }
+
+        Ok(())
+    }
+
     /// Create a pool for dependency resolution from the packages in this repository set.
     #[allow(clippy::too_many_arguments, reason = "to keep PHP signature")]
     pub fn create_pool(
@@ -395,6 +429,7 @@ impl RepositorySet {
         allowed_types: Option<Vec<BString>>,
         security_advisory_pool_filter: Option<SecurityAdvisoryPoolFilter>,
         filter_list_pool_filter: Option<FilterListPoolFilter>,
+        cooldown_pool_filter: Option<CooldownPoolFilter>,
     ) -> anyhow::Result<Pool> {
         let root_aliases = self
             .root_aliases
@@ -426,6 +461,7 @@ impl RepositorySet {
             self.temporary_constraints.clone(),
             security_advisory_pool_filter,
             filter_list_pool_filter,
+            cooldown_pool_filter,
         );
         pool_builder.set_ignored_types(ignored_types);
         pool_builder.set_allowed_types(allowed_types);
@@ -508,8 +544,6 @@ impl RepositorySet {
             IndexMap::new(),
             IndexMap::new(),
             IndexMap::new(),
-            IndexMap::new(),
-            IndexMap::new(),
         ))
     }
 
@@ -550,6 +584,7 @@ impl RepositorySet {
             None,
             None,
             vec![],
+            None,
             None,
             None,
             None,

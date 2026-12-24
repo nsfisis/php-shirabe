@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/HgDownloader.php sha1:9496daaea288046919ee19734989f4197a415843
+//! ref: composer/src/Composer/Downloader/HgDownloader.php sha1:611d5a1ffccc48094eb25020f0a634c650265d85
 
 use crate::config::Config;
 use crate::downloader::{
@@ -7,7 +7,7 @@ use crate::downloader::{
 };
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::package::PackageInterfaceHandle;
-use crate::util::{Filesystem, Hg as HgUtils, ProcessExecutor};
+use crate::util::{Filesystem, Hg as HgUtils, ProcessExecutor, Url};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
@@ -110,11 +110,11 @@ impl VcsDownloader for HgDownloader {
             .execute(&command, &mut ignored_output, realpath(path).as_deref())?
             != 0
         {
-            return Err(RuntimeException::new(bformat!(
+            return Err(RuntimeException::new(Url::sanitize(bformat!(
                 "Failed to execute {}\n\n{}",
                 implode(" ", &command),
                 self.inner.process.get_error_output()
-            ))
+            )))
             .into());
         }
 
@@ -179,11 +179,11 @@ impl VcsDownloader for HgDownloader {
             .execute(&command, &mut output, realpath(path).as_deref())?
             != 0
         {
-            return Err(RuntimeException::new(bformat!(
+            return Err(RuntimeException::new(Url::sanitize(bformat!(
                 "Failed to execute {}\n\n{}",
                 implode(" ", &command),
                 self.inner.process.get_error_output()
-            ))
+            )))
             .into());
         }
 

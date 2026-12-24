@@ -258,6 +258,9 @@ macro_rules! delegate_package_interface_to_inner {
             fn get_release_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
                 self.$field.get_release_date()
             }
+            fn get_published_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+                self.$field.get_published_date()
+            }
             fn get_stability(&self) -> BString {
                 self.$field.get_stability()
             }
@@ -621,6 +624,10 @@ macro_rules! impl_package_interface_handle {
 
             pub fn get_release_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
                 self.0.as_package_interface().get_release_date()
+            }
+
+            pub fn get_published_date(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+                self.0.as_package_interface().get_published_date()
             }
 
             pub fn get_stability(&self) -> BString {
@@ -1545,6 +1552,23 @@ impl PackageHandle {
     pub fn new(name: BString, version: BString, pretty_version: BString) -> Self {
         Self::from_package(Package::new(name, version, pretty_version))
     }
+
+    pub fn set_release_date(&self, release_date: Option<chrono::DateTime<chrono::FixedOffset>>) {
+        match &*self.0 {
+            AnyPackage::Package(p) => p.set_release_date(release_date),
+            _ => unreachable!("PackageHandle invariant"),
+        }
+    }
+
+    pub fn set_published_date(
+        &self,
+        published_date: Option<chrono::DateTime<chrono::FixedOffset>>,
+    ) {
+        match &*self.0 {
+            AnyPackage::Package(p) => p.set_published_date(published_date),
+            _ => unreachable!("PackageHandle invariant"),
+        }
+    }
 }
 
 impl CompletePackageHandle {
@@ -1559,6 +1583,16 @@ impl CompletePackageHandle {
     pub fn set_release_date(&self, release_date: Option<chrono::DateTime<chrono::FixedOffset>>) {
         match &*self.0 {
             AnyPackage::CompletePackage(p) => p.set_release_date(release_date),
+            _ => unreachable!("CompletePackageHandle invariant"),
+        }
+    }
+
+    pub fn set_published_date(
+        &self,
+        published_date: Option<chrono::DateTime<chrono::FixedOffset>>,
+    ) {
+        match &*self.0 {
+            AnyPackage::CompletePackage(p) => p.set_published_date(published_date),
             _ => unreachable!("CompletePackageHandle invariant"),
         }
     }
@@ -1583,6 +1617,16 @@ impl RootPackageHandle {
     pub fn set_release_date(&self, release_date: Option<chrono::DateTime<chrono::FixedOffset>>) {
         match &*self.0 {
             AnyPackage::RootPackage(p) => p.set_release_date(release_date),
+            _ => unreachable!("RootPackageHandle invariant"),
+        }
+    }
+
+    pub fn set_published_date(
+        &self,
+        published_date: Option<chrono::DateTime<chrono::FixedOffset>>,
+    ) {
+        match &*self.0 {
+            AnyPackage::RootPackage(p) => p.set_published_date(published_date),
             _ => unreachable!("RootPackageHandle invariant"),
         }
     }

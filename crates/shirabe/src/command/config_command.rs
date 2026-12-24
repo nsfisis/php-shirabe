@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/ConfigCommand.php sha1:091fff6bc6d7e6bcc45b9fa650698acf05bde280
+//! ref: composer/src/Composer/Command/ConfigCommand.php sha1:3b07418f7aadb341e9ef29f1900f8bf20c7acef8
 
 use crate::command::{BaseCommand, BaseCommandData, BaseConfigCommand, base_command_complete};
 use crate::config::{Config, ConfigSourceInterface, JsonConfigSource};
@@ -9,7 +9,7 @@ use crate::io::{IOInterfaceWrite, io_interface};
 use crate::json::{JsonEncodeOptions, JsonFile};
 use crate::package::base_package;
 use crate::policy::list_policy_config::{AUDIT_FAIL, AUDIT_IGNORE, AUDIT_REPORT};
-use crate::policy::{IgnoreUnreachable, PolicyConfig};
+use crate::policy::{CooldownPolicyConfig, IgnoreUnreachable, PolicyConfig, list_policy_config};
 use crate::util::{Filesystem, Platform};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -433,8 +433,8 @@ impl Command for ConfigCommand {
         InputOption::new("list", Some("l".into()), Some(InputOption::VALUE_NONE), "List configuration settings", None).unwrap().into(),
         InputOption::new("file", Some("f".into()), Some(InputOption::VALUE_REQUIRED), "If you want to choose a different composer.json or config.json", None).unwrap().into(),
         InputOption::new("absolute", None, Some(InputOption::VALUE_NONE), "Returns absolute paths when fetching *-dir config values instead of relative", None).unwrap().into(),
-        InputOption::new("json", Some("j".into()), Some(InputOption::VALUE_NONE), "JSON decode the setting value, to be used with extra.* keys", None).unwrap().into(),
-        InputOption::new("merge", Some("m".into()), Some(InputOption::VALUE_NONE), "Merge the setting value with the current value, to be used with extra.* or audit.ignore[-abandoned] keys in combination with --json", None).unwrap().into(),
+        InputOption::new("json", Some("j".into()), Some(InputOption::VALUE_NONE), "JSON decode the setting value, only supported for extra.*, policy.*.ignore, policy.advisories.ignore-id, policy.ignore-unreachable and audit.ignore[-abandoned] keys", None).unwrap().into(),
+        InputOption::new("merge", Some("m".into()), Some(InputOption::VALUE_NONE), "Merge the setting value with the current value, only supported for extra.* keys in combination with --json, and for policy.*.ignore, policy.advisories.ignore-id and audit.ignore[-abandoned] keys", None).unwrap().into(),
         InputOption::new("append", None, Some(InputOption::VALUE_NONE), "When adding a repository, append it (lowest priority) to the existing ones instead of prepending it (highest priority)", None).unwrap().into(),
         InputOption::new("source", None, Some(InputOption::VALUE_NONE), "Display where the config value is loaded from", None).unwrap().into(),
         InputArgument::with_suggested_values("setting-key", None, "Setting key", None, self.suggest_setting_keys()).unwrap().into(),
@@ -1047,9 +1047,9 @@ impl Command for ConfigCommand {
             return Ok(0);
         }
 
-        // handle custom policy lists: policy.<name>.block / policy.<name>.audit
+        // handle custom policy lists: policy.<name>.block / policy.<name>.block-scope / policy.<name>.audit
         if let Some(matches) = preg_match(
-            php_regex!("/^policy\\.([^.]+)\\.(block|audit)$/"),
+            php_regex!("/^policy\\.([^.]+)\\.(block|block-scope|audit)$/"),
             &setting_key,
         ) && !non_custom_policy_keys.contains(&matches.get(1).unwrap())
         {
@@ -1078,6 +1078,19 @@ impl Command for ConfigCommand {
                         bstr::BStr::new(&setting_key),
                         boolean_normalizer(&value0),
                     )?;
+            } else if matches.get(2) == Some(BStr::new("block-scope")) {
+                if block_scope_validator(&value0).as_bool() != Some(true) {
+                    return Err(RuntimeException::new(bformat!(
+                        "\"{}\" is an invalid value for {setting_key}, must be one of: all, update, install",
+                        values[0]
+                    ))
+                    .into());
+                }
+                self.config_source
+                    .borrow_mut()
+                    .as_mut()
+                    .unwrap()
+                    .add_config_setting(bstr::BStr::new(&setting_key), value0)?;
             } else {
                 if audit_validator(&value0).as_bool() != Some(true) {
                     return Err(RuntimeException::new(bformat!(
@@ -1810,6 +1823,13 @@ fn boolean_normalizer(val: &PhpMixed) -> PhpMixed {
     PhpMixed::Bool(s != "false" && boolval(&s))
 }
 
+fn block_scope_validator(val: &PhpMixed) -> PhpMixed {
+    PhpMixed::Bool(
+        val.as_string()
+            .is_some_and(|val| list_policy_config::AVAILABLE_BLOCK_SCOPES.contains(&val)),
+    )
+}
+
 fn audit_validator(val: &PhpMixed) -> PhpMixed {
     PhpMixed::Bool(in_array_strict(
         val.clone(),
@@ -2058,6 +2078,10 @@ fn build_unique_config_values() -> IndexMap<BString, (ValidatorFn, NormalizerFn)
         (Box::new(boolean_validator), Box::new(boolean_normalizer)),
     );
     m.insert(
+        "strict-psr-autoloader".into(),
+        (Box::new(boolean_validator), Box::new(boolean_normalizer)),
+    );
+    m.insert(
         "classmap-authoritative".into(),
         (Box::new(boolean_validator), Box::new(boolean_normalizer)),
     );
@@ -2229,16 +2253,7 @@ fn build_unique_config_values() -> IndexMap<BString, (ValidatorFn, NormalizerFn)
     m.insert(
         "policy.malware.block-scope".into(),
         (
-            Box::new(|val| {
-                PhpMixed::Bool(in_array_strict(
-                    val.clone(),
-                    &[
-                        PhpMixed::string(BString::from("all")),
-                        PhpMixed::string(BString::from("update")),
-                        PhpMixed::string(BString::from("install")),
-                    ],
-                ))
-            }),
+            Box::new(block_scope_validator),
             Box::new(keep_as_is_normalizer),
         ),
     );
@@ -2253,6 +2268,36 @@ fn build_unique_config_values() -> IndexMap<BString, (ValidatorFn, NormalizerFn)
     m.insert(
         "policy.abandoned.audit".into(),
         (Box::new(audit_validator), Box::new(keep_as_is_normalizer)),
+    );
+    m.insert(
+        "policy.cooldown.block".into(),
+        (Box::new(boolean_validator), Box::new(boolean_normalizer)),
+    );
+    m.insert(
+        "policy.cooldown.audit".into(),
+        (Box::new(audit_validator), Box::new(keep_as_is_normalizer)),
+    );
+    m.insert(
+        "policy.cooldown.period".into(),
+        (
+            Box::new(|val| {
+                PhpMixed::Bool(
+                    matches!(val.as_string(), Some(val) if val == "null" || val.is_empty())
+                        || CooldownPolicyConfig::parse_duration(val).is_ok(),
+                )
+            }),
+            Box::new(|val| {
+                if matches!(val.as_string(), Some(val) if val == "null" || val.is_empty()) {
+                    return PhpMixed::Null;
+                }
+
+                if is_numeric(val) {
+                    PhpMixed::Int(intval(val))
+                } else {
+                    val.clone()
+                }
+            }),
+        ),
     );
     m.insert(
         "policy.ignore-unreachable".into(),

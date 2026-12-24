@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Package/Dumper/ArrayDumperTest.php sha1:22fca181226f3131664353f16777163ad4c368b0
+//! ref: composer/tests/Composer/Test/Package/Dumper/ArrayDumperTest.php sha1:7a0e84e8e3cdb37d6a7e025dec070371e8fe0fc3
 
 use bstr::{B, BString};
 use indexmap::IndexMap;
@@ -77,14 +77,14 @@ fn test_dump_abandoned_replacement() {
     );
 }
 
-// PHP drives 26 heterogeneous setters dynamically (set{ucfirst(method)}) across strings,
-// arrays, a DateTime and Link maps, then checks the corresponding dumped key. Three of the
+// PHP drives 27 heterogeneous setters dynamically (set{ucfirst(method)}) across strings,
+// arrays, DateTimes and Link maps, then checks the corresponding dumped key. Three of the
 // data sets cannot be expressed faithfully because the ported production types were narrowed
 // from PHP's loose `array`: the `authors` set passes plain strings (Rust set_authors wants
 // Vec<IndexMap<String,String>>), `scripts` passes a bare string value (set_scripts wants
 // IndexMap<String,Vec<String>>), and `funding` passes a single map (set_funding wants
 // Vec<IndexMap<String,PhpMixed>>); the dumper additionally re-wraps each of these. Porting the
-// remaining 23 would drop those three cases, so testKeys stays unported (all-or-nothing).
+// remaining 24 would drop those three cases, so testKeys stays unported (all-or-nothing).
 #[test]
 #[ignore = "authors/scripts/funding data sets pass loosely-typed PHP arrays the narrowed Rust set_authors/set_scripts/set_funding types cannot represent, and the dumper re-wraps them; faithful all-or-nothing port blocked without loosening those production types"]
 fn test_keys() {

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/ScriptAliasCommand.php sha1:098a85149d8bc3d10182f2f82fad53aaa7c67eb4
+//! ref: composer/src/Composer/Command/ScriptAliasCommand.php sha1:84e3f7446729d971810e258f99e3bc3de2b755df
 
 use crate::command::{
     BaseCommand, BaseCommandData, base_command_complete, base_command_initialize,
@@ -97,7 +97,7 @@ impl Command for ScriptAliasCommand {
         self.set_help(
             "The <info>run-script</info> command runs scripts defined in composer.json:\n\n\
             <info>shirabe run-script post-update-cmd</info>\n\n\
-            Read more at https://getcomposer.org/doc/03-cli.md#run-script-run"
+            Read more at https://getcomposer.org/doc/03-cli.md#run-script--run"
                 .into(),
         );
         Ok(())

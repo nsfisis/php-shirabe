@@ -1,12 +1,13 @@
-//! ref: composer/src/Composer/Repository/RepositoryManager.php sha1:c24908b299a8ad24b383153c5cef05ae8c5ad378
+//! ref: composer/src/Composer/Repository/RepositoryManager.php sha1:ff778903a188bd60ff356235b56ab42c3b1c48a8
 
 use crate::config::Config;
 use crate::event_dispatcher::EventDispatcher;
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::package::PackageInterfaceHandle;
 use crate::repository::{
-    ArtifactRepository, ComposerRepository, FilterRepository, FindPackageConstraint,
-    PackageRepository, PathRepository, RepositoryInterfaceHandle, VcsRepository,
+    ArtifactRepository, ComposerRepository, ConfigurableRepositoryInterface as _, FilterRepository,
+    FindPackageConstraint, PackageRepository, PathRepository, RepositoryInterfaceHandle,
+    VcsRepository,
 };
 use crate::util::{HttpDownloader, ProcessExecutor};
 use bstr::{B, BStr, BString, ByteSlice as _};
@@ -28,6 +29,8 @@ pub struct RepositoryManager {
     http_downloader: std::rc::Rc<HttpDownloader>,
     event_dispatcher: Option<std::rc::Rc<EventDispatcher>>,
     process: std::rc::Rc<ProcessExecutor>,
+    /// empty if none of them have http headers configured
+    header_repositories: PhpProp<Option<std::rc::Rc<Vec<RepositoryInterfaceHandle>>>>,
 }
 
 impl RepositoryManager {
@@ -49,6 +52,7 @@ impl RepositoryManager {
             http_downloader,
             event_dispatcher,
             process,
+            header_repositories: PhpProp::new(None),
         }
     }
 
@@ -87,11 +91,13 @@ impl RepositoryManager {
     pub fn add_repository(&self, repository: RepositoryInterfaceHandle) {
         self.repositories
             .update(|repositories| std::rc::Rc::make_mut(repositories).push(repository));
+        self.header_repositories.set(None);
     }
 
     pub fn prepend_repository(&self, repository: RepositoryInterfaceHandle) {
         self.repositories
             .update(|repositories| std::rc::Rc::make_mut(repositories).insert(0, repository));
+        self.header_repositories.set(None);
     }
 
     pub fn create_repository(
@@ -227,6 +233,132 @@ impl RepositoryManager {
         self.local_repository.cloned().unwrap()
     }
 
+    /// Restores the http headers configured on the composer repository the package's dist URL belongs to
+    ///
+    /// Headers often contain credentials so they are not stored in composer.lock and installed.json, see remove_restorable_http_headers()
+    pub fn restore_http_headers(&self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
+        let mut options = (*package.get_transport_options()).clone();
+        if package.as_alias().is_some() || Self::get_http_header(&options).is_some() {
+            return Ok(());
+        }
+
+        if let Some(headers) = self.find_http_headers(&package)? {
+            let http = options
+                .entry("http".into())
+                .or_insert_with(|| PhpMixed::Array(IndexMap::new()));
+            if !matches!(http, PhpMixed::Array(_)) {
+                *http = PhpMixed::Array(IndexMap::new());
+            }
+            if let PhpMixed::Array(http) = http {
+                http.insert("header".into(), headers);
+            }
+            package.set_transport_options(options);
+        }
+
+        Ok(())
+    }
+
+    /// Removes the http headers from a dumped package if restore_http_headers() can restore them
+    pub fn remove_restorable_http_headers(
+        &self,
+        package: PackageInterfaceHandle,
+        mut data: IndexMap<BString, PhpMixed>,
+    ) -> anyhow::Result<IndexMap<BString, PhpMixed>> {
+        let Some(PhpMixed::Array(transport_options)) = data.get_mut(B("transport-options")) else {
+            return Ok(data);
+        };
+        let Some(header) = Self::get_http_header(transport_options) else {
+            return Ok(data);
+        };
+        if self.find_http_headers(&package)?.as_ref() != Some(header) {
+            return Ok(data);
+        }
+
+        if let Some(PhpMixed::Array(http)) = transport_options.get_mut(B("http")) {
+            http.shift_remove(B("header"));
+            if http.is_empty() {
+                transport_options.shift_remove(B("http"));
+            }
+        }
+        if transport_options.is_empty() {
+            data.shift_remove(B("transport-options"));
+        }
+
+        Ok(data)
+    }
+
+    /// Returns the http headers of the most specific composer repository the package's dist URL belongs to
+    fn find_http_headers(
+        &self,
+        package: &PackageInterfaceHandle,
+    ) -> anyhow::Result<Option<PhpMixed>> {
+        let header_repositories = match self.header_repositories.cloned() {
+            Some(header_repositories) => header_repositories,
+            None => {
+                let mut header_repositories = vec![];
+                let mut has_headers = false;
+                for repo in self.repositories.cloned().iter() {
+                    let repo = match repo.as_any().downcast_ref::<FilterRepository>() {
+                        Some(filter_repository) => filter_repository.get_repository(),
+                        None => repo.clone(),
+                    };
+                    if let Some(composer_repository) =
+                        repo.as_any().downcast_ref::<ComposerRepository>()
+                    {
+                        has_headers = has_headers
+                            || Self::get_repo_http_header(composer_repository)?.is_some();
+                        header_repositories.push(repo);
+                    }
+                }
+                if !has_headers {
+                    header_repositories.clear();
+                }
+                let header_repositories = std::rc::Rc::new(header_repositories);
+                self.header_repositories
+                    .set(Some(header_repositories.clone()));
+                header_repositories
+            }
+        };
+
+        let mut r#match: Option<&ComposerRepository> = None;
+        for repo in header_repositories.iter() {
+            let repo = repo
+                .as_any()
+                .downcast_ref::<ComposerRepository>()
+                .expect("only composer repositories are collected");
+            if r#match
+                .is_none_or(|r#match| repo.get_base_url().len() > r#match.get_base_url().len())
+                && repo.is_own_dist_url(package)
+            {
+                r#match = Some(repo);
+            }
+        }
+
+        match r#match {
+            Some(repo) => Self::get_repo_http_header(repo),
+            None => Ok(None),
+        }
+    }
+
+    /// PHP: `$repo->getRepoConfig()['options']['http']['header'] ?? null`
+    fn get_repo_http_header(repo: &ComposerRepository) -> anyhow::Result<Option<PhpMixed>> {
+        Ok(repo
+            .get_repo_config()?
+            .get(B("options"))
+            .and_then(|options| options.as_array())
+            .and_then(Self::get_http_header)
+            .cloned())
+    }
+
+    /// PHP: `$options['http']['header'] ?? null`
+    fn get_http_header(options: &IndexMap<BString, PhpMixed>) -> Option<&PhpMixed> {
+        options
+            .get(B("http"))
+            .and_then(|http| http.as_array())
+            .and_then(|http| http.get(B("header")))
+            .filter(|header| !matches!(header, PhpMixed::Null))
+    }
+
     pub fn get_http_downloader(&self) -> std::rc::Rc<HttpDownloader> {
         self.http_downloader.clone()
     }
@@ -247,6 +379,12 @@ pub trait RepositoryManagerInterface: std::fmt::Debug {
     ) -> anyhow::Result<RepositoryInterfaceHandle>;
     fn add_repository(&self, repository: RepositoryInterfaceHandle);
     fn set_local_repository(&self, repository: RepositoryInterfaceHandle);
+    fn restore_http_headers(&self, package: PackageInterfaceHandle) -> anyhow::Result<()>;
+    fn remove_restorable_http_headers(
+        &self,
+        package: PackageInterfaceHandle,
+        data: IndexMap<BString, PhpMixed>,
+    ) -> anyhow::Result<IndexMap<BString, PhpMixed>>;
     fn get_http_downloader(&self) -> std::rc::Rc<HttpDownloader>;
 }
 
@@ -274,6 +412,18 @@ impl RepositoryManagerInterface for RepositoryManager {
 
     fn set_local_repository(&self, repository: RepositoryInterfaceHandle) {
         self.set_local_repository(repository);
+    }
+
+    fn restore_http_headers(&self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
+        self.restore_http_headers(package)
+    }
+
+    fn remove_restorable_http_headers(
+        &self,
+        package: PackageInterfaceHandle,
+        data: IndexMap<BString, PhpMixed>,
+    ) -> anyhow::Result<IndexMap<BString, PhpMixed>> {
+        self.remove_restorable_http_headers(package, data)
     }
 
     fn get_http_downloader(&self) -> std::rc::Rc<HttpDownloader> {

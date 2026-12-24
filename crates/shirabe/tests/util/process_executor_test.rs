@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/ProcessExecutorTest.php sha1:34da5d25374402c399b3db9a33cad5b01d93e604
+//! ref: composer/tests/Composer/Test/Util/ProcessExecutorTest.php sha1:958a94094f6ad1be05f6d444968fa4ac0c269771
 
 // These run real subprocesses (capturing output/stderr/timeout) and assert ProcessExecutor's
 // password hiding, line splitting and argument escaping. A few data points remain unportable —
@@ -8,7 +8,7 @@ use bstr::{BStr, BString, ByteSlice as _};
 use shirabe::io::{BufferIO, ConsoleIO, IOInterface};
 use shirabe::util::ProcessExecutor;
 use shirabe_php_shim::{PHP_EOL, bformat, trim};
-use shirabe_symfony_console::helper::QuestionHelper;
+use shirabe_symfony_console::helper::{HelperSet, QuestionHelper};
 use shirabe_symfony_console::input::{ArrayInput, InputInterface};
 use shirabe_symfony_console::output::{
     BufferedOutput, OutputInterface, VERBOSITY_DEBUG, VERBOSITY_NORMAL,
@@ -130,6 +130,83 @@ fn test_hide_passwords() {
     }
 }
 
+fn hide_password_in_array_commands_provider() -> Vec<(Vec<&'static BStr>, Vec<&'static BStr>)> {
+    vec![
+        (
+            [
+                "echo",
+                "--username",
+                "foo",
+                "--password",
+                "s3cr3t",
+                "--",
+                "https://foo.example.org/svn/",
+            ]
+            .map(BStr::new)
+            .to_vec(),
+            [
+                "echo",
+                "--username",
+                "foo",
+                "--password",
+                "***",
+                "--",
+                "https://foo.example.org/svn/",
+            ]
+            .map(BStr::new)
+            .to_vec(),
+        ),
+        (
+            [
+                "echo",
+                "--username",
+                "foo",
+                "--password=s3cr3t",
+                "--",
+                "https://foo.example.org/svn/",
+            ]
+            .map(BStr::new)
+            .to_vec(),
+            [
+                "echo",
+                "--username",
+                "foo",
+                "--password=***",
+                "--",
+                "https://foo.example.org/svn/",
+            ]
+            .map(BStr::new)
+            .to_vec(),
+        ),
+    ]
+}
+
+#[test]
+fn test_hide_passwords_in_array_commands() {
+    for (command, expected_command) in hide_password_in_array_commands_provider() {
+        let buffer =
+            std::rc::Rc::new(BufferIO::new(BString::default(), VERBOSITY_DEBUG, None).unwrap());
+        let process = ProcessExecutor::new(Some(buffer.clone() as std::rc::Rc<dyn IOInterface>));
+        let mut output = BString::default();
+        process
+            .execute(
+                command
+                    .into_iter()
+                    .map(ToOwned::to_owned)
+                    .collect::<Vec<BString>>(),
+                &mut output,
+                None,
+            )
+            .unwrap();
+        let expected = bstr::join(" ", expected_command.iter().map(ProcessExecutor::escape));
+        assert_eq!(
+            bformat!("Executing command (CWD): {}", BString::from(expected)),
+            trim(buffer.get_output())
+        );
+        assert!(!buffer.get_output().contains_str("s3cr3t"));
+    }
+}
+
 #[test]
 fn test_doesnt_hide_ports() {
     let buffer =
@@ -171,7 +248,10 @@ fn test_console_io_does_not_format_symfony_console_style() {
     let console_io = ConsoleIO::new(
         input,
         output.clone() as std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
-        QuestionHelper::default(),
+        HelperSet::new(vec![(
+            None,
+            std::rc::Rc::new(std::cell::RefCell::new(QuestionHelper::default())),
+        )]),
     );
     let process = ProcessExecutor::new(Some(
         std::rc::Rc::new(console_io) as std::rc::Rc<dyn IOInterface>

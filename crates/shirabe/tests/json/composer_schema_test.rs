@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Json/ComposerSchemaTest.php sha1:9a5687ad2f0d55da05e21d47425bc0e2ef72f5ef
+//! ref: composer/tests/Composer/Test/Json/ComposerSchemaTest.php sha1:f3e8a959a2e578f9af65797d314c826d2bf18fe9
 //!
 //! WORDING NOTE: the upstream PHP tests assert justinrainbow's structured
 //! `{property, message, constraint}` error arrays (e.g. "Does not match the regex pattern …",
@@ -166,6 +166,62 @@ fn test_minimum_stability_values() {
     }
 }
 
+#[test]
+fn test_ambiguous_repository_not_possible() {
+    let json = BStr::new(
+        r#"{
+    "repositories": {
+        "foo": {
+            "name": "bar",
+            "type": "path",
+            "url": "vendor/package"
+        }
+    }
+}"#,
+    );
+    assert!(
+        !check(json).is_empty(),
+        "a named repository under the object form is ambiguous"
+    );
+
+    let json = BStr::new(
+        r#"{
+    "repositories": {
+        "foo": {
+            "type": "path",
+            "url": "vendor/package"
+        }
+    }
+}"#,
+    );
+    assert_eq!(Vec::<BString>::new(), check(json));
+
+    let json = BStr::new(
+        r#"{
+    "repositories": [
+        {
+            "name": "foo",
+            "type": "path",
+            "url": "vendor/package"
+        }
+    ]
+}"#,
+    );
+    assert_eq!(Vec::<BString>::new(), check(json));
+
+    let json = BStr::new(
+        r#"{
+    "repositories": [
+        {
+            "type": "path",
+            "url": "vendor/package"
+        }
+    ]
+}"#,
+    );
+    assert_eq!(Vec::<BString>::new(), check(json));
+}
+
 fn reserved_policy_list_name_provider() -> Vec<(&'static BStr, &'static BStr)> {
     vec![
         (BStr::new("ignore- prefix"), BStr::new("ignore-foo")),
@@ -219,4 +275,34 @@ fn test_ignore_unreachable_policy_key_is_accepted() {
         r#"{"name": "vendor/package", "description": "description", "config": {"policy": {"ignore-unreachable": true}}}"#,
     );
     assert!(check(json).is_empty());
+}
+
+fn cooldown_period_provider() -> Vec<(&'static BStr, &'static BStr, bool)> {
+    vec![
+        (BStr::new("unit duration"), BStr::new("7 days"), true),
+        (BStr::new("plain seconds"), BStr::new("3600"), true),
+        (BStr::new("empty string"), BStr::new(""), true),
+        (BStr::new("whitespace only"), BStr::new("   "), false),
+        (
+            BStr::new("surrounding whitespace"),
+            BStr::new(" 7 days "),
+            false,
+        ),
+        (BStr::new("uppercase unit"), BStr::new("7 Days"), false),
+    ]
+}
+
+#[test]
+fn test_cooldown_period_pattern() {
+    for (data_set, period, is_valid) in cooldown_period_provider() {
+        let json = bformat!(
+            "{{\"name\": \"vendor/package\", \"description\": \"description\", \"config\": {{\"policy\": {{\"cooldown\": {{\"period\": \"{period}\"}}}}}}}}"
+        );
+        assert_eq!(
+            is_valid,
+            check(json.as_bstr()).is_empty(),
+            "{}",
+            data_set.display_lossy()
+        );
+    }
 }

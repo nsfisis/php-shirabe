@@ -1,3 +1,4 @@
+pub mod cooldown_pool_filter;
 pub mod decisions;
 pub mod default_policy;
 pub mod filter_list_pool_filter;
@@ -7,6 +8,7 @@ pub mod lock_transaction;
 pub mod multi_conflict_rule;
 pub mod operation;
 pub mod policy_interface;
+pub mod policy_removal_reason;
 pub mod pool;
 pub mod pool_builder;
 pub mod pool_optimizer;
@@ -26,6 +28,7 @@ pub mod solver_bug_exception;
 pub mod solver_problems_exception;
 pub mod transaction;
 
+pub use cooldown_pool_filter::*;
 pub use decisions::*;
 pub use default_policy::*;
 pub use filter_list_pool_filter::*;
@@ -34,6 +37,7 @@ pub use local_repo_transaction::*;
 pub use lock_transaction::*;
 pub use multi_conflict_rule::*;
 pub use policy_interface::*;
+pub use policy_removal_reason::*;
 pub use pool::*;
 pub use pool_builder::*;
 pub use pool_optimizer::*;

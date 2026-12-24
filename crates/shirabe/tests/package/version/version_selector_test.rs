@@ -1,18 +1,27 @@
-//! ref: composer/tests/Composer/Test/Package/Version/VersionSelectorTest.php sha1:ac392ad967c22aed7bc8ace70fe179b33e1e0179
+//! ref: composer/tests/Composer/Test/Package/Version/VersionSelectorTest.php sha1:3ce80594c90e70363178abb52a31028883e2d635
 
-use crate::test_case::get_package;
+use crate::config_stub::ConfigStubBuilder;
+use crate::http_downloader_mock::get_http_downloader_mock;
+use crate::test_case::{get_package, get_unique_tmp_directory};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::filter::platform_requirement_filter::PlatformRequirementFilterFactory;
-use shirabe::io::{BufferIO, IOInterface};
+use shirabe::io::{BufferIO, IOInterface, NullIO};
 use shirabe::package::version::{VersionParser, VersionSelector};
 use shirabe::package::{
     BasePackageHandle, CompleteAliasPackageHandle, CompletePackageHandle, Link, PackageHandle,
     PackageInterfaceHandle,
 };
-use shirabe::repository::{PlatformRepository, RepositorySetInterface};
-use shirabe_php_shim::{PhpMixed, ToPhpString, bformat};
-use shirabe_semver::constraint::AnyConstraint;
+use shirabe::policy::{CooldownPolicyConfig, IgnorePackageRule, list_policy_config};
+use shirabe::repository::{
+    ComposerRepository, PlatformRepository, RepositoryInterfaceHandle, RepositorySetInterface,
+};
+use shirabe::util::HttpDownloaderMockHandler;
+use shirabe_php_shim::{
+    Catch as _, PhpMixed, RuntimeException, ToPhpString, bformat, date_time_immutable_now,
+    path_to_bytes,
+};
+use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint};
 use shirabe_symfony_console::output::output_interface;
 
 #[expect(
@@ -65,6 +74,18 @@ fn assert_same(
     assert!(best.ptr_eq(expected), "{msg}", msg = msg.display_lossy());
 }
 
+/// Mirrors PHPUnit `assertSame()` on lists of packages: object identity, not value equality.
+fn assert_same_packages(expected: &[PackageInterfaceHandle], actual: &[PackageInterfaceHandle]) {
+    assert!(
+        expected.len() == actual.len()
+            && expected
+                .iter()
+                .zip(actual)
+                .all(|(expected, actual)| expected.ptr_eq(actual)),
+        "expected {expected:?}, got {actual:?}"
+    );
+}
+
 fn require_link(package_name: &BStr, target: &BStr, pretty_constraint: &BStr) -> Link {
     let parser = VersionParser::new();
     Link::new(
@@ -115,7 +136,7 @@ fn test_latest_version_is_returned() {
         .times(1)
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
-    let mut version_selector = VersionSelector::new(into_seam(repository_set), None).unwrap();
+    let mut version_selector = VersionSelector::new(into_seam(repository_set), None, None).unwrap();
     let best = find_best(
         &mut version_selector,
         package_name,
@@ -177,7 +198,12 @@ fn test_latest_version_is_returned_that_matches_php_requirements() {
         .into_iter()
         .collect::<indexmap::IndexMap<_, _>>(),
     );
-    let packages = vec![package0, package1.clone(), package2, package3.clone()];
+    let packages = vec![
+        package0,
+        package1.clone(),
+        package2.clone(),
+        package3.clone(),
+    ];
 
     let mut repository_set = MockRepositorySet::new();
     repository_set
@@ -186,7 +212,7 @@ fn test_latest_version_is_returned_that_matches_php_requirements() {
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
     let mut version_selector =
-        VersionSelector::new(into_seam(repository_set), Some(&platform)).unwrap();
+        VersionSelector::new(into_seam(repository_set), Some(&platform), None).unwrap();
 
     let io = std::rc::Rc::new(
         BufferIO::new(BString::default(), output_interface::VERBOSITY_NORMAL, None).unwrap(),
@@ -236,6 +262,11 @@ fn test_latest_version_is_returned_that_matches_php_requirements() {
         io.get_output()
     );
 
+    assert_same_packages(
+        &[package3.clone(), package2],
+        version_selector.get_platform_rejected_candidates(),
+    );
+
     let best = find_best(
         &mut version_selector,
         package_name,
@@ -248,6 +279,7 @@ fn test_latest_version_is_returned_that_matches_php_requirements() {
         &package3,
         BStr::new("Latest version should be returned when ignoring platform reqs (2.1.0)"),
     );
+    assert_same_packages(&[], version_selector.get_platform_rejected_candidates());
 }
 
 #[test]
@@ -286,7 +318,7 @@ fn test_latest_version_is_returned_that_matches_ext_requirements() {
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
     let mut version_selector =
-        VersionSelector::new(into_seam(repository_set), Some(&platform)).unwrap();
+        VersionSelector::new(into_seam(repository_set), Some(&platform), None).unwrap();
 
     let best = find_best(
         &mut version_selector,
@@ -340,7 +372,7 @@ fn test_latest_version_is_returned_that_matches_platform_ext() {
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
     let mut version_selector =
-        VersionSelector::new(into_seam(repository_set), Some(&platform)).unwrap();
+        VersionSelector::new(into_seam(repository_set), Some(&platform), None).unwrap();
 
     let best = find_best(
         &mut version_selector,
@@ -415,7 +447,7 @@ fn test_latest_version_is_returned_that_matches_composer_requirements() {
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
     let mut version_selector =
-        VersionSelector::new(into_seam(repository_set), Some(&platform)).unwrap();
+        VersionSelector::new(into_seam(repository_set), Some(&platform), None).unwrap();
 
     let best = find_best(
         &mut version_selector,
@@ -457,7 +489,7 @@ fn test_most_stable_version_is_returned() {
         .times(1)
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
-    let mut version_selector = VersionSelector::new(into_seam(repository_set), None).unwrap();
+    let mut version_selector = VersionSelector::new(into_seam(repository_set), None, None).unwrap();
     let best = find_best(
         &mut version_selector,
         package_name,
@@ -495,7 +527,7 @@ fn test_most_stable_version_is_returned_regardless_of_order() {
         .in_sequence(&mut seq)
         .returning_st(move |_, _, _| Ok(reversed.clone()));
 
-    let mut version_selector = VersionSelector::new(into_seam(repository_set), None).unwrap();
+    let mut version_selector = VersionSelector::new(into_seam(repository_set), None, None).unwrap();
     let best = find_best(
         &mut version_selector,
         package_name,
@@ -537,7 +569,7 @@ fn test_highest_version_is_returned() {
         .times(1)
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
-    let mut version_selector = VersionSelector::new(into_seam(repository_set), None).unwrap();
+    let mut version_selector = VersionSelector::new(into_seam(repository_set), None, None).unwrap();
     let best = find_best(
         &mut version_selector,
         package_name,
@@ -568,7 +600,7 @@ fn test_highest_version_matching_stability_is_returned() {
         .times(1)
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
-    let mut version_selector = VersionSelector::new(into_seam(repository_set), None).unwrap();
+    let mut version_selector = VersionSelector::new(into_seam(repository_set), None, None).unwrap();
     let best = find_best(
         &mut version_selector,
         package_name,
@@ -598,7 +630,7 @@ fn test_most_stable_unstable_version_is_returned() {
         .times(1)
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
-    let mut version_selector = VersionSelector::new(into_seam(repository_set), None).unwrap();
+    let mut version_selector = VersionSelector::new(into_seam(repository_set), None, None).unwrap();
     let best = find_best(
         &mut version_selector,
         package_name,
@@ -636,7 +668,7 @@ fn test_default_branch_alias_is_never_returned() {
         .times(1)
         .returning_st(move |_, _, _| Ok(packages.clone()));
 
-    let mut version_selector = VersionSelector::new(into_seam(repository_set), None).unwrap();
+    let mut version_selector = VersionSelector::new(into_seam(repository_set), None, None).unwrap();
     let best = find_best(
         &mut version_selector,
         package_name,
@@ -660,7 +692,7 @@ fn test_false_returned_on_no_packages() {
         .times(1)
         .returning_st(|_, _, _| Ok(vec![]));
 
-    let mut version_selector = VersionSelector::new(into_seam(repository_set), None).unwrap();
+    let mut version_selector = VersionSelector::new(into_seam(repository_set), None, None).unwrap();
     let best = find_best(
         &mut version_selector,
         BStr::new("foobaz"),
@@ -864,7 +896,8 @@ fn test_find_recommended_require_version() {
     let version_parser = VersionParser::new();
     for (pretty_version, expected_version, branch_alias, package_name) in &cases {
         let repository_set = MockRepositorySet::new();
-        let mut version_selector = VersionSelector::new(into_seam(repository_set), None).unwrap();
+        let mut version_selector =
+            VersionSelector::new(into_seam(repository_set), None, None).unwrap();
 
         let package = PackageHandle::new(
             package_name.to_php_string(),
@@ -893,4 +926,340 @@ fn test_find_recommended_require_version() {
             "pretty_version {pretty_version:?}"
         );
     }
+}
+
+fn dated_package(
+    name: impl AsRef<[u8]>,
+    version: impl AsRef<[u8]>,
+    release_age: Option<chrono::Duration>,
+    published_age: Option<chrono::Duration>,
+) -> PackageInterfaceHandle {
+    let package = get_package(name, version)
+        .as_complete_package()
+        .expect("getPackage() creates a CompletePackage");
+    if let Some(release_age) = release_age {
+        package.set_release_date(Some(date_time_immutable_now() - release_age));
+    }
+    if let Some(published_age) = published_age {
+        package.set_published_date(Some(date_time_immutable_now() - published_age));
+    }
+
+    package.into()
+}
+
+fn published(version: impl AsRef<[u8]>, published_age: chrono::Duration) -> PackageInterfaceHandle {
+    dated_package("foo/bar", version, None, Some(published_age))
+}
+
+fn repository_set_returning(packages: Vec<PackageInterfaceHandle>) -> MockRepositorySet {
+    let mut repository_set = MockRepositorySet::new();
+    repository_set
+        .expect_find_packages()
+        .returning_st(move |_, _, _| Ok(packages.clone()));
+    repository_set
+}
+
+fn cooldown(
+    period: i64,
+    block: bool,
+    ignore: IndexMap<BString, Vec<IgnorePackageRule>>,
+) -> CooldownPolicyConfig {
+    CooldownPolicyConfig::new(
+        block,
+        list_policy_config::AUDIT_IGNORE.to_owned(),
+        ignore,
+        Some(period),
+    )
+}
+
+fn seven_days() -> CooldownPolicyConfig {
+    cooldown(7 * 24 * 3600, true, IndexMap::new())
+}
+
+#[test]
+fn test_latest_version_within_cooldown_is_skipped() {
+    let old = dated_package("foo/bar", "1.2.1", Some(chrono::Duration::days(30)), None);
+    let new = published("1.2.2", chrono::Duration::hours(23));
+
+    let packages = vec![old.clone(), new];
+    let mut repository_set = MockRepositorySet::new();
+    repository_set
+        .expect_find_packages()
+        .withf(|name, constraint, _| name == "foo/bar" && constraint.is_none())
+        .times(1)
+        .returning_st(move |_, _, _| Ok(packages.clone()));
+
+    let io = std::rc::Rc::new(
+        BufferIO::new(BString::default(), output_interface::VERBOSITY_NORMAL, None).unwrap(),
+    );
+    let mut version_selector =
+        VersionSelector::new(into_seam(repository_set), None, Some(seven_days())).unwrap();
+    let best = find_best(
+        &mut version_selector,
+        BStr::new("foo/bar"),
+        BStr::new("stable"),
+        None,
+        Some(io.clone()),
+    );
+
+    assert_same(&best, &old, BStr::new(""));
+    let output = io.get_output();
+    assert!(
+        output.contains_str("Cannot use foo/bar's latest version 1.2.2 as it is still in the cooldown period configured in \"policy.cooldown\" (available in 6 days)."),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn test_withheld_version_below_the_selected_one_is_not_reported() {
+    let major = dated_package("foo/bar", "2.0.0", Some(chrono::Duration::days(30)), None);
+    let backport = published("1.9.5", chrono::Duration::hours(23));
+
+    let packages = vec![backport, major.clone()];
+    let mut repository_set = MockRepositorySet::new();
+    repository_set
+        .expect_find_packages()
+        .withf(|name, constraint, _| name == "foo/bar" && constraint.is_none())
+        .times(1)
+        .returning_st(move |_, _, _| Ok(packages.clone()));
+
+    let io = std::rc::Rc::new(
+        BufferIO::new(
+            BString::default(),
+            output_interface::VERBOSITY_VERBOSE,
+            None,
+        )
+        .unwrap(),
+    );
+    let mut version_selector =
+        VersionSelector::new(into_seam(repository_set), None, Some(seven_days())).unwrap();
+    let best = find_best(
+        &mut version_selector,
+        BStr::new("foo/bar"),
+        BStr::new("stable"),
+        None,
+        Some(io.clone()),
+    );
+
+    assert_same(&best, &major, BStr::new(""));
+    assert_eq!("", io.get_output());
+}
+
+#[test]
+fn test_dev_and_ignored_versions_are_not_subject_to_cooldown() {
+    let dev = dated_package(
+        "foo/bar",
+        "dev-main",
+        Some(chrono::Duration::hours(1)),
+        None,
+    );
+    let ignored = dated_package("foo/baz", "2.0.0", None, Some(chrono::Duration::hours(1)));
+
+    let mut repository_set = MockRepositorySet::new();
+    for (package_name, package) in [("foo/bar", &dev), ("foo/baz", &ignored)] {
+        let packages = vec![package.clone()];
+        repository_set
+            .expect_find_packages()
+            .withf(move |name, constraint, flags| {
+                name == package_name && constraint.is_none() && *flags == 0
+            })
+            .returning_st(move |_, _, _| Ok(packages.clone()));
+    }
+
+    let cooldown = cooldown(
+        7 * 24 * 3600,
+        true,
+        IndexMap::from([(
+            BString::from("foo/baz"),
+            vec![IgnorePackageRule::new(
+                "foo/baz".into(),
+                MatchAllConstraint::new(None).into(),
+                Some("trusted".into()),
+                true,
+                true,
+            )],
+        )]),
+    );
+    let mut version_selector =
+        VersionSelector::new(into_seam(repository_set), None, Some(cooldown)).unwrap();
+
+    let best = find_best(
+        &mut version_selector,
+        BStr::new("foo/bar"),
+        BStr::new("dev"),
+        None,
+        None,
+    );
+    assert_same(&best, &dev, BStr::new(""));
+    let best = find_best(
+        &mut version_selector,
+        BStr::new("foo/baz"),
+        BStr::new("stable"),
+        None,
+        None,
+    );
+    assert_same(&best, &ignored, BStr::new(""));
+}
+
+#[test]
+fn test_all_versions_within_cooldown_yield_no_candidate() {
+    let new = published("1.2.2", chrono::Duration::hours(1));
+
+    let mut version_selector = VersionSelector::new(
+        into_seam(repository_set_returning(vec![new])),
+        None,
+        Some(seven_days()),
+    )
+    .unwrap();
+
+    let best = find_best(
+        &mut version_selector,
+        BStr::new("foo/bar"),
+        BStr::new("stable"),
+        None,
+        None,
+    );
+    assert!(best.is_none(), "{best:?}");
+}
+
+#[test]
+fn test_first_clearing_withheld_candidate_is_the_oldest() {
+    let older = published("1.2.1", chrono::Duration::days(5));
+    let newer = published("1.2.2", chrono::Duration::hours(1));
+
+    let mut version_selector = VersionSelector::new(
+        into_seam(repository_set_returning(vec![older.clone(), newer])),
+        None,
+        Some(seven_days()),
+    )
+    .unwrap();
+
+    let best = find_best(
+        &mut version_selector,
+        BStr::new("foo/bar"),
+        BStr::new("stable"),
+        None,
+        None,
+    );
+    assert!(best.is_none(), "{best:?}");
+    let withheld = version_selector
+        .get_first_clearing_withheld_candidate()
+        .unwrap();
+    assert!(older.ptr_eq(&withheld.package));
+}
+
+#[test]
+fn test_cooldown_is_not_applied_when_blocking_is_disabled() {
+    let new = published("1.2.2", chrono::Duration::hours(1));
+
+    let mut version_selector = VersionSelector::new(
+        into_seam(repository_set_returning(vec![new.clone()])),
+        None,
+        Some(cooldown(7 * 24 * 3600, false, IndexMap::new())),
+    )
+    .unwrap();
+
+    let best = find_best(
+        &mut version_selector,
+        BStr::new("foo/bar"),
+        BStr::new("stable"),
+        None,
+        None,
+    );
+    assert_same(&best, &new, BStr::new(""));
+}
+
+#[test]
+fn test_every_withheld_candidate_is_reported() {
+    let old = published("1.2.1", chrono::Duration::days(30));
+    let recent = published("1.2.2", chrono::Duration::days(2));
+    let newest = published("1.3.0", chrono::Duration::days(1));
+
+    let mut version_selector = VersionSelector::new(
+        into_seam(repository_set_returning(vec![
+            old.clone(),
+            recent.clone(),
+            newest.clone(),
+        ])),
+        None,
+        Some(seven_days()),
+    )
+    .unwrap();
+
+    let best = find_best(
+        &mut version_selector,
+        BStr::new("foo/bar"),
+        BStr::new("stable"),
+        None,
+        None,
+    );
+    assert_same(&best, &old, BStr::new(""));
+    assert_same_packages(
+        &[newest, recent.clone()],
+        &version_selector
+            .get_withheld_candidates()
+            .iter()
+            .map(|withheld| withheld.package.clone())
+            .collect::<Vec<_>>(),
+    );
+    assert_same_packages(
+        &[recent],
+        &version_selector
+            .get_first_clearing_withheld_candidate()
+            .map(|withheld| withheld.package.clone())
+            .into_iter()
+            .collect::<Vec<_>>(),
+    );
+}
+
+#[test]
+fn test_composer_repository_version_without_published_time_is_rejected() {
+    let pkg = dated_package("foo/bar", "1.2.2", Some(chrono::Duration::days(30)), None);
+    let home = get_unique_tmp_directory();
+    let config = ConfigStubBuilder::new()
+        .with("home", PhpMixed::string(path_to_bytes(home.path())))
+        .build();
+    let (http_downloader, _guard) =
+        get_http_downloader_mock(vec![], true, HttpDownloaderMockHandler::default());
+    let repository = RepositoryInterfaceHandle::new(
+        ComposerRepository::new(
+            IndexMap::from([(
+                BString::from("url"),
+                PhpMixed::string("https://repo.example.org"),
+            )]),
+            std::rc::Rc::new(NullIO::new()),
+            &config,
+            http_downloader,
+            None,
+        )
+        .unwrap(),
+    );
+    pkg.set_repository(repository.clone()).unwrap();
+
+    let mut version_selector = VersionSelector::new(
+        into_seam(repository_set_returning(vec![pkg])),
+        None,
+        Some(seven_days()),
+    )
+    .unwrap();
+
+    let err = version_selector
+        .find_best_candidate(
+            BStr::new("foo/bar"),
+            None,
+            BStr::new("stable"),
+            None,
+            0,
+            None,
+            shirabe::package::version::version_selector::ShowWarnings::Always,
+        )
+        .unwrap_err();
+    let exception = err.catch::<RuntimeException>().unwrap();
+    assert!(
+        exception.get_message().contains_str(
+            "foo/bar 1.2.2 from composer repo (https://repo.example.org) has no published-time"
+        ),
+        "{:?}",
+        exception.get_message()
+    );
 }

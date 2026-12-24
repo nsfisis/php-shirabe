@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/SelfUpdateCommand.php sha1:04e3aec4feefcc391e851dca7f5e7803758a9b41
+//! ref: composer/src/Composer/Command/SelfUpdateCommand.php sha1:cdde11c272a9342eef61118cf1849bccb2c2e1a7
 
 use crate::command::{
     BaseCommand, BaseCommandData, base_command_complete, base_command_initialize,
@@ -62,7 +62,7 @@ impl Command for SelfUpdateCommand {
             \n\
             <info>shirabe self-update</info>\n\
             \n\
-            Read more at https://getcomposer.org/doc/03-cli.md#self-update-selfupdate"
+            Read more at https://getcomposer.org/doc/03-cli.md#self-update--selfupdate"
                 .into(),
         );
         Ok(())

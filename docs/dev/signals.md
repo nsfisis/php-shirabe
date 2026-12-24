@@ -13,6 +13,11 @@ hand, which are far coarser. More work runs before the abort starts, so stopping
 `Ctrl+C` can take longer than with Composer (see
 [known incompatibilities](../known-incompatibilities.md)).
 
+The handler that surrounds the whole command and tells the terminal that the program is gone is the
+exception: no checkpoint would notice the signal in an arbitrary command. `TerminationOutput`
+prepares what to write in advance and lets the signal handler itself write it and terminate the
+process. A `SignalSubscription` made during the command takes precedence over it while it is alive.
+
 ## In plugins and scripts
 
 Shirabe treats signal handling in plugins and scripts as undefined behavior, and neither prevents it

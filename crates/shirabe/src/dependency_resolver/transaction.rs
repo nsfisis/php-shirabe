@@ -1,10 +1,11 @@
-//! ref: composer/src/Composer/DependencyResolver/Transaction.php sha1:a566ecaf2fbc6ba7e70802e8c5775c9a8687d8ca
+//! ref: composer/src/Composer/DependencyResolver/Transaction.php sha1:61500f3a77db7bce63769e7930abf585d0398e96
 
 use crate::dependency_resolver::LocalRepoTransaction;
 use crate::dependency_resolver::operation::{
     AnyOperation, InstallOperation, MarkAliasInstalledOperation, MarkAliasUninstalledOperation,
     UninstallOperation, UpdateOperation,
 };
+use crate::package::loader::ValidatingArrayLoader;
 use crate::package::{AliasPackageHandle, Link, PackageInterfaceHandle};
 use crate::repository::PlatformRepository;
 use bstr::{B, BString};
@@ -43,7 +44,12 @@ impl Transaction {
     pub fn new(
         present_packages: Vec<PackageInterfaceHandle>,
         result_packages: Vec<PackageInterfaceHandle>,
-    ) -> Self {
+    ) -> anyhow::Result<Self> {
+        // present packages may come from installed.json which is loaded without validation
+        for package in present_packages.iter().chain(&result_packages) {
+            ValidatingArrayLoader::validate_package(package)?;
+        }
+
         let mut this = Self {
             operations: vec![],
             present_packages,
@@ -52,7 +58,7 @@ impl Transaction {
         };
         this.set_result_package_maps(result_packages);
         this.operations = this.calculate_operations();
-        this
+        Ok(this)
     }
 
     pub fn get_operations(&self) -> &Vec<std::rc::Rc<AnyOperation>> {

@@ -589,7 +589,7 @@ impl DiagnoseCommand {
             return Ok(result);
         }
 
-        let auditor = Auditor;
+        let auditor = Auditor::new(None);
         let mut repo_set = RepositorySet::new(
             "stable",
             IndexMap::new(),

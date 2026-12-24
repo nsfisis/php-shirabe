@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Tar.php sha1:e4b7714086f19a26aa567b0afcede77a7c6f12bf
+//! ref: composer/src/Composer/Util/Tar.php sha1:82509019883bdd91a4cafb4b6fc5201220ca96e8
 
 use crate::util::Platform;
 use bstr::BString;
@@ -29,6 +29,11 @@ impl Tar {
         let mut top_level_paths: IndexMap<BString, bool> = IndexMap::new();
         for folder_file in phar.iter() {
             let name = folder_file.get_basename();
+
+            if Platform::is_metadata_path(&name) {
+                continue;
+            }
+
             if folder_file.is_dir() {
                 top_level_paths.insert(name, true);
                 if top_level_paths.len() > 1 {

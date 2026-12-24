@@ -1,11 +1,13 @@
-//! ref: composer/tests/Composer/Test/Policy/CustomListPolicyConfigTest.php sha1:96f61a31575eaeebd2b8049f61b579ad6378e50b
+//! ref: composer/tests/Composer/Test/Policy/CustomListPolicyConfigTest.php sha1:1c2c299453db2c20a003859190200bd96c05edad
 
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::filter_list::source::UrlSource;
 use shirabe::policy::list_policy_config::{self, ListPolicyConfig as _};
 use shirabe::policy::{CustomListPolicyConfig, IgnorePackageRule};
-use shirabe_php_shim::{Catch as _, PhpMixed, RuntimeException, display_to_bytes};
+use shirabe_php_shim::{
+    Catch as _, PhpMixed, RuntimeException, UnexpectedValueException, display_to_bytes,
+};
 use shirabe_semver::VersionParser;
 use shirabe_semver::constraint::MatchAllConstraint;
 
@@ -39,6 +41,7 @@ fn test_default_config() {
                 BString::from("test"),
                 true,
                 BString::from(list_policy_config::AUDIT_FAIL),
+                BString::from(list_policy_config::BLOCK_SCOPE_UPDATE),
                 IndexMap::new(),
                 vec![],
             )),
@@ -55,24 +58,46 @@ fn test_default_config() {
     }
 }
 
-#[test]
-fn test_should_block_never_applies_to_install_scope() {
-    let custom = CustomListPolicyConfig::new(
-        BString::from("company-policy"),
-        true,
-        BString::from(list_policy_config::AUDIT_FAIL),
-        IndexMap::new(),
-        vec![],
-    );
+/// [configured block-scope, query scope, expected]
+fn should_block_matrix_provider() -> Vec<(&'static BStr, &'static BStr, &'static BStr, bool)> {
+    let all = list_policy_config::BLOCK_SCOPE_ALL;
+    let update = list_policy_config::BLOCK_SCOPE_UPDATE;
+    let install = list_policy_config::BLOCK_SCOPE_INSTALL;
+    vec![
+        (BStr::new("all + update"), all, update, true),
+        (BStr::new("all + install"), all, install, true),
+        (BStr::new("update + update"), update, update, true),
+        (BStr::new("update + install"), update, install, false),
+        (BStr::new("install + update"), install, update, false),
+        (BStr::new("install + install"), install, install, true),
+    ]
+}
 
-    assert!(custom.should_block(list_policy_config::BLOCK_SCOPE_UPDATE));
-    assert!(!custom.should_block(list_policy_config::BLOCK_SCOPE_INSTALL));
+#[test]
+fn test_should_block_honours_configured_block_scope() {
+    for (name, configured_scope, query_scope, expected) in should_block_matrix_provider() {
+        let custom = CustomListPolicyConfig::new(
+            BString::from("company-policy"),
+            true,
+            BString::from(list_policy_config::AUDIT_FAIL),
+            BString::from(configured_scope),
+            IndexMap::new(),
+            vec![],
+        );
+
+        assert_eq!(
+            expected,
+            custom.should_block(query_scope),
+            "data set {name:?}"
+        );
+    }
 }
 
 #[test]
 fn test_from_raw_config() {
     let raw_list_config = arr(vec![
         (B("block"), PhpMixed::Bool(false)),
+        (B("block-scope"), s(B("install"))),
         (B("audit"), s(B("report"))),
         (
             B("ignore"),
@@ -94,6 +119,7 @@ fn test_from_raw_config() {
             BString::from("test"),
             false,
             BString::from(list_policy_config::AUDIT_REPORT),
+            BString::from(list_policy_config::BLOCK_SCOPE_INSTALL),
             IndexMap::from([
                 (
                     BString::from("acme/test"),
@@ -172,6 +198,35 @@ fn test_from_raw_config_rejects_non_https_source_url() {
             exception
                 .get_message()
                 .contains_str("must start with \"https://\""),
+            "data set {name:?}: {:?}",
+            exception.get_message()
+        );
+    }
+}
+
+fn invalid_block_scope_provider() -> Vec<(&'static BStr, PhpMixed)> {
+    vec![
+        (BStr::new("typo"), s(B("installs"))),
+        (BStr::new("bool"), PhpMixed::Bool(true)),
+    ]
+}
+
+#[test]
+fn test_from_raw_config_rejects_invalid_block_scope() {
+    for (name, block_scope) in invalid_block_scope_provider() {
+        let err = CustomListPolicyConfig::from_raw_config(
+            BStr::new("company-policy"),
+            &arr(vec![(B("block-scope"), block_scope)]),
+            &VersionParser,
+        )
+        .expect_err("an invalid block-scope is rejected");
+        let exception = err
+            .catch::<UnexpectedValueException>()
+            .unwrap_or_else(|| panic!("data set {name:?}: {err}"));
+        assert!(
+            exception
+                .get_message()
+                .contains_str("Invalid block-scope for policy list \"company-policy\""),
             "data set {name:?}: {:?}",
             exception.get_message()
         );

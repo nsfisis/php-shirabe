@@ -1,4 +1,4 @@
-//! ref: composer/vendor/composer/semver/src/CompilingMatcher.php sha1:ac42c345fc54411069b305772a4532eff4c2d6b3
+//! ref: composer/vendor/composer/semver/src/CompilingMatcher.php sha1:01b41e3d4c4e35f5f5c249a8c4adc44e61e4f3fd
 
 use crate::constraint::{AnyConstraint, SimpleConstraint};
 use bstr::BString;

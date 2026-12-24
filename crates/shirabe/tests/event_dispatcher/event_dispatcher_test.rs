@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/EventDispatcher/EventDispatcherTest.php sha1:1a23d3241cb1d81a63170a162d901792d9a36125
+//! ref: composer/tests/Composer/Test/EventDispatcher/EventDispatcherTest.php sha1:26c6c2fad1bc920cc8aa0553fa75d546650d82ae
 
 use crate::io_mock::{Expectation, get_io_mock};
 use crate::io_stub::IOStub;
@@ -350,10 +350,9 @@ fn test_dispatcher_installer_events() {
     let dispatcher =
         dispatcher_with_listeners(&composer, null_io(), process, listeners_const(vec![]));
 
-    let transaction = std::rc::Rc::new(AnyTransaction::Transaction(Transaction::new(
-        vec![],
-        vec![],
-    )));
+    let transaction = std::rc::Rc::new(AnyTransaction::Transaction(
+        Transaction::new(vec![], vec![]).unwrap(),
+    ));
 
     dispatcher
         .dispatch_installer_event(
@@ -400,6 +399,54 @@ fn test_dispatcher_doesnt_return_skipped_scripts() {
     assert!(!dispatcher.has_event_listeners(&event));
     // keep `event` mutable use silenced after the assert (PHP passes by reference)
     let _ = &mut event;
+}
+
+#[test]
+#[serial_test::serial]
+fn test_dispatcher_skips_empty_string_script() {
+    let _tear_down = TearDown;
+    ensure_php_binary();
+
+    let (process, _process_guard) = get_process_executor_mock(
+        vec![cmd("echo BEFORE"), cmd("echo AFTER")],
+        true,
+        MockHandler::default(),
+    );
+
+    let composer = create_composer_instance();
+    // PHP: a RootPackageInterface mock whose getBinaries() returns ['hello', 'world'].
+    let package = RootPackageHandle::new(
+        BString::from("foo"),
+        BString::from("1.0.0.0"),
+        BString::from("1.0.0"),
+    );
+    package.__set_binaries(vec!["hello".into(), "world".into()]);
+    composer.set_package(package.into());
+    let io = buffer_io_verbose();
+
+    let dispatcher = dispatcher_with_listeners(
+        &composer,
+        io.clone(),
+        process,
+        listeners_const(vec![
+            BStr::new("echo BEFORE"),
+            BStr::new(""),
+            BStr::new("echo AFTER"),
+        ]),
+    );
+
+    dispatcher
+        .dispatch_script(
+            ScriptEvents::POST_INSTALL_CMD,
+            false,
+            vec![],
+            EventFlags::default(),
+        )
+        .unwrap();
+
+    let expected =
+        bformat!("> post-install-cmd: echo BEFORE{PHP_EOL}> post-install-cmd: echo AFTER{PHP_EOL}");
+    assert_eq!(expected, io.get_output());
 }
 
 #[test]
@@ -523,6 +570,12 @@ mod mock_repository_manager {
             ) -> anyhow::Result<RepositoryInterfaceHandle>;
             fn add_repository(&self, repository: RepositoryInterfaceHandle);
             fn set_local_repository(&self, repository: RepositoryInterfaceHandle);
+            fn restore_http_headers(&self, package: PackageInterfaceHandle) -> anyhow::Result<()>;
+            fn remove_restorable_http_headers(
+                &self,
+                package: PackageInterfaceHandle,
+                data: IndexMap<BString, PhpMixed>,
+            ) -> anyhow::Result<IndexMap<BString, PhpMixed>>;
             fn get_http_downloader(&self) -> std::rc::Rc<HttpDownloader>;
         }
     }
@@ -897,6 +950,229 @@ fn test_dispatcher_support_for_additional_args() {
         "> post-install-cmd: echo -n foo{PHP_EOL}> post-install-cmd: @php foo.php {args} then the rest{PHP_EOL}> post-install-cmd: echo -n bar {args}{PHP_EOL}"
     );
     assert_eq!(expected, io.get_output());
+}
+
+/// Body of `testDispatcherEscapesAdditionalArgsForComposerScripts`, for a given `$composerCmd`.
+fn run_dispatcher_escapes_additional_args_for_composer_scripts(composer_cmd: &BStr) {
+    let args = bformat!(
+        "{} {}",
+        ProcessExecutor::escape("; echo foo"),
+        ProcessExecutor::escape("$(echo bar)")
+    );
+    let (process, _process_guard) = get_process_executor_mock(
+        vec![
+            cmd(bformat!("{composer_cmd} show --format=json {args}")),
+            cmd(bformat!("{composer_cmd} show {args} --format=json")),
+            cmd(bformat!("{composer_cmd} show {args} && echo {args}")),
+        ],
+        true,
+        MockHandler::default(),
+    );
+
+    let composer = create_composer_instance();
+    let dispatcher = dispatcher_with_listeners(
+        &composer,
+        buffer_io_verbose(),
+        process,
+        listeners_const(vec![
+            BStr::new("@composer show --format=json"),
+            BStr::new("@composer show @additional_args --format=json"),
+            BStr::new("@composer show @additional_args && echo @additional_args"),
+        ]),
+    );
+
+    dispatcher
+        .dispatch_script(
+            BStr::new("foo"),
+            false,
+            vec!["; echo foo".into(), "$(echo bar)".into()],
+            EventFlags::default(),
+        )
+        .unwrap();
+}
+
+/// Body of `testDispatcherPassesScriptReferenceArgsToComposerScripts`, for a given `$composerCmd`.
+fn run_dispatcher_passes_script_reference_args_to_composer_scripts(composer_cmd: &BStr) {
+    let args = ["--working-dir", "my project", "--opt=a b", "it's", "ARG"]
+        .map(ProcessExecutor::escape)
+        .join(&b' ');
+    let (process, _process_guard) = get_process_executor_mock(
+        vec![cmd(bformat!(
+            "{composer_cmd} validate {}",
+            BStr::new(&args)
+        ))],
+        true,
+        MockHandler::default(),
+    );
+
+    let composer = create_composer_instance();
+    let io = buffer_io_verbose();
+    let dispatcher = dispatcher_with_listeners(
+        &composer,
+        io.clone(),
+        process,
+        Box::new(|event| {
+            let name = event.get_name();
+            if name == "outer" {
+                vec![Callable::String(BString::from(
+                    r#"@inner --working-dir "my project" --opt="a b" "it's""#,
+                ))]
+            } else if name == "inner" {
+                vec![Callable::String(BString::from("@composer validate"))]
+            } else {
+                vec![]
+            }
+        }),
+    );
+
+    dispatcher
+        .dispatch(
+            Some(BStr::new("outer")),
+            Some(std::rc::Rc::new(ScriptEvent::new(
+                BString::from("outer"),
+                composer.downgrade(),
+                io,
+                false,
+                vec!["ARG".into()],
+                EventFlags::default(),
+            ))),
+        )
+        .unwrap();
+}
+
+/// `$composerCmd` of the upstream tests: the PHP interpreter followed by COMPOSER_BINARY.
+fn upstream_composer_cmd() -> BString {
+    let composer = create_composer_instance();
+    let php_cmd = EventDispatcher::new(composer.upcast().downgrade(), null_io(), None)
+        .__get_php_exec_command()
+        .unwrap();
+    bformat!("{php_cmd} {}", ProcessExecutor::escape("/path/to/composer"))
+}
+
+#[test]
+#[serial_test::serial]
+#[ignore = "expects @composer to run COMPOSER_BINARY through the PHP interpreter, but COMPOSER_BINARY is a native executable here and is run directly"]
+fn test_dispatcher_escapes_additional_args_for_composer_scripts() {
+    // TODO(distribution): COMPOSER_BINARY is a native executable, not a phar run by PHP.
+    let _tear_down = TearDown;
+    ensure_php_binary();
+    Platform::put_env("COMPOSER_BINARY", "/path/to/composer").unwrap();
+
+    run_dispatcher_escapes_additional_args_for_composer_scripts(upstream_composer_cmd().as_bstr());
+}
+
+#[test]
+#[serial_test::serial]
+fn test_dispatcher_escapes_additional_args_for_the_running_binary() {
+    let _tear_down = TearDown;
+    Platform::put_env("COMPOSER_BINARY", "/path/to/shirabe").unwrap();
+
+    run_dispatcher_escapes_additional_args_for_composer_scripts(
+        ProcessExecutor::escape("/path/to/shirabe").as_bstr(),
+    );
+}
+
+#[test]
+#[serial_test::serial]
+#[ignore = "expects @composer to run COMPOSER_BINARY through the PHP interpreter, but COMPOSER_BINARY is a native executable here and is run directly"]
+fn test_dispatcher_passes_script_reference_args_to_composer_scripts() {
+    // TODO(distribution): COMPOSER_BINARY is a native executable, not a phar run by PHP.
+    let _tear_down = TearDown;
+    ensure_php_binary();
+    Platform::put_env("COMPOSER_BINARY", "/path/to/composer").unwrap();
+
+    run_dispatcher_passes_script_reference_args_to_composer_scripts(
+        upstream_composer_cmd().as_bstr(),
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_dispatcher_passes_script_reference_args_to_the_running_binary() {
+    let _tear_down = TearDown;
+    Platform::put_env("COMPOSER_BINARY", "/path/to/shirabe").unwrap();
+
+    run_dispatcher_passes_script_reference_args_to_composer_scripts(
+        ProcessExecutor::escape("/path/to/shirabe").as_bstr(),
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_dispatcher_supports_additional_args_in_script_references() {
+    let _tear_down = TearDown;
+
+    let (process, _process_guard) =
+        get_process_executor_mock(vec![], false, MockHandler::default());
+    let composer = create_composer_instance();
+    let io = buffer_io_verbose();
+    let inner_events: std::rc::Rc<std::cell::RefCell<Vec<(Vec<BString>, Option<BString>)>>> =
+        std::rc::Rc::default();
+    let recorder = inner_events.clone();
+    let dispatcher = dispatcher_with_listeners(
+        &composer,
+        io.clone(),
+        process,
+        Box::new(move |event| {
+            let name = event.get_name();
+            if name == "outer" {
+                vec![
+                    Callable::String(BString::from(
+                        "@inner @additional_args --x @additional_args",
+                    )),
+                    Callable::String(BString::from("@inner --y")),
+                ]
+            } else if name == "inner" {
+                let recorder = recorder.clone();
+                vec![Callable::Closure(std::rc::Rc::new(move |event| {
+                    recorder.borrow_mut().push((
+                        event.get_arguments().clone(),
+                        event.get_flags().script_alias_input.clone(),
+                    ));
+                    PhpMixed::Null
+                }))]
+            } else {
+                vec![]
+            }
+        }),
+    );
+
+    let flags = EventFlags {
+        script_alias_input: Some(BString::from("ARG 'ARG 2'")),
+        ..EventFlags::default()
+    };
+    dispatcher
+        .dispatch(
+            Some(BStr::new("outer")),
+            Some(std::rc::Rc::new(ScriptEvent::new(
+                BString::from("outer"),
+                composer.downgrade(),
+                io,
+                false,
+                vec!["ARG".into(), "ARG 2".into()],
+                flags,
+            ))),
+        )
+        .unwrap();
+
+    let inner_events = inner_events.borrow();
+    assert_eq!(2, inner_events.len());
+    assert_eq!(
+        ["ARG", "ARG 2", "--x", "ARG", "ARG 2"],
+        inner_events[0].0[..]
+    );
+    assert_eq!(
+        Some(bformat!(
+            "ARG 'ARG 2' {} ARG 'ARG 2'",
+            ProcessExecutor::escape("--x")
+        )),
+        inner_events[0].1
+    );
+    assert_eq!(["--y", "ARG", "ARG 2"], inner_events[1].0[..]);
+    assert_eq!(
+        Some(bformat!("{} ARG 'ARG 2'", ProcessExecutor::escape("--y"))),
+        inner_events[1].1
+    );
 }
 
 #[test]

@@ -53,6 +53,21 @@ class Package extends BasePackage
         \Shirabe\RpcRuntime::callRust($this->__entityId, 'setReleaseDate', [$releaseDate]);
     }
 
+    public function setReleaseDateString(string $releaseDate): void
+    {
+        \Shirabe\RpcRuntime::callRust($this->__entityId, 'setReleaseDateString', [$releaseDate]);
+    }
+
+    public function setPublishedDate(?\DateTimeImmutable $publishedDate): void
+    {
+        \Shirabe\RpcRuntime::callRust($this->__entityId, 'setPublishedDate', [$publishedDate]);
+    }
+
+    public function setPublishedDateString(string $publishedDate): void
+    {
+        \Shirabe\RpcRuntime::callRust($this->__entityId, 'setPublishedDateString', [$publishedDate]);
+    }
+
     public function setRequires(array $requires): void
     {
         \Shirabe\RpcRuntime::callRust($this->__entityId, 'setRequires', [$requires]);

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/EventDispatcher/EventDispatcher.php sha1:2bfbcd6927d1862ffba7b7c5cf96a58bde4ac4fa
+//! ref: composer/src/Composer/EventDispatcher/EventDispatcher.php sha1:b0becb54d769145a7aae243fec14fc1e9e735f83
 
 use crate::autoload::ClassLoader;
 use crate::composer::{PartialComposerHandle, PartialComposerWeakHandle};
@@ -19,10 +19,10 @@ use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, InvalidArgumentException, PhpMixed, PhpProp, RuntimeException, ToPhpString,
-    array_pop, array_push, array_search_in_vec, array_splice, bformat, boolval, explode,
-    explode_with_limit, file_exists, hash, implode, ini_get, is_dir, krsort, os_str_from_bytes,
-    path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_match, preg_quote, preg_replace,
-    preg_replace_callback, realpath, str_replace, strlen, strpos, strtoupper, substr, trim_chars,
+    array_pop, array_push, bformat, boolval, explode, explode_with_limit, file_exists, hash,
+    implode, ini_get, is_dir, krsort, os_str_from_bytes, path_from_bytes, path_to_bytes, php_regex,
+    preg_is_match, preg_match, preg_match_all, preg_quote, preg_replace, preg_replace_callback,
+    realpath, str_replace, strlen, strpos, strtoupper, substr, trim_chars,
 };
 use shirabe_symfony_console::output::output_interface;
 use shirabe_symfony_process::{ExecutableFinder, PhpExecutableFinder};
@@ -405,44 +405,28 @@ impl EventDispatcher {
                             VERBOSE,
                         );
 
-                        let mut script: Vec<BString> = explode(" ", substr(callable_str, 1, None));
-                        let script_name = script.remove(0);
-
-                        let args: Vec<BString>;
-                        if let Some(index) = array_search_in_vec("@additional_args", &script) {
-                            let _ = array_splice::<BString>(
-                                &mut script,
-                                index as i64,
-                                Some(0),
-                                additional_args.clone(),
-                            );
-                            args = script.clone();
-                        } else {
-                            let mut merged = script.clone();
-                            merged.extend(additional_args.clone());
-                            args = merged;
-                        }
-                        let mut flags = event.get_flags().clone();
-                        if let Some(script_alias_input) = &mut flags.script_alias_input {
-                            let args_string = implode(
+                        if strpos(callable_str, "@composer ") == Some(0) {
+                            // the script's own args are passed to the shell as is, but the additional args come from the command line so they must be escaped
+                            let args = implode(
                                 " ",
-                                &script
+                                &additional_args
                                     .iter()
                                     .map(ProcessExecutor::escape)
                                     .collect::<Vec<_>>(),
                             );
-                            *script_alias_input =
-                                bformat!("{args_string} {}", script_alias_input.as_bstr());
-                        }
-                        if strpos(callable_str, "@composer ") == Some(0) {
+                            let mut exec = substr(callable_str, strlen("@composer "), None);
+                            if exec.contains_str("@additional_args") {
+                                exec = str_replace("@additional_args", &args, &exec);
+                            } else if !args.is_empty() {
+                                exec = bformat!("{exec} {args}");
+                            }
                             // COMPOSER_BINARY is a native executable, so it is run directly instead
                             // of being passed to a PHP interpreter.
                             let exec = bformat!(
-                                "{} {}",
+                                "{} {exec}",
                                 ProcessExecutor::escape(
                                     Platform::get_env("COMPOSER_BINARY").unwrap_or_default()
-                                ),
-                                implode(" ", &args)
+                                )
                             );
                             let exit_code = self.execute_tty(&exec)?;
                             if exit_code != 0 {
@@ -458,6 +442,39 @@ impl EventDispatcher {
                                 .into());
                             }
                         } else {
+                            // the fixed args are passed on as arguments of the referenced script, which escapes them, so they need to be unquoted
+                            let mut script =
+                                Self::split_script_args(substr(callable_str, 1, None).as_bstr());
+                            let script_name = if script.is_empty() {
+                                BString::default()
+                            } else {
+                                script.remove(0)
+                            };
+
+                            let mut args: Vec<BString> = Vec::new();
+                            let mut alias_args: Vec<BString> = Vec::new();
+                            let mut flags = event.get_flags().clone();
+                            let script_alias_input =
+                                flags.script_alias_input.clone().unwrap_or_default();
+                            let has_additional_args =
+                                script.iter().any(|arg| arg == "@additional_args");
+                            for arg in script {
+                                if arg == "@additional_args" {
+                                    args.extend(additional_args.iter().cloned());
+                                    alias_args.push(script_alias_input.clone());
+                                } else {
+                                    alias_args.push(ProcessExecutor::escape(&arg));
+                                    args.push(arg);
+                                }
+                            }
+                            if !has_additional_args {
+                                args.extend(additional_args.iter().cloned());
+                                alias_args.push(script_alias_input);
+                            }
+                            if flags.script_alias_input.is_some() {
+                                flags.script_alias_input = Some(implode(" ", &alias_args));
+                            }
+
                             if self
                                 .get_listeners(&Event::new(
                                     script_name.clone(),
@@ -631,6 +648,10 @@ impl EventDispatcher {
                             .expect("the snippet reports a status whenever nothing was thrown");
                     }
                     Callable::String(callable_str) => {
+                        if callable_str.is_empty() {
+                            continue;
+                        }
+
                         let args = implode(
                             " ",
                             &additional_args
@@ -1035,6 +1056,23 @@ impl EventDispatcher {
         callable.contains_str("\\")
             && !callable.contains_str(" ")
             && callable.ends_with_str("Command")
+    }
+
+    /// Splits on whitespace, keeping quoted parts together and unquoting them
+    fn split_script_args(command: &BStr) -> Vec<BString> {
+        preg_match_all(
+            php_regex!(r#"{(?:[^\s"']+|"[^"]*"|'[^']*'|["'])+}"#),
+            command,
+        )
+        .map(|token| {
+            preg_replace_callback(
+                php_regex!(r#"{"([^"]*)"|'([^']*)'}"#),
+                |m| Ok(BString::from(m.get(1).or(m.get(2)).unwrap_or_default())),
+                token.get(0).unwrap_or_default(),
+            )
+            .expect("the replacement callback cannot fail")
+        })
+        .collect()
     }
 
     /// Checks if string given references a composer run-script

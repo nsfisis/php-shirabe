@@ -704,6 +704,26 @@ pub fn base64_decode(data: impl AsRef<[u8]>) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// `base64_decode($data, true)`: white space is skipped, and any other character outside the base64
+/// alphabet or misplaced padding fails.
+pub fn base64_decode_strict(data: impl AsRef<[u8]>) -> Option<Vec<u8>> {
+    let mut length = 0;
+    let mut padding = 0;
+    for &b in data.as_ref() {
+        match b {
+            b' ' | b'\t' | b'\r' | b'\n' => {}
+            b'=' => padding += 1,
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'+' | b'/' if padding == 0 => length += 1,
+            _ => return None,
+        }
+    }
+    if length % 4 == 1 || padding > 0 && (padding > 2 || (length + padding) % 4 != 0) {
+        return None;
+    }
+
+    base64_decode(data)
+}
+
 pub fn ctype_alnum(s: impl AsRef<[u8]>) -> bool {
     let s = s.as_ref();
     !s.is_empty() && s.iter().all(|b| b.is_ascii_alphanumeric())

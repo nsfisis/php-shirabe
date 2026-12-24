@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/RuleWatchGraph.php sha1:93ae0db68a502d8b4bd251c963b150831b1014ff
+//! ref: composer/src/Composer/DependencyResolver/RuleWatchGraph.php sha1:9ba61c4f5123fb10b5e00d565d609508acec2754
 
 use crate::dependency_resolver::{Decisions, Rule, RuleWatchChain, RuleWatchNode};
 use indexmap::IndexMap;

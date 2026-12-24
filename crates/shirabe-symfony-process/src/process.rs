@@ -1,4 +1,4 @@
-//! ref: composer/vendor/symfony/process/Process.php sha1:d81bd61719c0997634421f36adad98e9601bbbb9
+//! ref: composer/vendor/symfony/process/Process.php sha1:39d798aa4930857cf4a7e103a147a6cb2739f5fa
 
 use crate::ExecutableFinder;
 use crate::exception::{
@@ -13,8 +13,8 @@ use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     Descriptor, PHP_ENV, PHP_SERVER, PhpMixed, PhpResource, PregMatches, ProcStatus, SEEK_END,
-    SEEK_SET, ToPhpString, bformat, bwrite, exec, fopen, fseek, fwrite, getcwd, getenv_all,
-    implode, is_dir, microtime, os_str_from_bytes, path_from_bytes, php_regex, php_str,
+    SEEK_SET, ToPhpString, bformat, bwrite, exec, fopen, fseek, fwrite, getcwd, getenv, getenv_all,
+    implode, is_dir, is_scalar, microtime, os_str_from_bytes, path_from_bytes, php_regex, php_str,
     preg_is_match, preg_replace, preg_replace_callback, proc_close, proc_get_status, proc_open,
     proc_terminate, stream_get_contents_with_length_and_offset, strpbrk, uniqid, usleep,
 };
@@ -308,11 +308,16 @@ impl Process {
 
         let mut env_pairs: Vec<BString> = Vec::new();
         for (k, v) in &env {
-            let is_false = matches!(v, PhpMixed::Bool(false));
-            if !is_false
-                && !["argc", "argv", "ARGC", "ARGV"]
+            if !matches!(v, PhpMixed::Null) && !is_scalar(v) {
+                continue;
+            }
+
+            if !matches!(v, PhpMixed::Bool(false))
+                && !["", "argc", "argv", "ARGC", "ARGV"]
                     .iter()
                     .any(|name| k == name)
+                && !k.contains_str("=")
+                && !k.contains(&b'\0')
             {
                 env_pairs.push(bformat!("{k}={}", v.to_php_string()));
             }
@@ -1015,23 +1020,31 @@ impl Process {
             cmd,
         )?;
 
-        static COM_SPEC: std::sync::OnceLock<Option<BString>> = std::sync::OnceLock::new();
-        let com_spec = COM_SPEC
-            .get_or_init(|| {
-                ExecutableFinder::new()
-                    .find("cmd.exe", None, &[])
-                    .map(|spec| {
-                        bformat!(
-                            "\"{}\"",
-                            preg_replace(php_regex!(r#"{(\\*+)"}"#), "$1$1\\\"", &spec)
-                        )
-                    })
-            })
-            .clone();
+        static COM_SPEC: std::sync::OnceLock<BString> = std::sync::OnceLock::new();
+        let com_spec = COM_SPEC.get_or_init(|| {
+            // use an absolute path to prevent CreateProcess() from looking for "cmd" in the
+            // current directory
+            let spec = ExecutableFinder::new()
+                .find("cmd.exe", None, &[])
+                .unwrap_or_else(|| {
+                    let system_root = getenv("SystemRoot")
+                        .filter(|root| !matches!(root.as_encoded_bytes(), b"" | b"0"))
+                        .unwrap_or_else(|| "C:\\Windows".into());
+                    bformat!(
+                        "{}\\System32\\cmd.exe",
+                        BStr::new(system_root.as_encoded_bytes())
+                    )
+                });
+
+            bformat!(
+                "\"{}\"",
+                preg_replace(php_regex!(r#"{(\\*+)"}"#), "$1$1\\\"", &spec)
+            )
+        });
 
         let mut cmd = bformat!(
             "{} /V:ON /E:ON /D /C ({})",
-            com_spec.unwrap_or_else(|| "cmd".into()),
+            com_spec,
             cmd.replace("\n", " ")
         );
         for (offset, filename) in self.process_pipes.as_ref().unwrap().get_files() {

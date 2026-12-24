@@ -1,7 +1,7 @@
-//! ref: composer/src/Composer/Package/Locker.php sha1:0b7e34ecb6699239b99aec6b79c095aaf17fffd3
+//! ref: composer/src/Composer/Package/Locker.php sha1:327da37c31e601bfac6ab2871f8273ce6ba757dc
 
 use crate::installer::InstallationManager;
-use crate::io::IOInterface;
+use crate::io::{IOInterface, IOInterfaceWrite as _};
 use crate::json::{JsonEncodeOptions, JsonFile};
 use crate::package::dumper::ArrayDumper;
 use crate::package::loader::{ArrayLoader, LoaderInterface};
@@ -13,7 +13,8 @@ use crate::package::{
 use crate::plugin::plugin_interface;
 use crate::repository::{
     FindPackageConstraint, InstalledRepository, LockArrayRepository, LockArrayRepositoryHandle,
-    PlatformRepository, RepositoryInterfaceHandle, RootPackageRepository,
+    PlatformRepository, RepositoryInterfaceHandle, RepositoryManagerInterface,
+    RootPackageRepository,
 };
 use crate::util::{Git as GitUtil, ProcessExecutor};
 use bstr::{B, BStr, BString, ByteSlice as _};
@@ -22,7 +23,7 @@ use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
     Catch as _, DATE_RFC3339, LogicException, PhpMixed, PhpProp, RuntimeException, ToPhpString,
     array_intersect, array_keys, array_map, array_merge, bformat, display_to_bytes, empty,
-    file_get_contents, filemtime, hash, in_array_loose, intval, is_int, ksort, php_regex,
+    file_get_contents, filemtime, hash, implode, in_array_loose, intval, is_int, ksort, php_regex,
     preg_is_match, preg_match, realpath, strcmp, strtolower, touch_with_mtime, trim, usort,
 };
 use shirabe_seld_json_lint::ParsingException;
@@ -30,6 +31,7 @@ use shirabe_seld_json_lint::ParsingException;
 /// Reads/writes project lockfile (composer.lock).
 #[derive(Debug)]
 pub struct Locker {
+    io: std::rc::Rc<dyn IOInterface>,
     lock_file: JsonFile,
     installation_manager: std::rc::Rc<InstallationManager>,
     hash: BString,
@@ -39,6 +41,7 @@ pub struct Locker {
     process: std::rc::Rc<ProcessExecutor>,
     lock_data_cache: PhpProp<Option<std::rc::Rc<IndexMap<BString, PhpMixed>>>>,
     virtual_file_written: PhpProp<bool>,
+    repository_manager: PhpProp<Option<std::rc::Rc<dyn RepositoryManagerInterface>>>,
 }
 
 #[php_binding(r"Composer\Package\Locker", members = static)]
@@ -53,6 +56,7 @@ impl Locker {
     ) -> Self {
         let composer_file_contents = composer_file_contents.as_ref();
         Self {
+            io,
             lock_file,
             installation_manager,
             hash: bstr::BString::from(&hash("md5", composer_file_contents)[..]),
@@ -62,7 +66,17 @@ impl Locker {
             process,
             lock_data_cache: PhpProp::new(None),
             virtual_file_written: PhpProp::new(false),
+            repository_manager: PhpProp::new(None),
         }
+    }
+
+    /// Enables keeping http headers out of the lock file, they are restored from the repository config when loading it
+    #[php(skip)]
+    pub fn set_repository_manager(
+        &self,
+        repository_manager: std::rc::Rc<dyn RepositoryManagerInterface>,
+    ) {
+        self.repository_manager.set(Some(repository_manager));
     }
 
     pub fn get_json_file(&self) -> &JsonFile {
@@ -107,14 +121,20 @@ impl Locker {
                 relevant_content.insert(key, value.clone());
             }
         }
-        let platform_value = content_map.get(B("config")).and_then(|v| match v {
-            PhpMixed::Array(m) => m.get(B("platform")).cloned(),
-            _ => None,
-        });
-        if let Some(platform) = platform_value {
-            let mut config_map: IndexMap<BString, PhpMixed> = IndexMap::new();
-            config_map.insert("platform".into(), platform);
-            relevant_content.insert("config".into(), PhpMixed::Array(config_map));
+        let mut relevant_config: IndexMap<BString, PhpMixed> = IndexMap::new();
+        // policy changes which versions an update may pick, so changing it should flag the lock as outdated
+        for key in ["platform", "policy"] {
+            if let Some(value) = content_map
+                .get(B("config"))
+                .and_then(|config| config.as_array())
+                .and_then(|config| config.get(B(key)))
+                && !matches!(value, PhpMixed::Null)
+            {
+                relevant_config.insert(key.into(), value.clone());
+            }
+        }
+        if !relevant_config.is_empty() {
+            relevant_content.insert("config".into(), PhpMixed::Array(relevant_config));
         }
 
         ksort(&mut relevant_content);
@@ -213,6 +233,9 @@ impl Locker {
                         let info_map: IndexMap<BString, PhpMixed> =
                             m.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
                         let package = self.loader.load(info_map, None)?;
+                        if let Some(repository_manager) = self.repository_manager.cloned() {
+                            repository_manager.restore_http_headers(package.clone())?;
+                        }
                         packages.add_package(package.clone())?;
                         package_by_name.insert(package.get_name(), package.clone());
 
@@ -700,6 +723,7 @@ impl Locker {
 
     fn lock_packages(&self, packages: &[PackageInterfaceHandle]) -> anyhow::Result<PhpMixed> {
         let mut locked: Vec<IndexMap<BString, PhpMixed>> = vec![];
+        let mut packages_with_headers: Vec<BString> = vec![];
 
         for package in packages {
             if package.as_alias().is_some() {
@@ -720,9 +744,10 @@ impl Locker {
             let mut spec = self.dumper.dump(package.clone())?;
             spec.shift_remove(B("version_normalized"));
 
-            // always move time to the end of the package definition
+            // always move time and published-time to the end of the package definition
             let time = spec.get(B("time")).cloned();
             spec.shift_remove(B("time"));
+            let published_time = spec.shift_remove(B("published-time"));
             let time = if package.is_dev()
                 && package
                     .get_installation_source()
@@ -737,10 +762,31 @@ impl Locker {
             if let Some(t) = time {
                 spec.insert("time".into(), t);
             }
+            if let Some(published_time) = published_time {
+                spec.insert("published-time".into(), published_time);
+            }
 
             spec.shift_remove(B("installation-source"));
 
+            if let Some(repository_manager) = self.repository_manager.cloned() {
+                spec = repository_manager.remove_restorable_http_headers(package.clone(), spec)?;
+            }
+            if spec
+                .get(B("transport-options"))
+                .and_then(|options| options.as_array())
+                .and_then(|options| options.get(B("http")))
+                .and_then(|http| http.as_array())
+                .and_then(|http| http.get(B("header")))
+                .is_some_and(|header| !matches!(header, PhpMixed::Null))
+            {
+                packages_with_headers.push(name);
+            }
+
             locked.push(spec);
+        }
+
+        if !packages_with_headers.is_empty() {
+            self.io.write_error(bformat!("<warning>The transport options of {} contain http headers which will be stored in composer.lock. If they contain credentials, configure them in auth.json or on a composer repository's options instead.</warning>", implode(", ", &packages_with_headers)));
         }
 
         usort(&mut locked, |a, b| {
@@ -949,7 +995,7 @@ impl Locker {
         if missing_requirements {
             missing_requirement_info.push(BString::from("This usually happens when composer files are incorrectly merged or the composer.json file is manually edited."));
             missing_requirement_info.push(BString::from("Read more about correctly resolving merge conflicts https://getcomposer.org/doc/articles/resolving-merge-conflicts.md"));
-            missing_requirement_info.push(BString::from("and prefer using the \"require\" command over editing the composer.json file directly https://getcomposer.org/doc/03-cli.md#require-r"));
+            missing_requirement_info.push(BString::from("and prefer using the \"require\" command over editing the composer.json file directly https://getcomposer.org/doc/03-cli.md#require--r"));
         }
 
         Ok(missing_requirement_info)

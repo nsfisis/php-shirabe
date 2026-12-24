@@ -6,3 +6,4 @@ mod io_mock;
 mod test_case;
 
 mod auditor_test;
+mod cooldown_auditor_test;

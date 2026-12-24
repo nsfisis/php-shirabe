@@ -1,25 +1,31 @@
-//! ref: composer/tests/Composer/Test/Advisory/AuditorTest.php sha1:700b4824870afd446e6cd2fc24f3f2355f5d6034
+//! ref: composer/tests/Composer/Test/Advisory/AuditorTest.php sha1:cd05a839721788bf85b34cf5bc0d076680c02f88
 
 use crate::io_mock::{Expectation, get_io_mock};
 use crate::test_case::{get_complete_package, get_package};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe::advisory::{AnySecurityAdvisory, Auditor, PartialSecurityAdvisory, SecurityAdvisory};
+use shirabe::advisory::{
+    AnySecurityAdvisory, Auditor, CooldownAuditor, PartialSecurityAdvisory, SecurityAdvisory,
+};
 use shirabe::downloader::TransportException;
 use shirabe::io::{BufferIO, IOInterface, io_interface};
-use shirabe::package::{BasePackageHandle, PackageInterfaceHandle};
+use shirabe::package::{
+    BasePackageHandle, CompleteAliasPackageHandle, CompletePackageHandle, PackageHandle,
+    PackageInterfaceHandle,
+};
 use shirabe::policy::{
-    AbandonedPolicyConfig, AdvisoriesPolicyConfig, CustomListPolicyConfig, IgnoreIdRule,
-    IgnorePackageRule, IgnoreSeverityRule, IgnoreUnreachable, MalwarePolicyConfig, PolicyConfig,
-    list_policy_config,
+    AbandonedPolicyConfig, AdvisoriesPolicyConfig, CooldownPolicyConfig, CustomListPolicyConfig,
+    IgnoreIdRule, IgnorePackageRule, IgnoreSeverityRule, IgnoreUnreachable, MalwarePolicyConfig,
+    PolicyConfig, list_policy_config,
 };
 use shirabe::repository::{
-    AdvisoryProviderInterface, FindPackageConstraint, LoadPackagesResult, ProviderInfo,
-    RepositoryInterface, RepositoryInterfaceHandle, RepositorySet, SearchResult,
+    AdvisoryProviderInterface, FindPackageConstraint, LoadPackagesResult, PackageRepository,
+    ProviderInfo, RepositoryInterface, RepositoryInterfaceHandle, RepositorySet, SearchResult,
     SecurityAdvisoryResult,
 };
 use shirabe_php_shim::{
-    PhpMixed, ToPhpString, date_create, error_message, impl_php_class, str_replace, trim,
+    PhpMixed, ToPhpString, date_create, error_message, impl_php_class, json_decode_assoc,
+    str_replace, trim,
 };
 use shirabe_semver::VersionParser;
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint, SimpleConstraint};
@@ -584,7 +590,8 @@ Found 2 abandoned packages:
         \"vendor/abandoned\": \"foo/bar\",
         \"vendor/abandoned2\": null
     },
-    \"filter\": []
+    \"filter\": [],
+    \"cooldown\": []
 }"),
         },
     ];
@@ -603,7 +610,7 @@ Found 2 abandoned packages:
             vec![],
             case.ignore_abandoned.clone(),
         );
-        let auditor = Auditor;
+        let auditor = Auditor::new(None);
         let result = auditor
             .audit(
                 &io,
@@ -828,7 +835,7 @@ fn test_audit_with_ignore() {
     for case in cases {
         let repo_set = get_repo_set();
         let (io_mock, _io_guard) = get_io_mock(io_interface::NORMAL).unwrap();
-        let auditor = Auditor;
+        let auditor = Auditor::new(None);
         let io_dyn: std::rc::Rc<dyn IOInterface> = io_mock.clone();
         let policy_config = create_policy_config(
             list_policy_config::AUDIT_IGNORE,
@@ -927,7 +934,7 @@ fn test_audit_with_ignore_unreachable() {
         repo_set
     };
 
-    let auditor = Auditor;
+    let auditor = Auditor::new(None);
 
     // Without the ignoreUnreachable flag the TransportException propagates.
     {
@@ -1097,7 +1104,7 @@ fn test_audit_with_ignore_severity() {
     for case in cases {
         let repo_set = get_repo_set();
         let (io_mock, _io_guard) = get_io_mock(io_interface::NORMAL).unwrap();
-        let auditor = Auditor;
+        let auditor = Auditor::new(None);
         let io_dyn: std::rc::Rc<dyn IOInterface> = io_mock.clone();
         let policy_config = create_policy_config(
             list_policy_config::AUDIT_IGNORE,
@@ -1142,10 +1149,255 @@ fn test_audit_with_filter_json() {
 
 #[test]
 #[ignore = "requires a partial mock of FilterListProviderSet::getMatchingFilterLists; FilterListProviderSet has no seam to override it"]
+fn test_audit_with_filter_reports_aliased_package_once() {
+    // TODO(mock): the test replaces `FilterListProviderSet::getMatchingFilterLists()` with a
+    // partial mock returning fixed entries, and `FilterListProviderSet` has no such seam.
+    todo!()
+}
+
+#[test]
+#[ignore = "requires a partial mock of FilterListProviderSet::getMatchingFilterLists; FilterListProviderSet has no seam to override it"]
 fn test_audit_with_filter_and_vulnerabilities() {
     // TODO(mock): the test replaces `FilterListProviderSet::getMatchingFilterLists()` with a
     // partial mock returning fixed entries, and `FilterListProviderSet` has no such seam.
     todo!()
+}
+
+fn repo_set_with_advisories(advisories: serde_json::Value) -> RepositorySet {
+    let config = json_decode_assoc(
+        serde_json::to_vec(&serde_json::json!({
+            "package": [],
+            "security-advisories": advisories,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let mut repo_set = RepositorySet::new(
+        "stable",
+        IndexMap::new(),
+        vec![],
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+    );
+    repo_set
+        .add_repository(RepositoryInterfaceHandle::new(PackageRepository::new(
+            config.as_array().unwrap().clone(),
+        )))
+        .unwrap();
+    repo_set
+}
+
+fn audit_to_buffer(
+    auditor: &Auditor,
+    repo_set: &RepositorySet,
+    policy_config: &PolicyConfig,
+    packages: Vec<PackageInterfaceHandle>,
+    format: &BStr,
+) -> (i64, BString) {
+    let io = std::rc::Rc::new(
+        BufferIO::new(BString::default(), output_interface::VERBOSITY_NORMAL, None).unwrap(),
+    );
+    let io_dyn: std::rc::Rc<dyn IOInterface> = io.clone();
+    let result = auditor
+        .audit(
+            &io_dyn,
+            repo_set,
+            policy_config,
+            packages,
+            format,
+            false,
+            None,
+        )
+        .unwrap();
+    (result, io.get_output())
+}
+
+#[test]
+fn test_cooldown_audit_wiring() {
+    let now = php_date("2026-01-15 12:00:00");
+    let recent = PackageHandle::new("vendor/recent".into(), "2.0.0.0".into(), "2.0.0".into());
+    // 1 day old, within a 7-day cooldown
+    recent.set_release_date(Some(php_date("2026-01-14 12:00:00")));
+    let packages: Vec<PackageInterfaceHandle> = vec![recent.into()];
+
+    // fail -> non-zero exit, JSON carries the cooldown entry
+    let (result, output) = audit_to_buffer(
+        &Auditor::new(Some(CooldownAuditor::new(Some(now)))),
+        &get_repo_set(),
+        &policy_config_with_cooldown(list_policy_config::AUDIT_FAIL),
+        packages.clone(),
+        Auditor::FORMAT_JSON,
+    );
+    assert_eq!(Auditor::STATUS_FAILED, result);
+    assert!(output.contains_str("\"cooldown\""), "{output:?}");
+    assert!(output.contains_str("vendor/recent"), "{output:?}");
+
+    // report -> listed but does not fail the audit
+    let (result, output) = audit_to_buffer(
+        &Auditor::new(Some(CooldownAuditor::new(Some(now)))),
+        &get_repo_set(),
+        &policy_config_with_cooldown(list_policy_config::AUDIT_REPORT),
+        packages.clone(),
+        Auditor::FORMAT_PLAIN,
+    );
+    assert_eq!(Auditor::STATUS_OK, result);
+    assert!(
+        output.contains_str("still in the cooldown period"),
+        "{output:?}"
+    );
+
+    // ignore -> not evaluated at all
+    let (result, output) = audit_to_buffer(
+        &Auditor::new(Some(CooldownAuditor::new(Some(now)))),
+        &get_repo_set(),
+        &policy_config_with_cooldown(list_policy_config::AUDIT_IGNORE),
+        packages,
+        Auditor::FORMAT_PLAIN,
+    );
+    assert_eq!(Auditor::STATUS_OK, result);
+    assert!(
+        !output.contains_str("still in the cooldown period"),
+        "{output:?}"
+    );
+}
+
+fn php_date(date: impl AsRef<[u8]>) -> chrono::DateTime<chrono::FixedOffset> {
+    date_create(date).unwrap()
+}
+
+fn policy_config_with_cooldown(audit: &BStr) -> PolicyConfig {
+    PolicyConfig::new(
+        true,
+        AdvisoriesPolicyConfig::disabled(),
+        MalwarePolicyConfig::disabled(),
+        AbandonedPolicyConfig::disabled(),
+        CooldownPolicyConfig::new(true, audit.to_owned(), IndexMap::new(), Some(7 * 24 * 3600)),
+        IndexMap::new(),
+        IgnoreUnreachable::default(),
+    )
+}
+
+#[test]
+fn test_audit_skips_dev_branches_but_matches_their_branch_aliases() {
+    let advisory = |package_name: &serde_json::Value,
+                    id: &serde_json::Value,
+                    affected_versions: &serde_json::Value| {
+        serde_json::json!({
+            "advisoryId": id,
+            "packageName": package_name,
+            "remoteId": id,
+            "title": "advisory",
+            "link": null,
+            "cve": null,
+            "affectedVersions": affected_versions,
+            "source": "test",
+            "reportedAt": "2024-04-31 12:37:47",
+            "composerRepository": "Package Repository",
+            "severity": "high",
+            "sources": [{ "name": "test", "remoteId": id }],
+        })
+    };
+    let repo_set = repo_set_with_advisories(serde_json::json!({
+        "acme/dev-only": [advisory(&"acme/dev-only".into(), &"ID-DEV".into(), &"*".into())],
+        "acme/aliased": [advisory(&"acme/aliased".into(), &"ID-ALIAS".into(), &"<3.5".into())],
+    }));
+
+    let dev_only: PackageInterfaceHandle =
+        CompletePackageHandle::new("acme/dev-only".into(), "dev-main".into(), "dev-main".into())
+            .into();
+    let aliased =
+        CompletePackageHandle::new("acme/aliased".into(), "dev-main".into(), "dev-main".into());
+    aliased.set_abandoned(PhpMixed::Bool(true));
+    let branch_alias: PackageInterfaceHandle = CompleteAliasPackageHandle::new(
+        aliased.clone(),
+        "3.3.9999999.9999999-dev".into(),
+        "3.3.x-dev".into(),
+    )
+    .unwrap()
+    .into();
+    let packages = vec![dev_only, aliased.into(), branch_alias];
+    let policy_config = create_policy_config(
+        list_policy_config::AUDIT_FAIL,
+        false,
+        None,
+        BStr::new("test-list"),
+        IndexMap::new(),
+        vec![],
+        IndexMap::new(),
+    );
+
+    let auditor = Auditor::new(None);
+    let (result, output) = audit_to_buffer(
+        &auditor,
+        &repo_set,
+        &policy_config,
+        packages.clone(),
+        Auditor::FORMAT_JSON,
+    );
+
+    assert_eq!(Auditor::STATUS_FAILED, result);
+    let json: serde_json::Value = serde_json::from_slice(&output).unwrap();
+    assert_eq!(
+        vec!["acme/aliased"],
+        json["advisories"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        "ID-ALIAS",
+        json["advisories"]["acme/aliased"][0]["advisoryId"]
+    );
+    assert_eq!(
+        serde_json::json!({ "acme/aliased": null }),
+        json["abandoned"]
+    );
+
+    let (_, output) = audit_to_buffer(
+        &auditor,
+        &repo_set,
+        &policy_config,
+        packages,
+        Auditor::FORMAT_PLAIN,
+    );
+    assert!(
+        output.contains_str("Found 1 abandoned package:"),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn test_audit_outputs_partial_advisories() {
+    let repo_set = repo_set_with_advisories(serde_json::json!({
+        "acme/lib": [{ "advisoryId": "ACME-2026-001", "affectedVersions": "<1.0.1" }],
+    }));
+
+    let (result, output) = audit_to_buffer(
+        &Auditor::new(None),
+        &repo_set,
+        &create_policy_config(
+            list_policy_config::AUDIT_IGNORE,
+            false,
+            None,
+            BStr::new("test-list"),
+            IndexMap::new(),
+            vec![],
+            IndexMap::new(),
+        ),
+        vec![PackageHandle::new("acme/lib".into(), "1.0.0.0".into(), "1.0.0".into()).into()],
+        Auditor::FORMAT_PLAIN,
+    );
+
+    assert_eq!(Auditor::STATUS_FAILED, result);
+    assert_eq!(
+        "Found 1 security vulnerability advisory affecting 1 package:
+Package: acme/lib
+Advisory ID: ACME-2026-001
+Affected versions: <1.0.1",
+        trim(str_replace("\r", "", output))
+    );
 }
 
 /// `$ignoreAdvisories` is a mixed flat map of advisory IDs and package names => reason, and a
@@ -1168,6 +1420,7 @@ fn create_policy_config(
                 filtered_list_name.to_owned(),
                 false,
                 filtered_audit.to_owned(),
+                list_policy_config::BLOCK_SCOPE_UPDATE.to_owned(),
                 IndexMap::new(),
                 vec![],
             ),
@@ -1226,6 +1479,7 @@ fn create_policy_config(
         advisories,
         MalwarePolicyConfig::disabled(),
         AbandonedPolicyConfig::new(false, abandoned.to_owned(), abandoned_ignore),
+        CooldownPolicyConfig::disabled(),
         custom_lists,
         if ignore_unreachable_audit {
             IgnoreUnreachable::all()
@@ -1315,7 +1569,7 @@ fn test_needs_complete_advisory_load() {
         ),
     ];
 
-    let auditor = Auditor;
+    let auditor = Auditor::new(None);
     for (advisories, ignore_list, expected) in cases {
         assert_eq!(
             expected,

@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Config/JsonConfigSourceTest.php sha1:40e5b908f469b6a8759387a713eb8f7f69fbe4ae
+//! ref: composer/tests/Composer/Test/Config/JsonConfigSourceTest.php sha1:fc857027050e4c19da4c33d649773deeabff1cab
 
 use crate::test_case::get_unique_tmp_directory;
 use bstr::{BStr, BString};
@@ -263,6 +263,83 @@ fn test_remove_policy_list_field_preserves_formatting() {
         BStr::new(expected),
         BStr::new(&std::fs::read(&config).unwrap())
     );
+}
+
+#[test]
+fn test_add_property_to_array_valued_extra_does_not_double_nest() {
+    let tear_down = set_up();
+    let config = tear_down.working_dir().join("composer.json");
+    let original = r#"{
+    "name": "vendor/pkg",
+    "extra": [
+        "hello"
+    ]
+}
+"#;
+    std::fs::write(&config, original).unwrap();
+
+    let json_config_source = json_config_source(&config);
+    json_config_source
+        .add_property(
+            BStr::new("extra.1"),
+            PhpMixed::String(BString::from("world")),
+        )
+        .unwrap();
+
+    // The value must land at extra.1, not at a phantom extra.extra.1 (GH-13165).
+    let expected = r#"{
+    "name": "vendor/pkg",
+    "extra": [
+        "hello",
+        "world"
+    ]
+}
+"#;
+    assert_eq!(
+        BStr::new(expected),
+        BStr::new(&std::fs::read(&config).unwrap())
+    );
+}
+
+#[test]
+fn test_remove_property_from_array_valued_extra_does_not_double_nest() {
+    let tear_down = set_up();
+    let config = tear_down.working_dir().join("composer.json");
+    let original = r#"{
+    "name": "vendor/pkg",
+    "extra": [
+        "hello",
+        "world"
+    ]
+}
+"#;
+    std::fs::write(&config, original).unwrap();
+
+    let json_config_source = json_config_source(&config);
+    json_config_source
+        .remove_property(BStr::new("extra.0"))
+        .unwrap();
+
+    let expected = r#"{
+    "name": "vendor/pkg",
+    "extra": [
+        "world"
+    ]
+}
+"#;
+    assert_eq!(
+        BStr::new(expected),
+        BStr::new(&std::fs::read(&config).unwrap())
+    );
+}
+
+// TODO(mock): lowers pcre.backtrack_limit to make the JsonManipulator regexes fail, and mocks
+// JsonFile::validateSchema. The port of JsonManipulator does not use PCRE, so nothing can make it
+// fail on this input.
+#[test]
+#[ignore = "requires JsonManipulator to fail by lowering pcre.backtrack_limit, and a partial mock of JsonFile"]
+fn test_property_fallback_matches_manipulator() {
+    todo!()
 }
 
 #[test]

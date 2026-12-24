@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/ValidateCommandTest.php sha1:67b07e0265185cce539e784327141e2c9404ea7c
+//! ref: composer/tests/Composer/Test/Command/ValidateCommandTest.php sha1:b9dadbb685da16f5e297e7f070bc5e22abb28606
 
 use crate::test_case::{
     RunOptions, create_composer_lock, get_application_tester, init_temp_composer,
@@ -107,6 +107,8 @@ fn provide_validate_tests() -> Vec<ValidateCase> {
 fn test_validate() {
     for case in provide_validate_tests() {
         let _tear_down = init_temp_composer(Some(&case.composer_json), None, None, true);
+        // let version guessing run so the root version warning is covered
+        Platform::clear_env("COMPOSER_ROOT_VERSION").unwrap();
 
         let mut app_tester = get_application_tester();
         app_tester
@@ -142,6 +144,7 @@ fn test_validate_on_file_issues() {
 #[serial_test::serial]
 fn test_with_composer_lock() {
     let tear_down = init_temp_composer(Some(&minimal_valid_configuration()), None, None, true);
+    Platform::clear_env("COMPOSER_ROOT_VERSION").unwrap();
     create_composer_lock(&[], &[]);
 
     let mut app_tester = get_application_tester();
@@ -149,7 +152,7 @@ fn test_with_composer_lock() {
         .run(validate_input(vec![]), RunOptions::default())
         .unwrap();
 
-    let expected = "<warning>Shirabe could not detect the root package (test/suite) version, defaulting to '1.0.0'. See https://getcomposer.org/root-version</warning>\n<warning>Shirabe could not detect the root package (test/suite) version, defaulting to '1.0.0'. See https://getcomposer.org/root-version</warning>\n./composer.json is valid but your composer.lock has some errors\n# Lock file errors\n- Required package \"root/req\" is not present in the lock file.\nThis usually happens when composer files are incorrectly merged or the composer.json file is manually edited.\nRead more about correctly resolving merge conflicts https://getcomposer.org/doc/articles/resolving-merge-conflicts.md\nand prefer using the \"require\" command over editing the composer.json file directly https://getcomposer.org/doc/03-cli.md#require-r";
+    let expected = "<warning>Shirabe could not detect the root package (test/suite) version, defaulting to '1.0.0'. See https://getcomposer.org/root-version</warning>\n<warning>Shirabe could not detect the root package (test/suite) version, defaulting to '1.0.0'. See https://getcomposer.org/root-version</warning>\n./composer.json is valid but your composer.lock has some errors\n# Lock file errors\n- Required package \"root/req\" is not present in the lock file.\nThis usually happens when composer files are incorrectly merged or the composer.json file is manually edited.\nRead more about correctly resolving merge conflicts https://getcomposer.org/doc/articles/resolving-merge-conflicts.md\nand prefer using the \"require\" command over editing the composer.json file directly https://getcomposer.org/doc/03-cli.md#require--r";
 
     assert_eq!(trim(expected), trim(app_tester.get_display()));
 

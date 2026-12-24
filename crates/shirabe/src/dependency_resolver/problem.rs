@@ -1,20 +1,20 @@
-//! ref: composer/src/Composer/DependencyResolver/Problem.php sha1:f4be62f7c4ae0d5bf094bf05537c38e0e36be486
+//! ref: composer/src/Composer/DependencyResolver/Problem.php sha1:a2d0592ce1369291965a7381b9eb1c49056758e7
 
-use crate::dependency_resolver::{Pool, Request, Rule, rule};
+use crate::advisory::AnySecurityAdvisory;
+use crate::dependency_resolver::{PolicyRemovalReason, Pool, Request, Rule, rule};
 use crate::package::version::VersionParser;
 use crate::package::{BasePackageHandle, Link};
 use crate::repository::{
     LockArrayRepository, PlatformRepository, ProviderInfo, RepositoryInterfaceHandle, RepositorySet,
 };
 use bstr::{B, BStr, BString, ByteSlice as _};
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use shirabe_php_shim::{
     CmpOp, PhpMixed, ToPhpString, bformat, bwrite, extension_loaded, implode, loosely_compare,
     php_regex, preg_is_match, preg_match, preg_replace, spl_object_id, sprintf, str_replace,
     stripos, strpos, strtolower, substr, substr_count, version_compare,
 };
 use shirabe_semver::constraint::{AnyConstraint, MultiConstraint, SimpleConstraint};
-use shirabe_symfony_console::formatter::OutputFormatter;
 
 /// Represents a problem detected while solving dependencies
 #[derive(Debug)]
@@ -128,16 +128,120 @@ impl Problem {
             )
         });
 
-        Self::format_deduplicated_rules(
-            &reasons,
-            BStr::new("    "),
-            repository_set,
-            request,
-            pool,
-            is_verbose,
-            installed_map,
-            learned_pool,
-        )
+        Ok(bformat!(
+            "{}{}",
+            Self::format_deduplicated_rules(
+                &reasons,
+                BStr::new("    "),
+                repository_set,
+                request,
+                pool,
+                is_verbose,
+                installed_map,
+                learned_pool,
+            )?,
+            Self::format_policy_excluded_conflict_alternatives(
+                &reasons,
+                repository_set,
+                pool,
+                is_verbose
+            )?
+        ))
+    }
+
+    /// Explain when a policy removed versions that the reported conflicts do not exclude
+    fn format_policy_excluded_conflict_alternatives(
+        reasons: &[std::rc::Rc<std::cell::RefCell<Rule>>],
+        repository_set: &RepositorySet,
+        pool: &Pool,
+        is_verbose: bool,
+    ) -> anyhow::Result<BString> {
+        let mut root_constraints: IndexMap<BString, AnyConstraint> = IndexMap::new();
+        let mut require_constraints: IndexMap<BString, Vec<AnyConstraint>> = IndexMap::new();
+        let mut conflict_constraints: IndexMap<BString, Vec<AnyConstraint>> = IndexMap::new();
+        for rule in reasons {
+            let rule = rule.borrow();
+            match (rule.get_reason(), rule.get_reason_data()) {
+                (
+                    rule::RULE_ROOT_REQUIRE,
+                    rule::ReasonData::RootRequire {
+                        package_name,
+                        constraint,
+                    },
+                ) => {
+                    root_constraints.insert(package_name.clone(), constraint.clone());
+                }
+                (rule::RULE_PACKAGE_REQUIRES, rule::ReasonData::Link(link)) => {
+                    require_constraints
+                        .entry(link.get_target().to_owned())
+                        .or_default()
+                        .push(link.get_constraint().clone());
+                }
+                (rule::RULE_PACKAGE_CONFLICT, rule::ReasonData::Link(link)) => {
+                    conflict_constraints
+                        .entry(link.get_target().to_owned())
+                        .or_default()
+                        .push(link.get_constraint().clone());
+                }
+                _ => {}
+            }
+        }
+
+        let mut messages = BString::default();
+        for (name, constraints) in &conflict_constraints {
+            if !root_constraints.contains_key(name) && !require_constraints.contains_key(name) {
+                continue;
+            }
+
+            let mut removals: IndexMap<BString, std::rc::Rc<PolicyRemovalReason>> = IndexMap::new();
+            for (version, reason) in
+                pool.get_policy_removed_versions(name.as_bstr(), root_constraints.get(name))
+            {
+                // removals recorded under a replaced name carry the replacer's version
+                if reason.get_package_name() != name {
+                    continue;
+                }
+
+                let package_version = SimpleConstraint::new("==", version.clone(), None).into();
+                let matches = |constraint: &AnyConstraint| constraint.matches(&package_version);
+                if constraints.iter().any(matches)
+                    || require_constraints
+                        .get(name)
+                        .is_some_and(|constraints| !constraints.iter().any(matches))
+                {
+                    continue;
+                }
+
+                removals.insert(version, reason);
+            }
+
+            if removals.is_empty() {
+                continue;
+            }
+
+            let plural = removals.len() > 1;
+            let versions: IndexMap<BString, BString> = removals
+                .iter()
+                .map(|(version, reason)| (version.clone(), reason.get_pretty_version().to_owned()))
+                .collect();
+            let pretty_versions = if is_verbose {
+                versions.into_values().collect()
+            } else {
+                Self::condense_version_list(&versions, 1, 16)
+            };
+            // only the conflicts in the problem are checked, those of the removed versions themselves are unknown
+            bwrite!(
+                messages,
+                "\n    - {name}[{}] {} the requirements and {} not excluded by the conflicts above, but {} not loaded, {}",
+                implode(", ", &pretty_versions),
+                if plural { "match" } else { "matches" },
+                if plural { "are" } else { "is" },
+                if plural { "were" } else { "was" },
+                Self::format_policy_removal_reasons(removals, plural, repository_set)?
+            );
+        }
+
+        Ok(messages)
     }
 
     fn get_sortable_string(&self, pool: &Pool, rule: &Rule) -> BString {
@@ -695,113 +799,15 @@ impl Problem {
                 }
             }
 
-            if pool.is_abandoned_removed_package_version(package_name, constraint) {
+            let policy_removals = pool.get_policy_removed_versions(package_name, constraint);
+            if !policy_removals.is_empty() {
                 return Ok((
                     bformat!(
                         "- Root composer.json requires {package_name}{}, ",
                         Self::constraint_to_text(constraint)
                     ),
                     bformat!(
-                        "found {} but these were not loaded, because they are abandoned and you configured \"policy.abandoned.block\" to true.",
-                        Self::get_package_list(
-                            &packages,
-                            is_verbose,
-                            Some(pool),
-                            constraint,
-                            false
-                        )
-                    ),
-                ));
-            }
-
-            if pool.is_security_removed_package_version(package_name, constraint) {
-                let advisories = repository_set.get_matching_security_advisories(
-                    packages.clone(),
-                    false,
-                    true,
-                )?;
-                let advisory_ids: Vec<BString>;
-                let advisories_list: Vec<BString> = match advisories.advisories.get(package_name) {
-                    Some(list) if !list.is_empty() => {
-                        advisory_ids = list
-                            .iter()
-                            .map(|advisory| BString::from(advisory.advisory_id()))
-                            .collect();
-                        list.iter()
-                            .map(|advisory| {
-                                let advisory_id = advisory.advisory_id();
-                                let link = advisory
-                                    .as_security_advisory()
-                                    .and_then(|a| a.link.as_deref());
-                                if let Some(link) = link
-                                    && !link.is_empty()
-                                {
-                                    return bformat!(
-                                        "<href={}>{advisory_id}</>",
-                                        OutputFormatter::escape(link)
-                                            .expect("OutputFormatter::escape does not fail")
-                                    );
-                                }
-
-                                if advisory_id.starts_with(b"PKSA-") {
-                                    return bformat!(
-                                    "<href={}>{advisory_id}</>",
-                                    OutputFormatter::escape(bformat!(
-                                        "https://packagist.org/security-advisories/{advisory_id}"
-                                    ))
-                                    .expect("OutputFormatter::escape does not fail")
-                                );
-                                }
-
-                                BString::from(advisory_id)
-                            })
-                            .collect()
-                    }
-                    _ => {
-                        advisory_ids = pool.get_security_advisory_identifiers_for_package_version(
-                            package_name,
-                            constraint,
-                        );
-                        advisory_ids
-                            .iter()
-                            .map(|advisory_id| {
-                                if advisory_id.starts_with(b"PKSA-") {
-                                    return bformat!(
-                                    "<href={}>{advisory_id}</>",
-                                    OutputFormatter::escape(bformat!(
-                                        "https://packagist.org/security-advisories/{advisory_id}"
-                                    ))
-                                    .expect("OutputFormatter::escape does not fail")
-                                );
-                                }
-
-                                advisory_id.clone()
-                            })
-                            .collect()
-                    }
-                };
-
-                let mut has_packagist_advisories = true;
-                for advisory_id in &advisory_ids {
-                    if !advisory_id.starts_with(b"PKSA-") {
-                        has_packagist_advisories = false;
-                        break;
-                    }
-                }
-
-                let advisory_details_hint = if has_packagist_advisories {
-                    " Go to https://packagist.org/security-advisories/ to find advisory details."
-                } else {
-                    " Review the advisory details above for more information."
-                };
-
-                return Ok((
-                    bformat!(
-                        "- Root composer.json requires {package_name}{}, ",
-                        Self::constraint_to_text(constraint)
-                    ),
-                    bformat!(
-                        "found {} but these were not loaded, because they are affected by security advisories (\"{}\").{advisory_details_hint} To ignore the advisories, add their IDs to the \"policy.advisories.ignore-id\" config or add the package to \"policy.advisories.ignore\". To turn the feature off entirely, you can set \"policy.advisories.block\" to false.",
+                        "found {} but these were not loaded, {}",
                         Self::get_package_list(
                             &packages,
                             is_verbose,
@@ -809,45 +815,7 @@ impl Problem {
                             constraint,
                             false
                         ),
-                        implode("\", \"", &advisories_list)
-                    ),
-                ));
-            }
-
-            if pool.is_filter_list_removed_package_version(package_name, constraint) {
-                let filters =
-                    pool.get_filter_list_entry_for_package_version(package_name, constraint);
-                let ignore_paths = implode(
-                    " and ",
-                    &filters
-                        .keys()
-                        .map(|list_name| bformat!("\"policy.{list_name}.ignore\""))
-                        .collect::<Vec<_>>(),
-                );
-
-                let off_paths = implode(
-                    " and ",
-                    &filters
-                        .keys()
-                        .map(|list_name| bformat!("\"policy.{list_name}.block\""))
-                        .collect::<Vec<_>>(),
-                );
-
-                return Ok((
-                    bformat!(
-                        "- Root composer.json requires {package_name}{}, ",
-                        Self::constraint_to_text(constraint)
-                    ),
-                    bformat!(
-                        "found {} but these were not loaded, because they were {}. To ignore filters for this package, add the package to the {ignore_paths} config. To turn the feature off entirely, you can set {off_paths} to false.",
-                        Self::get_package_list(
-                            &packages,
-                            is_verbose,
-                            Some(pool),
-                            constraint,
-                            false
-                        ),
-                        implode(", ", &filters.values().cloned().collect::<Vec<_>>())
+                        Self::format_policy_removal_reasons(policy_removals, true, repository_set)?
                     ),
                 ));
             }
@@ -1048,39 +1016,21 @@ impl Problem {
         pool: &Pool,
         package: BasePackageHandle,
     ) -> (BString, BString) {
-        let package_name = package.get_name();
-        let constraint: AnyConstraint =
-            SimpleConstraint::new("==", package.get_version(), None).into();
         let prefix = bformat!(
-            "- Package {package_name} {} (in the lock file) ",
+            "- Package {} {} (in the lock file) ",
+            package.get_name(),
             package.get_pretty_version()
         );
 
-        if pool.is_filter_list_removed_package_version(package_name.as_bstr(), Some(&constraint)) {
-            let filters = pool.get_filter_list_entry_for_package_version(
-                package_name.as_bstr(),
-                Some(&constraint),
-            );
-            let ignore_paths = implode(
-                " and ",
-                &filters
-                    .keys()
-                    .map(|list_name| bformat!("\"policy.{list_name}.ignore\""))
-                    .collect::<Vec<_>>(),
-            );
-            let off_paths = implode(
-                " and ",
-                &filters
-                    .keys()
-                    .map(|list_name| bformat!("\"policy.{list_name}.block\""))
-                    .collect::<Vec<_>>(),
-            );
-
+        if let Some(reason) = pool.get_policy_removal_reason(
+            package.get_name().as_bstr(),
+            package.get_version().as_bstr(),
+        ) {
             return (
                 prefix,
                 bformat!(
-                    "was not loaded, because it was {}. To ignore filters for this package, add the package to the {ignore_paths} config. To turn the feature off entirely, you can set {off_paths} to false.",
-                    implode(", ", &filters.values().cloned().collect::<Vec<_>>())
+                    "was not loaded, because it {}",
+                    Self::format_policy_removal_sentence(reason, false)
                 ),
             );
         }
@@ -1508,5 +1458,140 @@ impl Problem {
         }
 
         Ok(None)
+    }
+
+    /// Returns the reason as the end of a sentence starting with "because they"/"because it", followed by the remedies
+    fn format_policy_removal_sentence(reason: &PolicyRemovalReason, plural: bool) -> BString {
+        let remedy = reason.get_remedy();
+
+        bformat!(
+            "{} {}.{}{remedy} To turn the feature off entirely, you can set {} to false.",
+            reason.get_verb(plural),
+            reason.get_description(),
+            if remedy.is_empty() { "" } else { " " },
+            reason.get_off_switch()
+        )
+    }
+
+    /// Explains why policies removed the versions, as "because ..." followed by the remedies
+    ///
+    /// When several policies removed different versions, one sentence would attribute every reason to
+    /// every version, so the versions are then listed grouped by their own reason
+    ///
+    /// `removals`: normalized version => reason, in version order
+    fn format_policy_removal_reasons(
+        removals: IndexMap<BString, std::rc::Rc<PolicyRemovalReason>>,
+        plural: bool,
+        repository_set: &RepositorySet,
+    ) -> anyhow::Result<BString> {
+        let removals = Self::load_complete_advisories(removals, repository_set)?;
+
+        let policies: IndexSet<&BStr> = removals.values().map(|reason| reason.get_type()).collect();
+        if policies.len() == 1 {
+            return Ok(bformat!(
+                "because {}{}",
+                if plural { "they " } else { "it " },
+                Self::format_policy_removal_sentence(
+                    &PolicyRemovalReason::combine(removals.values().map(std::rc::Rc::as_ref)),
+                    plural
+                )
+            ));
+        }
+
+        let mut versions_by_reason: IndexMap<BString, IndexSet<BString>> = IndexMap::new();
+        let mut remedies: IndexSet<BString> = IndexSet::new();
+        let mut off_switches: IndexSet<BString> = IndexSet::new();
+        for reason in removals.values() {
+            versions_by_reason
+                .entry(reason.get_description())
+                .or_default()
+                .insert(reason.get_pretty_version().to_owned());
+            let remedy = reason.get_remedy();
+            if !remedy.is_empty() {
+                remedies.insert(remedy);
+            }
+            off_switches.insert(reason.get_off_switch());
+        }
+
+        let mut lines: Vec<BString> = vec![];
+        for (description, versions) in versions_by_reason {
+            lines.push(bformat!(
+                "{}: {description}",
+                implode(", ", &versions.into_iter().collect::<Vec<_>>())
+            ));
+        }
+
+        remedies.insert(bformat!(
+            "To turn a policy off entirely, you can set {} to false.",
+            implode(" or ", &off_switches.into_iter().collect::<Vec<_>>())
+        ));
+
+        Ok(bformat!(
+            "because:\n      - {}\n      {}",
+            implode("\n      - ", &lines),
+            implode(" ", &remedies.into_iter().collect::<Vec<_>>())
+        ))
+    }
+
+    /// The pool may only hold partial advisories, load the complete ones to link to their details
+    ///
+    /// `removals`: normalized version => reason
+    fn load_complete_advisories(
+        mut removals: IndexMap<BString, std::rc::Rc<PolicyRemovalReason>>,
+        repository_set: &RepositorySet,
+    ) -> anyhow::Result<IndexMap<BString, std::rc::Rc<PolicyRemovalReason>>> {
+        let mut versions_by_name: IndexMap<BString, Vec<AnyConstraint>> = IndexMap::new();
+        for (version, reason) in &removals {
+            if reason.get_type() == PolicyRemovalReason::ADVISORIES {
+                versions_by_name
+                    .entry(reason.get_package_name().to_owned())
+                    .or_default()
+                    .push(SimpleConstraint::new("==", version.clone(), None).into());
+            }
+        }
+
+        let mut complete_advisories: IndexMap<BString, std::rc::Rc<AnySecurityAdvisory>> =
+            IndexMap::new();
+        for (name, constraints) in versions_by_name {
+            let packages = repository_set.find_packages(
+                name.as_bstr(),
+                Some(MultiConstraint::create(constraints, false, None)?),
+                0,
+            )?;
+            for advisories in repository_set
+                .get_matching_security_advisories(packages, false, true)?
+                .advisories
+                .into_values()
+            {
+                for advisory in advisories {
+                    complete_advisories.insert(advisory.advisory_id().to_owned(), advisory);
+                }
+            }
+        }
+
+        if complete_advisories.is_empty() {
+            return Ok(removals);
+        }
+
+        for reason in removals.values_mut() {
+            if reason.get_type() == PolicyRemovalReason::ADVISORIES {
+                *reason = std::rc::Rc::new(PolicyRemovalReason::advisories(
+                    reason.get_package_name().to_owned(),
+                    reason.get_pretty_version().to_owned(),
+                    reason
+                        .get_advisories()
+                        .iter()
+                        .map(|advisory| {
+                            complete_advisories
+                                .get(advisory.advisory_id())
+                                .unwrap_or(advisory)
+                                .clone()
+                        })
+                        .collect(),
+                ));
+            }
+        }
+
+        Ok(removals)
     }
 }

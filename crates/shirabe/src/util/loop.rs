@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Loop.php sha1:54f0907047c3f5d67ef41b69d9696ed6a88804e2
+//! ref: composer/src/Composer/Util/Loop.php sha1:2b94cf47b787ec4fe488ef819f3542bb94648184
 
 use crate::util::jobs::{self, JobOwner};
 use crate::util::{HttpDownloader, ProcessExecutor};
@@ -12,6 +12,8 @@ pub struct Loop {
     process_executor: Option<std::rc::Rc<ProcessExecutor>>,
     /// The services whose jobs a wait waits for.
     job_owners: Vec<JobOwner>,
+    /// Test-only seam. Always `None` in production; see [`Loop::__mock_active_jobs`].
+    active_jobs_mock: Option<std::cell::RefCell<std::collections::VecDeque<i64>>>,
 }
 
 impl Loop {
@@ -33,6 +35,7 @@ impl Loop {
             http_downloader,
             process_executor,
             job_owners,
+            active_jobs_mock: None,
         }
     }
 
@@ -49,7 +52,18 @@ impl Loop {
         promises: Vec<
             std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + 'p>>,
         >,
+        progress: Option<&mut ProgressBar>,
+    ) -> anyhow::Result<()> {
+        self.wait_with_on_progress(promises, progress, None).await
+    }
+
+    pub async fn wait_with_on_progress<'p>(
+        &self,
+        promises: Vec<
+            std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + 'p>>,
+        >,
         mut progress: Option<&mut ProgressBar>,
+        on_progress: Option<&dyn Fn(i64)>,
     ) -> anyhow::Result<()> {
         let mut pending: futures::stream::FuturesUnordered<_> = promises.into_iter().collect();
         let mut uncaught: Option<anyhow::Error> = None;
@@ -86,16 +100,22 @@ impl Loop {
                     }
                 };
 
-            let active_jobs = self.count_active_jobs();
+            let mut active_jobs = 0;
             if let Some(progress) = progress.as_deref_mut() {
                 let mut update = || -> anyhow::Result<()> {
                     if !progress_started {
                         progress_started = true;
-                        progress.start(Some(active_jobs))?;
+                        progress.start(Some(self.count_active_jobs()))?;
                     }
+                    active_jobs = self.count_active_jobs();
                     if microtime() - last_update > 0.1 {
                         last_update = microtime();
                         progress.set_progress(progress.get_max_steps() - active_jobs)?;
+                        if let Some(on_progress) = on_progress
+                            && progress.get_max_steps() > 0
+                        {
+                            on_progress(100 * progress.get_progress() / progress.get_max_steps());
+                        }
                     }
                     Ok(())
                 };
@@ -103,6 +123,11 @@ impl Loop {
                     progress_error = Some(e);
                     return std::task::Poll::Ready(());
                 }
+            }
+
+            if self.active_jobs_mock.is_some() && active_jobs > 0 {
+                cx.waker().wake_by_ref();
+                return std::task::Poll::Pending;
             }
 
             if pending.is_empty() && !jobs_left {
@@ -137,12 +162,27 @@ impl Loop {
         // as we skip progress updates if they are too quick, make sure we do one last one here at 100%
         if let Some(progress) = progress {
             progress.finish()?;
+            if let Some(on_progress) = on_progress {
+                on_progress(100);
+            }
         }
 
         uncaught.map_or(Ok(()), Err)
     }
 
+    /// For testing only. Answers `HttpDownloader::countActiveJobs()` with each of `counts` in turn,
+    /// like a PHPUnit mock of the downloader.
+    pub fn __mock_active_jobs(&mut self, counts: impl IntoIterator<Item = i64>) {
+        self.active_jobs_mock = Some(std::cell::RefCell::new(counts.into_iter().collect()));
+    }
+
     fn count_active_jobs(&self) -> i64 {
+        if let Some(counts) = &self.active_jobs_mock {
+            return counts
+                .borrow_mut()
+                .pop_front()
+                .expect("no more calls were expected");
+        }
         self.job_owners
             .iter()
             .copied()

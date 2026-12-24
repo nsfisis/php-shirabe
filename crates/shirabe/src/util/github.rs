@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/GitHub.php sha1:2f5c4e6d4c926b56174e154a4b988afdc57315bb
+//! ref: composer/src/Composer/Util/GitHub.php sha1:fd2ae920c4689626002fe0b5e2752315de485ee1
 
 use crate::config::Config;
 use crate::downloader::TransportException;
@@ -129,7 +129,7 @@ impl GitHub {
         let encoded_note = str_replace("%20", "+", rawurlencode(&note));
         let lines = [
             BString::from(
-                "1. When you don't use 'vcs'  type 'repositories'  in composer.json and do not need to clone source or download dist files",
+                "1. When you don't use 'vcs' type 'repositories' in composer.json and do not need to clone source or download dist files",
             ),
             BString::from(
                 "from private GitHub repositories over HTTPS, use a fine-grained token with read-only access to public information.",

@@ -254,11 +254,11 @@
                     "variadic": false,
                     "nullable": true,
                     "type": null,
-                    "docType": "array{warning?: string, info?: string, warning-versions?: string, info-versions?: string, warnings?: array<array{versions: string, message: string}>, infos?: array<array{versions: string, message: string}>}"
+                    "docType": "mixed"
                 }
             ],
             "returnType": "bool",
-            "docReturnType": "bool",
+            "docReturnType": null,
             "funcNumArgs": false,
             "forwarded": false
         },

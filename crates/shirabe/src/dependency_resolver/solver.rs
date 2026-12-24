@@ -1,8 +1,8 @@
-//! ref: composer/src/Composer/DependencyResolver/Solver.php sha1:c041edb401311dc352cd0e4545cdbbb4fc4f3c31
+//! ref: composer/src/Composer/DependencyResolver/Solver.php sha1:26ab23df3d39edb371b1a51859d35e2abce545bc
 
 use crate::dependency_resolver::{
-    Decisions, GenericRule, LockTransaction, PolicyInterface, Pool, Problem, Request, Rule,
-    RuleSet, RuleSetGenerator, RuleWatchGraph, RuleWatchNode, SolverBugException,
+    Decisions, GenericRule, LockTransaction, PolicyInterface, PolicyRemovalReason, Pool, Problem,
+    Request, Rule, RuleSet, RuleSetGenerator, RuleWatchGraph, RuleWatchNode, SolverBugException,
     SolverProblemsException, rule,
 };
 use crate::filter::platform_requirement_filter::{
@@ -16,7 +16,7 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     PhpMixed, ToPhpString, array_shift, array_unshift, bformat, microtime, spl_object_id, sprintf,
 };
-use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
+use shirabe_semver::constraint::AnyConstraint;
 
 #[derive(Debug)]
 pub struct Solver {
@@ -224,12 +224,15 @@ impl Solver {
     /// and ProblemTest lock the wiring in.
     pub(crate) fn check_for_filter_list_removed_locked_packages(&mut self, request: &Request) {
         for package in request.get_locked_packages() {
-            let constraint: AnyConstraint =
-                SimpleConstraint::new("==", package.get_version(), None).into();
-            if !self.pool.borrow().is_filter_list_removed_package_version(
-                package.get_name().as_bstr(),
-                Some(&constraint),
-            ) {
+            if self
+                .pool
+                .borrow()
+                .get_policy_removal_reason(
+                    package.get_name().as_bstr(),
+                    package.get_version().as_bstr(),
+                )
+                .is_none_or(|reason| reason.get_type() != PolicyRemovalReason::FILTER_LIST)
+            {
                 continue;
             }
 
@@ -815,14 +818,13 @@ impl Solver {
                 }
 
                 let rule = self.rules.rule_by_id(i);
-                let literals = rule.borrow().get_literals();
-
                 if rule.borrow().is_disabled() {
                     i += 1;
                     n += 1;
                     continue;
                 }
 
+                let literals = rule.borrow().get_literals();
                 let mut decision_queue: Vec<i64> = Vec::new();
                 let mut continue_next_rule = false;
 

@@ -185,6 +185,57 @@
             "forwarded": true
         },
         {
+            "name": "removeRestorableHttpHeaders",
+            "rust": "remove_restorable_http_headers",
+            "declaredIn": "Composer\\Repository\\RepositoryManager",
+            "static": false,
+            "params": [
+                {
+                    "name": "package",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "\\Composer\\Package\\PackageInterface",
+                    "docType": null
+                },
+                {
+                    "name": "data",
+                    "position": 1,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "array",
+                    "docType": "array<string, mixed>"
+                }
+            ],
+            "returnType": "array",
+            "docReturnType": "array<string, mixed>",
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
+            "name": "restoreHttpHeaders",
+            "rust": "restore_http_headers",
+            "declaredIn": "Composer\\Repository\\RepositoryManager",
+            "static": false,
+            "params": [
+                {
+                    "name": "package",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "\\Composer\\Package\\PackageInterface",
+                    "docType": null
+                }
+            ],
+            "returnType": "void",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
             "name": "setLocalRepository",
             "rust": "set_local_repository",
             "declaredIn": "Composer\\Repository\\RepositoryManager",
@@ -307,6 +358,15 @@
             "readonly": false,
             "type": null,
             "docType": "?EventDispatcher"
+        },
+        {
+            "name": "headerRepositories",
+            "declaredIn": "Composer\\Repository\\RepositoryManager",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "list<ComposerRepository>|null"
         },
         {
             "name": "httpDownloader",

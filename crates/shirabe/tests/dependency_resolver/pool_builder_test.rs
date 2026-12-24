@@ -582,6 +582,7 @@ fn run_test_pool_builder(
             None,
             None,
             None,
+            None,
         )
         .unwrap();
 

@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/InstallerTest.php sha1:d1bd91da3ad881932e36f5e742384f2e091485c3
+//! ref: composer/tests/Composer/Test/InstallerTest.php sha1:90114d773b471bb0c9e074ab53f73fceecf2ae7a
 
 #[path = "common/bootstrap.rs"]
 mod bootstrap;
@@ -98,7 +98,6 @@ struct StubDownloadManager;
 impl DownloadManagerInterface for StubDownloadManager {
     fn set_prefer_source(&self, _prefer_source: bool) {}
     fn set_prefer_dist(&self, _prefer_dist: bool) {}
-    fn set_source_fallback(&self, _source_fallback: bool) {}
     fn get_downloader_for_package(
         &self,
         _package: PackageInterfaceHandle,
@@ -1175,11 +1174,14 @@ fn do_test_integration(case: &IntegrationCase, expect_output: Option<&BString>) 
 
     let result = match run_result.borrow().as_ref() {
         Some(Ok(c)) => *c,
-        Some(Err(e)) => panic!(
-            "installer run failed: {}\n{}",
-            e,
-            output_string.display_lossy()
-        ),
+        // The application renders the exception and turns it into an exit code.
+        Some(Err(e)) => {
+            eprintln!(
+                "installer run failed: {e}\n{}",
+                output_string.display_lossy()
+            );
+            app_run.unwrap_or(-1) as i64
+        }
         None => app_run.unwrap_or(-1) as i64,
     };
 

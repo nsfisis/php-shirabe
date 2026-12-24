@@ -1,16 +1,19 @@
-//! ref: composer/tests/Composer/Test/Repository/Vcs/HgDriverTest.php sha1:511bb9ce87570bab4384147ae32e05eb25eb3c0a
+//! ref: composer/tests/Composer/Test/Repository/Vcs/HgDriverTest.php sha1:a558ea8338c54f8e607b3e808bcc9900fccec5f6
 
 use crate::http_downloader_mock::{HttpDownloaderMockGuard, get_http_downloader_mock};
 use crate::io_stub::IOStub;
-use crate::process_executor_mock::{ProcessExecutorMockGuard, cmd_full, get_process_executor_mock};
+use crate::process_executor_mock::{
+    ProcessExecutorMockGuard, cmd, cmd_full, get_process_executor_mock,
+};
 use crate::test_case::get_unique_tmp_directory;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::Config;
-use shirabe::io::{IOInterface, NullIO};
+use shirabe::io::{BufferIO, IOInterface, NullIO};
 use shirabe::repository::vcs::HgDriver;
 use shirabe::util::{Filesystem, HttpDownloaderMockHandler, MockHandler};
-use shirabe_php_shim::{Catch as _, PhpMixed, RuntimeException, path_to_bytes};
+use shirabe_php_shim::{Catch as _, PhpMixed, RuntimeException, path_from_bytes, path_to_bytes};
+use shirabe_symfony_console::output::output_interface;
 
 struct SetUp {
     home: tempfile::TempDir,
@@ -115,6 +118,55 @@ fn test_get_branches_filter_invalid_branch_names() {
             .collect::<indexmap::IndexMap<_, _>>(),
         branches
     );
+}
+
+#[test]
+fn test_update_failure_output_is_sanitized() {
+    let SetUp { home, config } = set_up();
+    let _tear_down = TearDown::new(home.path().to_path_buf());
+
+    let url = "https://example.org/acme";
+    let repo_dir = config
+        .get_path("cache-vcs-dir")
+        .map(|dir| path_from_bytes(&dir).join("https---example-org-acme"))
+        .unwrap();
+    std::fs::create_dir_all(&repo_dir).unwrap();
+
+    let (http_downloader, _http_guard): (_, HttpDownloaderMockGuard) =
+        get_http_downloader_mock(vec![], false, HttpDownloaderMockHandler::default());
+
+    let (process, _process_guard): (_, ProcessExecutorMockGuard) = get_process_executor_mock(
+        vec![
+            cmd(["hg", "summary"]),
+            cmd_full(
+                ["hg", "pull"],
+                255,
+                "",
+                "pulling from https://user:secret@example.org/acme\nabort: HTTP Error 500\n",
+            ),
+        ],
+        false,
+        MockHandler::default(),
+    );
+
+    let io = std::rc::Rc::new(BufferIO::new("", output_interface::VERBOSITY_NORMAL, None).unwrap());
+    let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
+    repo_config.insert("url".into(), PhpMixed::string(BString::from(url)));
+    let mut driver = HgDriver::new(
+        repo_config,
+        io.clone() as std::rc::Rc<dyn IOInterface>,
+        std::rc::Rc::new(config),
+        http_downloader,
+        process,
+    );
+    driver.initialize().unwrap();
+
+    let output = io.get_output();
+    assert!(
+        output.contains_str("pulling from https://user:***@example.org/acme"),
+        "got: {output:?}"
+    );
+    assert!(!output.contains_str("secret"));
 }
 
 #[test]

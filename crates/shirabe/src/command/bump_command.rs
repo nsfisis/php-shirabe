@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/BumpCommand.php sha1:9779ca6e6334d1c464f8bec6258eb38439cd65ac
+//! ref: composer/src/Composer/Command/BumpCommand.php sha1:33027192b7980d8495f25a232a10111fc6ac039c
 
 use crate::command::{
     BaseCommand, BaseCommandData, CompletionTrait, base_command_complete, base_command_initialize,
@@ -267,7 +267,7 @@ impl BumpCommand {
             }
         }
 
-        match file_put_contents(json.get_path(), manipulator.get_contents()) {
+        match Filesystem::safe_file_put_contents(json.get_path(), manipulator.get_contents()) {
             Some(_) => Ok(true),
             None => Err(RuntimeException::new(bformat!(
                 "Unable to write new {} contents.",

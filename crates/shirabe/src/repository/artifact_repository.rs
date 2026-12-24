@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/ArtifactRepository.php sha1:d62680f1fd480d3b47a30a5b68e0df7b27e2a572
+//! ref: composer/src/Composer/Repository/ArtifactRepository.php sha1:92f008d6605b7bd6892a4091911f9cbda0ee2945
 
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
 use crate::json::JsonFile;
@@ -190,6 +190,8 @@ impl ArtifactRepository {
         dist.insert("url".into(), PhpMixed::string(url_normalized));
         dist.insert("shasum".into(), PhpMixed::string(shasum));
         if let Some(arr) = package.as_array_mut() {
+            // only a Composer repository can vouch for a publication date, the package's own composer.json cannot
+            arr.shift_remove(B("published-time"));
             arr.insert("dist".into(), PhpMixed::Array(dist));
         }
 

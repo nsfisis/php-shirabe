@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/AuditCommand.php sha1:fe01a587bdb611ad5bfffec5b7683132ad3b75fd
+//! ref: composer/src/Composer/Command/AuditCommand.php sha1:29a4bfb71b2de6a23b659e315dd75291251201a3
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -91,6 +91,35 @@ impl AuditCommand {
 
         installed_repo.get_packages()
     }
+
+    fn filter_direct_packages(
+        &self,
+        composer: &PartialComposerHandle,
+        input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>>,
+        packages: Vec<PackageInterfaceHandle>,
+    ) -> anyhow::Result<Vec<PackageInterfaceHandle>> {
+        let root_pkg = composer.get_package();
+        let mut requires = (*root_pkg.get_requires()).clone();
+        if !input
+            .borrow()
+            .get_option("no-dev")?
+            .as_bool()
+            .unwrap_or(false)
+        {
+            requires.extend((*root_pkg.get_dev_requires()).clone());
+        }
+
+        // getNames() includes replaced/provided names so e.g. symfony/symfony counts when symfony/console is required
+        Ok(packages
+            .into_iter()
+            .filter(|package| {
+                package
+                    .get_names(true)
+                    .iter()
+                    .any(|name| requires.contains_key(name))
+            })
+            .collect())
+    }
 }
 
 #[async_trait::async_trait(?Send)]
@@ -163,7 +192,16 @@ impl Command for AuditCommand {
                 "ignore-unreachable",
                 None,
                 Some(InputOption::VALUE_NONE),
-                "Ignore repositories that are unreachable or return a non-200 status code.",
+                "Ignore repositories and dependency policy sources that are unreachable or return a non-200 status code.",
+                None,
+            )
+            .unwrap()
+            .into(),
+            InputOption::new(
+                "direct",
+                Some("D".into()),
+                Some(InputOption::VALUE_NONE),
+                "Only audit packages directly required by the root package, skipping transitive dependencies.",
                 None,
             )
             .unwrap()
@@ -172,7 +210,8 @@ impl Command for AuditCommand {
         self.set_help(
             "The <info>audit</info> command checks for security vulnerability advisories for installed packages.\n\n\
             If you do not want to include dev dependencies in the audit you can omit them with --no-dev\n\n\
-            If you want to ignore repositories that are unreachable or return a non-200 status code, use --ignore-unreachable\n\n\
+            If you only want to audit packages your root package requires directly, use --direct (-D)\n\n\
+            If you want to ignore repositories and dependency policy sources that are unreachable or return a non-200 status code, use --ignore-unreachable\n\n\
             Read more at https://getcomposer.org/doc/03-cli.md#audit".into()
         );
         Ok(())
@@ -184,7 +223,7 @@ impl Command for AuditCommand {
         _output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
     ) -> anyhow::Result<i64> {
         let composer = self.require_composer(None, None)?;
-        let packages = self.get_packages(&composer, input.clone())?;
+        let mut packages = self.get_packages(&composer, input.clone())?;
 
         if packages.is_empty() {
             let root_package = composer.get_package();
@@ -206,8 +245,24 @@ impl Command for AuditCommand {
             return Ok(Auditor::STATUS_OK);
         }
 
+        // filtered after the empty check so an empty result is not mistaken for a missing install
+        if input
+            .borrow()
+            .get_option("direct")?
+            .as_bool()
+            .unwrap_or(false)
+        {
+            packages = self.filter_direct_packages(&composer, input.clone(), packages)?;
+            if packages.is_empty() {
+                self.get_io()
+                    .write_error("No direct dependencies - skipping audit.");
+
+                return Ok(Auditor::STATUS_OK);
+            }
+        }
+
         let composer = composer_full(&composer);
-        let auditor = Auditor;
+        let auditor = Auditor::new(None);
         let mut repo_set = RepositorySet::new(
             "stable",
             indexmap::IndexMap::new(),

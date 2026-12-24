@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/PackageRepository.php sha1:4f092eba3b33e556fec7d6a472f253523bbecddd
+//! ref: composer/src/Composer/Repository/PackageRepository.php sha1:f1100ba3002671364f6bdf05fa4d7463797685bf
 
 use crate::advisory::{AnySecurityAdvisory, PartialSecurityAdvisory};
 use crate::filter_list::FilterListEntry;
@@ -14,8 +14,7 @@ use crate::repository::{
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    PhpMixed, RuntimeException, bformat, error_message, impl_php_class, json_encode, php_regex,
-    preg_replace, var_export,
+    PhpMixed, bformat, error_message, impl_php_class, json_encode, php_regex, preg_replace,
 };
 use shirabe_semver::constraint::AnyConstraint;
 
@@ -247,12 +246,6 @@ impl AdvisoryProviderInterface for PackageRepository {
                     Ok(a) => a,
                     Err(_) => continue,
                 };
-                if !allow_partial_advisories && matches!(advisory, AnySecurityAdvisory::Partial(_))
-                {
-                    return Err(RuntimeException::new(bformat!("Advisory for {package_name} could not be loaded as a full advisory from {}\n{}", self.get_repo_name()?, var_export(data, true)))
-                    .into());
-                }
-
                 if !advisory.affected_versions().matches(package_constraint) {
                     continue;
                 }

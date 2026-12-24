@@ -1,12 +1,12 @@
-//! ref: composer/tests/Composer/Test/DependencyResolver/SolverTest.php sha1:c777650758990c8546a1ef6e68f7ef2f69be8a68
+//! ref: composer/tests/Composer/Test/DependencyResolver/SolverTest.php sha1:9b8f151bdf2978788d97fc4656a6feeb75c7ca6f
 
 use crate::test_case::{get_alias_package, get_package, get_version_constraint};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::dependency_resolver::operation::AnyOperation;
 use shirabe::dependency_resolver::{
-    DefaultPolicy, PolicyInterface, Pool, RULE_LOCKED_FILTER_LIST_REMOVED, ReasonData, Request,
-    SolverProblemsException,
+    DefaultPolicy, PolicyInterface, PolicyRemovalReason, Pool, RULE_LOCKED_FILTER_LIST_REMOVED,
+    ReasonData, Request, SolverProblemsException,
 };
 use shirabe::filter_list::FilterListEntry;
 use shirabe::io::{IOInterface, NullIO};
@@ -132,6 +132,7 @@ fn check_solver_result_repo_set(
             None,
             None,
             None,
+            None,
         )
         .unwrap();
     let policy: std::rc::Rc<dyn PolicyInterface> =
@@ -232,6 +233,7 @@ fn solve_expecting_problems(
                 None,
                 None,
                 vec![],
+                None,
                 None,
                 None,
                 None,
@@ -2664,6 +2666,7 @@ fn test_learn_positive_literal() {
             None,
             None,
             None,
+            None,
         )
         .unwrap();
     let policy: std::rc::Rc<dyn PolicyInterface> =
@@ -2725,21 +2728,23 @@ fn test_solve_surfaces_filter_list_removed_locked_packages_as_problems() {
         vec![],
         IndexMap::new(),
         IndexMap::new(),
-        IndexMap::new(),
-        IndexMap::new(),
         IndexMap::from([(
             BString::from("vendor/malware"),
             IndexMap::from([(
                 BString::from("1.0.0.0"),
-                vec![std::rc::Rc::new(FilterListEntry::new(
+                std::rc::Rc::new(PolicyRemovalReason::filter_list(
                     BString::from("vendor/malware"),
-                    MatchAllConstraint::new(None).into(),
-                    BString::from("malware"),
-                    None,
-                    None,
-                    None,
-                    None,
-                ))],
+                    BString::from("1.0.0"),
+                    vec![std::rc::Rc::new(FilterListEntry::new(
+                        BString::from("vendor/malware"),
+                        MatchAllConstraint::new(None).into(),
+                        BString::from("malware"),
+                        None,
+                        None,
+                        None,
+                        None,
+                    ))],
+                )),
             )]),
         )]),
     );

@@ -7,7 +7,8 @@ use crate::package::{BasePackageHandle, PackageInterfaceHandle, RootPackageInter
 use crate::repository::{
     AdvisoryProviderInterface, FilesystemRepository, FindPackageConstraint,
     InstalledRepositoryInterface, LoadPackagesResult, ProviderInfo, RepositoryInterface,
-    RepositoryInterfaceWeakHandle, SearchResult, WritableRepositoryInterface,
+    RepositoryInterfaceWeakHandle, RepositoryManagerInterface, SearchResult,
+    WritableRepositoryInterface,
 };
 use crate::util::Filesystem;
 use bstr::{BStr, BString};
@@ -39,6 +40,13 @@ impl InstalledFilesystemRepository {
             )?,
             mock: false,
         })
+    }
+
+    pub fn set_repository_manager(
+        &self,
+        repository_manager: std::rc::Rc<dyn RepositoryManagerInterface>,
+    ) {
+        self.inner.set_repository_manager(repository_manager);
     }
 
     /// For testing only: builds a repository whose `reload`/`write` are no-ops, mirroring

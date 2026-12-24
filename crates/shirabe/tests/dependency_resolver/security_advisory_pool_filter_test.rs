@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/DependencyResolver/SecurityAdvisoryPoolFilterTest.php sha1:f0bc0a659bef6a9e0cf7a6e99e3a2823f6bbace1
+//! ref: composer/tests/Composer/Test/DependencyResolver/SecurityAdvisoryPoolFilterTest.php sha1:e5488fdd3054e8fd8db92b66851a97893b42d8ee
 
 // The filter parses each advisory's affectedVersions (e.g. ">=1.0.0,<1.1.0") into a
 // constraint, which goes through the version parser's look-around regex that the regex
@@ -8,24 +8,28 @@
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::advisory::Auditor;
-use shirabe::dependency_resolver::{Pool, Request, SecurityAdvisoryPoolFilter};
+use shirabe::dependency_resolver::{
+    PolicyRemovalReason, Pool, Request, SecurityAdvisoryPoolFilter,
+};
 use shirabe::downloader::TransportException;
 use shirabe::io::{BufferIO, NullIO};
+use shirabe::package::version::VersionParser;
 use shirabe::package::{
-    BasePackageHandle, CompletePackageHandle, PackageHandle, PackageInterfaceHandle,
+    BasePackageHandle, CompleteAliasPackageHandle, CompletePackageHandle, PackageHandle,
+    PackageInterfaceHandle,
 };
 use shirabe::policy::list_policy_config::AUDIT_FAIL;
 use shirabe::policy::{
-    AbandonedPolicyConfig, AdvisoriesPolicyConfig, IgnoreIdRule, IgnorePackageRule,
-    IgnoreUnreachable, MalwarePolicyConfig, PolicyConfig,
+    AbandonedPolicyConfig, AdvisoriesPolicyConfig, CooldownPolicyConfig, IgnoreIdRule,
+    IgnorePackageRule, IgnoreUnreachable, MalwarePolicyConfig, PolicyConfig,
 };
 use shirabe::repository::{
     AdvisoryProviderInterface, FilterListProviderInterface, FindPackageConstraint,
     LoadPackagesResult, PackageRepository, ProviderInfo, RepositoryInterface,
     RepositoryInterfaceHandle, RepositoryInterfaceWeakHandle, SearchResult, SecurityAdvisoryResult,
 };
-use shirabe_php_shim::{Catch as _, PhpMixed, ToPhpString, impl_php_class, uniqid};
-use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint, SimpleConstraint};
+use shirabe_php_shim::{Catch as _, PhpMixed, ToPhpString, bformat, impl_php_class, uniqid};
+use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint};
 use shirabe_symfony_console::output::VERBOSITY_NORMAL;
 
 fn policy_config(
@@ -45,6 +49,7 @@ fn policy_config(
         ),
         MalwarePolicyConfig::disabled(),
         AbandonedPolicyConfig::new(abandoned_block, AUDIT_FAIL.to_owned(), abandoned_ignore),
+        CooldownPolicyConfig::disabled(),
         IndexMap::new(),
         IgnoreUnreachable::default(),
     )
@@ -53,7 +58,7 @@ fn policy_config(
 #[test]
 fn test_filter_packages_by_advisories() {
     let filter = SecurityAdvisoryPoolFilter::new(
-        Auditor,
+        Auditor::new(None),
         policy_config(true, true, IndexMap::new(), IndexMap::new()),
         std::rc::Rc::new(NullIO::new()),
     );
@@ -113,8 +118,6 @@ fn test_filter_packages_by_advisories() {
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
-        IndexMap::new(),
-        IndexMap::new(),
     );
     let filtered_pool = filter
         .filter(pool, vec![repository], &Request::new(None))
@@ -125,33 +128,28 @@ fn test_filter_packages_by_advisories() {
     assert!(packages[0].ptr_eq(&expected_package1));
     assert!(packages[1].ptr_eq(&expected_package2));
 
-    let constraint: AnyConstraint =
-        SimpleConstraint::new("==", BString::from("1.0.0.0"), None).into();
-    assert!(
-        filtered_pool.is_security_removed_package_version(
-            bstr::BStr::new("acme/package"),
-            Some(&constraint)
-        )
+    assert_eq!(
+        Some(PolicyRemovalReason::ADVISORIES),
+        get_removal_type(&filtered_pool, "acme/package", "1.0.0.0")
     );
     assert_eq!(
-        filtered_pool
-            .get_all_abandoned_removed_package_versions()
-            .len(),
+        get_removals(&filtered_pool, PolicyRemovalReason::ABANDONED).len(),
         0
     );
 
-    let advisory_map = filtered_pool.get_all_security_removed_package_versions();
-    assert!(advisory_map.contains_key(bstr::B("acme/package")));
-    assert!(advisory_map[bstr::B("acme/package")].contains_key(bstr::B("1.0.0.0")));
+    let reason = filtered_pool
+        .get_policy_removal_reason(BStr::new("acme/package"), BStr::new("1.0.0.0"))
+        .unwrap();
     assert_eq!(
         vec![
             advisory1[B("advisoryId")].as_string().unwrap().to_owned(),
             advisory2[B("advisoryId")].as_string().unwrap().to_owned(),
         ],
-        filtered_pool.get_security_advisory_identifiers_for_package_version(
-            bstr::BStr::new("acme/package"),
-            Some(&constraint)
-        ),
+        reason
+            .get_advisories()
+            .iter()
+            .map(|advisory| advisory.advisory_id().to_owned())
+            .collect::<Vec<_>>(),
     );
 }
 
@@ -171,11 +169,15 @@ fn test_dont_filter_packages_by_ignored_advisories() {
         ),
         MalwarePolicyConfig::disabled(),
         AbandonedPolicyConfig::new(true, AUDIT_FAIL.to_owned(), IndexMap::new()),
+        CooldownPolicyConfig::disabled(),
         IndexMap::new(),
         IgnoreUnreachable::default(),
     );
-    let filter =
-        SecurityAdvisoryPoolFilter::new(Auditor, policy_config, std::rc::Rc::new(NullIO::new()));
+    let filter = SecurityAdvisoryPoolFilter::new(
+        Auditor::new(None),
+        policy_config,
+        std::rc::Rc::new(NullIO::new()),
+    );
 
     let mut security_advisories: IndexMap<BString, PhpMixed> = IndexMap::new();
     security_advisories.insert(
@@ -213,8 +215,6 @@ fn test_dont_filter_packages_by_ignored_advisories() {
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
-        IndexMap::new(),
-        IndexMap::new(),
     );
     let filtered_pool = filter
         .filter(pool, vec![repository], &Request::new(None))
@@ -225,15 +225,11 @@ fn test_dont_filter_packages_by_ignored_advisories() {
     assert!(packages[0].ptr_eq(&expected_package1));
     assert!(packages[1].ptr_eq(&expected_package2));
     assert_eq!(
-        filtered_pool
-            .get_all_abandoned_removed_package_versions()
-            .len(),
+        get_removals(&filtered_pool, PolicyRemovalReason::ABANDONED).len(),
         0
     );
     assert_eq!(
-        filtered_pool
-            .get_all_security_removed_package_versions()
-            .len(),
+        get_removals(&filtered_pool, PolicyRemovalReason::ADVISORIES).len(),
         0
     );
 }
@@ -241,7 +237,7 @@ fn test_dont_filter_packages_by_ignored_advisories() {
 #[test]
 fn test_dont_filter_packages_with_block_insecure_disabled() {
     let filter = SecurityAdvisoryPoolFilter::new(
-        Auditor,
+        Auditor::new(None),
         policy_config(false, true, IndexMap::new(), IndexMap::new()),
         std::rc::Rc::new(NullIO::new()),
     );
@@ -282,8 +278,6 @@ fn test_dont_filter_packages_with_block_insecure_disabled() {
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
-        IndexMap::new(),
-        IndexMap::new(),
     );
     let filtered_pool = filter
         .filter(pool, vec![repository], &Request::new(None))
@@ -294,15 +288,11 @@ fn test_dont_filter_packages_with_block_insecure_disabled() {
     assert!(packages[0].ptr_eq(&expected_package1));
     assert!(packages[1].ptr_eq(&expected_package2));
     assert_eq!(
-        filtered_pool
-            .get_all_abandoned_removed_package_versions()
-            .len(),
+        get_removals(&filtered_pool, PolicyRemovalReason::ABANDONED).len(),
         0
     );
     assert_eq!(
-        filtered_pool
-            .get_all_security_removed_package_versions()
-            .len(),
+        get_removals(&filtered_pool, PolicyRemovalReason::ADVISORIES).len(),
         0
     );
 }
@@ -325,8 +315,11 @@ fn test_dont_filter_packages_with_abandoned_package() {
             )],
         )]),
     );
-    let filter =
-        SecurityAdvisoryPoolFilter::new(Auditor, policy_config, std::rc::Rc::new(NullIO::new()));
+    let filter = SecurityAdvisoryPoolFilter::new(
+        Auditor::new(None),
+        policy_config,
+        std::rc::Rc::new(NullIO::new()),
+    );
 
     let abandoned_package = CompletePackageHandle::new(
         BString::from("acme/package"),
@@ -360,8 +353,6 @@ fn test_dont_filter_packages_with_abandoned_package() {
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
-        IndexMap::new(),
-        IndexMap::new(),
     );
     let filtered_pool = filter.filter(pool, vec![], &Request::new(None)).unwrap();
 
@@ -370,15 +361,11 @@ fn test_dont_filter_packages_with_abandoned_package() {
     assert!(packages[0].ptr_eq(&expected_package));
     assert!(packages[1].ptr_eq(&ignore_abandoned_package));
     assert_eq!(
-        filtered_pool
-            .get_all_abandoned_removed_package_versions()
-            .len(),
+        get_removals(&filtered_pool, PolicyRemovalReason::ABANDONED).len(),
         1
     );
     assert_eq!(
-        filtered_pool
-            .get_all_security_removed_package_versions()
-            .len(),
+        get_removals(&filtered_pool, PolicyRemovalReason::ADVISORIES).len(),
         0
     );
 }
@@ -413,7 +400,7 @@ fn test_warns_when_unreachable_repositories_are_ignored() {
             (BString::from("remoteId"), PhpMixed::string(B("r"))),
         ]))]),
     );
-    let unreachable = RepositoryInterfaceHandle::new(UnreachableAdvisoryRepository {
+    let unreachable = RepositoryInterfaceHandle::new(AdvisoryRepository {
         inner: PackageRepository::new(IndexMap::from([
             (BString::from("package"), PhpMixed::List(vec![])),
             (
@@ -424,16 +411,18 @@ fn test_warns_when_unreachable_repositories_are_ignored() {
                 )])),
             ),
         ])),
-        message: BString::from(
-            "The \"https://example.org/security.json\" file could not be downloaded: HTTP/1.1 502 Bad Gateway",
-        ),
-        code: 502,
+        on_get: AdvisoryBehavior::Unreachable {
+            message: BString::from(
+                "The \"https://example.org/security.json\" file could not be downloaded: HTTP/1.1 502 Bad Gateway",
+            ),
+            code: 502,
+        },
     });
 
     // ignore-unreachable defaults to ["update", "install"], so the transport error is swallowed.
     let io = std::rc::Rc::new(BufferIO::new(BString::default(), VERBOSITY_NORMAL, None).unwrap());
     let filter = SecurityAdvisoryPoolFilter::new(
-        Auditor,
+        Auditor::new(None),
         policy_config(true, true, IndexMap::new(), IndexMap::new()),
         io.clone(),
     );
@@ -449,8 +438,6 @@ fn test_warns_when_unreachable_repositories_are_ignored() {
                     .into(),
                 ],
                 vec![],
-                IndexMap::new(),
-                IndexMap::new(),
                 IndexMap::new(),
                 IndexMap::new(),
                 IndexMap::new(),
@@ -473,7 +460,7 @@ fn test_warns_when_unreachable_repositories_are_ignored() {
 
 #[test]
 fn test_rethrows_transport_error_when_unreachable_is_not_ignored() {
-    let unreachable = RepositoryInterfaceHandle::new(UnreachableAdvisoryRepository {
+    let unreachable = RepositoryInterfaceHandle::new(AdvisoryRepository {
         inner: PackageRepository::new(IndexMap::from([
             (BString::from("package"), PhpMixed::List(vec![])),
             (
@@ -484,8 +471,10 @@ fn test_rethrows_transport_error_when_unreachable_is_not_ignored() {
                 )])),
             ),
         ])),
-        message: BString::from("boom"),
-        code: 500,
+        on_get: AdvisoryBehavior::Unreachable {
+            message: BString::from("boom"),
+            code: 500,
+        },
     });
 
     let policy_config = PolicyConfig::new(
@@ -499,12 +488,13 @@ fn test_rethrows_transport_error_when_unreachable_is_not_ignored() {
         ),
         MalwarePolicyConfig::disabled(),
         AbandonedPolicyConfig::new(true, AUDIT_FAIL.to_owned(), IndexMap::new()),
+        CooldownPolicyConfig::disabled(),
         IndexMap::new(),
         IgnoreUnreachable::none(),
     );
 
     let filter = SecurityAdvisoryPoolFilter::new(
-        Auditor,
+        Auditor::new(None),
         policy_config,
         std::rc::Rc::new(BufferIO::new(BString::default(), VERBOSITY_NORMAL, None).unwrap()),
     );
@@ -524,8 +514,6 @@ fn test_rethrows_transport_error_when_unreachable_is_not_ignored() {
                 IndexMap::new(),
                 IndexMap::new(),
                 IndexMap::new(),
-                IndexMap::new(),
-                IndexMap::new(),
             ),
             vec![unreachable],
             &Request::new(None),
@@ -534,36 +522,339 @@ fn test_rethrows_transport_error_when_unreachable_is_not_ignored() {
     assert!(err.is_instanceof::<TransportException>(), "{err}");
 }
 
-/// The anonymous `PackageRepository` subclass of `testWarnsWhenUnreachableRepositoriesAreIgnored()`
-/// and `testRethrowsTransportErrorWhenUnreachableIsNotIgnored()`, whose `getSecurityAdvisories()`
-/// throws a `TransportException`.
+/// `new PackageRepository(['package' => [], 'security-advisories' => [$name => [$advisory], ...]])`
+fn advisory_repository(
+    advisories: impl IntoIterator<Item = (&'static BStr, IndexMap<BString, PhpMixed>)>,
+) -> PackageRepository {
+    PackageRepository::new(IndexMap::from([
+        (BString::from("package"), PhpMixed::List(vec![])),
+        (
+            BString::from("security-advisories"),
+            PhpMixed::Array(
+                advisories
+                    .into_iter()
+                    .map(|(name, advisory)| {
+                        (
+                            name.to_owned(),
+                            PhpMixed::List(vec![PhpMixed::Array(advisory)]),
+                        )
+                    })
+                    .collect(),
+            ),
+        ),
+    ]))
+}
+
+fn cve_advisory(
+    package_name: &'static BStr,
+    cve: &'static BStr,
+    affected_versions: &'static BStr,
+) -> (&'static BStr, IndexMap<BString, PhpMixed>) {
+    (
+        package_name,
+        generate_security_advisory(package_name, Some(cve), affected_versions),
+    )
+}
+
+fn package(
+    name: impl Into<BString>,
+    version: impl Into<BString>,
+    pretty_version: impl Into<BString>,
+) -> PackageInterfaceHandle {
+    PackageHandle::new(name.into(), version.into(), pretty_version.into()).into()
+}
+
+fn complete_package(
+    name: impl Into<BString>,
+    version: impl Into<BString>,
+    pretty_version: impl Into<BString>,
+) -> CompletePackageHandle {
+    CompletePackageHandle::new(name.into(), version.into(), pretty_version.into())
+}
+
+fn complete_alias(
+    alias_of: &CompletePackageHandle,
+    version: impl Into<BString>,
+    pretty_version: impl Into<BString>,
+    root_package_alias: bool,
+) -> PackageInterfaceHandle {
+    let alias =
+        CompleteAliasPackageHandle::new(alias_of.clone(), version.into(), pretty_version.into())
+            .unwrap();
+    let alias: PackageInterfaceHandle = alias.into();
+    if root_package_alias {
+        alias.as_alias().unwrap().set_root_package_alias(true);
+    }
+    alias
+}
+
+fn filter_pool(packages: &[&PackageInterfaceHandle], repository: PackageRepository) -> Pool {
+    SecurityAdvisoryPoolFilter::new(
+        Auditor::new(None),
+        policy_config(true, true, IndexMap::new(), IndexMap::new()),
+        std::rc::Rc::new(NullIO::new()),
+    )
+    .filter(
+        Pool::new(
+            packages.iter().map(|package| (*package).clone()).collect(),
+            vec![],
+            IndexMap::new(),
+            IndexMap::new(),
+            IndexMap::new(),
+        ),
+        vec![RepositoryInterfaceHandle::new(repository)],
+        &Request::new(None),
+    )
+    .unwrap()
+}
+
+fn assert_same_packages(expected: &[&PackageInterfaceHandle], pool: &Pool) {
+    let actual = pool.get_packages();
+    assert_eq!(expected.len(), actual.len());
+    for (expected, actual) in expected.iter().zip(actual) {
+        assert!(expected.ptr_eq(actual));
+    }
+}
+
+#[test]
+fn test_does_not_load_advisories_for_dev_packages() {
+    let requested_names = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let repository = RepositoryInterfaceHandle::new(AdvisoryRepository {
+        inner: advisory_repository([cve_advisory(
+            BStr::new("acme/package"),
+            BStr::new("CVE-2024-1234"),
+            BStr::new(">=2.0.0"),
+        )]),
+        on_get: AdvisoryBehavior::Record(requested_names.clone()),
+    });
+
+    let filter = SecurityAdvisoryPoolFilter::new(
+        Auditor::new(None),
+        policy_config(true, true, IndexMap::new(), IndexMap::new()),
+        std::rc::Rc::new(NullIO::new()),
+    );
+    filter
+        .filter(
+            Pool::new(
+                vec![
+                    package("acme/package", "1.0.0.0", "1.0"),
+                    package("acme/path-package", "dev-main", "dev-main"),
+                    package(
+                        "acme/branch-package",
+                        "3.3.9999999.9999999-dev",
+                        "3.3.x-dev",
+                    ),
+                ],
+                vec![],
+                IndexMap::new(),
+                IndexMap::new(),
+                IndexMap::new(),
+            ),
+            vec![repository],
+            &Request::new(None),
+        )
+        .unwrap();
+
+    assert_eq!(
+        vec![
+            BString::from("acme/package"),
+            BString::from("acme/branch-package")
+        ],
+        *requested_names.borrow()
+    );
+}
+
+#[test]
+fn test_filter_numeric_dev_branch_by_advisories() {
+    let filtered_pool = filter_pool(
+        &[
+            &package("acme/package", "3.3.9999999.9999999-dev", "3.3.x-dev"),
+            &package("acme/package", "3.6.9999999.9999999-dev", "3.6.x-dev"),
+        ],
+        advisory_repository([cve_advisory(
+            BStr::new("acme/package"),
+            BStr::new("CVE-2024-1234"),
+            BStr::new("<3.5"),
+        )]),
+    );
+
+    assert_eq!(1, filtered_pool.get_packages().len());
+    assert_eq!(
+        "3.6.x-dev",
+        filtered_pool.get_packages()[0].get_pretty_version()
+    );
+    assert_eq!(
+        Some(PolicyRemovalReason::ADVISORIES),
+        get_removal_type(&filtered_pool, "acme/package", "3.3.9999999.9999999-dev")
+    );
+}
+
+#[test]
+fn test_filter_branch_alias_of_dev_package_by_advisories() {
+    let repository = advisory_repository([cve_advisory(
+        BStr::new("acme/package"),
+        BStr::new("CVE-2024-1234"),
+        BStr::new("<3.5"),
+    )]);
+
+    let dev_package = complete_package("acme/package", "dev-main", "dev-main");
+    let branch_alias = complete_alias(&dev_package, "3.3.9999999.9999999-dev", "3.3.x-dev", false);
+    // requiring the branch explicitly opts out of advisories, even if the root alias version itself would match
+    let root_alias = complete_alias(&dev_package, "3.3.0.0", "3.3.0", true);
+    let dev_package = dev_package.into();
+
+    let filtered_pool = filter_pool(&[&dev_package, &branch_alias, &root_alias], repository);
+
+    assert_same_packages(&[&dev_package, &root_alias], &filtered_pool);
+    assert_eq!(
+        Some(PolicyRemovalReason::ADVISORIES),
+        get_removal_type(&filtered_pool, "acme/package", "3.3.9999999.9999999-dev")
+    );
+}
+
+#[test]
+fn test_default_branch_alias_is_not_filtered_by_advisories() {
+    let repository = advisory_repository([cve_advisory(
+        BStr::new("acme/package"),
+        BStr::new("CVE-2024-1234"),
+        BStr::new(">=2.0"),
+    )]);
+
+    let dev_package = complete_package("acme/package", "dev-main", "dev-main");
+    let default_branch_alias: PackageInterfaceHandle = CompleteAliasPackageHandle::new(
+        dev_package.clone(),
+        VersionParser::DEFAULT_BRANCH_ALIAS.into(),
+        VersionParser::DEFAULT_BRANCH_ALIAS.into(),
+    )
+    .unwrap()
+    .into();
+    let dev_package = dev_package.into();
+
+    let filtered_pool = filter_pool(&[&dev_package, &default_branch_alias], repository);
+
+    assert_same_packages(&[&dev_package, &default_branch_alias], &filtered_pool);
+}
+
+#[test]
+fn test_root_alias_of_dev_package_is_not_filtered_by_alias_version() {
+    let repository = advisory_repository([cve_advisory(
+        BStr::new("acme/package"),
+        BStr::new("CVE-2024-1234"),
+        BStr::new("*"),
+    )]);
+
+    let dev_package = complete_package("acme/package", "dev-main", "dev-main");
+    let alias_package = complete_alias(&dev_package, "1.0.0.0", "1.0.0", true);
+    let dev_package = dev_package.into();
+
+    let filtered_pool = filter_pool(&[&dev_package, &alias_package], repository);
+
+    assert_same_packages(&[&dev_package, &alias_package], &filtered_pool);
+}
+
+#[test]
+fn test_filter_root_alias_by_aliased_package_version() {
+    let repository = advisory_repository([
+        cve_advisory(
+            BStr::new("acme/package"),
+            BStr::new("CVE-2024-1234"),
+            BStr::new("<3.5"),
+        ),
+        cve_advisory(
+            BStr::new("acme/other"),
+            BStr::new("CVE-2024-1235"),
+            BStr::new("<3.5"),
+        ),
+    ]);
+
+    // vulnerable code aliased to a safe version is still filtered
+    let vulnerable = complete_package("acme/package", "3.3.9999999.9999999-dev", "3.3.x-dev");
+    let vulnerable_alias = complete_alias(&vulnerable, "3.9.0.0", "3.9.0", true);
+
+    // safe code aliased to a vulnerable version is kept
+    let safe = complete_package("acme/other", "3.6.9999999.9999999-dev", "3.6.x-dev");
+    let safe_alias = complete_alias(&safe, "3.0.0.0", "3.0.0", true);
+    let safe = safe.into();
+
+    let filtered_pool = filter_pool(
+        &[&vulnerable.into(), &vulnerable_alias, &safe, &safe_alias],
+        repository,
+    );
+
+    assert_same_packages(&[&safe, &safe_alias], &filtered_pool);
+}
+
+fn get_removal_type(
+    pool: &Pool,
+    package_name: impl AsRef<[u8]>,
+    version: impl AsRef<[u8]>,
+) -> Option<&'static BStr> {
+    pool.get_policy_removal_reason(BStr::new(&package_name), BStr::new(&version))
+        .map(|reason| reason.get_type())
+}
+
+/// Returns "name version" of every version the given policy removed
+fn get_removals(pool: &Pool, r#type: &BStr) -> Vec<BString> {
+    let mut removals = vec![];
+    for (package_name, versions) in pool.get_all_policy_removed_versions() {
+        for (version, reason) in versions {
+            if reason.get_type() == r#type {
+                removals.push(bformat!("{package_name} {version}"));
+            }
+        }
+    }
+
+    removals
+}
+
+/// The anonymous `PackageRepository` subclasses of this test, which override
+/// `getSecurityAdvisories()`.
 #[derive(Debug)]
-struct UnreachableAdvisoryRepository {
+struct AdvisoryRepository {
     inner: PackageRepository,
-    message: BString,
-    code: i64,
+    on_get: AdvisoryBehavior,
+}
+
+#[derive(Debug)]
+enum AdvisoryBehavior {
+    /// Throws a `TransportException`
+    Unreachable { message: BString, code: i64 },
+    /// Remembers the requested names
+    Record(std::rc::Rc<std::cell::RefCell<Vec<BString>>>),
 }
 
 impl_php_class!(
-    UnreachableAdvisoryRepository,
+    AdvisoryRepository,
     r"Composer\Repository\PackageRepository@anonymous"
 );
 
-impl AdvisoryProviderInterface for UnreachableAdvisoryRepository {
+impl AdvisoryProviderInterface for AdvisoryRepository {
     fn has_security_advisories(&self) -> anyhow::Result<bool> {
         self.inner.has_security_advisories()
     }
 
     fn get_security_advisories(
         &self,
-        _package_constraint_map: IndexMap<BString, AnyConstraint>,
-        _allow_partial_advisories: bool,
+        package_constraint_map: IndexMap<BString, AnyConstraint>,
+        allow_partial_advisories: bool,
     ) -> anyhow::Result<SecurityAdvisoryResult> {
-        Err(TransportException::new(self.message.clone(), self.code).into())
+        match &self.on_get {
+            AdvisoryBehavior::Unreachable { message, code } => {
+                Err(TransportException::new(message.clone(), *code).into())
+            }
+            AdvisoryBehavior::Record(requested_names) => {
+                requested_names
+                    .borrow_mut()
+                    .extend(package_constraint_map.keys().cloned());
+
+                self.inner
+                    .get_security_advisories(package_constraint_map, allow_partial_advisories)
+            }
+        }
     }
 }
 
-impl RepositoryInterface for UnreachableAdvisoryRepository {
+impl RepositoryInterface for AdvisoryRepository {
     fn count(&self) -> anyhow::Result<usize> {
         RepositoryInterface::count(&self.inner)
     }
@@ -625,7 +916,10 @@ impl RepositoryInterface for UnreachableAdvisoryRepository {
     }
 
     fn get_repo_name(&self) -> anyhow::Result<BString> {
-        Ok(BString::from("unreachable advisory repo"))
+        match &self.on_get {
+            AdvisoryBehavior::Unreachable { .. } => Ok(BString::from("unreachable advisory repo")),
+            AdvisoryBehavior::Record(_) => self.inner.get_repo_name(),
+        }
     }
 
     fn as_advisory_provider(&self) -> Option<&dyn AdvisoryProviderInterface> {

@@ -1,5 +1,6 @@
-//! ref: composer/src/Composer/Package/Version/VersionSelector.php sha1:dd4a0fc4fcb97106bb26398bc3346e7ff03ec517
+//! ref: composer/src/Composer/Package/Version/VersionSelector.php sha1:36c7f32777e1839718d4b94051958fa7a58a6410
 
+use crate::dependency_resolver::PolicyRemovalReason;
 use crate::filter::platform_requirement_filter::{
     IgnoreAllPlatformRequirementFilter, IgnoreListPlatformRequirementFilter,
     PlatformRequirementFilterFactory, PlatformRequirementFilterInterface,
@@ -9,12 +10,14 @@ use crate::package::dumper::ArrayDumper;
 use crate::package::loader::ArrayLoader;
 use crate::package::version::VersionParser;
 use crate::package::{PackageInterfaceHandle, base_package};
+use crate::policy::{CooldownPolicyConfig, ListPolicyConfig as _};
 use crate::repository::{PlatformRepository, RepositoryInterface, RepositorySetInterface};
 use bstr::{BStr, BString, ByteSlice as _};
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use shirabe_php_shim::{
-    CmpOp, UnexpectedValueException, bformat, explode, explode_with_limit, implode, php_regex,
-    preg_is_match, preg_replace, str_replace, strtolower, version_compare,
+    CmpOp, DATE_ATOM, UnexpectedValueException, bformat, date_time_immutable_now, display_to_bytes,
+    explode, explode_with_limit, implode, php_regex, preg_is_match, preg_replace, str_replace,
+    strtolower, version_compare,
 };
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
 
@@ -25,17 +28,31 @@ pub enum ShowWarnings {
     Predicate(Box<dyn Fn(&PackageInterfaceHandle) -> bool>),
 }
 
+/// A candidate withheld by the cooldown.
+#[derive(Debug, Clone)]
+pub struct WithheldCandidate {
+    pub package: PackageInterfaceHandle,
+    pub release_date: chrono::DateTime<chrono::FixedOffset>,
+}
+
 #[derive(Debug)]
 pub struct VersionSelector {
     repository_set: std::rc::Rc<std::cell::RefCell<dyn RepositorySetInterface>>,
     platform_constraints: IndexMap<BString, Vec<AnyConstraint>>,
     parser: Option<VersionParser>,
+    cooldown: Option<CooldownPolicyConfig>,
+    first_clearing_withheld_candidate: Option<WithheldCandidate>,
+    withheld_candidates: Vec<WithheldCandidate>,
+    platform_rejected_candidates: Vec<PackageInterfaceHandle>,
 }
 
 impl VersionSelector {
+    /// `platform_repo`: If passed in, the versions found will be filtered against their requirements to eliminate any not matching the current platform packages
+    /// `cooldown`: If passed in, versions still within the configured cooldown are skipped
     pub fn new(
         repository_set: std::rc::Rc<std::cell::RefCell<dyn RepositorySetInterface>>,
         platform_repo: Option<&PlatformRepository>,
+        cooldown: Option<CooldownPolicyConfig>,
     ) -> anyhow::Result<Self> {
         let mut platform_constraints: IndexMap<BString, Vec<AnyConstraint>> = IndexMap::new();
         if let Some(platform_repo) = platform_repo {
@@ -51,6 +68,10 @@ impl VersionSelector {
             repository_set,
             platform_constraints,
             parser: None,
+            cooldown,
+            first_clearing_withheld_candidate: None,
+            withheld_candidates: vec![],
+            platform_rejected_candidates: vec![],
         })
     }
 
@@ -112,6 +133,22 @@ impl VersionSelector {
                 std::cmp::Ordering::Equal
             }
         });
+
+        self.first_clearing_withheld_candidate = None;
+        self.withheld_candidates = vec![];
+        self.platform_rejected_candidates = vec![];
+        if let Some(cooldown) = self
+            .cooldown
+            .clone()
+            .filter(|cooldown| cooldown.has_cooldown() && cooldown.block())
+        {
+            candidates = self.filter_cooldown_candidates(
+                &cooldown,
+                candidates,
+                io.as_ref(),
+                &show_warnings,
+            )?;
+        }
 
         let is_ignore_all = platform_requirement_filter
             .as_ref()
@@ -197,6 +234,7 @@ impl VersionSelector {
                 }
 
                 if skip {
+                    self.platform_rejected_candidates.push(pkg.clone());
                     continue;
                 }
 
@@ -228,6 +266,117 @@ impl VersionSelector {
         };
 
         Ok(Some(package))
+    }
+
+    /// Returns the candidate withheld by the cooldown in the last findBestCandidate() call that becomes available first
+    pub fn get_first_clearing_withheld_candidate(&self) -> Option<&WithheldCandidate> {
+        self.first_clearing_withheld_candidate.as_ref()
+    }
+
+    /// Returns every candidate withheld by the cooldown in the last findBestCandidate() call, in candidate order
+    pub fn get_withheld_candidates(&self) -> &[WithheldCandidate] {
+        &self.withheld_candidates
+    }
+
+    /// Returns every candidate skipped for its platform requirements in the last findBestCandidate() call, in candidate order
+    pub fn get_platform_rejected_candidates(&self) -> &[PackageInterfaceHandle] {
+        &self.platform_rejected_candidates
+    }
+
+    /// Drops candidates still inside the cooldown so the selected version is one the solver will accept
+    fn filter_cooldown_candidates(
+        &mut self,
+        cooldown: &CooldownPolicyConfig,
+        candidates: Vec<PackageInterfaceHandle>,
+        io: Option<&std::rc::Rc<dyn IOInterface>>,
+        show_warnings: &ShowWarnings,
+    ) -> anyhow::Result<Vec<PackageInterfaceHandle>> {
+        let now = date_time_immutable_now();
+        let mut already_seen_names: IndexSet<BString> = IndexSet::new();
+        let mut accepted_names: IndexSet<BString> = IndexSet::new();
+        let mut result = vec![];
+
+        for pkg in candidates {
+            // decide on the aliased package, as the pool filter does
+            let target: PackageInterfaceHandle = match pkg.as_alias() {
+                Some(alias) => alias.get_alias_of().into(),
+                None => pkg.clone(),
+            };
+            if target.is_dev() || cooldown.is_ignored(&target, BStr::new("block")) {
+                accepted_names.insert(pkg.get_name());
+                result.push(pkg);
+                continue;
+            }
+
+            cooldown.assert_published_time_provided(&target)?;
+            let Some(release_date) = cooldown
+                .get_effective_date(&target)
+                .filter(|release_date| cooldown.is_within_cooldown(release_date, &now))
+            else {
+                accepted_names.insert(pkg.get_name());
+                result.push(pkg);
+                continue;
+            };
+
+            let candidate = WithheldCandidate {
+                package: pkg.clone(),
+                release_date,
+            };
+            if self
+                .first_clearing_withheld_candidate
+                .as_ref()
+                .is_none_or(|first| release_date < first.release_date)
+            {
+                self.first_clearing_withheld_candidate = Some(candidate.clone());
+            }
+            self.withheld_candidates.push(candidate);
+
+            // ranked below a usable candidate (e.g. an LTS backport), so withholding it does not affect the pick
+            if accepted_names.contains(&pkg.get_name()) {
+                continue;
+            }
+
+            let is_latest_version = already_seen_names.insert(pkg.get_name());
+            if let Some(io) = io
+                && match show_warnings {
+                    ShowWarnings::Always => true,
+                    ShowWarnings::Predicate(show_warnings) => show_warnings(&pkg),
+                }
+            {
+                let reason = PolicyRemovalReason::cooldown(
+                    pkg.get_name(),
+                    pkg.get_pretty_version(),
+                    display_to_bytes(release_date.format(DATE_ATOM)),
+                    cooldown.format_time_until_available(&release_date, &now, false),
+                    if target.get_published_date().is_some() {
+                        "published-time".into()
+                    } else {
+                        "time".into()
+                    },
+                );
+                io.write_error_with_verbosity(
+                    bformat!(
+                        "<warning>Cannot use {}{} {} as it {} {}.</>",
+                        pkg.get_pretty_name(),
+                        if is_latest_version {
+                            "'s latest version"
+                        } else {
+                            ""
+                        },
+                        pkg.get_pretty_version(),
+                        reason.get_verb(false),
+                        reason.get_description()
+                    ),
+                    if is_latest_version {
+                        io_interface::NORMAL
+                    } else {
+                        io_interface::VERBOSE
+                    },
+                );
+            }
+        }
+
+        Ok(result)
     }
 
     pub fn find_recommended_require_version(

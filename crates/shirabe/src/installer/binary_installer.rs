@@ -1,14 +1,14 @@
-//! ref: composer/src/Composer/Installer/BinaryInstaller.php sha1:eb3392fa123d18eed5e6911d6019595c083cfdfd
+//! ref: composer/src/Composer/Installer/BinaryInstaller.php sha1:525958fa9b8788246da49b1e5ad1a622c5e33783
 
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::package::PackageInterfaceHandle;
-use crate::util::{Filesystem, Platform, ProcessExecutor};
+use crate::util::{Filesystem, Platform};
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
     basename, basename_with_suffix, bformat, bwrite, chmod, dirname, fclose, fgets, file_exists,
-    file_get_contents_with_max_length, file_put_contents, fopen, is_dir, is_file, is_link,
-    path_from_bytes, path_to_bytes, php_regex, preg_match, realpath, rmdir, substr, trim,
-    trim_chars, umask,
+    file_get_contents_with_max_length, fopen, is_dir, is_file, is_link, path_from_bytes,
+    path_to_bytes, php_regex, preg_is_match, preg_match, preg_replace, realpath, rmdir,
+    rtrim_chars, str_replace, substr, trim, umask,
 };
 
 /// Seam over the BinaryInstaller methods reached through LibraryInstaller, so tests can inject a
@@ -37,6 +37,14 @@ impl BinaryInstallerInterface for BinaryInstaller {
     fn remove_binaries(&mut self, package: PackageInterfaceHandle) {
         BinaryInstaller::remove_binaries(self, package);
     }
+}
+
+/// characters that cannot be embedded safely in the generated proxies
+fn contains_unsafe_proxy_chars(subject: impl AsRef<[u8]>) -> bool {
+    preg_is_match(
+        php_regex!(r#"{[*$`"&^|<>()%!;\x00-\x1f\x7f]}"#),
+        subject.as_ref(),
+    )
 }
 
 /// Utility to handle installation of package "bin"/binaries
@@ -81,6 +89,13 @@ impl BinaryInstaller {
         Platform::workaround_filesystem_issues();
 
         for bin in &binaries {
+            // ValidatingArrayLoader rejects these at publish time, but bins reach here from sources
+            // it never sees, e.g. path repositories, custom installers, or the ensureBinariesPresence()
+            // loop which reads installed.json through the non-validating ArrayLoader.
+            if !Self::is_safe_bin_path(bin) {
+                self.io.write_error(bformat!("    <warning>Skipped installation of bin {bin} for package {}: the bin path contains invalid characters</warning>", package.get_name()));
+                continue;
+            }
             let mut bin_path =
                 std::path::PathBuf::from(path_from_bytes(&bformat!("{install_path}/{bin}")));
             if !file_exists(&bin_path) {
@@ -103,7 +118,13 @@ impl BinaryInstaller {
                 // $package, we can now safely turn it into a absolute path (as we
                 // already checked the binary's existence). The following helpers
                 // will require absolute paths to work properly.
-                bin_path = realpath(&bin_path).unwrap_or_default();
+                match realpath(&bin_path) {
+                    Some(real_bin_path) => bin_path = real_bin_path,
+                    None => {
+                        self.io.write_error(bformat!("    <warning>Skipped installation of bin {bin} for package {}: the bin path could not be resolved</warning>", package.get_name()));
+                        continue;
+                    }
+                }
             }
             self.initialize_bin_dir();
             let link = std::path::PathBuf::from(path_from_bytes(&bformat!(
@@ -132,6 +153,12 @@ impl BinaryInstaller {
             }
 
             if bin_compat == "full" {
+                if !Self::is_representable_in_batch_proxy(&bin_path)
+                    || !Self::is_representable_in_batch_proxy(&self.bin_dir)
+                {
+                    self.io.write_error(bformat!("    <warning>Skipped installation of bin {bin} for package {}: the path contains a double quote or line break, which cannot be used in a Windows bin proxy</warning>", package.get_name()));
+                    continue;
+                }
                 self.install_full_binaries(&bin_path, &link, bin.as_bstr(), package.clone())?;
             } else {
                 self.install_unixy_proxy_binaries(&bin_path, &link)?;
@@ -185,14 +212,84 @@ impl BinaryInstaller {
             }
             Err(_) => BString::default(),
         };
-        if let Some(m) = preg_match(
-            php_regex!(r"{^#!/(?:usr/bin/env )?(?:[^/]+/)*(.+)$}m"),
-            &line,
-        ) {
-            return trim(m.get(1).unwrap_or_default());
+        // trailing whitespace covers the CR of a bin using CRLF line endings, leading whitespace is
+        // left alone as the kernel only honors a "#!" at the very first byte of the file
+        let shebang = rtrim_chars(&line, " \t\r\n");
+
+        Self::shebang_caller(shebang.as_bstr()).unwrap_or_else(|| BString::from("php"))
+    }
+
+    /// Returns the command a shebang line invokes, incl. its arguments, or None if it cannot be used
+    ///
+    /// The shebang comes from the very bin the proxies run, so its arguments are carried along as is.
+    /// Only characters which would break the command line of the .bat proxy are refused.
+    fn shebang_caller(shebang: &BStr) -> Option<BString> {
+        let m = preg_match(
+            php_regex!(
+                r"{^#!(?:/[a-zA-Z0-9_.+-]+)*/([a-zA-Z0-9_.+][a-zA-Z0-9_.+-]*(?:[ \t].*)?)$}"
+            ),
+            shebang,
+        )?;
+        let command = m.get(1).unwrap_or_default();
+        if contains_unsafe_proxy_chars(command) {
+            return None;
         }
 
-        BString::from("php")
+        // "env" is transparent, the interpreter is then its first argument, or the first one after
+        // the -S which makes env split a multi-word shebang
+        let caller = preg_replace(php_regex!(r"{^env[ \t]+(?:-S[ \t]*)?}"), "", command);
+        if caller.is_empty() || caller == "env" {
+            return None;
+        }
+
+        // other env options, e.g. "env -i bash", need env itself to run
+        Some(if caller.starts_with(b"-") {
+            bformat!("env {caller}")
+        } else {
+            caller
+        })
+    }
+
+    /// Checks whether a shebang caller runs a php binary, e.g. "php", "php8.2" or "php -d x=1"
+    fn is_php_interpreter(caller: &BStr) -> bool {
+        preg_is_match(php_regex!(r"{^php[0-9.]*(?:[ \t]|$)}"), caller)
+    }
+
+    /// Checks that a bin path from a package can be embedded in the generated proxies
+    ///
+    /// These characters cannot occur in a legitimate bin and only serve to make the proxies harder
+    /// to generate safely. Spaces, backslashes and single quotes are deliberately accepted, as
+    /// published packages do use them. Only ever pass the package-relative bin path: the absolute
+    /// one carries the user's own project path, which may well contain e.g. parentheses.
+    pub fn is_safe_bin_path(bin: impl AsRef<[u8]>) -> bool {
+        !contains_unsafe_proxy_chars(bin)
+    }
+
+    /// Quotes a string so a POSIX shell reads it as a single literal word
+    ///
+    /// ProcessExecutor::escape() cannot be used here as it switches to cmd.exe rules when Composer
+    /// itself runs on Windows, while this proxy is always read by sh, incl. on Windows for Cygwin.
+    fn escape_shell_arg(arg: impl AsRef<[u8]>) -> BString {
+        bformat!("'{}'", str_replace("'", r"'\''", arg))
+    }
+
+    /// Escapes a value for a `SET "VAR=<value>"` statement of a generated .bat proxy
+    ///
+    /// Quoting the assignment makes cmd.exe read & | < > ^ ( ) literally, and ! is inert thanks to
+    /// the proxy's DISABLEDELAYEDEXPANSION. Percent expansion runs before quotes are applied though,
+    /// so those must be doubled -- %% collapses back to one % in a batch file, which is what this
+    /// generates, unlike on a command line.
+    fn escape_batch_set_value(value: impl AsRef<[u8]>) -> BString {
+        str_replace("%", "%%", value)
+    }
+
+    /// Checks that a path can be represented in a .bat proxy at all
+    ///
+    /// A double quote would end the SET "..." quoting, a line break would start a new batch line, and
+    /// cmd.exe stops reading a batch file at a 0x1A. None can be escaped, and stripping them could
+    /// point the proxy at a different existing file, so such bins are skipped instead.
+    fn is_representable_in_batch_proxy(path: &std::path::Path) -> bool {
+        !preg_is_match(php_regex!(r#"{["\r\n\x1a]}"#), path_to_bytes(path))
     }
 
     /// Checks that a bin file resolves to a path inside the package's own install directory
@@ -239,7 +336,7 @@ impl BinaryInstaller {
         }
         if !file_exists(&link) {
             let code = self.generate_windows_proxy_code(bin_path, &link)?;
-            file_put_contents(&link, &code);
+            Filesystem::safe_file_put_contents(&link, &code);
             chmod(&link, 0o777 & !umask());
         }
 
@@ -252,7 +349,7 @@ impl BinaryInstaller {
         link: &std::path::Path,
     ) -> anyhow::Result<()> {
         let code = self.generate_unixy_proxy_code(bin_path, link)?;
-        file_put_contents(link, &code);
+        Filesystem::safe_file_put_contents(link, &code);
         chmod(link, 0o777 & !umask());
 
         Ok(())
@@ -268,28 +365,46 @@ impl BinaryInstaller {
         bin: &std::path::Path,
         link: &std::path::Path,
     ) -> anyhow::Result<BString> {
-        let bin_path = self
-            .filesystem
-            .find_shortest_path(link, bin, false, false)?;
         let caller = Self::determine_binary_caller(bin);
 
         // if the target is a php file, we run the unixy proxy file
         // to ensure that _composer_autoload_path gets defined, instead
         // of running the binary directly
-        if caller == "php" {
-            return Ok(bformat!(
-                "@ECHO OFF\r\nsetlocal DISABLEDELAYEDEXPANSION\r\nSET BIN_TARGET=%~dp0/{}\r\nSET COMPOSER_RUNTIME_BIN_DIR=%~dp0\r\n{caller} \"%BIN_TARGET%\" %*\r\n",
-                trim_chars(
-                    ProcessExecutor::escape(basename_with_suffix(path_to_bytes(link), ".bat")),
-                    "\"'"
-                )
-            ));
-        }
+        let target = if Self::is_php_interpreter(caller.as_bstr()) {
+            basename_with_suffix(path_to_bytes(link), ".bat")
+        } else {
+            path_to_bytes(
+                &self
+                    .filesystem
+                    .find_shortest_path(link, bin, false, false)?,
+            )
+            .into()
+        };
 
+        // quoting the SET statements keeps cmd.exe from acting on & | < > ^ ( ) in either the
+        // package's bin path or the user's own project path
         Ok(bformat!(
-            "@ECHO OFF\r\nsetlocal DISABLEDELAYEDEXPANSION\r\nSET BIN_TARGET=%~dp0/{}\r\nSET COMPOSER_RUNTIME_BIN_DIR=%~dp0\r\n{caller} \"%BIN_TARGET%\" %*\r\n",
-            trim_chars(ProcessExecutor::escape(path_to_bytes(&bin_path)), "\"'")
+            "@ECHO OFF\r\nsetlocal DISABLEDELAYEDEXPANSION\r\nSET \"BIN_TARGET=%~dp0/{}\"\r\nSET \"COMPOSER_RUNTIME_BIN_DIR=%~dp0\"\r\n{caller} \"%BIN_TARGET%\" %*\r\n",
+            Self::escape_batch_set_value(target)
         ))
+    }
+
+    /// For testing only: invoke the private `generate_windows_proxy_code`.
+    pub fn __generate_windows_proxy_code(
+        &self,
+        bin: &std::path::Path,
+        link: &std::path::Path,
+    ) -> anyhow::Result<BString> {
+        self.generate_windows_proxy_code(bin, link)
+    }
+
+    /// For testing only: invoke the private `generate_unixy_proxy_code`.
+    pub fn __generate_unixy_proxy_code(
+        &self,
+        bin: &std::path::Path,
+        link: &std::path::Path,
+    ) -> anyhow::Result<BString> {
+        self.generate_unixy_proxy_code(bin, link)
     }
 
     fn generate_unixy_proxy_code(
@@ -301,8 +416,8 @@ impl BinaryInstaller {
             .filesystem
             .find_shortest_path(link, bin, false, false)?;
 
-        let bin_dir = ProcessExecutor::escape(dirname(path_to_bytes(&bin_path)));
-        let bin_file = basename(path_to_bytes(&bin_path));
+        let bin_dir = Self::escape_shell_arg(dirname(path_to_bytes(&bin_path)));
+        let bin_file = Self::escape_shell_arg(basename(path_to_bytes(&bin_path)));
 
         let bin_contents = file_get_contents_with_max_length(bin, 500).unwrap_or_default();
         // For php files, we generate a PHP proxy instead of a shell one,
@@ -311,14 +426,23 @@ impl BinaryInstaller {
             php_regex!(r"{^(#!.*\r?\n)?[\r\n\t ]*<\?php}"),
             &bin_contents,
         ) {
-            // carry over the existing shebang if present, otherwise add our own
-            let proxy_code = match m.get(1) {
-                None => BString::from("#!/usr/bin/env php"),
-                Some(shebang) => trim(shebang),
+            // carry over the existing shebang if present and safe to embed, otherwise add our own.
+            // Only a php one is kept as the proxy body below is PHP.
+            let shebang = rtrim_chars(m.get(1).unwrap_or_default(), " \t\r\n");
+            let proxy_code = match Self::shebang_caller(shebang.as_bstr()) {
+                Some(caller) if Self::is_php_interpreter(caller.as_bstr()) => shebang,
+                _ => BString::from("#!/usr/bin/env php"),
             };
             let bin_path_exported = self
                 .filesystem
                 .find_shortest_path_code(link, bin, false, true, false)?;
+            // a package controls every segment of its bin paths, and a "*/" in the path below would
+            // close the docblock it goes into and have the rest of it parsed as PHP code
+            let bin_path_comment = str_replace(
+                "*/",
+                "* /",
+                str_replace("\n", " ", str_replace("\r", " ", path_to_bytes(&bin_path))),
+            );
             let mut stream_proxy_code = BString::default();
             let mut stream_hint = BString::default();
             let mut globals_code = BString::from("$GLOBALS['_composer_bin_dir'] = __DIR__;\n");
@@ -373,12 +497,12 @@ impl BinaryInstaller {
             }
 
             return Ok(bformat!(
-                "{proxy_code}\n<?php\n\n/**\n * Proxy PHP file generated by Composer\n *\n * This file includes the referenced bin path ({bin_path})\n *{stream_hint}\n * @generated\n */\n\nnamespace Composer;\n\n{globals_code}\n{stream_proxy_code}\nreturn include {bin_path_exported};\n"
+                "{proxy_code}\n<?php\n\n/**\n * Proxy PHP file generated by Composer\n *\n * This file includes the referenced bin path ({bin_path_comment})\n *{stream_hint}\n * @generated\n */\n\nnamespace Composer;\n\n{globals_code}\n{stream_proxy_code}\nreturn include {bin_path_exported};\n"
             ));
         }
 
         Ok(bformat!(
-            "#!/usr/bin/env sh\n\n# Support bash to support `source` with fallback on $0 if this does not run with bash\n# https://stackoverflow.com/a/35006505/6512\nselfArg=\"$BASH_SOURCE\"\nif [ -z \"$selfArg\" ]; then\n    selfArg=\"$0\"\nfi\n\nself=$(realpath \"$selfArg\" 2> /dev/null)\nif [ -z \"$self\" ]; then\n    self=\"$selfArg\"\nfi\n\ndir=$(cd \"${{self%[/\\\\]*}}\" > /dev/null; cd {bin_dir} && pwd)\n\nif [ -d /proc/cygdrive ]; then\n    case $(which php) in\n        $(readlink -n /proc/cygdrive)/*)\n            # We are in Cygwin using Windows php, so the path must be translated\n            dir=$(cygpath -m \"$dir\");\n            ;;\n    esac\nfi\n\nexport COMPOSER_RUNTIME_BIN_DIR=\"$(cd \"${{self%[/\\\\]*}}\" > /dev/null; pwd)\"\n\n# If bash is sourcing this file, we have to source the target as well\nbashSource=\"$BASH_SOURCE\"\nif [ -n \"$bashSource\" ]; then\n    if [ \"$bashSource\" != \"$0\" ]; then\n        source \"${{dir}}/{bin_file}\" \"$@\"\n        return\n    fi\nfi\n\nexec \"${{dir}}/{bin_file}\" \"$@\"\n"
+            "#!/usr/bin/env sh\n\n# Support bash to support `source` with fallback on $0 if this does not run with bash\n# https://stackoverflow.com/a/35006505/6512\nselfArg=\"$BASH_SOURCE\"\nif [ -z \"$selfArg\" ]; then\n    selfArg=\"$0\"\nfi\n\nself=$(realpath \"$selfArg\" 2> /dev/null)\nif [ -z \"$self\" ]; then\n    self=\"$selfArg\"\nfi\n\ndir=$(cd \"${{self%[/\\\\]*}}\" > /dev/null; cd {bin_dir} && pwd)\n\nif [ -d /proc/cygdrive ]; then\n    case $(which php) in\n        $(readlink -n /proc/cygdrive)/*)\n            # We are in Cygwin using Windows php, so the path must be translated\n            dir=$(cygpath -m \"$dir\");\n            ;;\n    esac\nfi\n\nexport COMPOSER_RUNTIME_BIN_DIR=\"$(cd \"${{self%[/\\\\]*}}\" > /dev/null; pwd)\"\n\n# If bash is sourcing this file, we have to source the target as well\nbashSource=\"$BASH_SOURCE\"\nif [ -n \"$bashSource\" ]; then\n    if [ \"$bashSource\" != \"$0\" ]; then\n        source \"${{dir}}/\"{bin_file} \"$@\"\n        return\n    fi\nfi\n\nexec \"${{dir}}/\"{bin_file} \"$@\"\n"
         ))
     }
 }

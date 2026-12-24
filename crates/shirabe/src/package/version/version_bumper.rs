@@ -1,17 +1,17 @@
-//! ref: composer/src/Composer/Package/Version/VersionBumper.php sha1:bee3bd6235d24b16c7ad7af1b39e8ab466afed28
+//! ref: composer/src/Composer/Package/Version/VersionBumper.php sha1:3154d306ac33ac2fee135ad74fe7a51b9dbd6377
 
 use crate::package::PackageInterfaceHandle;
 use crate::package::dumper::ArrayDumper;
 use crate::package::loader::ArrayLoader;
 use crate::package::version::VersionParser;
 use crate::util::Platform;
-use bstr::BString;
+use bstr::{BString, ByteSlice as _};
 use shirabe_php_shim::{
     bformat, explode, implode, php_regex, preg_is_match, preg_match_all, preg_replace,
-    substr_count, substr_replace,
+    substr_count, substr_replace, trim,
 };
 use shirabe_semver::Intervals;
-use shirabe_semver::constraint::AnyConstraint;
+use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
 
 #[derive(Debug)]
 pub struct VersionBumper;
@@ -70,7 +70,7 @@ impl VersionBumper {
         // by both an adjacent trailing and leading match, but Composer never packs two same-major
         // constraints around a single such separator (alternatives use `||`, ranges use spaces).
         let pattern = bformat!(
-            "{{\n            (?:^|[,\\ |]) # leading separator\n            (?P<constraint>\n                \\^v?{major}(?:\\.\\d+)* # e.g. ^2.anything\n                | ~v?{major}(?:\\.\\d+){{1,3}} # e.g. ~2.2 or ~2.2.2 or ~2.2.2.2\n                | v?{major}(?:\\.[*x])+ # e.g. 2.* or 2.*.* or 2.x.x.x etc\n                | >=v?\\d(?:\\.\\d+)* # e.g. >=2 or >=1.2 etc\n                | \\* # full wildcard\n            )\n            (?:$|[,\\ |@]) # trailing separator\n        }}x"
+            "{{\n            (?:^|[,\\ |]) # leading separator\n            (?P<constraint>\n                \\^v?{major}(?:\\.\\d+)* # e.g. ^2.anything\n                | ~v?{major}(?:\\.\\d+){{1,3}} # e.g. ~2.2 or ~2.2.2 or ~2.2.2.2\n                | v?{major}(?:\\.[*x])+ # e.g. 2.* or 2.*.* or 2.x.x.x etc\n                | >=v?\\d+(?:\\.\\d+)* # e.g. >=2 or >=1.2 etc\n                | \\* # full wildcard\n            )\n            (?:$|[,\\ |@]) # trailing separator\n        }}x"
         );
 
         let constraint_matches: Vec<(BString, i64)> = preg_match_all(&pattern, &pretty_constraint)
@@ -87,6 +87,21 @@ impl VersionBumper {
         if !constraint_matches.is_empty() {
             let mut modified = pretty_constraint.clone();
             for (match_str, match_offset) in constraint_matches.into_iter().rev() {
+                // only bump a lower bound whose own AND part contains the installed version, as other ranges of the constraint would be corrupted
+                if match_str.starts_with(b">=") {
+                    let (before, after) = pretty_constraint.split_at(match_offset as usize);
+                    let part_start = before.rfind_byte(b'|').map_or(0, |pos| pos + 1);
+                    let part_end = after
+                        .find_byte(b'|')
+                        .map_or(pretty_constraint.len(), |pos| before.len() + pos);
+                    let part = trim(&pretty_constraint[part_start..part_end]);
+                    if !parser
+                        .parse_constraints(&part)?
+                        .matches(&SimpleConstraint::new("==", version.clone(), None).into())
+                    {
+                        continue;
+                    }
+                }
                 let dots_in_match = substr_count(&match_str, ".");
                 let suffix =
                     if dots_in_match == 2 && substr_count(&version_without_suffix, ".") == 1 {

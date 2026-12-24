@@ -1,36 +1,32 @@
-//! ref: composer/src/Composer/Util/HttpDownloader.php sha1:fc4b1039e8ef350dae9d8adcb3af7911313e21ff
+//! ref: composer/src/Composer/Util/HttpDownloader.php sha1:e88823ff34448f4fcbe3bb6f41d0d010d72a971a
 
-use crate::composer;
 use crate::config::Config;
 use crate::downloader::TransportException;
 use crate::exception::IrrecoverableDownloadException;
-use crate::io::{IOInterface, IOInterfaceWrite};
-use crate::package::version::VersionParser;
-use crate::util::http::{NativeHttpDownloader, Response};
+use crate::io::IOInterface;
+use crate::util::http::{NativeHttpDownloader, Response, ResponseWarnings};
 use crate::util::jobs::{JobOwner, record_internal_job};
 use crate::util::{
     GetResult, HttpOptions, LocalFilesystem, Platform, RemoteFilesystem, SslOptions,
     StreamContextFactory, StreamContextOptions, Url, sync_executor,
 };
-use bstr::{B, BStr, BString, ByteSlice as _};
+use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
     Catch as _, InvalidArgumentException, LogicException, PHP_EOL, PhpJson, PhpMixed, PhpProp,
-    bformat, boolval, empty, extension_loaded, implode, intval, is_numeric, path_to_bytes,
-    pcre_check_utf8_subject, php_regex, preg_is_match, preg_match, preg_replace, rawurldecode,
-    stripos, strpos, substr, ucfirst, utf8_text,
+    bformat, boolval, empty, extension_loaded, file_put_contents, implode, intval, is_numeric,
+    microtime, path_to_bytes, php_regex, preg_is_match, preg_match, rawurldecode, stripos, strpos,
+    utf8_text,
 };
-use shirabe_semver::constraint::SimpleConstraint;
 
 #[derive(Debug)]
 pub struct HttpDownloader {
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
     options: PhpProp<StreamContextOptions>,
-    /// Replaces PHP's `$runningJobs`/`$maxJobs` counters: a permit is held for the duration of
-    /// each in-flight request and released when it settles.
-    semaphore: std::rc::Rc<tokio::sync::Semaphore>,
+    /// PHP's `$runningJobs`/`$maxJobs` counters.
+    job_slots: std::rc::Rc<JobSlots>,
     /// What the jobs this downloader runs are counted against.
     job_owner: JobOwner,
     /// Takes the http(s) requests, in the place of Composer's `?CurlDownloader`.
@@ -49,6 +45,76 @@ pub struct HttpDownloader {
     mock: PhpProp<Option<HttpDownloaderMockState>>,
 }
 
+/// The requests that may be in flight at once.
+#[derive(Debug)]
+struct JobSlots {
+    max_jobs: usize,
+    running_jobs: std::cell::Cell<usize>,
+    native: Option<std::rc::Rc<NativeHttpDownloader>>,
+    job_done: tokio::sync::Notify,
+}
+
+/// A slot of `JobSlots`, held for the duration of a request and released when it settles.
+struct JobSlot<'a>(&'a JobSlots);
+
+impl Drop for JobSlot<'_> {
+    fn drop(&mut self) {
+        self.0.running_jobs.set(self.0.running_jobs.get() - 1);
+        self.0.job_done.notify_waiters();
+    }
+}
+
+impl JobSlots {
+    fn can_start_job(&self, origin: &BStr) -> bool {
+        // a retry waiting for its Retry-After holds no transfer open, so its slot is free for another request meanwhile
+        let max_jobs = self.max_jobs
+            + self
+                .native
+                .as_ref()
+                .map_or(0, |native| native.count_delayed_jobs());
+        if self.running_jobs.get() >= max_jobs {
+            return false;
+        }
+
+        // an origin which asked to be left alone gets no new request either, not just no retry
+        self.native
+            .as_ref()
+            .is_none_or(|native| !native.is_origin_on_hold(origin))
+    }
+
+    /// Waits until a request to the origin may be started.
+    async fn acquire(&self, origin: &BStr) -> JobSlot<'_> {
+        loop {
+            let job_done = self.job_done.notified();
+            let Some(native) = &self.native else {
+                if self.can_start_job(origin) {
+                    break;
+                }
+                job_done.await;
+                continue;
+            };
+
+            let delayed_jobs_changed = native.delayed_jobs_changed().notified();
+            if self.can_start_job(origin) {
+                break;
+            }
+            let job_done = std::pin::pin!(job_done);
+            let delayed_jobs_changed = std::pin::pin!(delayed_jobs_changed);
+            let changed = futures::future::select(job_done, delayed_jobs_changed);
+            let hold = native.held_until(origin) - microtime();
+            if hold > 0.0 {
+                let _ =
+                    tokio::time::timeout(std::time::Duration::from_secs_f64(hold), changed).await;
+            } else {
+                changed.await;
+            }
+        }
+
+        self.running_jobs.set(self.running_jobs.get() + 1);
+        JobSlot(self)
+    }
+}
+
 /// What `HttpDownloader::add_job` hands back: a request that already ran, or the future of one
 /// that has not been polled yet.
 pub(crate) enum HttpDownloaderJob {
@@ -64,6 +130,7 @@ pub struct HttpDownloaderMockState {
     strict: bool,
     default_handler: HttpDownloaderMockHandler,
     log: Vec<BString>,
+    write_copies: bool,
 }
 
 /// For testing only. A single expected HTTP request and the canned response to return.
@@ -144,7 +211,12 @@ impl HttpDownloader {
             io,
             config,
             options: PhpProp::new(self_options),
-            semaphore: std::rc::Rc::new(tokio::sync::Semaphore::new(max_jobs as usize)),
+            job_slots: std::rc::Rc::new(JobSlots {
+                max_jobs: max_jobs as usize,
+                running_jobs: std::cell::Cell::new(0),
+                native: native.clone(),
+                job_done: tokio::sync::Notify::new(),
+            }),
             job_owner: JobOwner::new(),
             native,
             local,
@@ -212,7 +284,15 @@ impl HttpDownloader {
         sync: bool,
     ) -> anyhow::Result<Response> {
         if self.mock.update(|mock| mock.is_some()) {
-            return self.mock_get(url, &options);
+            let response = self.mock_get(url, &options)?;
+            if let Some(copy_to) = copy_to
+                && self
+                    .mock
+                    .update(|mock| mock.as_ref().is_some_and(|mock| mock.write_copies))
+            {
+                file_put_contents(copy_to, response.get_body().unwrap_or_default());
+            }
+            return Ok(response);
         }
         if url.is_empty() {
             return Err(InvalidArgumentException::new(BString::from(
@@ -234,7 +314,7 @@ impl HttpDownloader {
         // being waited on; a synchronous job is in no such group.
         if sync {
             return Self::download_with_native(
-                self.semaphore.clone(),
+                self.job_slots.clone(),
                 self.native.clone().unwrap(),
                 self.disabled,
                 origin,
@@ -248,7 +328,7 @@ impl HttpDownloader {
         let (abort_handle, abort_registration) = futures::future::AbortHandle::new_pair();
         let _recorded = record_internal_job(self.job_owner, Some(abort_handle));
         let request = Self::download_with_native(
-            self.semaphore.clone(),
+            self.job_slots.clone(),
             self.native.clone().unwrap(),
             self.disabled,
             origin,
@@ -332,11 +412,11 @@ impl HttpDownloader {
         // PHP starts the job before `add()` returns when the job budget has room. Nothing of the
         // request runs before the first poll here, but a canceller asking whether the job had
         // started gets PHP's answer.
-        started.set(self.semaphore.available_permits() > 0);
+        started.set(self.job_slots.can_start_job(origin.as_bstr()));
 
         Ok(HttpDownloaderJob::Pending(Box::pin(
             Self::download_with_native(
-                self.semaphore.clone(),
+                self.job_slots.clone(),
                 self.native.clone().unwrap(),
                 self.disabled,
                 origin,
@@ -352,7 +432,7 @@ impl HttpDownloader {
     /// answer for a disabled network or hand the request to the native downloader.
     #[allow(clippy::too_many_arguments)]
     async fn download_with_native(
-        semaphore: std::rc::Rc<tokio::sync::Semaphore>,
+        job_slots: std::rc::Rc<JobSlots>,
         native: std::rc::Rc<NativeHttpDownloader>,
         disabled: bool,
         origin: BString,
@@ -361,10 +441,7 @@ impl HttpDownloader {
         copy_to: Option<std::path::PathBuf>,
         started: Option<std::rc::Rc<std::cell::Cell<bool>>>,
     ) -> anyhow::Result<Response> {
-        let _permit = semaphore
-            .acquire()
-            .await
-            .expect("semaphore is never closed");
+        let _slot = job_slots.acquire(origin.as_bstr()).await;
         if let Some(started) = started {
             started.set(true);
         }
@@ -466,105 +543,13 @@ impl HttpDownloader {
         self.allow_async.set(true);
     }
 
-    /// Returns whether any warning/info was actually written to the output.
+    #[deprecated(note = "Use ResponseWarnings::output() instead")]
     pub fn output_warnings(
         io: std::rc::Rc<dyn IOInterface>,
         url: impl AsRef<[u8]>,
         data: &IndexMap<BString, PhpMixed>,
     ) -> anyhow::Result<bool> {
-        let mut wrote = false;
-        let url = url.as_ref();
-        let clean_message = |msg: &BStr| -> anyhow::Result<BString> {
-            if !io.is_decorated() {
-                pcre_check_utf8_subject("preg_replace", "{\x1b\\[[;\\d]*m}u", msg)?;
-                return Ok(preg_replace("{\x1b\\[[;\\d]*m}u", "", msg));
-            }
-
-            Ok(msg.to_owned())
-        };
-
-        // legacy warning/info keys
-        for r#type in ["warning", "info"].iter() {
-            let entry = data.get(B(r#type));
-            if entry.is_none() || empty(entry.unwrap()) {
-                continue;
-            }
-
-            let versions_key = bformat!("{}-versions", r#type);
-            if let Some(versions_value) = data.get(B(&versions_key))
-                && !empty(versions_value)
-            {
-                let version_parser: VersionParser = VersionParser::new();
-                let constraint = version_parser
-                    .parse_constraints(versions_value.as_string().unwrap_or_default())?;
-                let composer_constraint = SimpleConstraint::new(
-                    "==",
-                    version_parser.normalize(composer::get_version(), None)?,
-                    None,
-                );
-                if !constraint.matches(&composer_constraint.into()) {
-                    continue;
-                }
-            }
-
-            io.write_error(bformat!(
-                "<{}>{} from {}: {}</{}>",
-                r#type,
-                ucfirst(r#type),
-                Url::sanitize(url),
-                clean_message(entry.unwrap().as_string().unwrap_or_default())?,
-                r#type
-            ));
-            wrote = true;
-        }
-
-        // modern Composer 2.2+ format with support for multiple warning/info messages
-        for key in ["warnings", "infos"].iter() {
-            let entry = data.get(B(key));
-            if entry.is_none() || empty(entry.unwrap()) {
-                continue;
-            }
-
-            let version_parser: VersionParser = VersionParser::new();
-            if let Some(PhpMixed::List(list)) = entry {
-                for spec in list {
-                    let r#type = substr(key, 0, Some(-1));
-                    if let PhpMixed::Array(spec_map) = spec {
-                        let constraint = version_parser.parse_constraints(
-                            spec_map
-                                .get(B("versions"))
-                                .and_then(|v| v.as_string())
-                                .unwrap_or_default(),
-                        )?;
-                        let composer_constraint = SimpleConstraint::new(
-                            "==",
-                            version_parser.normalize(composer::get_version(), None)?,
-                            None,
-                        );
-                        if !constraint.matches(&composer_constraint.into()) {
-                            continue;
-                        }
-
-                        io.write_error(bformat!(
-                            "<{}>{} from {}: {}</{}>",
-                            r#type,
-                            ucfirst(&r#type),
-                            Url::sanitize(url),
-                            clean_message(
-                                spec_map
-                                    .get(B("message"))
-                                    .and_then(|v| v.as_string())
-                                    .unwrap_or_default()
-                            )?,
-                            r#type
-                        ));
-                        wrote = true;
-                    }
-                }
-            }
-        }
-
-        Ok(wrote)
+        ResponseWarnings::output(io, url, Some(data))
     }
 
     pub fn get_exception_hints(e: &anyhow::Error) -> Option<Vec<BString>> {
@@ -645,7 +630,12 @@ impl HttpDownloader {
             io,
             config,
             options: PhpProp::new(StreamContextOptions::new()),
-            semaphore: std::rc::Rc::new(tokio::sync::Semaphore::new(12)),
+            job_slots: std::rc::Rc::new(JobSlots {
+                max_jobs: 12,
+                running_jobs: std::cell::Cell::new(0),
+                native: None,
+                job_done: tokio::sync::Notify::new(),
+            }),
             job_owner: JobOwner::new(),
             native: None,
             disabled: false,
@@ -667,7 +657,18 @@ impl HttpDownloader {
             strict,
             default_handler,
             log: Vec::new(),
+            write_copies: false,
         }));
+    }
+
+    /// For testing only. Makes the mocked `copy`/`add_copy` write the response body to the
+    /// destination file, which HttpDownloaderMock never does.
+    pub fn __write_mock_copies(&self) {
+        self.mock.update(|mock| {
+            mock.as_mut()
+                .expect("__expects must be called first")
+                .write_copies = true;
+        });
     }
 
     /// For testing only. Mirrors HttpDownloaderMock::assertComplete: panics if any expected
@@ -900,6 +901,7 @@ fn get_as_php_http_wrapper(url: &BStr, options: &StreamContextOptions) -> anyhow
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::io::NullIO;
     use shirabe_php_shim::display_to_bytes;
     use std::io::{Read as _, Write as _};
 
@@ -958,5 +960,49 @@ mod tests {
             get_as_php_http_wrapper(url.as_bstr(), &http_options(false, false)).unwrap(),
             b"moved"
         );
+    }
+
+    fn job_slots(max_jobs: usize) -> (JobSlots, std::rc::Rc<NativeHttpDownloader>) {
+        let native = std::rc::Rc::new(NativeHttpDownloader::new(
+            std::rc::Rc::new(NullIO::new()),
+            std::rc::Rc::new(Config::new(false, None)),
+            StreamContextOptions::new(),
+            false,
+        ));
+        let job_slots = JobSlots {
+            max_jobs,
+            running_jobs: std::cell::Cell::new(0),
+            native: Some(native.clone()),
+            job_done: tokio::sync::Notify::new(),
+        };
+        (job_slots, native)
+    }
+
+    #[tokio::test]
+    async fn a_delayed_retry_frees_its_slot() {
+        let (job_slots, native) = job_slots(1);
+        let origin = BStr::new("example.org");
+        let _first = job_slots.acquire(origin).await;
+        let mut second = std::pin::pin!(job_slots.acquire(BStr::new("other.org")));
+        assert!(futures::poll!(&mut second).is_pending());
+
+        let mut retry = std::pin::pin!(native.__restart_job_with_delay(origin, 1, Some(30.0), 429));
+        assert!(futures::poll!(&mut retry).is_pending());
+        assert!(futures::poll!(&mut second).is_ready());
+    }
+
+    #[tokio::test]
+    async fn an_origin_on_hold_gets_no_new_request() {
+        let (job_slots, native) = job_slots(12);
+        let origin = BStr::new("example.org");
+        let mut retry = std::pin::pin!(native.__restart_job_with_delay(origin, 1, Some(30.0), 429));
+        assert!(futures::poll!(&mut retry).is_pending());
+
+        let mut held = std::pin::pin!(job_slots.acquire(origin));
+        assert!(futures::poll!(&mut held).is_pending());
+        let _other = job_slots.acquire(BStr::new("other.org")).await;
+
+        native.__let_waits_run_out();
+        assert!(futures::poll!(&mut held).is_ready());
     }
 }

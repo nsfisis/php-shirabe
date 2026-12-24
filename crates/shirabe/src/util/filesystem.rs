@@ -1,19 +1,20 @@
-//! ref: composer/src/Composer/Util/Filesystem.php sha1:096b56fb59761bc54f9db15b47af58d2bb08f161
+//! ref: composer/src/Composer/Util/Filesystem.php sha1:7ded0eda9d558e78b81eff2a021d722c8626a4c1
 
 use crate::util::{Platform, ProcessExecutor};
-use bstr::{BString, ByteVec as _};
+use bstr::{BString, ByteSlice as _, ByteVec as _};
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
-    CHILD_FIRST, InvalidArgumentException, LogicException, PhpMixed, PhpProp, PregMatches,
-    RuntimeException, SELF_FIRST, SKIP_DOTS, array_pop, basename, bformat, chdir, clearstatcache,
-    clearstatcache_with_realpath_cache, clearstatcache_with_realpath_cache_and_filename, copy,
-    dirname, display_to_bytes, explode, fclose, feof, file_exists, file_get_contents,
-    file_put_contents, fileatime, filemtime, filesize, fopen, fread, fwrite, implode, is_dir,
-    is_file, is_link, is_readable, lstat, mkdir, path_from_bytes, path_to_bytes, php_regex,
-    preg_is_match, preg_match, preg_replace, preg_replace_callback, recursive_directory_iterator,
-    recursive_iterator_iterator, rename, rmdir, rtrim_chars, str_repeat, str_replace,
-    stream_copy_to_stream, strlen, strpos, strtoupper, strtr, substr, substr_count, symlink, touch,
-    unlink, usleep, var_export,
+    CHILD_FIRST, InvalidArgumentException, LogicException, PhpMixed, PhpProp, PhpResource,
+    PregMatches, RuntimeException, SELF_FIRST, SKIP_DOTS, array_pop, basename, bformat, bin2hex,
+    chdir, chgrp, chmod, chown, clearstatcache, clearstatcache_with_realpath_cache,
+    clearstatcache_with_realpath_cache_and_filename, copy, dirname, display_to_bytes, explode,
+    fclose, feof, file_exists, file_get_contents, file_put_contents, fileatime, filemtime,
+    filesize, fopen, fread, fstat, fwrite, implode, is_dir, is_file, is_link, is_readable,
+    is_writable, lstat, mkdir, os_str_from_bytes, path_from_bytes, path_to_bytes, php_regex,
+    preg_is_match, preg_match, preg_replace, preg_replace_callback, random_bytes, realpath,
+    recursive_directory_iterator, recursive_iterator_iterator, rename, rewind, rmdir, rtrim_chars,
+    stat, str_repeat, str_replace, stream_copy_to_stream, strlen, strpos, strtoupper, strtr,
+    substr, substr_count, symlink, touch_with_mtime_and_atime, umask, unlink, usleep, var_export,
 };
 use shirabe_symfony_filesystem::exception::IOException;
 use shirabe_symfony_finder::Finder;
@@ -1063,10 +1064,31 @@ impl Filesystem {
         let (path, content) = (path.as_ref(), content.as_ref());
         let current_content = file_get_contents(path).unwrap_or_default();
         if current_content.is_empty() || current_content != content {
-            return Ok(file_put_contents(path, content).unwrap_or(0));
+            return Ok(Self::safe_file_put_contents(path, content).unwrap_or(0));
         }
 
         Ok(0)
+    }
+
+    /// Writes a file by renaming a temp file onto it, instead of rewriting it in place
+    ///
+    /// This way readers never see a half-written file, and paths hardlinked to the previous inode
+    /// (e.g. a vendor dir copied with `cp -al`) keep their content. Falls back to a direct write
+    /// when the file cannot be replaced.
+    pub fn safe_file_put_contents(
+        path: impl AsRef<std::path::Path>,
+        content: impl AsRef<[u8]>,
+    ) -> Option<i64> {
+        let (path, content) = (path.as_ref(), content.as_ref());
+        let replaced = Self::replace_file(path, |handle| {
+            fwrite(handle, content, None) == Some(content.len() as i64)
+        });
+
+        if replaced {
+            Some(content.len() as i64)
+        } else {
+            file_put_contents(path, content)
+        }
     }
 
     /// Copy file using stream_copy_to_stream to work around https://bugs.php.net/bug.php?id=6463
@@ -1076,35 +1098,113 @@ impl Filesystem {
         #[php(decode = std::path::PathBuf)] target: impl AsRef<std::path::Path>,
     ) -> anyhow::Result<()> {
         let (source, target) = (source.as_ref(), target.as_ref());
-        if !file_exists(target) || !file_exists(source) || !self.files_are_equal(source, target) {
-            let source_handle = match fopen(source, "r") {
-                Ok(source_handle) => source_handle,
-                Err(_) => {
-                    return Err(RuntimeException::new(bformat!(
-                        "Could not open \"{source}\" for reading."
-                    ))
-                    .into());
-                }
-            };
-            let target_handle = match fopen(target, "w+") {
-                Ok(target_handle) => target_handle,
-                Err(_) => {
-                    return Err(RuntimeException::new(bformat!(
-                        "Could not open \"{target}\" for writing."
-                    ))
-                    .into());
-                }
-            };
-
-            stream_copy_to_stream(&source_handle, &target_handle);
-            fclose(&source_handle);
-            fclose(&target_handle);
-
-            touch(target);
-            // PHP also passes filemtime/fileatime — skipping detailed timestamp restore here.
-            let _ = (filemtime(source), fileatime(source));
+        if file_exists(target) && file_exists(source) && self.files_are_equal(source, target) {
+            return Ok(());
         }
+
+        let Ok(source_handle) = fopen(source, "r") else {
+            return Err(RuntimeException::new(bformat!(
+                "Could not open \"{source}\" for reading."
+            ))
+            .into());
+        };
+
+        let replaced = Self::replace_file(target, |target_handle| {
+            stream_copy_to_stream(&source_handle, target_handle).is_some()
+        });
+
+        if !replaced {
+            rewind(&source_handle);
+            let Ok(target_handle) = fopen(target, "w+") else {
+                return Err(RuntimeException::new(bformat!(
+                    "Could not open \"{target}\" for writing."
+                ))
+                .into());
+            };
+            stream_copy_to_stream(&source_handle, &target_handle);
+            fclose(&target_handle);
+        }
+        fclose(&source_handle);
+
+        touch_with_mtime_and_atime(
+            target,
+            filemtime(source).unwrap_or(0),
+            fileatime(source).unwrap_or(0),
+        );
+
         Ok(())
+    }
+
+    /// Fills a temp file using `write` and renames it onto `path`, or returns false if `path`
+    /// should be written directly
+    fn replace_file(path: &std::path::Path, write: impl FnOnce(&PhpResource) -> bool) -> bool {
+        // stream wrappers (php://memory, ...) do not support renaming
+        if path_to_bytes(path).contains_str("://") {
+            return false;
+        }
+
+        // write through symlinks instead of replacing them
+        let real_path;
+        let path = if is_link(path) {
+            match realpath(path) {
+                Some(resolved) => {
+                    real_path = resolved;
+                    real_path.as_path()
+                }
+                None => return false,
+            }
+        } else {
+            path
+        };
+
+        // rename() only needs the dir to be writable, so read-only files are left to the direct write which fails as before,
+        // and so are is_writable false negatives, see https://github.com/composer/composer/issues/8231
+        if file_exists(path) && !is_writable(path) {
+            return false;
+        }
+
+        let mut temp_path = path.as_os_str().to_owned();
+        temp_path.push("~");
+        temp_path.push(os_str_from_bytes(&bin2hex(random_bytes(5))));
+        temp_path.push(".tmp");
+        let temp_path = std::path::PathBuf::from(temp_path);
+        let Ok(handle) = fopen(&temp_path, "x") else {
+            return false;
+        };
+
+        // restrict permissions before writing as the content may be sensitive, e.g. auth.json
+        let mut written = chmod(&temp_path, 0o600);
+
+        let stat = stat(path);
+        if written && let Some(stat) = &stat {
+            // the renamed file would be ours, so only replace it if its owner and group can be kept
+            written = fstat(&handle).is_some_and(|temp_stat| {
+                (stat.uid == temp_stat.uid || chown(&temp_path, stat.uid))
+                    && (stat.gid == temp_stat.gid || chgrp(&temp_path, stat.gid))
+            });
+        }
+
+        written = written && write(&handle);
+        written = fclose(&handle) && written;
+
+        if written {
+            chmod(
+                &temp_path,
+                match &stat {
+                    Some(stat) => stat.mode as u32 & 0o777,
+                    None => 0o666 & !umask(),
+                },
+            );
+
+            // not using Filesystem::rename() as its fallbacks copy onto the target, rewriting it in place
+            if rename(&temp_path, path).is_ok() {
+                return true;
+            }
+        }
+
+        let _ = unlink(&temp_path);
+
+        false
     }
 
     /// compare 2 files

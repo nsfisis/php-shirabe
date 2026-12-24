@@ -1,9 +1,8 @@
-//! ref: composer/src/Composer/DependencyResolver/LockTransaction.php sha1:d033acc3e4cf6e5fc95cf6b82d11223837261e6d
+//! ref: composer/src/Composer/DependencyResolver/LockTransaction.php sha1:9ac75f71f10ff03cc54be911d71f0dcd1d3b0ebf
 
 use crate::dependency_resolver::operation::AnyOperation;
 use crate::dependency_resolver::{Decisions, Pool, Transaction};
 use crate::package::PackageInterfaceHandle;
-use crate::package::loader::ValidatingArrayLoader;
 use bstr::{BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{PregMatches, bformat, php_regex, preg_is_match, preg_replace_callback};
@@ -40,7 +39,7 @@ impl LockTransaction {
             .map(|v| v.to_vec())
             .unwrap_or_default();
         let present: Vec<PackageInterfaceHandle> = this.present_map.values().cloned().collect();
-        this.inner = Transaction::new(present, all);
+        this.inner = Transaction::new(present, all)?;
         Ok(this)
     }
 
@@ -59,8 +58,6 @@ impl LockTransaction {
 
             if literal > 0 {
                 let package = pool.literal_to_package(literal);
-
-                ValidatingArrayLoader::validate_package(&package)?;
 
                 result_packages
                     .get_mut(bstr::B("all"))

@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/ZipTest.php sha1:eb19980a56f6652c9ae7fce4e2f8f7e0225e5f49
+//! ref: composer/tests/Composer/Test/Util/ZipTest.php sha1:2fd4f8c10be841a0ccdaabc84e73f02ab7c9ce40
 
 use shirabe::util::Zip;
 
@@ -65,6 +65,16 @@ fn test_multiple_top_level_dirs_is_invalid() {
 #[test]
 fn test_returns_composer_json_from_first_subfolder() {
     let result = Zip::get_composer_json(&fixture("single-sub.zip")).unwrap();
+
+    assert_eq!(Some("{\n    \"name\": \"foo/bar\"\n}\n".into()), result);
+}
+
+#[test]
+fn test_returns_composer_json_ignoring_os_metadata_entries() {
+    // Archive with a single real package folder shipped alongside incidental
+    // OS metadata at the top level (Thumbs.db, AppleDouble ._folder, __MACOSX).
+    // These must not be mistaken for additional top-level directories.
+    let result = Zip::get_composer_json(&fixture("metadata.zip")).unwrap();
 
     assert_eq!(Some("{\n    \"name\": \"foo/bar\"\n}\n".into()), result);
 }

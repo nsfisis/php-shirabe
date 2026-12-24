@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/GitTest.php sha1:5332827053cd4f9385def55987d1b7b8b643d5ed
+//! ref: composer/tests/Composer/Test/Util/GitTest.php sha1:89527f2499c46cbfd87c590248724196a7150f5f
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::http_downloader_mock::{expect_full, get_http_downloader_mock};
@@ -378,9 +378,9 @@ fn test_run_command_private_bitbucket_repository_not_initial_clone_not_interacti
     run_command_private_bitbucket_with_authentication(
         BStr::new("git@bitbucket.org:acme/repo.git"),
         None,
-        BStr::new("git@bitbucket.org:acme/repo.git"),
-        0,
-        0,
+        BStr::new("git@ssh.bitbucket.org:acme/repo.git"),
+        1,
+        1,
     );
 }
 
@@ -390,7 +390,7 @@ fn test_run_command_private_bitbucket_repository_not_initial_clone_not_interacti
     run_command_private_bitbucket_with_authentication(
         BStr::new("https://bitbucket.org/acme/repo"),
         None,
-        BStr::new("git@bitbucket.org:acme/repo.git"),
+        BStr::new("git@ssh.bitbucket.org:acme/repo.git"),
         1,
         1,
     );
@@ -402,7 +402,7 @@ fn test_run_command_private_bitbucket_repository_not_initial_clone_not_interacti
     run_command_private_bitbucket_with_authentication(
         BStr::new("https://bitbucket.org/acme/repo.git"),
         None,
-        BStr::new("git@bitbucket.org:acme/repo.git"),
+        BStr::new("git@ssh.bitbucket.org:acme/repo.git"),
         1,
         1,
     );
@@ -420,6 +420,97 @@ fn test_run_command_private_bitbucket_repository_not_initial_clone_not_interacti
         1,
         0,
     );
+}
+
+#[test]
+fn test_run_command_private_bitbucket_repository_not_initial_clone_not_interactive_with_authentication_ssh_subdomain_token()
+ {
+    run_command_private_bitbucket_with_authentication(
+        BStr::new("git@ssh.bitbucket.org:acme/repo.git"),
+        Some(BStr::new("MY_BITBUCKET_TOKEN")),
+        BStr::new("https://token:MY_BITBUCKET_TOKEN@bitbucket.org/acme/repo.git"),
+        1,
+        0,
+    );
+}
+
+#[test]
+fn test_run_command_private_bitbucket_repository_not_initial_clone_not_interactive_with_authentication_ssh_subdomain_no_token()
+ {
+    run_command_private_bitbucket_with_authentication(
+        BStr::new("git@ssh.bitbucket.org:acme/repo.git"),
+        None,
+        BStr::new("git@ssh.bitbucket.org:acme/repo.git"),
+        0,
+        0,
+    );
+}
+
+#[test]
+fn test_run_command_private_bitbucket_repository_not_initial_clone_not_interactive_with_authentication_ssh_scheme_no_token()
+ {
+    run_command_private_bitbucket_with_authentication(
+        BStr::new("ssh://git@bitbucket.org/acme/repo"),
+        None,
+        BStr::new("git@ssh.bitbucket.org:acme/repo.git"),
+        1,
+        1,
+    );
+}
+
+#[test]
+fn test_run_command_private_bitbucket_repository_not_initial_clone_not_interactive_with_authentication_ssh_scheme_subdomain_token()
+ {
+    run_command_private_bitbucket_with_authentication(
+        BStr::new("ssh://git@ssh.bitbucket.org/acme/repo.git"),
+        Some(BStr::new("MY_BITBUCKET_TOKEN")),
+        BStr::new("https://token:MY_BITBUCKET_TOKEN@bitbucket.org/acme/repo.git"),
+        1,
+        0,
+    );
+}
+
+#[test]
+fn test_run_command_private_bitbucket_repository_does_not_retry_same_ssh_url() {
+    let command_callable: Box<dyn Fn(&bstr::BStr) -> CommandLine> = Box::new(|url: &bstr::BStr| {
+        assert_eq!("git@ssh.bitbucket.org:acme/repo.git", url);
+
+        CommandLine::Shell(BString::from("git command failing"))
+    });
+
+    let config = ConfigStubBuilder::new()
+        .with(
+            "gitlab-domains",
+            PhpMixed::List(vec![PhpMixed::string(BString::from("gitlab.com"))]),
+        )
+        .with(
+            "github-domains",
+            PhpMixed::List(vec![PhpMixed::string(BString::from("github.com"))]),
+        )
+        .build();
+
+    let (process, _guard) = get_process_executor_mock(
+        vec![
+            cmd_full("git command failing", 1, "", ""),
+            cmd_full(vec!["git", "config", "bitbucket.accesstoken"], 1, "", ""),
+            cmd_full(vec!["git", "--version"], 0, "", ""),
+        ],
+        true,
+        MockHandler::default(),
+    );
+
+    let mut git = build_git(IOStub::new().with_is_interactive(false), config, process);
+
+    let err = git
+        .__run_command(
+            vec![command_callable],
+            BStr::new("git@ssh.bitbucket.org:acme/repo.git"),
+            None,
+            true,
+            (),
+        )
+        .unwrap_err();
+    assert!(err.is_instanceof::<RuntimeException>());
 }
 
 // privateBitbucketWithOauthProvider helper.
@@ -501,6 +592,26 @@ fn run_command_private_bitbucket_interactive_with_oauth(
 
     git.__run_command(vec![command_callable], git_url, None, true, ())
         .unwrap();
+}
+
+#[test]
+fn test_run_command_private_bitbucket_repository_not_initial_clone_interactive_with_oauth_ssh_subdomain()
+ {
+    run_command_private_bitbucket_interactive_with_oauth(
+        BStr::new("git@ssh.bitbucket.org:acme/repo.git"),
+        BStr::new("https://x-token-auth:my-access-token@bitbucket.org/acme/repo.git"),
+        None,
+    );
+}
+
+#[test]
+fn test_run_command_private_bitbucket_repository_not_initial_clone_interactive_with_oauth_ssh_scheme_subdomain()
+ {
+    run_command_private_bitbucket_interactive_with_oauth(
+        BStr::new("ssh://git@ssh.bitbucket.org/acme/repo.git"),
+        BStr::new("https://x-token-auth:my-access-token@bitbucket.org/acme/repo.git"),
+        None,
+    );
 }
 
 #[test]

@@ -16,6 +16,7 @@ php_entity! {
                 target: dyn LockerInterface,
                 deref: |handle| &**handle,
             },
+            unimplemented: [setRepositoryManager],
             refused: {
                 getJsonFile: "JsonFile cannot cross the boundary",
                 updateHash: "JsonFile cannot cross the boundary",

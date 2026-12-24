@@ -1,4 +1,4 @@
-//! ref: composer/vendor/composer/class-map-generator/src/ClassMapGenerator.php sha1:61f9655ed8c8ab93e531ae44a7ee348ad977cf12
+//! ref: composer/vendor/composer/class-map-generator/src/ClassMapGenerator.php sha1:78b71bb6f38a4c0a61154ac0f6bc1953d766b6fd
 
 use crate::class_map::ClassMap;
 use crate::file_list::FileList;
@@ -154,12 +154,13 @@ impl ClassMapGenerator {
             } else {
                 // Regex pattern compatibility:
                 // PHP collapses runs of 2+ slashes/backslashes into one, except when the run is
-                // immediately preceded by `:` (to preserve scheme separators like `phar://`). The
-                // `regex` crate has no look-behind, so the `(?<!:)` guard is turned into a consuming
-                // optional leading group `(^|[^:])` that is re-emitted in the replacement. Slash runs
+                // immediately preceded by `:` or `/` (to preserve scheme separators like `phar://` and
+                // the path following them in `phar:///`). The `regex` crate has no look-behind, so the
+                // `(?<![:/])` guard is turned into a consuming optional leading group `(^|[^:/])` that
+                // is re-emitted in the replacement. Slash runs
                 // are always separated by path-segment characters, so consuming the single preceding
                 // char never prevents an adjacent run from matching.
-                file_path = preg_replace(php_regex!(r"{(^|[^:])[\\/]{2,}}"), "${1}/", &file_path);
+                file_path = preg_replace(php_regex!(r"{(^|[^:/])[\\/]{2,}}"), "${1}/", &file_path);
             }
 
             if file_path.is_empty() {

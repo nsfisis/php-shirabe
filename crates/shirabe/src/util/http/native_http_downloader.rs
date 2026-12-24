@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:174860205d86145d14aae369f54d4111918e3ab4
+//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:d727ac642636a7c9be6ad22aece34de7fa7b3f4d
 //!
 //! The downloader `HttpDownloader` hands http(s) requests to, in the place of Composer's
 //! `CurlDownloader`. It performs the requests in-process over reqwest instead of libcurl, so it
@@ -7,7 +7,7 @@
 //!
 //! Unlike the libcurl multi-handle event loop of the PHP original, `download()` is a single `async fn`: it sends the request, hands the result to
 //! `decide()` (retry / redirect / fail / succeed), and loops until it resolves. There is no job
-//! table or `tick()` driver anymore; the caller `.await`s `download()` directly and gets the
+//! table or `tick()` driver anymore, except that the retries waiting for a delay are recorded; the caller `.await`s `download()` directly and gets the
 //! final `Response` (or `TransportException`) back.
 //!
 //! The PHP control flow (insecure-URL check, redirect following, transport/status retries,
@@ -23,19 +23,20 @@
 use crate::config::Config;
 use crate::downloader::{MaxFileSizeExceededException, TransportException};
 use crate::io::{DEBUG, IOInterface, IOInterfaceWrite};
-use crate::util::http::{NativeHttpResponse, ProxyManager, Response};
+use crate::util::http::{NativeHttpResponse, ProxyManager, Response, ResponseWarnings};
 use crate::util::{
-    AuthHelper, HttpDownloader, HttpOptions, Platform, PromptAuthResult, SslOptions, StoreAuth,
+    AuthHelper, HttpOptions, Platform, PromptAuthResult, SslOptions, StoreAuth,
     StreamContextFactory, StreamContextOptions, Url,
 };
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     CURLOPT_PROXY, CURLOPT_PROXYUSERPWD, PHP_EOL, PhpMixed, RuntimeException, ToPhpString,
-    TypeError, base64_encode, bformat, boolval, display_to_bytes, get_debug_type, in_array_loose,
-    in_array_strict, intval, json_decode_assoc, parse_url, path_from_bytes, path_to_bytes,
-    php_regex, preg_is_match, preg_quote, preg_replace, rawurldecode, rename, stripos, strlen,
-    strpos, strtolower, substr, trim, unlink, utf8_text,
+    TypeError, base64_encode, bformat, boolval, date_create_from_http_date, display_to_bytes,
+    get_debug_type, in_array_loose, in_array_strict, intval, json_decode_assoc, microtime,
+    parse_url, path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_quote, preg_replace,
+    rawurldecode, rename, stripos, strlen, strpos, strtolower, substr, time, trim, unlink,
+    utf8_text,
 };
 
 #[derive(Debug)]
@@ -45,13 +46,79 @@ pub struct NativeHttpDownloader {
     auth_helper: std::cell::RefCell<AuthHelper>,
     max_redirects: i64,
     max_retries: i64,
+    /// Retries which are waiting for their delay to elapse, see `restart_job_with_delay()`.
+    delayed_jobs: std::cell::RefCell<IndexMap<u64, DelayedJob>>,
+    next_delayed_job_id: std::cell::Cell<u64>,
+    /// Origins which asked for requests to be retried later, keyed by origin, see
+    /// `restart_job_with_delay()`.
+    retry_after_origins: std::cell::RefCell<IndexMap<BString, RetryAfterOrigin>>,
+    /// Notified when a retry starts or stops waiting.
+    delayed_jobs_changed: tokio::sync::Notify,
+}
+
+#[derive(Debug)]
+struct DelayedJob {
+    origin: BString,
+    at: f64,
+}
+
+#[derive(Debug)]
+struct RetryAfterOrigin {
+    status_code: i64,
+    announced: bool,
+    /// The latest point in time the origin asked to be left alone for, see `get_due_at()`.
+    until: f64,
+}
+
+/// Keeps a retry in `NativeHttpDownloader::delayed_jobs` until it is started, or cancelled by
+/// dropping its `download()` future.
+struct DelayedJobGuard<'a> {
+    downloader: &'a NativeHttpDownloader,
+    id: u64,
+}
+
+impl Drop for DelayedJobGuard<'_> {
+    fn drop(&mut self) {
+        let mut delayed_jobs = self.downloader.delayed_jobs.borrow_mut();
+        if let Some(job) = delayed_jobs.shift_remove(&self.id)
+            && !delayed_jobs
+                .values()
+                .any(|other| other.origin == job.origin)
+        {
+            self.downloader
+                .retry_after_origins
+                .borrow_mut()
+                .shift_remove(&job.origin);
+        }
+        self.downloader.delayed_jobs_changed.notify_waiters();
+    }
+}
+
+/// The return value of PHP's `isStatusCodeRetryNeeded()`.
+#[derive(Debug)]
+struct StatusCodeRetry {
+    retry: bool,
+    /// `None` when the default backoff applies.
+    delay: Option<f64>,
+}
+
+/// The `$retryAfter` and `$statusCode` arguments of PHP's `restartJobWithDelay()`.
+#[derive(Debug)]
+struct RetryDelay {
+    /// The seconds the response asked to wait before retrying, `None` to use the default backoff.
+    retry_after: Option<f64>,
+    status_code: i64,
 }
 
 /// The outcome of one send attempt, decided by `decide()`. Replaces the PHP promise
 /// resolve/reject callbacks (and this crate's former restart_job/resolve_job/reject_job side
 /// effects): `download()`'s loop matches on this instead.
 enum Decision {
-    Retry { url: BString, delay_ms: Option<u64> },
+    /// `delay` is `None` for a job PHP restarts straight away.
+    Retry {
+        url: BString,
+        delay: Option<RetryDelay>,
+    },
     Done(Response),
     Failed(anyhow::Error),
 }
@@ -257,6 +324,12 @@ fn error_chain(error: &dyn std::error::Error) -> BString {
 }
 
 impl NativeHttpDownloader {
+    /// Longest Retry-After interval which is waited out, in seconds
+    ///
+    /// Without a ceiling a server could park an install for as long as it likes, see
+    /// `is_status_code_retry_needed()`.
+    const MAX_RETRY_AFTER: i64 = 60;
+
     pub fn new(
         io: std::rc::Rc<dyn IOInterface>,
         config: std::rc::Rc<Config>,
@@ -280,7 +353,34 @@ impl NativeHttpDownloader {
             auth_helper,
             max_redirects: 20,
             max_retries: 3,
+            delayed_jobs: std::cell::RefCell::new(IndexMap::new()),
+            next_delayed_job_id: std::cell::Cell::new(0),
+            retry_after_origins: std::cell::RefCell::new(IndexMap::new()),
+            delayed_jobs_changed: tokio::sync::Notify::new(),
         }
+    }
+
+    /// The number of retries waiting for their delay, which hold no transfer open.
+    pub fn count_delayed_jobs(&self) -> usize {
+        self.delayed_jobs.borrow().len()
+    }
+
+    /// Whether the origin asked for requests to be held back until later, see
+    /// `restart_job_with_delay()`.
+    pub fn is_origin_on_hold(&self, origin: &BStr) -> bool {
+        self.held_until(origin) > microtime()
+    }
+
+    /// Until when the origin asked to be left alone, as a timestamp.
+    pub(crate) fn held_until(&self, origin: &BStr) -> f64 {
+        self.retry_after_origins
+            .borrow()
+            .get(origin)
+            .map_or(0.0, |retry_after_origin| retry_after_origin.until)
+    }
+
+    pub(crate) fn delayed_jobs_changed(&self) -> &tokio::sync::Notify {
+        &self.delayed_jobs_changed
     }
 
     /// Runs the request through the redirect/retry/status state machine until it resolves,
@@ -297,6 +397,7 @@ impl NativeHttpDownloader {
             m.insert("retryAuthFailure".into(), PhpMixed::Bool(true));
             m.insert("redirects".into(), PhpMixed::Int(0));
             m.insert("retries".into(), PhpMixed::Int(0));
+            m.insert("authRetries".into(), PhpMixed::Int(0));
             m.insert("storeAuth".into(), PhpMixed::Bool(false));
             m.insert("ipResolve".into(), PhpMixed::Null);
             m
@@ -331,6 +432,11 @@ impl NativeHttpDownloader {
             self.config
                 .prohibit_url_by_config(url, Some(self.io.clone()), &options.to_array())?;
         }
+
+        // TODO(http): PHP refuses a connection whose certificate chain holds a distrusted
+        // intermediate (TlsChainDenylist), before the request is sent where curl allows it, and
+        // every later request to the same host. reqwest exposes the server's own certificate only,
+        // not the chain it presents, so the chain is not checked.
 
         // TODO(type-model): PHP throws `Access to "<url>" is blocked.` when the
         // `prevent_url_access_callable` option returns true for the URL, and rejects the job with
@@ -420,10 +526,20 @@ impl NativeHttpDownloader {
             {
                 Decision::Retry {
                     url: new_url,
-                    delay_ms,
+                    delay,
                 } => {
-                    if let Some(ms) = delay_ms {
-                        tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+                    if let Some(delay) = delay {
+                        let retries = attributes
+                            .get(B("retries"))
+                            .and_then(|v| v.as_int())
+                            .unwrap_or(0);
+                        self.restart_job_with_delay(
+                            current_origin.as_bstr(),
+                            retries,
+                            delay.retry_after,
+                            delay.status_code,
+                        )
+                        .await;
                     }
                     current_url = new_url;
                     current_origin = Url::get_origin(&self.config, &current_url)?;
@@ -480,7 +596,10 @@ impl NativeHttpDownloader {
                     }
                     return Ok(Decision::Retry {
                         url: url.to_owned(),
-                        delay_ms: Self::retry_delay_ms(retries + 1),
+                        delay: Some(RetryDelay {
+                            retry_after: None,
+                            status_code: 0,
+                        }),
                     });
                 }
 
@@ -515,18 +634,14 @@ impl NativeHttpDownloader {
             .write_error_with_verbosity(bformat!("[{status_code}] {}", Url::sanitize(url)), DEBUG);
 
         let mut warnings_output = false;
-        // Output JSON warnings (PHP HttpDownloader::outputWarnings) for >= 300 JSON bodies.
+        // Output JSON warnings for >= 300 JSON bodies.
         if native_response.inner.get_status_code() >= 300
-            && native_response
-                .inner
-                .get_header(BStr::new("content-type"))
-                .is_some_and(|content_type| content_type == "application/json")
+            && Self::is_json_response(&native_response.inner)
             && let Some(body) = native_response.inner.get_body()
         {
             let decoded = json_decode_assoc(body)?;
-            if let PhpMixed::Array(a) = decoded {
-                warnings_output = HttpDownloader::output_warnings(self.io.clone(), origin, &a)?;
-            }
+            warnings_output =
+                ResponseWarnings::output(self.io.clone(), origin, decoded.as_array())?;
         }
 
         // Authenticated-retry detection (401/403, Bitbucket login page, GitLab archive 404).
@@ -551,12 +666,17 @@ impl NativeHttpDownloader {
                     .and_then(|v| v.as_int())
                     .unwrap_or(0);
                 attributes.insert("retries".into(), PhpMixed::Int(retries + 1));
+                let auth_retries = attributes
+                    .get(B("authRetries"))
+                    .and_then(|v| v.as_int())
+                    .unwrap_or(0);
+                attributes.insert("authRetries".into(), PhpMixed::Int(auth_retries + 1));
                 if let Some(filename) = filename {
                     let _ = unlink(Self::temp_file(filename));
                 }
                 return Ok(Decision::Retry {
                     url: url.to_owned(),
-                    delay_ms: None,
+                    delay: None,
                 });
             }
             Ok(_) => {}
@@ -580,7 +700,7 @@ impl NativeHttpDownloader {
                     }
                     return Ok(Decision::Retry {
                         url: location,
-                        delay_ms: None,
+                        delay: None,
                     });
                 }
                 Ok(_) => {}
@@ -599,18 +719,19 @@ impl NativeHttpDownloader {
                 .get(B("retries"))
                 .and_then(|v| v.as_int())
                 .unwrap_or(0);
-            let retryable_status_code = matches!(status_code, 423 | 425 | 500 | 502 | 503 | 504 | 507 | 510)
-                    // codeload.github.com intermittently returns 400 on reused connections, retry those specifically, see #12958
-                    || (status_code == 400
-                        && parse_url(url)
-                            .and_then(|parsed| parsed.host)
-                            .is_some_and(|host| host == "codeload.github.com"));
-            if Self::method_is_get(options) && retryable_status_code && retries < self.max_retries {
+            let status_retry =
+                self.is_status_code_retry_needed(url, options, retries, &native_response.inner);
+            if status_retry.retry {
                 self.io.write_error_with_verbosity(
                     bformat!(
-                        "Retrying ({}) {} due to status code {status_code}",
+                        "Retrying ({}) {} due to status code {status_code}{}",
                         retries + 1,
-                        Url::sanitize(url)
+                        Url::sanitize(url),
+                        match status_retry.delay {
+                            Some(delay) =>
+                                bformat!(" in {}s as requested by Retry-After", delay as i64),
+                            None => BString::default(),
+                        }
                     ),
                     DEBUG,
                 );
@@ -620,14 +741,14 @@ impl NativeHttpDownloader {
                 }
                 return Ok(Decision::Retry {
                     url: url.to_owned(),
-                    delay_ms: Self::retry_delay_ms(retries + 1),
+                    delay: Some(RetryDelay {
+                        retry_after: status_retry.delay,
+                        status_code,
+                    }),
                 });
             }
 
-            let status_msg = native_response
-                .inner
-                .get_status_message()
-                .unwrap_or_default();
+            let status_msg = Self::get_status_failure_message(&native_response.inner);
             // Enrich with the response headers/status/body, mirroring PHP's catch block that
             // calls setHeaders/setStatusCode/setResponse before reject().
             let mut e = self.fail_response(
@@ -934,8 +1055,8 @@ impl NativeHttpDownloader {
             .get(B("retryAuthFailure"))
             .and_then(|b| b.as_bool())
             .unwrap_or(false);
-        let retries = attributes
-            .get(B("retries"))
+        let auth_retries = attributes
+            .get(B("authRetries"))
             .and_then(|b| b.as_int())
             .unwrap_or(0);
 
@@ -951,7 +1072,7 @@ impl NativeHttpDownloader {
                 response.inner.get_status_code(),
                 status_message.as_ref().map(|message| message.as_bstr()),
                 response.inner.get_headers().clone(),
-                retries,
+                auth_retries,
                 response.inner.get_body().map(BStr::new),
             )?;
 
@@ -1003,7 +1124,7 @@ impl NativeHttpDownloader {
                     401,
                     None,
                     Vec::new(),
-                    retries,
+                    auth_retries,
                     None,
                 )?;
                 if result.retry {
@@ -1026,16 +1147,211 @@ impl NativeHttpDownloader {
         }))
     }
 
-    /// The delay `restart_job_with_delay` used to sleep before restarting a retried job: half a
-    /// second from the 3rd retry onward, 100ms for the 2nd, none for the 1st. `retries` is the
-    /// post-increment retry count.
-    fn retry_delay_ms(retries: i64) -> Option<u64> {
-        if retries >= 3 {
-            Some(500)
+    /// Decides whether a 4xx/5xx response should be retried, and how long to wait beforehand
+    fn is_status_code_retry_needed(
+        &self,
+        url: &BStr,
+        options: &StreamContextOptions,
+        retries: i64,
+        response: &Response,
+    ) -> StatusCodeRetry {
+        let no_retry = StatusCodeRetry {
+            retry: false,
+            delay: None,
+        };
+
+        if !Self::method_is_get(options) {
+            return no_retry;
+        }
+
+        if retries >= self.max_retries {
+            return no_retry;
+        }
+
+        let status_code = response.get_status_code();
+        let mut retry_after = Self::get_retry_after_delay(response);
+
+        let retryable_by_status = matches!(
+            status_code,
+            423 | 425 | 500 | 502 | 503 | 504 | 507 | 510
+        )
+            // codeload.github.com intermittently returns 400 on reused connections, retry those specifically, see #12958
+            || (status_code == 400
+                && parse_url(url)
+                    .and_then(|parsed| parsed.host)
+                    .is_some_and(|host| host == "codeload.github.com"));
+
+        // a rate limit is only retried when the server said when to come back
+        let retryable_by_header = status_code == 429 && retry_after.is_some();
+
+        if !retryable_by_status && !retryable_by_header {
+            return no_retry;
+        }
+
+        // an interval beyond the cap is not waited for: a status which is retryable anyway falls
+        // back to the usual backoff, a rate limit has nothing else to go on and fails
+        if retry_after.is_some_and(|retry_after| retry_after > Self::MAX_RETRY_AFTER) {
+            if !retryable_by_status {
+                return no_retry;
+            }
+
+            retry_after = None;
+        }
+
+        // a wait of 0s is no wait, so the usual backoff spaces such retries out instead
+        StatusCodeRetry {
+            retry: true,
+            delay: retry_after
+                .filter(|retry_after| *retry_after > 0)
+                .map(|retry_after| retry_after as f64),
+        }
+    }
+
+    /// Reads the Retry-After header, in either of the forms RFC 9110 allows, as a number of seconds
+    /// to wait
+    fn get_retry_after_delay(response: &Response) -> Option<i64> {
+        let retry_after = response.get_header(BStr::new("retry-after"))?;
+
+        // more digits would overflow an int, and are no interval anyone can mean
+        if preg_is_match(php_regex!(r"{^\d{1,9}$}"), &retry_after) {
+            return Some(intval(&PhpMixed::string(retry_after)));
+        }
+
+        // a date which has already passed means the wait is over and we can retry straight away
+        date_create_from_http_date(&retry_after)
+            .map(|retry_at| 0.max(retry_at.timestamp() - time()))
+    }
+
+    /// A Retry-After speaks for the whole origin, so a retry also waits for a later hold the origin
+    /// asked for
+    fn get_due_at(&self, delayed_job: &DelayedJob) -> f64 {
+        delayed_job
+            .at
+            .max(self.held_until(delayed_job.origin.as_bstr()))
+    }
+
+    /// Waits until a retry may be started. `retries` is the retry count it is started with.
+    ///
+    /// Only the future of the request being retried waits here, so the other transfers go on, which
+    /// PHP needs `restartDueJobs()` and a shortened `curl_multi_select()` for.
+    async fn restart_job_with_delay(
+        &self,
+        origin: &BStr,
+        retries: i64,
+        retry_after: Option<f64>,
+        status_code: i64,
+    ) {
+        let now = microtime();
+        let delay = if let Some(retry_after) = retry_after {
+            let until = now + retry_after;
+            let mut origins = self.retry_after_origins.borrow_mut();
+            match origins.get_mut(origin) {
+                Some(retry_after_origin) if retry_after_origin.until > now => {
+                    retry_after_origin.until = retry_after_origin.until.max(until);
+                }
+                // a hold which has already run out is over, so the origin is announced anew rather than extended
+                _ => {
+                    origins.insert(
+                        origin.to_owned(),
+                        RetryAfterOrigin {
+                            status_code,
+                            announced: false,
+                            until,
+                        },
+                    );
+                }
+            }
+            retry_after
+        } else if retries >= 3 {
+            0.5 // half a second delay for 3rd retry and beyond
         } else if retries >= 2 {
-            Some(100)
+            0.1 // 100ms delay for 2nd retry
         } else {
-            None
+            0.0 // no delay for the first retry
+        };
+
+        if delay <= 0.0 && self.held_until(origin) <= now {
+            return;
+        }
+
+        let id = self.next_delayed_job_id.get();
+        self.next_delayed_job_id.set(id + 1);
+        self.delayed_jobs.borrow_mut().insert(
+            id,
+            DelayedJob {
+                origin: origin.to_owned(),
+                at: now + delay,
+            },
+        );
+        let _guard = DelayedJobGuard {
+            downloader: self,
+            id,
+        };
+        self.delayed_jobs_changed.notify_waiters();
+
+        // PHP announces the waits once every response a tick received has been handled, so that the
+        // message counts them all.
+        tokio::task::yield_now().await;
+        self.announce_retry_after_waits();
+
+        loop {
+            let changed = self.delayed_jobs_changed.notified();
+            let remaining = self.get_due_at(&self.delayed_jobs.borrow()[&id]) - microtime();
+            if remaining <= 0.0 {
+                break;
+            }
+            let _ =
+                tokio::time::timeout(std::time::Duration::from_secs_f64(remaining), changed).await;
+        }
+    }
+
+    /// Tells the user when an origin asked for requests to be retried later, once per origin and
+    /// episode
+    ///
+    /// The wait can last up to MAX_RETRY_AFTER seconds, which without a word would look like a hang
+    fn announce_retry_after_waits(&self) {
+        let now = microtime();
+        let mut messages = Vec::new();
+        let announced: Vec<BString> = self
+            .retry_after_origins
+            .borrow()
+            .iter()
+            .filter(|(_, retry_after_origin)| !retry_after_origin.announced)
+            .filter_map(|(origin, retry_after_origin)| {
+                let mut pending = 0;
+                let mut last_due = now;
+                for delayed_job in self.delayed_jobs.borrow().values() {
+                    if delayed_job.origin == *origin {
+                        pending += 1;
+                        last_due = last_due.max(self.get_due_at(delayed_job));
+                    }
+                }
+
+                if pending == 0 {
+                    return None;
+                }
+
+                let reason = if retry_after_origin.status_code == 429 {
+                    BString::from("is rate limiting requests")
+                } else {
+                    bformat!(
+                        "responded with status code {}",
+                        retry_after_origin.status_code
+                    )
+                };
+                messages.push(bformat!(
+                    "<warning>{origin} {reason} ({pending} pending), waiting {}s before retrying</warning>",
+                    (last_due - now).ceil() as i64
+                ));
+
+                Some(origin.clone())
+            })
+            .collect();
+        for origin in announced {
+            self.retry_after_origins.borrow_mut()[&origin].announced = true;
+        }
+        for message in messages {
+            self.io.write_error(message);
         }
     }
 
@@ -1052,19 +1368,8 @@ impl NativeHttpDownloader {
         }
 
         let mut details = BString::default();
-        // skip dumping the raw JSON body when output_warnings already presented it cleanly, to avoid duplicate/messy output
-        if !warnings_output
-            && matches!(
-                strtolower(
-                    response
-                        .inner
-                        .get_header(BStr::new("content-type"))
-                        .unwrap_or_default()
-                )
-                .as_slice(),
-                b"application/json" | b"application/json; charset=utf-8"
-            )
-        {
+        // skip dumping the raw JSON body when ResponseWarnings::output() already presented it cleanly, to avoid duplicate/messy output
+        if !warnings_output && Self::is_json_response(&response.inner) {
             let body = response.inner.get_body().unwrap_or_default();
             details = bformat!(
                 ":{PHP_EOL}{}{}",
@@ -1081,6 +1386,122 @@ impl NativeHttpDownloader {
             ),
             response.inner.get_status_code(),
         ))
+    }
+
+    /// Describes why a 4xx/5xx response failed the request
+    ///
+    /// A Retry-After which is longer than we wait for is spelled out, as it tells the user whether
+    /// trying again straight away can help or whether to come back later.
+    fn get_status_failure_message(response: &Response) -> BString {
+        let mut message = response.get_status_message().unwrap_or_default();
+        if let Some(retry_after) = Self::get_retry_after_delay(response)
+            && retry_after > Self::MAX_RETRY_AFTER
+        {
+            message.extend_from_slice(&bformat!(
+                ", the server asked to retry in {retry_after}s which is longer than the {}s Composer is willing to wait, try again later",
+                Self::MAX_RETRY_AFTER
+            ));
+        }
+
+        message
+    }
+
+    fn is_json_response(response: &Response) -> bool {
+        matches!(
+            strtolower(
+                response
+                    .get_header(BStr::new("content-type"))
+                    .unwrap_or_default()
+            )
+            .as_slice(),
+            b"application/json" | b"application/json; charset=utf-8"
+        )
+    }
+
+    /// For testing only: invoke the private `get_retry_after_delay`.
+    pub fn __get_retry_after_delay(response: &Response) -> Option<i64> {
+        Self::get_retry_after_delay(response)
+    }
+
+    /// For testing only: invoke the private `is_status_code_retry_needed`, answering its `retry` and
+    /// `delay`.
+    pub fn __is_status_code_retry_needed(
+        &self,
+        url: &BStr,
+        options: &StreamContextOptions,
+        retries: i64,
+        response: &Response,
+    ) -> (bool, Option<f64>) {
+        let result = self.is_status_code_retry_needed(url, options, retries, response);
+        (result.retry, result.delay)
+    }
+
+    /// For testing only: invoke the private `is_authenticated_retry_needed` for a request that has
+    /// already been retried with credentials `auth_retries` times.
+    pub fn __is_authenticated_retry_needed(
+        &self,
+        url: &BStr,
+        origin: &BStr,
+        auth_retries: i64,
+        response: Response,
+    ) -> anyhow::Result<PromptAuthResult> {
+        let mut attributes = IndexMap::new();
+        attributes.insert("retryAuthFailure".into(), PhpMixed::Bool(true));
+        attributes.insert("authRetries".into(), PhpMixed::Int(auth_retries));
+        let (url_of_response, code, headers, body) = response.into_parts();
+        let response =
+            NativeHttpResponse::new(url_of_response, Some(code), headers, body, IndexMap::new());
+
+        self.is_authenticated_retry_needed(url, origin, None, &attributes, &response)?
+            .map_err(|e| (*e).into())
+    }
+
+    /// For testing only: invoke the private `restart_job_with_delay`.
+    pub async fn __restart_job_with_delay(
+        &self,
+        origin: &BStr,
+        retries: i64,
+        retry_after: Option<f64>,
+        status_code: i64,
+    ) {
+        self.restart_job_with_delay(origin, retries, retry_after, status_code)
+            .await;
+    }
+
+    /// For testing only: invoke the private `announce_retry_after_waits`.
+    pub fn __announce_retry_after_waits(&self) {
+        self.announce_retry_after_waits();
+    }
+
+    /// For testing only: the origins of the retries waiting for their delay.
+    pub fn __get_delayed_job_origins(&self) -> Vec<BString> {
+        self.delayed_jobs
+            .borrow()
+            .values()
+            .map(|delayed_job| delayed_job.origin.clone())
+            .collect()
+    }
+
+    /// For testing only: moves every delayed retry and origin hold into the past, as if their wait
+    /// had run out.
+    pub fn __let_waits_run_out(&self) {
+        for delayed_job in self.delayed_jobs.borrow_mut().values_mut() {
+            delayed_job.at = 0.0;
+        }
+        for retry_after_origin in self.retry_after_origins.borrow_mut().values_mut() {
+            retry_after_origin.until = 0.0;
+        }
+        self.delayed_jobs_changed.notify_waiters();
+    }
+
+    /// For testing only: invoke the private `is_json_response`.
+    pub fn __is_json_response(response: &Response) -> bool {
+        Self::is_json_response(response)
+    }
+
+    /// For testing only: invoke the private `get_status_failure_message`.
+    pub fn __get_status_failure_message(response: &Response) -> BString {
+        Self::get_status_failure_message(response)
     }
 
     /// The `curl_setopt()` conversions of the options `CurlDownloader` maps to curl options.

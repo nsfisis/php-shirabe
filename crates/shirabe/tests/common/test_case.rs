@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/TestCase.php sha1:23fb0e112d513b882921f5c986910fa65b45c1b1
+//! ref: composer/tests/Composer/Test/TestCase.php sha1:c603b081deac89483ab65073938e9ccb76345703
 //!
 //! Shared test helpers ported from composer/tests/Composer/Test/TestCase.php.
 #![allow(dead_code)]
@@ -12,7 +12,7 @@ use shirabe::installer::InstallationManager;
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::json::JsonFile;
 use shirabe::package::{
-    CompleteAliasPackageHandle, CompletePackageHandle, Locker, PackageInterfaceHandle,
+    CompleteAliasPackageHandle, CompletePackageHandle, Locker, PackageInterfaceHandle, RootPackage,
 };
 use shirabe::repository::{InstalledFilesystemRepository, WritableRepositoryInterface};
 use shirabe::util::r#loop::Loop;
@@ -119,6 +119,7 @@ impl Drop for TearDown {
         // Restore the cwd before the TempDir field is dropped so the tree (possibly the cwd itself)
         // can be removed cleanly, even on a panicking test.
         let _ = std::env::set_current_dir(&self.prev_cwd);
+        Platform::clear_env("COMPOSER_ROOT_VERSION").unwrap();
         match &self.prev_composer_home {
             Some(value) => Platform::put_env("COMPOSER_HOME", value).unwrap(),
             None => Platform::clear_env("COMPOSER_HOME").unwrap(),
@@ -141,6 +142,9 @@ pub fn init_temp_composer(
 
     Platform::put_env("COMPOSER_HOME", path_to_bytes(&dir.join("composer-home"))).unwrap();
     Platform::put_env("COMPOSER_DISABLE_XDEBUG_WARN", "1").unwrap();
+    // skip root version guessing, the temp dir is not a VCS checkout so it would spawn
+    // several git/hg/fossil/svn processes per Composer instance only to fail (very slow on Windows)
+    Platform::put_env("COMPOSER_ROOT_VERSION", RootPackage::DEFAULT_PRETTY_VERSION).unwrap();
 
     let mut composer_json = composer_json
         .cloned()

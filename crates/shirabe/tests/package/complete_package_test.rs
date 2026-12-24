@@ -1,8 +1,8 @@
-//! ref: composer/tests/Composer/Test/Package/CompletePackageTest.php sha1:49d1cc8808cabebb0080c40aee4cb75be9179bfd
+//! ref: composer/tests/Composer/Test/Package/CompletePackageTest.php sha1:634da8c209cf4e15879fcb01f65070f5c9aa0012
 
 use bstr::{BStr, BString};
 use shirabe::package::{Package, PackageInterface};
-use shirabe_php_shim::{ToPhpString, bformat};
+use shirabe_php_shim::{ToPhpString, bformat, date_create, display_to_bytes};
 use shirabe_semver::VersionParser;
 
 /// Memory package naming, versioning, and marshalling semantics provider
@@ -89,4 +89,33 @@ fn test_get_target_dir() {
 
     package.set_target_dir(Some(BString::from("/foo/..//bar")));
     assert_eq!(Some("foo/bar".into()), package.get_target_dir());
+}
+
+#[test]
+fn test_last_date_setter_wins() {
+    let package = Package::new(
+        BString::from("foo"),
+        BString::from("1.0.0.0"),
+        BString::from("1.0"),
+    );
+    let year_2020 = Some(date_create("2020-01-01T00:00:00+00:00").unwrap());
+
+    package.set_release_date_string("2025-01-15T10:00:00+00:00".into());
+    package.set_release_date(year_2020);
+    let date = package.get_release_date().unwrap();
+    assert_eq!("2020-01-01", display_to_bytes(date.format("%Y-%m-%d")));
+
+    package.set_release_date(year_2020);
+    package.set_release_date_string("2025-01-15T10:00:00+00:00".into());
+    let date = package.get_release_date().unwrap();
+    assert_eq!("2025-01-15", display_to_bytes(date.format("%Y-%m-%d")));
+
+    package.set_published_date_string("2025-01-15T10:00:00+00:00".into());
+    package.set_published_date(None);
+    assert_eq!(None, package.get_published_date());
+
+    package.set_published_date(year_2020);
+    package.set_published_date_string("1747685025".into());
+    let published_date = package.get_published_date().unwrap();
+    assert_eq!(1747685025, published_date.timestamp());
 }

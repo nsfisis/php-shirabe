@@ -1,7 +1,7 @@
-//! ref: composer/src/Composer/DependencyResolver/SecurityAdvisoryPoolFilter.php sha1:30f92e309d3db6c457dbb31138a76d6bbc5b87d5
+//! ref: composer/src/Composer/DependencyResolver/SecurityAdvisoryPoolFilter.php sha1:59d9d4e5a96d988ca7d90f3f3dfd268bc5268059
 
 use crate::advisory::{AnySecurityAdvisory, Auditor};
-use crate::dependency_resolver::{Pool, Request};
+use crate::dependency_resolver::{PolicyRemovalReason, Pool, Request};
 use crate::io::{IOInterface, IOInterfaceWrite as _};
 use crate::package::BasePackageHandle;
 use crate::policy::{ListPolicyConfig as _, PolicyConfig};
@@ -59,11 +59,12 @@ impl SecurityAdvisoryPoolFilter {
 
         let mut packages_for_advisories: Vec<BasePackageHandle> = vec![];
         for package in pool.get_packages() {
+            let package = Self::get_advisory_target(package.clone());
             if package.as_root().is_none()
                 && !PlatformRepository::is_platform_package(package.get_name())
                 && !request.is_locked_package(package.clone())
             {
-                packages_for_advisories.push(package.clone());
+                packages_for_advisories.push(package);
             }
         }
 
@@ -106,12 +107,7 @@ impl SecurityAdvisoryPoolFilter {
             abandoned.get_flat_ignore_for_operation(BStr::new("block"));
 
         let mut packages: Vec<BasePackageHandle> = vec![];
-        let mut security_removed_versions: IndexMap<
-            BString,
-            IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>,
-        > = IndexMap::new();
-        let mut abandoned_removed_versions: IndexMap<BString, IndexMap<BString, BString>> =
-            IndexMap::new();
+        let mut policy_removed_versions = pool.get_all_policy_removed_versions().clone();
         for package in pool.get_packages() {
             if abandoned.block()
                 && !self
@@ -122,29 +118,28 @@ impl SecurityAdvisoryPoolFilter {
                     )?
                     .is_empty()
             {
-                for package_name in package.get_names(false) {
-                    abandoned_removed_versions
-                        .entry(package_name)
-                        .or_default()
-                        .insert(
-                            bstr::BString::from(&package.get_version()[..]),
-                            bstr::BString::from(&package.get_pretty_version()[..]),
-                        );
-                }
+                Pool::record_policy_removal(
+                    &mut policy_removed_versions,
+                    package,
+                    std::rc::Rc::new(PolicyRemovalReason::abandoned(
+                        package.get_name(),
+                        package.get_pretty_version(),
+                    )),
+                );
                 continue;
             }
 
             let matching_advisories = self.get_matching_advisories(package.clone(), &advisory_map);
             if !matching_advisories.is_empty() {
-                for package_name in package.get_names(false) {
-                    security_removed_versions
-                        .entry(package_name)
-                        .or_default()
-                        .insert(
-                            bstr::BString::from(&package.get_version()[..]),
-                            matching_advisories.clone(),
-                        );
-                }
+                Pool::record_policy_removal(
+                    &mut policy_removed_versions,
+                    package,
+                    std::rc::Rc::new(PolicyRemovalReason::advisories(
+                        package.get_name(),
+                        package.get_pretty_version(),
+                        matching_advisories,
+                    )),
+                );
 
                 continue;
             }
@@ -157,9 +152,7 @@ impl SecurityAdvisoryPoolFilter {
             pool.get_unacceptable_fixed_or_locked_packages().clone(),
             pool.get_all_removed_versions().clone(),
             pool.get_all_removed_versions_by_package().clone(),
-            security_removed_versions,
-            abandoned_removed_versions,
-            IndexMap::new(),
+            policy_removed_versions,
         ))
     }
 
@@ -168,7 +161,9 @@ impl SecurityAdvisoryPoolFilter {
         package: BasePackageHandle,
         advisory_map: &IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>,
     ) -> Vec<std::rc::Rc<AnySecurityAdvisory>> {
-        if package.is_dev() {
+        let package = Self::get_advisory_target(package);
+
+        if RepositorySet::is_unversioned_branch(&package) {
             return vec![];
         }
 
@@ -188,5 +183,16 @@ impl SecurityAdvisoryPoolFilter {
         }
 
         matching_advisories
+    }
+
+    /// A root alias version is chosen by the root package author and says nothing about the actual code, so advisories are checked against the aliased package
+    fn get_advisory_target(package: BasePackageHandle) -> BasePackageHandle {
+        if let Some(alias) = package.as_alias()
+            && alias.is_root_package_alias()
+        {
+            return alias.get_alias_of().into();
+        }
+
+        package
     }
 }

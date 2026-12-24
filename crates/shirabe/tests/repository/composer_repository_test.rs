@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/ComposerRepositoryTest.php sha1:496b1e9eae4d2c5a925b15d3d9c7361cb6cf345f
+//! ref: composer/tests/Composer/Test/Repository/ComposerRepositoryTest.php sha1:33e182738edf445afde1d4d0947ce17bd88b897b
 
 use crate::http_downloader_mock::{HttpDownloaderMockGuard, expect_full, get_http_downloader_mock};
 use crate::test_case::get_unique_tmp_directory;
@@ -7,12 +7,15 @@ use indexmap::IndexMap;
 use shirabe::config::Config;
 use shirabe::filter_list::FilterListEntry;
 use shirabe::io::{IOInterface, NullIO};
+use shirabe::package::{PackageHandle, PackageInterfaceHandle};
 use shirabe::repository::{
-    ComposerRepository, ProviderListingEntry, RepositoryInterface, SEARCH_FULLTEXT,
+    ComposerRepository, FindPackageConstraint, ProviderListingEntry, RepositoryInterface,
+    SEARCH_FULLTEXT,
 };
 use shirabe::util::HttpDownloaderMockHandler;
 use shirabe_php_shim::{
-    PhpMixed, ToPhpString, bformat, display_to_bytes, hash, json_encode, path_to_bytes, uniqid,
+    PhpMixed, ToPhpString, bformat, display_to_bytes, hash, http_build_query_mixed,
+    json_decode_assoc, json_encode, path_to_bytes, uniqid,
 };
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint, SimpleConstraint};
 
@@ -1713,4 +1716,328 @@ fn test_get_filter_skips_api_url_when_metadata_already_fetched() {
     // The filter entry comes from the per-package metadata file, not from api-url.
     assert_eq!(1, filter[B("malware")].len());
     assert_eq!(Some(BString::from("ID-meta")), filter[B("malware")][0].id);
+}
+
+fn from_json(json: serde_json::Value) -> PhpMixed {
+    json_decode_assoc(serde_json::to_vec(&json).unwrap()).unwrap()
+}
+
+fn config_from_json(json: serde_json::Value) -> IndexMap<BString, PhpMixed> {
+    from_json(json).as_array().unwrap().clone()
+}
+
+#[test]
+fn test_find_package_with_partial_packages_without_uid() {
+    let (config, _home) = create_config();
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![http_body(
+            BStr::new("http://example.org/packages.json"),
+            json_file_encode(&from_json(serde_json::json!({
+                "metadata-url": "/p2/%package%.json",
+                "packages": { "fbi-gov/x-files": {
+                    "dev-main": { "name": "fbi-gov/x-files", "version": "dev-main", "extra": { "branch-alias": { "dev-main": "1.x-dev" } } },
+                    "1.0.0": { "name": "fbi-gov/x-files", "version": "1.0.0" },
+                    "1.1.0": { "name": "fbi-gov/x-files", "version": "1.1.0" },
+                } },
+            }))),
+        )],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let repository = ComposerRepository::new(
+        repo_config(BStr::new("http://example.org/packages.json")),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    let package = repository
+        .find_package(
+            BStr::new("fbi-gov/x-files"),
+            FindPackageConstraint::String("1.0.0".into()),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!("1.0.0.0", package.get_version());
+    // 3 versions + the dev-main alias
+    assert_eq!(
+        4,
+        repository
+            .find_packages(BStr::new("fbi-gov/x-files"), None)
+            .unwrap()
+            .len()
+    );
+}
+
+#[test]
+fn test_get_security_advisories_falls_back_to_partial_advisories_without_api_url() {
+    let (config, _home) = create_config();
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![
+            http_body(
+                BStr::new("https://example.org/packages.json"),
+                json_file_encode(&from_json(serde_json::json!({
+                    "packages": [],
+                    "metadata-url": "https://example.org/p2/%package%.json",
+                    "available-package-patterns": ["foo/*"],
+                    "security-advisories": { "metadata": true },
+                }))),
+            ),
+            http_body(
+                BStr::new("https://example.org/p2/foo/bar.json"),
+                json_file_encode(&from_json(serde_json::json!({
+                    "packages": { "foo/bar": [{ "name": "foo/bar", "version": "1.0.0" }] },
+                    "security-advisories": [{ "advisoryId": "ACME-2026-001", "affectedVersions": "<1.0.1" }],
+                    "minified": "composer/2.0",
+                }))),
+            ),
+        ],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let repository = ComposerRepository::new(
+        repo_config(BStr::new("https://example.org/packages.json")),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    let advisories = repository
+        .get_security_advisories(
+            IndexMap::from([(
+                "foo/bar".into(),
+                SimpleConstraint::new("=", "1.0.0.0", None).into(),
+            )]),
+            false,
+        )
+        .unwrap()
+        .advisories;
+
+    assert_eq!(1, advisories[B("foo/bar")].len());
+    assert_eq!("ACME-2026-001", advisories[B("foo/bar")][0].advisory_id());
+    assert!(advisories[B("foo/bar")][0].as_security_advisory().is_none());
+}
+
+#[test]
+fn test_get_security_advisories_batches_large_requests() {
+    let (config, _home) = create_config();
+    let package_names: Vec<BString> = (0..1200).map(|i| bformat!("foo/pkg{i}")).collect();
+    let (advisory_id, advisory) = generate_security_advisory(
+        BStr::new("foo/pkg1100"),
+        Some(BStr::new("CVE-1999-1000")),
+        BStr::new(">=1.0.0"),
+    );
+
+    let mut expectations = vec![expect_full(
+        "https://example.org/packages.json",
+        Some(config_from_json(
+            serde_json::json!({ "http": { "verify_peer": false } }),
+        )),
+        200,
+        json_file_encode(&from_json(serde_json::json!({
+            "metadata-url": "https://example.org/p2/%package%.json",
+            "security-advisories": { "api-url": "https://example.org/security-advisories" },
+        }))),
+        vec![BString::default()],
+    )];
+    // 1200 names must be split into 500/500/200 so that no request exceeds the
+    // servers' max_input_vars, which would silently drop the trailing packages
+    for (index, batch) in [
+        &package_names[..500],
+        &package_names[500..1000],
+        &package_names[1000..],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let query = IndexMap::from([(
+            BString::from("packages"),
+            PhpMixed::List(
+                batch
+                    .iter()
+                    .map(|name| PhpMixed::string(name.clone()))
+                    .collect(),
+            ),
+        )]);
+        let mut options = config_from_json(serde_json::json!({ "http": {
+            "verify_peer": false,
+            "method": "POST",
+            "header": ["Content-type: application/x-www-form-urlencoded"],
+            "timeout": 10,
+        } }));
+        let Some(PhpMixed::Array(http)) = options.get_mut(B("http")) else {
+            unreachable!()
+        };
+        http.insert(
+            "content".into(),
+            PhpMixed::string(http_build_query_mixed(&query, "", "&")),
+        );
+        let advisories = if index == 2 {
+            str_kv(&[(
+                BStr::new("foo/pkg1100"),
+                PhpMixed::List(vec![advisory.clone()]),
+            )])
+        } else {
+            PhpMixed::List(vec![])
+        };
+        expectations.push(expect_full(
+            "https://example.org/security-advisories",
+            Some(options),
+            200,
+            json_file_encode(&str_kv(&[(BStr::new("advisories"), advisories)])),
+            vec![BString::default()],
+        ));
+    }
+
+    let (http_downloader, http_guard) =
+        get_http_downloader_mock(expectations, true, HttpDownloaderMockHandler::default());
+
+    let repository = ComposerRepository::new(
+        config_from_json(serde_json::json!({
+            "url": "https://example.org/packages.json",
+            "options": { "http": { "verify_peer": false } },
+        })),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    let constraint_map: IndexMap<BString, AnyConstraint> = package_names
+        .iter()
+        .map(|name| (name.clone(), MatchAllConstraint::new(None).into()))
+        .collect();
+
+    let result = repository
+        .get_security_advisories(constraint_map, false)
+        .unwrap();
+
+    // asserts that every expected request was made
+    drop(http_guard);
+    assert_eq!(
+        vec![&BString::from("foo/pkg1100")],
+        result.advisories.keys().collect::<Vec<_>>()
+    );
+    assert_eq!(
+        advisory_id,
+        result.advisories[B("foo/pkg1100")][0].advisory_id()
+    );
+}
+
+#[test]
+fn test_transport_options_only_apply_to_dist_urls_under_the_repository_url() {
+    for (repository_url, dist_url, expected) in [
+        (
+            "https://example.org/packages.json",
+            "https://example.org/dists/foo.zip",
+            true,
+        ),
+        (
+            "https://example.org/packages.json",
+            "https://example.org?file=foo.zip",
+            true,
+        ),
+        (
+            "https://example.org/packages.json",
+            "https://example.org",
+            true,
+        ),
+        (
+            "https://example.org/repo/packages.json",
+            "https://example.org/repo/dists/foo.zip",
+            true,
+        ),
+        (
+            "https://example.org/packages.json",
+            "https://example.org.evil.com/foo.zip",
+            false,
+        ),
+        (
+            "https://example.org/packages.json",
+            "https://example.organization/foo.zip",
+            false,
+        ),
+        (
+            "https://example.org/packages.json",
+            "https://example.org@evil.com/foo.zip",
+            false,
+        ),
+        (
+            "https://example.org/packages.json",
+            "https://example.org:secret@evil.com/foo.zip",
+            false,
+        ),
+        (
+            "https://example.org/repo/packages.json",
+            "https://example.org/repository/foo.zip",
+            false,
+        ),
+        (
+            "https://example.org/packages.json",
+            "https://evil.com/foo.zip",
+            false,
+        ),
+    ] {
+        let options = config_from_json(
+            serde_json::json!({ "http": { "header": ["Authorization: Bearer secret"] } }),
+        );
+        let (config, _home) = create_config();
+        let (http_downloader, _http_guard) =
+            get_http_downloader_mock(vec![], false, HttpDownloaderMockHandler::default());
+        let mut repo_config = repo_config(BStr::new(repository_url));
+        repo_config.insert("options".into(), PhpMixed::Array(options.clone()));
+        let repository =
+            ComposerRepository::new(repo_config, null_io(), &config, http_downloader, None)
+                .unwrap();
+
+        let package = PackageHandle::new("foo/bar".into(), "1.0.0.0".into(), "1.0.0".into());
+        package.set_dist_type(Some("zip".into()));
+        package.set_dist_url(Some(dist_url.into()));
+        let package: PackageInterfaceHandle = package.into();
+
+        repository.__configure_package_transport_options(package.clone());
+
+        assert_eq!(expected, repository.is_own_dist_url(&package), "{dist_url}");
+        assert_eq!(
+            if expected { options } else { IndexMap::new() },
+            *package.get_transport_options(),
+            "{dist_url}"
+        );
+    }
+}
+
+#[test]
+fn test_require_published_time_option() {
+    let (config, _home) = create_config();
+    let (http_downloader, _http_guard) =
+        get_http_downloader_mock(vec![], false, HttpDownloaderMockHandler::default());
+
+    let repository = ComposerRepository::new(
+        config_from_json(serde_json::json!({ "url": "https://example.org" })),
+        null_io(),
+        &config,
+        http_downloader.clone(),
+        None,
+    )
+    .unwrap();
+    assert!(repository.requires_published_time());
+
+    let repository = ComposerRepository::new(
+        config_from_json(
+            serde_json::json!({ "url": "https://example.org", "require-published-time": false }),
+        ),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+    assert!(!repository.requires_published_time());
 }

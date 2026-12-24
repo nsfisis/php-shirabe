@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/PathRepository.php sha1:523e910326550d7ba01d31d94ffb4cb21a4e39cf
+//! ref: composer/src/Composer/Repository/PathRepository.php sha1:ce15a7cad814330bca17acf8fe49705b5392ff6c
 
 use crate::config::Config;
 use crate::event_dispatcher::EventDispatcher;
@@ -176,6 +176,8 @@ impl PathRepository {
                 PhpMixed::Array(m) => m.into_iter().collect(),
                 _ => IndexMap::new(),
             };
+            // only a Composer repository can vouch for a publication date, the package's own composer.json cannot
+            package.shift_remove(B("published-time"));
             let dist = {
                 let mut dist: IndexMap<BString, PhpMixed> = IndexMap::new();
                 dist.insert("type".into(), PhpMixed::string(BString::from("path")));

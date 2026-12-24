@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:5d96f85f11239302b49400fe9625697a25ad0428
+//! ref: composer/src/Composer/Repository/FilesystemRepository.php sha1:3c8efe859550e43562333ca55b32270f98c26c3c
 
 use crate::installer::InstallationManagerInterface;
 use crate::json::JsonFile;
@@ -8,8 +8,8 @@ use crate::package::{BasePackageHandle, PackageInterfaceHandle, RootPackageInter
 use crate::php_worker::installed_versions;
 use crate::repository::{
     FindPackageConstraint, InvalidRepositoryException, LoadPackagesResult, PlatformRepository,
-    ProviderInfo, RepositoryInterface, RepositoryInterfaceWeakHandle, SearchResult,
-    WritableArrayRepository,
+    ProviderInfo, RepositoryInterface, RepositoryInterfaceWeakHandle, RepositoryManagerInterface,
+    SearchResult, WritableArrayRepository,
 };
 use crate::util::{Filesystem, Platform};
 use bstr::{B, BStr, BString, ByteSlice as _};
@@ -32,6 +32,7 @@ pub struct FilesystemRepository {
     root_package: Option<RootPackageInterfaceHandle>,
     filesystem: std::rc::Rc<Filesystem>,
     dev_mode: PhpProp<Option<bool>>,
+    repository_manager: PhpProp<Option<std::rc::Rc<dyn RepositoryManagerInterface>>>,
 }
 
 impl FilesystemRepository {
@@ -56,7 +57,16 @@ impl FilesystemRepository {
             root_package,
             filesystem,
             dev_mode: PhpProp::new(None),
+            repository_manager: PhpProp::new(None),
         })
+    }
+
+    /// Enables keeping http headers out of the repository file, they are restored from the repository config when loading it
+    pub fn set_repository_manager(
+        &self,
+        repository_manager: std::rc::Rc<dyn RepositoryManagerInterface>,
+    ) {
+        self.repository_manager.set(Some(repository_manager));
     }
 
     pub fn get_dev_mode(&self) -> Option<bool> {
@@ -149,6 +159,9 @@ impl FilesystemRepository {
                     cfg,
                     Some(BString::from("Composer\\Package\\CompletePackage")),
                 )?;
+                if let Some(repository_manager) = self.repository_manager.cloned() {
+                    repository_manager.restore_http_headers(package.clone())?;
+                }
                 self.inner.add_package(package)?;
             }
         } else if let Some(packages_array) = packages.as_array() {
@@ -158,6 +171,9 @@ impl FilesystemRepository {
                     cfg,
                     Some(BString::from("Composer\\Package\\CompletePackage")),
                 )?;
+                if let Some(repository_manager) = self.repository_manager.cloned() {
+                    repository_manager.restore_http_headers(package.clone())?;
+                }
                 self.inner.add_package(package)?;
             }
         }
@@ -229,6 +245,10 @@ impl FilesystemRepository {
 
         for package in self.inner.get_canonical_packages() {
             let mut pkg_array = dumper.dump(package.clone())?;
+            if let Some(repository_manager) = self.repository_manager.cloned() {
+                pkg_array = repository_manager
+                    .remove_restorable_http_headers(package.clone(), pkg_array)?;
+            }
             let path = installation_manager.get_install_path(package.clone())?;
             let mut install_path: Option<BString> = None;
             if let Some(path_str) = &path

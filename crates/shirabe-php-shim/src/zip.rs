@@ -186,15 +186,15 @@ impl ZipArchive {
         Some(buf)
     }
 
-    pub fn get_name_index(&self, index: i64) -> BString {
+    pub fn get_name_index(&self, index: i64) -> Option<BString> {
         let state = self.state.borrow();
         let ZipState::Reader(archive) = &*state else {
-            return BString::default();
+            return None;
         };
-        match archive.by_index_data(index as usize) {
-            Ok(file) => BString::from(file.name_raw()),
-            Err(_) => BString::default(),
-        }
+        archive
+            .by_index_data(index as usize)
+            .ok()
+            .map(|file| BString::from(file.name_raw()))
     }
 
     pub fn get_from_name(&self, name: impl AsRef<[u8]>) -> Option<Vec<u8>> {
@@ -323,7 +323,10 @@ mod tests {
         assert_eq!(zip.locate_name(b"caf\xE9.txt"), Some(0));
         assert_eq!(zip.locate_name(b"d\xE9/"), Some(1));
         assert_eq!(zip.locate_name(b"absent"), None);
-        assert_eq!(zip.get_name_index(1), BString::from(&b"d\xE9/"[..]));
+        assert_eq!(
+            zip.get_name_index(1).unwrap(),
+            BString::from(&b"d\xE9/"[..])
+        );
         assert_eq!(zip.get_from_name(b"caf\xE9.txt").unwrap(), b"hello");
 
         let archive = zip::ZipArchive::new(std::fs::File::open(&target).unwrap()).unwrap();
@@ -354,7 +357,7 @@ mod tests {
         let mut zip = ZipArchive::new();
         zip.open(&target, 0).unwrap();
         assert_eq!(zip.stat_index(0).unwrap().size, 6);
-        assert_eq!(zip.get_name_index(0), BString::from("secret.txt"));
+        assert_eq!(zip.get_name_index(0).unwrap(), BString::from("secret.txt"));
     }
 
     #[test]

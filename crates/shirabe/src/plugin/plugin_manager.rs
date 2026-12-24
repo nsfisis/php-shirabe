@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Plugin/PluginManager.php sha1:345c4b25c8dfa1644930885424a1e69581b92331
+//! ref: composer/src/Composer/Plugin/PluginManager.php sha1:540c4ae537638c5fedf971896a2014089d5afab7
 
 use crate::autoload::ClassLoader;
 use crate::composer::{ComposerHandle, ComposerWeakHandle, PartialComposerHandle};
@@ -16,7 +16,7 @@ use crate::php_worker::proxy::{
     php_installer_proxy,
 };
 use crate::php_worker::rpc::entity::entity_value;
-use crate::php_worker::runtime::{self, PhpRuntime};
+use crate::php_worker::runtime::PhpRuntime;
 use crate::php_worker::throwable::throw_into_error;
 use crate::plugin::capability::Capability;
 use crate::plugin::{PluginBlockedException, PluginInterface, plugin_interface};
@@ -944,19 +944,18 @@ impl PluginManager {
             .into());
         }
 
-        // PHP: $ctorArgs['plugin'] = $plugin;
-        // PHP: $capabilityObj = new $capabilityClass($ctorArgs);
-        let handle = new_capability_object(&php, capability_class.as_bstr(), ctor_args, plugin)?;
-
-        // PHP: if (!$capabilityObj instanceof Capability || !$capabilityObj instanceof $capabilityClassName)
-        if !runtime::is_a(
-            &handle,
+        if !php.is_a_class(
+            capability_class.as_bstr(),
             BStr::new("Composer\\Plugin\\Capability\\Capability"),
-        )? || !runtime::is_a(&handle, capability_class_name)?
+        )? || !php.is_a_class(capability_class.as_bstr(), capability_class_name)?
         {
             return Err(RuntimeException::new(bformat!("Class {capability_class} must implement both Composer\\Plugin\\Capability\\Capability and {capability_class_name}."))
             .into());
         }
+
+        // PHP: $ctorArgs['plugin'] = $plugin;
+        // PHP: return new $capabilityClass($ctorArgs);
+        let handle = new_capability_object(&php, capability_class.as_bstr(), ctor_args, plugin)?;
 
         match capability_class_name.as_bytes() {
             b"Composer\\Plugin\\Capability\\CommandProvider" => {

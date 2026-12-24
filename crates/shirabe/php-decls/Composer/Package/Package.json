@@ -336,6 +336,17 @@
             "forwarded": true
         },
         {
+            "name": "getPublishedDate",
+            "rust": "get_published_date",
+            "declaredIn": "Composer\\Package\\PackageInterface",
+            "static": false,
+            "params": [],
+            "returnType": "?\\DateTimeImmutable",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
             "name": "getReleaseDate",
             "rust": "get_release_date",
             "declaredIn": "Composer\\Package\\PackageInterface",
@@ -1024,6 +1035,48 @@
             "forwarded": true
         },
         {
+            "name": "setPublishedDate",
+            "rust": "set_published_date",
+            "declaredIn": "Composer\\Package\\Package",
+            "static": false,
+            "params": [
+                {
+                    "name": "publishedDate",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": true,
+                    "type": "?\\DateTimeImmutable",
+                    "docType": null
+                }
+            ],
+            "returnType": "void",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
+            "name": "setPublishedDateString",
+            "rust": "set_published_date_string",
+            "declaredIn": "Composer\\Package\\Package",
+            "static": false,
+            "params": [
+                {
+                    "name": "publishedDate",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "string",
+                    "docType": null
+                }
+            ],
+            "returnType": "void",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
             "name": "setReleaseDate",
             "rust": "set_release_date",
             "declaredIn": "Composer\\Package\\Package",
@@ -1036,6 +1089,27 @@
                     "variadic": false,
                     "nullable": true,
                     "type": "?\\DateTimeInterface",
+                    "docType": null
+                }
+            ],
+            "returnType": "void",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
+            "name": "setReleaseDateString",
+            "rust": "set_release_date_string",
+            "declaredIn": "Composer\\Package\\Package",
+            "static": false,
+            "params": [
+                {
+                    "name": "releaseDate",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "string",
                     "docType": null
                 }
             ],
@@ -1532,6 +1606,24 @@
             "docType": "array<string, Link>"
         },
         {
+            "name": "publishedDate",
+            "declaredIn": "Composer\\Package\\Package",
+            "visibility": "protected",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?\\DateTimeImmutable"
+        },
+        {
+            "name": "publishedDateRaw",
+            "declaredIn": "Composer\\Package\\Package",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?string"
+        },
+        {
             "name": "releaseDate",
             "declaredIn": "Composer\\Package\\Package",
             "visibility": "protected",
@@ -1539,6 +1631,15 @@
             "readonly": false,
             "type": null,
             "docType": "?\\DateTimeInterface"
+        },
+        {
+            "name": "releaseDateRaw",
+            "declaredIn": "Composer\\Package\\Package",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?string"
         },
         {
             "name": "replaces",
@@ -1665,6 +1766,15 @@
             "readonly": false,
             "type": null,
             "docType": "string"
+        },
+        {
+            "name": "utc",
+            "declaredIn": "Composer\\Package\\Package",
+            "visibility": "private",
+            "static": true,
+            "readonly": false,
+            "type": null,
+            "docType": "?\\DateTimeZone"
         },
         {
             "name": "version",

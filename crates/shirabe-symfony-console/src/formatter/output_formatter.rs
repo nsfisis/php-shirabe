@@ -1,4 +1,4 @@
-//! ref: composer/vendor/symfony/console/Formatter/OutputFormatter.php sha1:d7a9e8fe948164afe0627c7b18e986be19245d87
+//! ref: composer/vendor/symfony/console/Formatter/OutputFormatter.php sha1:abb07ab924e77d89b54c8d5523a8d901a04a5e8a
 
 use crate::exception::InvalidArgumentException;
 use crate::formatter::{
@@ -8,8 +8,8 @@ use crate::formatter::{
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
     PregMatches, bformat, byte_at, explode, implode, ltrim, mb_detect_encoding, php_regex,
-    preg_match, preg_match_all, preg_replace, rtrim_chars, str_repeat, str_replace, strlen,
-    strtolower, strtr_array, substr,
+    preg_match, preg_match_all, preg_replace, rtrim_chars, str_repeat, str_replace,
+    str_replace_array, strlen, strtolower, strtr_array, substr,
 };
 use shirabe_symfony_string::b;
 
@@ -27,7 +27,7 @@ pub struct OutputFormatter {
 impl OutputFormatter {
     /// Escapes "<" and ">" special chars in given text.
     pub fn escape(text: impl AsRef<[u8]>) -> anyhow::Result<BString> {
-        let text = preg_replace(php_regex!("/([^\\\\]|^)([<>])/"), "$1\\\\$2", text);
+        let text = str_replace_array(&["<", ">"], &["\\<", "\\>"], text);
 
         Ok(Self::escape_trailing_backslash(text))
     }

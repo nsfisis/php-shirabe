@@ -1,6 +1,6 @@
-//! ref: composer/src/Composer/Advisory/Auditor.php sha1:afc255d557ab61327328cc1a021b831dd777bd92
+//! ref: composer/src/Composer/Advisory/Auditor.php sha1:f9ef4f8c612c161c021b2dc918f3109195418db7
 
-use crate::advisory::{AnySecurityAdvisory, SecurityAdvisory};
+use crate::advisory::{AnySecurityAdvisory, CooldownAuditor, CooldownPackage, SecurityAdvisory};
 use crate::filter_list::filter_list_provider::FilterListProviderSet;
 use crate::filter_list::{FilterListAuditor, FilterListEntry};
 use crate::io::{BufferIO, ConsoleIO, IOInterface, IOInterfaceWrite};
@@ -40,6 +40,8 @@ struct AuditJsonReport<'a> {
     abandoned: IndexMap<BString, Option<BString>>,
     #[serde(serialize_with = "json_bytes::keyed")]
     filter: IndexMap<BString, Vec<AuditJsonFilterEntry>>,
+    #[serde(serialize_with = "json_bytes::keyed")]
+    cooldown: IndexMap<BString, CooldownPackage>,
 }
 
 /// `(array) $entry` of a `FilterListEntry`, with its constraint replaced by the pretty string.
@@ -73,7 +75,9 @@ where
 }
 
 #[derive(Debug)]
-pub struct Auditor;
+pub struct Auditor {
+    cooldown_auditor: CooldownAuditor,
+}
 
 impl Auditor {
     pub const FORMAT_TABLE: &'static BStr = php_str(b"table");
@@ -101,6 +105,12 @@ impl Auditor {
     /// Values to determine the audit result.
     pub const STATUS_OK: i64 = 0;
     pub const STATUS_FAILED: i64 = 1;
+
+    pub fn new(cooldown_auditor: Option<CooldownAuditor>) -> Self {
+        Self {
+            cooldown_auditor: cooldown_auditor.unwrap_or_else(|| CooldownAuditor::new(None)),
+        }
+    }
 
     /// Returns 0 on success (no issues found), and 1 when there were issues found.
     #[allow(clippy::too_many_arguments, reason = "to keep PHP signature")]
@@ -152,8 +162,14 @@ impl Auditor {
         if policy_config.abandoned.audit() == list_policy_config::AUDIT_IGNORE {
             abandoned_packages = vec![];
         } else {
+            // abandonment is per package, so aliases would only report it twice
+            let canonical_packages: Vec<PackageInterfaceHandle> = packages
+                .iter()
+                .filter(|package| package.as_alias().is_none())
+                .cloned()
+                .collect();
             abandoned_packages = self.filter_abandoned_packages(
-                &packages,
+                &canonical_packages,
                 &policy_config
                     .abandoned
                     .get_flat_ignore_for_operation(BStr::new("audit")),
@@ -192,11 +208,13 @@ impl Auditor {
                     policy_config,
                 );
                 for entry in matching_entries {
+                    let entries = filtered_packages.entry(package.get_name()).or_default();
+                    // an alias can match the same entry as the package it aliases
+                    if entries.iter().any(|seen| std::rc::Rc::ptr_eq(seen, &entry)) {
+                        continue;
+                    }
                     let is_failing = failing_list_names.contains_key(&entry.list_name);
-                    filtered_packages
-                        .entry(package.get_name())
-                        .or_default()
-                        .push(entry);
+                    entries.push(entry);
 
                     if is_failing {
                         filtered_count += 1;
@@ -205,12 +223,26 @@ impl Auditor {
             }
         }
 
-        let audit_result =
-            if 0 < affected_packages_count || 0 < abandoned_count || 0 < filtered_count {
-                Self::STATUS_FAILED
-            } else {
-                Self::STATUS_OK
-            };
+        let mut cooldown_packages: IndexMap<BString, CooldownPackage> = IndexMap::new();
+        let mut cooldown_count = 0;
+        if policy_config.cooldown.audit() != list_policy_config::AUDIT_IGNORE {
+            cooldown_packages = self
+                .cooldown_auditor
+                .collect(&packages, &policy_config.cooldown);
+            if policy_config.cooldown.audit() == list_policy_config::AUDIT_FAIL {
+                cooldown_count = cooldown_packages.len();
+            }
+        }
+
+        let audit_result = if 0 < affected_packages_count
+            || 0 < abandoned_count
+            || 0 < filtered_count
+            || 0 < cooldown_count
+        {
+            Self::STATUS_FAILED
+        } else {
+            Self::STATUS_OK
+        };
 
         if Self::FORMAT_JSON == format {
             let abandoned = array_reduce(
@@ -261,6 +293,7 @@ impl Auditor {
                 },
                 abandoned,
                 filter,
+                cooldown: cooldown_packages,
             };
 
             io.write(&JsonFile::encode(&report)?);
@@ -341,7 +374,52 @@ impl Auditor {
             }
         }
 
+        if !cooldown_packages.is_empty() {
+            let plurality = if cooldown_packages.len() == 1 {
+                ""
+            } else {
+                "s"
+            };
+            let punctuation = if format == Self::FORMAT_SUMMARY {
+                "."
+            } else {
+                ":"
+            };
+            let style = if cooldown_count > 0 {
+                "error"
+            } else {
+                "warning"
+            };
+
+            io.write(bformat!(
+                "<{style}>Found {} package{plurality} still in the cooldown period configured in \"policy.cooldown\"{punctuation}</{style}>",
+                cooldown_packages.len()
+            ));
+            if format != Self::FORMAT_SUMMARY {
+                self.output_cooldown_packages(io, &cooldown_packages);
+            }
+        }
+
         Ok(audit_result)
+    }
+
+    fn output_cooldown_packages(
+        &self,
+        io: &std::rc::Rc<dyn IOInterface>,
+        cooldown_packages: &IndexMap<BString, CooldownPackage>,
+    ) {
+        for (name, info) in cooldown_packages {
+            io.write(bformat!(
+                "  - {} ({}) published {}, available in {}",
+                name,
+                info.pretty_version,
+                info.release_date,
+                info.available_in
+            ));
+            if info.source == "time" {
+                io.write("    The cooldown policy relied on the package-supplied time field because the repository provides no published-time.");
+            }
+        }
     }
 
     pub fn needs_complete_advisory_load(
@@ -555,38 +633,8 @@ impl Auditor {
     ) -> anyhow::Result<()> {
         for package_advisories in advisories.values() {
             for advisory in package_advisories {
-                let mut headers: Vec<BString> = vec![
-                    BString::from("Package"),
-                    BString::from("Severity"),
-                    BString::from("Advisory ID"),
-                    BString::from("CVE"),
-                    BString::from("Title"),
-                    BString::from("URL"),
-                    BString::from("Affected versions"),
-                    BString::from("Reported at"),
-                ];
-                let sa = advisory
-                    .as_security_advisory()
-                    .expect("output_advisories_table only receives full advisories");
-                let mut row: Vec<BString> = vec![
-                    BString::from(sa.package_name()),
-                    self.get_severity(sa),
-                    self.get_advisory_id(sa),
-                    self.get_cve(sa),
-                    sa.title.clone(),
-                    self.get_url(sa),
-                    sa.affected_versions().get_pretty_string(),
-                    display_to_bytes(sa.reported_at.format(DATE_ATOM)),
-                ];
-                if let Some(ignored) = advisory.as_ignored() {
-                    headers.push(BString::from("Ignore reason"));
-                    row.push(
-                        ignored
-                            .ignore_reason
-                            .clone()
-                            .unwrap_or_else(|| BString::from("None specified")),
-                    );
-                }
+                let (headers, row): (Vec<BString>, Vec<BString>) =
+                    self.get_advisory_fields(advisory).into_iter().unzip();
                 let mut table = io.get_table();
                 table
                     .set_horizontal(true)
@@ -619,31 +667,13 @@ impl Auditor {
                 if !first_advisory {
                     error.push(BString::from("--------"));
                 }
-                let sa = advisory
-                    .as_security_advisory()
-                    .expect("output_advisories_plain only receives full advisories");
-                error.push(bformat!("Package: {}", sa.package_name()));
-                error.push(bformat!("Severity: {}", self.get_severity(sa)));
-                error.push(bformat!("Advisory ID: {}", self.get_advisory_id(sa)));
-                error.push(bformat!("CVE: {}", self.get_cve(sa)));
-                error.push(bformat!("Title: {}", OutputFormatter::escape(&sa.title)?));
-                error.push(bformat!("URL: {}", self.get_url(sa)));
-                error.push(bformat!(
-                    "Affected versions: {}",
-                    OutputFormatter::escape(sa.affected_versions().get_pretty_string())?
-                ));
-                error.push(bformat!(
-                    "Reported at: {}",
-                    display_to_bytes(sa.reported_at.format(DATE_ATOM))
-                ));
-                if let Some(ignored) = advisory.as_ignored() {
-                    error.push(bformat!(
-                        "Ignore reason: {}",
-                        ignored
-                            .ignore_reason
-                            .clone()
-                            .unwrap_or_else(|| BString::from("None specified"))
-                    ));
+                for (label, value) in self.get_advisory_fields(advisory) {
+                    let value = if label == "Title" || label == "Affected versions" {
+                        OutputFormatter::escape(value)?
+                    } else {
+                        value
+                    };
+                    error.push(bformat!("{label}: {value}"));
                 }
                 first_advisory = false;
             }
@@ -653,6 +683,48 @@ impl Auditor {
         }
 
         Ok(())
+    }
+
+    /// A partial advisory only has the fields its repository provided, so the others are left out
+    fn get_advisory_fields(&self, advisory: &AnySecurityAdvisory) -> Vec<(BString, BString)> {
+        let Some(full) = advisory.as_security_advisory() else {
+            return vec![
+                ("Package".into(), advisory.package_name().into()),
+                ("Advisory ID".into(), self.get_advisory_id(advisory)),
+                (
+                    "Affected versions".into(),
+                    advisory.affected_versions().get_pretty_string(),
+                ),
+            ];
+        };
+
+        let mut fields: Vec<(BString, BString)> = vec![
+            ("Package".into(), full.package_name().into()),
+            ("Severity".into(), self.get_severity(full)),
+            ("Advisory ID".into(), self.get_advisory_id(advisory)),
+            ("CVE".into(), self.get_cve(full)),
+            ("Title".into(), full.title.clone()),
+            ("URL".into(), self.get_url(full)),
+            (
+                "Affected versions".into(),
+                full.affected_versions().get_pretty_string(),
+            ),
+            (
+                "Reported at".into(),
+                display_to_bytes(full.reported_at.format(DATE_ATOM)),
+            ),
+        ];
+        if let Some(ignored) = advisory.as_ignored() {
+            fields.push((
+                "Ignore reason".into(),
+                ignored
+                    .ignore_reason
+                    .clone()
+                    .unwrap_or_else(|| "None specified".into()),
+            ));
+        }
+
+        fields
     }
 
     fn output_abandoned_packages(
@@ -747,7 +819,7 @@ impl Auditor {
         advisory.severity.clone().unwrap()
     }
 
-    fn get_advisory_id(&self, advisory: &SecurityAdvisory) -> BString {
+    fn get_advisory_id(&self, advisory: &AnySecurityAdvisory) -> BString {
         let advisory_id = advisory.advisory_id();
         if advisory_id.starts_with(b"PKSA-") {
             return bformat!(

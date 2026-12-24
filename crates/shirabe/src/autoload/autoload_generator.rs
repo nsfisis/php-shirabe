@@ -1,6 +1,6 @@
 //! `composerRequire()` is ported to `__shirabe_composer_require()` in shirabe-php-rpc, not here.
 //!
-//! ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:9cb7053d0837e52238f57b2cd00bb272bb2084a7
+//! ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:e6ebba4824a521a1e2825b6969bbd336644d91cc
 
 use crate::autoload::ClassLoader;
 use crate::config::{Config, PlatformCheck};
@@ -382,7 +382,11 @@ impl AutoloadGenerator {
             let dir_str = dir.as_string().unwrap_or_default();
             class_map_generator.scan_paths(
                 dir_str,
-                self.build_exclusion_regex(dir_str, excluded.clone()),
+                self.build_exclusion_regex_with_vendor_dir(
+                    dir_str,
+                    excluded.clone(),
+                    Some(&vendor_path),
+                ),
                 BStr::new("classmap"),
                 None,
                 vec![],
@@ -439,19 +443,11 @@ impl AutoloadGenerator {
                             continue;
                         }
 
-                        // if the vendor dir is contained within a psr-0/psr-4 dir being scanned we exclude it
-                        let exclusion_regex = if path_to_bytes(&vendor_path)
-                            .contains_str(bformat!("{}/", path_to_bytes(&dir_str)))
-                        {
-                            let mut combined = excluded.clone();
-                            combined.push(bformat!("{vendor_path}/"));
-                            self.build_exclusion_regex(path_to_bytes(&dir_str).as_bstr(), combined)
-                        } else {
-                            self.build_exclusion_regex(
-                                path_to_bytes(&dir_str).as_bstr(),
-                                excluded.clone(),
-                            )
-                        };
+                        let exclusion_regex = self.build_exclusion_regex_with_vendor_dir(
+                            path_to_bytes(&dir_str).as_bstr(),
+                            excluded.clone(),
+                            Some(&vendor_path),
+                        );
 
                         class_map_generator.scan_paths(
                             path_to_bytes(&dir_str),
@@ -466,12 +462,14 @@ impl AutoloadGenerator {
         }
 
         let mut class_map = class_map_generator.take_class_map();
-        let ambiguous_classes = if strict_ambiguous {
-            class_map.get_ambiguous_classes(None)?
-        } else {
-            class_map
-                .get_ambiguous_classes(Some(BStr::new(r"{/(test|fixture|example|stub)s?/}i")))?
-        };
+        // added before the ambiguity checks so that the cached result is reused by dump-autoload --strict-ambiguous
+        class_map.add_class(
+            "Composer\\InstalledVersions",
+            bformat!("{vendor_path}/composer/InstalledVersions.php"),
+        );
+        let duplicates_filter = (!strict_ambiguous).then_some(ClassMap::DEFAULT_DUPLICATES_FILTER);
+        let ambiguous_classes = class_map.get_ambiguous_classes(duplicates_filter)?;
+        let ambiguous_folders = class_map.get_ambiguous_folders(duplicates_filter);
         for (class_name, ambiguous_paths) in &ambiguous_classes {
             if ambiguous_paths.len() > 1 {
                 self.io.write_error(bformat!("<warning>Warning: Ambiguous class resolution, \"{class_name}\" was found {}x: in \"{}\" and \"{}\", the first will be used.</warning>", ambiguous_paths.len() + 1, class_map.get_class_path(class_name)?, implode("\", \"", ambiguous_paths)));
@@ -479,7 +477,10 @@ impl AutoloadGenerator {
                 self.io.write_error(bformat!("<warning>Warning: Ambiguous class resolution, \"{class_name}\" was found in both \"{}\" and \"{}\", the first will be used.</warning>", class_map.get_class_path(class_name)?, implode("\", \"", ambiguous_paths)));
             }
         }
-        if !ambiguous_classes.is_empty() {
+        for ambiguous_paths in &ambiguous_folders {
+            self.io.write_error(bformat!("<warning>Warning: Ambiguous path casing, \"{}\" only differ in casing and merge into one on case-insensitive filesystems (e.g. Windows and macOS), which breaks autoloading there.</warning>", implode("\", \"", ambiguous_paths)));
+        }
+        if !ambiguous_classes.is_empty() || !ambiguous_folders.is_empty() {
             self.io.write_error(bformat!("<info>To resolve ambiguity in classes not under your control you can ignore them by path using <href={}>exclude-from-classmap</>", OutputFormatter::escape("https://getcomposer.org/doc/04-schema.md#exclude-files-from-classmaps")?));
         }
 
@@ -489,10 +490,6 @@ impl AutoloadGenerator {
             self.io.write_error(bformat!("<warning>{msg}</warning>"));
         }
 
-        class_map.add_class(
-            "Composer\\InstalledVersions",
-            bformat!("{vendor_path}/composer/InstalledVersions.php"),
-        );
         class_map.sort();
 
         let mut classmap_file = bformat!(
@@ -712,6 +709,33 @@ impl AutoloadGenerator {
         Ok(class_map)
     }
 
+    /// Same as build_exclusion_regex, but also excludes the vendor dir if `dir` contains it
+    fn build_exclusion_regex_with_vendor_dir(
+        &self,
+        dir: &BStr,
+        excluded: Vec<BString>,
+        vendor_path: Option<&std::path::Path>,
+    ) -> Option<BString> {
+        let mut excluded = excluded;
+        if let Some(vendor_path) = vendor_path {
+            let fs = Filesystem::new(None);
+            let abs_dir = if fs.is_absolute_path(path_from_bytes(dir)) {
+                dir.to_owned()
+            } else {
+                bformat!(
+                    "{}/{dir}",
+                    realpath(Platform::get_cwd(false).unwrap_or_default()).unwrap_or_default()
+                )
+            };
+            let resolved_dir = fs.normalize_path(path_from_bytes(&abs_dir));
+            if path_to_bytes(vendor_path).starts_with(&bformat!("{resolved_dir}/")) {
+                excluded.push(preg_quote(bformat!("{vendor_path}/"), None));
+            }
+        }
+
+        self.build_exclusion_regex(dir, excluded)
+    }
+
     fn build_exclusion_regex(&self, dir: &BStr, excluded: Vec<BString>) -> Option<BString> {
         let mut excluded = excluded;
         if excluded.is_empty() {
@@ -921,7 +945,7 @@ impl AutoloadGenerator {
         autoloads: &IndexMap<BString, PhpMixed>,
         vendor_dir: Option<BString>,
     ) -> anyhow::Result<std::rc::Rc<ClassLoader>> {
-        let loader = ClassLoader::new(vendor_dir);
+        let loader = ClassLoader::new(vendor_dir.clone());
 
         let path_list = |path: &PhpMixed| -> Vec<BString> {
             path.as_list()
@@ -958,6 +982,10 @@ impl AutoloadGenerator {
                     .collect();
             }
 
+            let vendor_path = vendor_dir
+                .and_then(|vendor_dir| realpath(path_from_bytes(&vendor_dir)))
+                .map(|real_vendor_dir| Filesystem::new(None).normalize_path(&real_vendor_dir));
+
             let mut class_map_generator = ClassMapGenerator::new(vec![
                 BString::from("php"),
                 BString::from("inc"),
@@ -969,7 +997,11 @@ impl AutoloadGenerator {
                 let dir = dir.as_string().unwrap_or_default();
                 if let Err(e) = class_map_generator.scan_paths(
                     dir,
-                    self.build_exclusion_regex(dir, excluded.clone()),
+                    self.build_exclusion_regex_with_vendor_dir(
+                        dir,
+                        excluded.clone(),
+                        vendor_path.as_deref(),
+                    ),
                     BStr::new("classmap"),
                     None,
                     vec![],

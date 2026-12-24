@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/FilterList/ComposerRepositoryFilterInformationTest.php sha1:c44b3215c798968743a1155960a173e65e502656
+//! ref: composer/tests/Composer/Test/FilterList/ComposerRepositoryFilterInformationTest.php sha1:387c45443a7c5cf9df9babd93dbc5a0916fc95cb
 
 use bstr::{B, BStr, BString};
 use indexmap::IndexMap;
@@ -103,6 +103,7 @@ fn test_from_data_drops_reserved_list_names_advertised_by_repository() {
                 (B("advisories"), enabled(true)),
                 (B("company-policy"), enabled(true)),
                 (B("abandoned"), enabled(true)),
+                (B("cooldown"), enabled(true)),
             ]),
         )]),
         None,

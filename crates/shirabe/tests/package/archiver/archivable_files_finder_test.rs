@@ -205,7 +205,7 @@ fn get_archived_files(set_up: &SetUp, command: &BStr) -> Vec<BString> {
     );
     let mut files: Vec<BString> = vec![];
     for index in 0..archive.count() {
-        let name = archive.get_name_index(index);
+        let name = archive.get_name_index(index).unwrap();
         if name.ends_with(b"/") {
             continue;
         }

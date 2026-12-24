@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/StreamContextFactory.php sha1:898df5a61f43ff6f465fd3af47267c07fb1f00cd
+//! ref: composer/src/Composer/Util/StreamContextFactory.php sha1:3017ae738b79db01dd209ea81a1e8024d4161938
 
 use crate::composer;
 use crate::downloader::TransportException;
@@ -155,7 +155,7 @@ impl StreamContextFactory {
                 });
             }
             let user_agent = bformat!(
-                "User-Agent: Composer/{} ({}; {}; {php_version}; {http_version}{}{}{})",
+                "User-Agent: Composer/{} ({}; {}; {php_version}; {http_version}{}{}{}{})",
                 composer::get_version(),
                 php_uname("s"),
                 php_uname("r"),
@@ -167,6 +167,9 @@ impl StreamContextFactory {
                 } else {
                     ""
                 },
+                Platform::get_ai_agent()
+                    .map(|agent| bformat!("; agent:{agent}"))
+                    .unwrap_or_default(),
                 running_command
                     .map(|command| bformat!("; cmd:{command}"))
                     .unwrap_or_default()

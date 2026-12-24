@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Plugin/PluginInterface.php sha1:83f0931d0114bbfd41a05d0834b2e7ca4efe07d1
+//! ref: composer/src/Composer/Plugin/PluginInterface.php sha1:2a78cfbb3da001e3aa62070227b145ea63ccd950
 
 use crate::composer::ComposerHandle;
 use crate::event_dispatcher::EventSubscriberInterface;
@@ -9,7 +9,7 @@ use bstr::{BStr, BString};
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::php_str;
 
-pub const PLUGIN_API_VERSION: &BStr = php_str(b"2.9.0");
+pub const PLUGIN_API_VERSION: &BStr = php_str(b"2.11.0");
 
 #[php_binding(
     r"Composer\Plugin\PluginInterface",

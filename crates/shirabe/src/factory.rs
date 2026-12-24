@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Factory.php sha1:b12b1b7d1aa6db46e058faa9081ef6c0e3c05909
+//! ref: composer/src/Composer/Factory.php sha1:8ee64a5d7df075d7332cac602337102487e85e30
 //! ref: composer/tests/Composer/Test/Mock/FactoryMock.php sha1:2672ff591abdd569b7eae115afd9cd3da29a4948
 
 use crate::autoload::AutoloadGenerator;
@@ -721,6 +721,9 @@ impl Factory {
                                 file_get_contents(composer_file_path).unwrap_or_default(),
                                 process,
                             );
+                            locker.set_repository_manager(
+                                composer_full.get_repository_manager().clone(),
+                            );
                             composer_full.set_locker(std::rc::Rc::new(locker));
                         } else {
                             let lock_contents = JsonFile::encode(&PhpMixed::Array(
@@ -739,6 +742,9 @@ impl Factory {
                                 im,
                                 &lock_contents,
                                 process,
+                            );
+                            locker.set_repository_manager(
+                                composer_full.get_repository_manager().clone(),
                             );
                             composer_full.set_locker(std::rc::Rc::new(locker));
                         }
@@ -847,7 +853,7 @@ impl Factory {
     fn add_local_repository(
         &self,
         io: std::rc::Rc<dyn IOInterface>,
-        rm: &RepositoryManager,
+        rm: &std::rc::Rc<RepositoryManager>,
         vendor_dir: &BStr,
         root_package: RootPackageInterfaceHandle,
         process: Option<&std::rc::Rc<ProcessExecutor>>,
@@ -863,20 +869,20 @@ impl Factory {
 
         let fs = process.map(|p| std::rc::Rc::new(Filesystem::new(Some(p.clone()))));
 
-        rm.set_local_repository(RepositoryInterfaceHandle::new(
-            InstalledFilesystemRepository::new(
-                JsonFile::new(
-                    path_from_bytes(vendor_dir).join("composer/installed.json"),
-                    None,
-                    Some(io.clone()),
-                )
-                .expect("installed.json path is always valid"),
-                true,
-                Some(root_package),
-                fs,
+        let local_repo = InstalledFilesystemRepository::new(
+            JsonFile::new(
+                path_from_bytes(vendor_dir).join("composer/installed.json"),
+                None,
+                Some(io.clone()),
             )
-            .expect("InstalledFilesystemRepository::new should not fail"),
-        ));
+            .expect("installed.json path is always valid"),
+            true,
+            Some(root_package),
+            fs,
+        )
+        .expect("InstalledFilesystemRepository::new should not fail");
+        local_repo.set_repository_manager(rm.clone());
+        rm.set_local_repository(RepositoryInterfaceHandle::new(local_repo));
     }
 
     fn create_global_composer(
@@ -969,10 +975,6 @@ impl Factory {
                     })
                     .collect(),
             );
-        }
-
-        if config.get_bool("source-fallback") {
-            dm.set_source_fallback(true);
         }
 
         dm.set_downloader(

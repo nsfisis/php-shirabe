@@ -1,9 +1,9 @@
-//! ref: composer/tests/Composer/Test/Json/JsonManipulatorTest.php sha1:db70beba4140f71aec1ffa105022f668e16c852e
+//! ref: composer/tests/Composer/Test/Json/JsonManipulatorTest.php sha1:0de6598bd62f58cbfc46475e2aa84588b99b5f3a
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe::json::{JsonFile, JsonManipulator};
-use shirabe_php_shim::{PhpMixed, ToPhpString};
+use shirabe_php_shim::{PhpMixed, ToPhpString, bformat, json_decode_assoc};
 
 fn s(v: &BStr) -> PhpMixed {
     PhpMixed::string(v.to_php_string())
@@ -3838,6 +3838,259 @@ fn test_add_config_setting_can_add() {
 }
 "#,
         manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_add_config_setting_does_not_overwrite_nested_key_with_same_name() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "config": {
+        "platform": {
+            "php": "8.1"
+        }
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .add_config_setting("php", s(BStr::new("8.2")))
+            .unwrap()
+    );
+    assert_eq!(
+        r#"{
+    "config": {
+        "platform": {
+            "php": "8.1"
+        },
+        "php": "8.2"
+    }
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_add_sub_node_overwrites_top_level_key_not_nested_key_with_same_name() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "extra": {
+        "symfony": {
+            "allow-contrib": true
+        },
+        "allow-contrib": true
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .add_sub_node("extra", "allow-contrib", PhpMixed::Bool(false), true)
+            .unwrap()
+    );
+    assert_eq!(
+        r#"{
+    "extra": {
+        "symfony": {
+            "allow-contrib": true
+        },
+        "allow-contrib": false
+    }
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_add_property_does_not_overwrite_nested_key_with_same_name() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "extra": {
+        "symfony": {
+            "allow-contrib": true
+        }
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .add_property("extra.allow-contrib", PhpMixed::Bool(false))
+            .unwrap()
+    );
+    assert_eq!(
+        r#"{
+    "extra": {
+        "symfony": {
+            "allow-contrib": true
+        },
+        "allow-contrib": false
+    }
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_add_sub_node_overwrites_key_containing_space() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "scripts": {
+        "my script": "foo"
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .add_sub_node("scripts", "my script", s(BStr::new("bar")), true)
+            .unwrap()
+    );
+    assert_eq!(
+        r#"{
+    "scripts": {
+        "my script": "bar"
+    }
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_add_sub_node_overwrites_key_with_escaped_slash() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "extra": {
+        "foo\/bar": 1
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .add_sub_node("extra", "foo/bar", PhpMixed::Int(2), true)
+            .unwrap()
+    );
+    assert_eq!(
+        r#"{
+    "extra": {
+        "foo\/bar": 2
+    }
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+#[test]
+fn test_remove_sub_node_removes_top_level_key_not_nested_key_with_same_name() {
+    let mut manipulator = JsonManipulator::new(
+        r#"{
+    "extra": {
+        "symfony": {
+            "allow-contrib": false
+        },
+        "allow-contrib": true
+    }
+}"#,
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .remove_sub_node("extra", "allow-contrib")
+            .unwrap()
+    );
+    assert_eq!(
+        r#"{
+    "extra": {
+        "symfony": {
+            "allow-contrib": false
+        }
+    }
+}
+"#,
+        manipulator.get_contents()
+    );
+}
+
+fn decoded_node(manipulator: &JsonManipulator, node: &BStr) -> PhpMixed {
+    json_decode_assoc(manipulator.get_contents())
+        .unwrap()
+        .as_array()
+        .unwrap()[node]
+        .clone()
+}
+
+#[test]
+fn test_add_sub_node_appends_to_large_node() {
+    let mut scripts: IndexMap<BString, PhpMixed> = (0..30)
+        .map(|i| {
+            (
+                bformat!("script{i}"),
+                PhpMixed::String(bformat!("echo {i}")),
+            )
+        })
+        .collect();
+    let mut manipulator = JsonManipulator::new(
+        JsonFile::encode(&arr(&[(
+            BStr::new("scripts"),
+            PhpMixed::Array(scripts.clone()),
+        )]))
+        .unwrap(),
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .add_sub_node("scripts", "new", s(BStr::new("echo new")), true)
+            .unwrap()
+    );
+    scripts.insert(BString::from("new"), s(BStr::new("echo new")));
+    assert_eq!(
+        PhpMixed::Array(scripts),
+        decoded_node(&manipulator, BStr::new("scripts"))
+    );
+}
+
+#[test]
+fn test_add_sub_node_updates_last_key_of_large_node() {
+    let mut extra: IndexMap<BString, PhpMixed> = (0..3000)
+        .map(|i| {
+            (
+                bformat!("key{i}"),
+                arr(&[(BStr::new("foo"), s(BStr::new("bar")))]),
+            )
+        })
+        .collect();
+    let mut manipulator = JsonManipulator::new(
+        JsonFile::encode(&arr(&[(
+            BStr::new("extra"),
+            PhpMixed::Array(extra.clone()),
+        )]))
+        .unwrap(),
+    )
+    .unwrap();
+
+    assert!(
+        manipulator
+            .add_sub_node("extra", "key2999", s(BStr::new("baz")), true)
+            .unwrap()
+    );
+    extra.insert(BString::from("key2999"), s(BStr::new("baz")));
+    assert_eq!(
+        PhpMixed::Array(extra),
+        decoded_node(&manipulator, BStr::new("extra"))
     );
 }
 

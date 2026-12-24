@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Policy/ListPolicyConfig.php sha1:f934fb2d292563ca07986c65b811e80183c59d8a
+//! ref: composer/src/Composer/Policy/ListPolicyConfig.php sha1:e13939183daed4e1c059e1e939c030975f8c3953
 
 use crate::policy::{
     ArrayKey, IgnoreIdRule, IgnorePackageRule, MalwarePolicyConfig, array_arg, get_or,
@@ -25,6 +25,9 @@ pub const AUDITS: [&BStr; 3] = [AUDIT_IGNORE, AUDIT_REPORT, AUDIT_FAIL];
 pub const BLOCK_SCOPE_UPDATE: &BStr = php_str(b"update");
 pub const BLOCK_SCOPE_INSTALL: &BStr = php_str(b"install");
 pub const BLOCK_SCOPE_ALL: &BStr = php_str(b"all");
+
+pub const AVAILABLE_BLOCK_SCOPES: [&BStr; 3] =
+    [BLOCK_SCOPE_UPDATE, BLOCK_SCOPE_INSTALL, BLOCK_SCOPE_ALL];
 
 /// The properties of the abstract `ListPolicyConfig`, which every list embeds.
 #[derive(Debug, Clone)]
@@ -138,7 +141,7 @@ pub trait ListPolicyConfig: std::fmt::Debug {
         Self: Sized;
 }
 
-/// The body of `ListPolicyConfig::shouldBlock`, which `MalwarePolicyConfig` calls as
+/// The body of `ListPolicyConfig::shouldBlock`, which its subclasses call as
 /// `parent::shouldBlock()`.
 pub fn base_should_block(this: &(impl ListPolicyConfig + ?Sized), block_scope: &BStr) -> bool {
     if !this.block() {

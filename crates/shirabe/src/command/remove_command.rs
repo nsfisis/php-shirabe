@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/RemoveCommand.php sha1:2caa65f2a30d1a2d498ed9125165d5bf729df799
+//! ref: composer/src/Composer/Command/RemoveCommand.php sha1:53316681e026ea9463fcda806eb3af04a4e3446e
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -16,6 +16,7 @@ use crate::json::JsonFile;
 use crate::package::base_package;
 use crate::plugin::{CommandEvent, PluginEvents};
 use crate::repository::RepositoryInterface;
+use crate::util::Filesystem;
 use bstr::{B, BStr, BString, ByteSlice as _, ByteVec as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
@@ -103,12 +104,17 @@ impl Command for RemoveCommand {
         InputOption::new("no-security-blocking",
         None,
         Some(InputOption::VALUE_NONE),
-        "DEPRECATED: use --no-blocking instead. Allows installing packages with security advisories or that are abandoned (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var).",
+        "DEPRECATED: use --no-blocking instead. Allows installing packages with security advisories, that are abandoned or that are still in the cooldown period (can also be set via the COMPOSER_NO_SECURITY_BLOCKING=1 env var).",
         None).unwrap().into(),
         InputOption::new("no-blocking",
         None,
         Some(InputOption::VALUE_NONE),
-        "Disables all policy blocking during this command (can also be set via the COMPOSER_NO_BLOCKING=1 env var).",
+        "Disables all policy blocking during this command, including the cooldown period (can also be set via the COMPOSER_NO_BLOCKING=1 env var).",
+        None).unwrap().into(),
+        InputOption::new("no-cooldown",
+        None,
+        Some(InputOption::VALUE_NONE),
+        "Disables the cooldown policy blocking during this command, other policies still apply.",
         None).unwrap().into(),
         InputOption::new("update-no-dev",
         None,
@@ -180,7 +186,7 @@ impl Command for RemoveCommand {
             "The <info>remove</info> command removes a package from the current\n\
                 list of installed packages\n\n\
                 <info>shirabe remove</info>\n\n\
-                Read more at https://getcomposer.org/doc/03-cli.md#remove-rm"
+                Read more at https://getcomposer.org/doc/03-cli.md#remove--rm--uninstall"
                 .into(),
         );
         Ok(())
@@ -657,7 +663,7 @@ impl Command for RemoveCommand {
             io.write_error(bformat!(
                 "\n<error>Removal failed, reverting {file} to its original content.</error>"
             ));
-            std::fs::write(json_file.get_path(), &composer_backup)?;
+            Filesystem::safe_file_put_contents(json_file.get_path(), &composer_backup);
         }
 
         if !dry_run {

@@ -671,6 +671,36 @@
             "forwarded": true
         },
         {
+            "name": "safeFilePutContents",
+            "rust": "safe_file_put_contents",
+            "declaredIn": "Composer\\Util\\Filesystem",
+            "static": true,
+            "params": [
+                {
+                    "name": "path",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "string",
+                    "docType": null
+                },
+                {
+                    "name": "content",
+                    "position": 1,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "string",
+                    "docType": null
+                }
+            ],
+            "returnType": null,
+            "docReturnType": "int|false",
+            "funcNumArgs": false,
+            "forwarded": false
+        },
+        {
             "name": "size",
             "rust": "size",
             "declaredIn": "Composer\\Util\\Filesystem",
