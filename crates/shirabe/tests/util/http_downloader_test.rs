@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/HttpDownloaderTest.php sha1:5e67a6bbecb0a8a754ea78cc050e0c870ef57645
+//! ref: composer/tests/Composer/Test/Util/HttpDownloaderTest.php sha1:e24c4886eaf989ec4574661bfeb4d6638232a9d3
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_mock::{Expectation, get_io_mock};
@@ -64,6 +64,22 @@ fn test_prevent_url_access_callable_blocks_download() {
     // TODO(type-model): StreamContextOptions holds PhpMixed values only, so the
     // prevent_url_access_callable closure this test passes to HttpDownloader::get() cannot be
     // expressed, and the native downloader does not honor the option.
+    todo!()
+}
+
+#[test]
+#[ignore = "replaces the CurlDownloader of an HttpDownloader with mocks, which the native downloader has no seam for"]
+fn test_parked_retries_do_not_hold_up_queued_requests() {
+    // TODO(mock): NativeHttpDownloader is a concrete type, so its download(), countDelayedJobs() and
+    // isOriginOnHold() cannot be replaced.
+    todo!()
+}
+
+#[test]
+#[ignore = "replaces the CurlDownloader of an HttpDownloader with mocks, which the native downloader has no seam for"]
+fn test_no_request_is_started_to_an_origin_which_asked_to_be_left_alone() {
+    // TODO(mock): NativeHttpDownloader is a concrete type, so its download(), countDelayedJobs() and
+    // isOriginOnHold() cannot be replaced.
     todo!()
 }
 

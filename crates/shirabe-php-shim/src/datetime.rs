@@ -56,6 +56,23 @@ where
     }
 }
 
+/// `DateTime::createFromFormat()` in UTC, over the three date formats RFC 9110 requires recipients
+/// of an HTTP date to accept: `!*, d M Y H:i:s \G\M\T`, `!*, d-M-y H:i:s \G\M\T` and
+/// `!* M j H:i:s Y`. The day name, which `*` skips, is not checked against the date.
+pub fn date_create_from_http_date(s: impl AsRef<[u8]>) -> Option<chrono::DateTime<chrono::Utc>> {
+    // Every accepted format is ASCII, so bytes that are not UTF-8 cannot parse.
+    let s = utf8_text(s.as_ref())?;
+    let naive = if let Some((_, date)) = s.split_once(", ") {
+        chrono::NaiveDateTime::parse_from_str(date, "%d %b %Y %H:%M:%S GMT")
+            .or_else(|_| chrono::NaiveDateTime::parse_from_str(date, "%d-%b-%y %H:%M:%S GMT"))
+    } else {
+        let (_, date) = s.split_once(' ')?;
+        chrono::NaiveDateTime::parse_from_str(date.trim_ascii_start(), "%b %e %H:%M:%S %Y")
+    };
+
+    Some(naive.ok()?.and_utc())
+}
+
 /// PHP: \DATE_RFC3339 ("Y-m-d\TH:i:sP").
 #[expect(clippy::disallowed_types, reason = "chrono takes a text format")]
 pub const DATE_RFC3339: &str = "%Y-%m-%dT%H:%M:%S%:z";

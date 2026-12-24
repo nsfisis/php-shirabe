@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/HttpDownloader.php sha1:fc4b1039e8ef350dae9d8adcb3af7911313e21ff
+//! ref: composer/src/Composer/Util/HttpDownloader.php sha1:e88823ff34448f4fcbe3bb6f41d0d010d72a971a
 
 use crate::config::Config;
 use crate::downloader::TransportException;
@@ -16,7 +16,8 @@ use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
     Catch as _, InvalidArgumentException, LogicException, PHP_EOL, PhpJson, PhpMixed, PhpProp,
     bformat, boolval, empty, extension_loaded, file_put_contents, implode, intval, is_numeric,
-    path_to_bytes, php_regex, preg_is_match, preg_match, rawurldecode, stripos, strpos, utf8_text,
+    microtime, path_to_bytes, php_regex, preg_is_match, preg_match, rawurldecode, stripos, strpos,
+    utf8_text,
 };
 
 #[derive(Debug)]
@@ -24,9 +25,8 @@ pub struct HttpDownloader {
     io: std::rc::Rc<dyn IOInterface>,
     config: std::rc::Rc<Config>,
     options: PhpProp<StreamContextOptions>,
-    /// Replaces PHP's `$runningJobs`/`$maxJobs` counters: a permit is held for the duration of
-    /// each in-flight request and released when it settles.
-    semaphore: std::rc::Rc<tokio::sync::Semaphore>,
+    /// PHP's `$runningJobs`/`$maxJobs` counters.
+    job_slots: std::rc::Rc<JobSlots>,
     /// What the jobs this downloader runs are counted against.
     job_owner: JobOwner,
     /// Takes the http(s) requests, in the place of Composer's `?CurlDownloader`.
@@ -43,6 +43,76 @@ pub struct HttpDownloader {
     /// (the same internal-hook pattern used for `ProcessExecutor`). Mirrors
     /// composer/tests/Composer/Test/Mock/HttpDownloaderMock.php.
     mock: PhpProp<Option<HttpDownloaderMockState>>,
+}
+
+/// The requests that may be in flight at once.
+#[derive(Debug)]
+struct JobSlots {
+    max_jobs: usize,
+    running_jobs: std::cell::Cell<usize>,
+    native: Option<std::rc::Rc<NativeHttpDownloader>>,
+    job_done: tokio::sync::Notify,
+}
+
+/// A slot of `JobSlots`, held for the duration of a request and released when it settles.
+struct JobSlot<'a>(&'a JobSlots);
+
+impl Drop for JobSlot<'_> {
+    fn drop(&mut self) {
+        self.0.running_jobs.set(self.0.running_jobs.get() - 1);
+        self.0.job_done.notify_waiters();
+    }
+}
+
+impl JobSlots {
+    fn can_start_job(&self, origin: &BStr) -> bool {
+        // a retry waiting for its Retry-After holds no transfer open, so its slot is free for another request meanwhile
+        let max_jobs = self.max_jobs
+            + self
+                .native
+                .as_ref()
+                .map_or(0, |native| native.count_delayed_jobs());
+        if self.running_jobs.get() >= max_jobs {
+            return false;
+        }
+
+        // an origin which asked to be left alone gets no new request either, not just no retry
+        self.native
+            .as_ref()
+            .is_none_or(|native| !native.is_origin_on_hold(origin))
+    }
+
+    /// Waits until a request to the origin may be started.
+    async fn acquire(&self, origin: &BStr) -> JobSlot<'_> {
+        loop {
+            let job_done = self.job_done.notified();
+            let Some(native) = &self.native else {
+                if self.can_start_job(origin) {
+                    break;
+                }
+                job_done.await;
+                continue;
+            };
+
+            let delayed_jobs_changed = native.delayed_jobs_changed().notified();
+            if self.can_start_job(origin) {
+                break;
+            }
+            let job_done = std::pin::pin!(job_done);
+            let delayed_jobs_changed = std::pin::pin!(delayed_jobs_changed);
+            let changed = futures::future::select(job_done, delayed_jobs_changed);
+            let hold = native.held_until(origin) - microtime();
+            if hold > 0.0 {
+                let _ =
+                    tokio::time::timeout(std::time::Duration::from_secs_f64(hold), changed).await;
+            } else {
+                changed.await;
+            }
+        }
+
+        self.running_jobs.set(self.running_jobs.get() + 1);
+        JobSlot(self)
+    }
 }
 
 /// What `HttpDownloader::add_job` hands back: a request that already ran, or the future of one
@@ -141,7 +211,12 @@ impl HttpDownloader {
             io,
             config,
             options: PhpProp::new(self_options),
-            semaphore: std::rc::Rc::new(tokio::sync::Semaphore::new(max_jobs as usize)),
+            job_slots: std::rc::Rc::new(JobSlots {
+                max_jobs: max_jobs as usize,
+                running_jobs: std::cell::Cell::new(0),
+                native: native.clone(),
+                job_done: tokio::sync::Notify::new(),
+            }),
             job_owner: JobOwner::new(),
             native,
             local,
@@ -239,7 +314,7 @@ impl HttpDownloader {
         // being waited on; a synchronous job is in no such group.
         if sync {
             return Self::download_with_native(
-                self.semaphore.clone(),
+                self.job_slots.clone(),
                 self.native.clone().unwrap(),
                 self.disabled,
                 origin,
@@ -253,7 +328,7 @@ impl HttpDownloader {
         let (abort_handle, abort_registration) = futures::future::AbortHandle::new_pair();
         let _recorded = record_internal_job(self.job_owner, Some(abort_handle));
         let request = Self::download_with_native(
-            self.semaphore.clone(),
+            self.job_slots.clone(),
             self.native.clone().unwrap(),
             self.disabled,
             origin,
@@ -337,11 +412,11 @@ impl HttpDownloader {
         // PHP starts the job before `add()` returns when the job budget has room. Nothing of the
         // request runs before the first poll here, but a canceller asking whether the job had
         // started gets PHP's answer.
-        started.set(self.semaphore.available_permits() > 0);
+        started.set(self.job_slots.can_start_job(origin.as_bstr()));
 
         Ok(HttpDownloaderJob::Pending(Box::pin(
             Self::download_with_native(
-                self.semaphore.clone(),
+                self.job_slots.clone(),
                 self.native.clone().unwrap(),
                 self.disabled,
                 origin,
@@ -357,7 +432,7 @@ impl HttpDownloader {
     /// answer for a disabled network or hand the request to the native downloader.
     #[allow(clippy::too_many_arguments)]
     async fn download_with_native(
-        semaphore: std::rc::Rc<tokio::sync::Semaphore>,
+        job_slots: std::rc::Rc<JobSlots>,
         native: std::rc::Rc<NativeHttpDownloader>,
         disabled: bool,
         origin: BString,
@@ -366,10 +441,7 @@ impl HttpDownloader {
         copy_to: Option<std::path::PathBuf>,
         started: Option<std::rc::Rc<std::cell::Cell<bool>>>,
     ) -> anyhow::Result<Response> {
-        let _permit = semaphore
-            .acquire()
-            .await
-            .expect("semaphore is never closed");
+        let _slot = job_slots.acquire(origin.as_bstr()).await;
         if let Some(started) = started {
             started.set(true);
         }
@@ -558,7 +630,12 @@ impl HttpDownloader {
             io,
             config,
             options: PhpProp::new(StreamContextOptions::new()),
-            semaphore: std::rc::Rc::new(tokio::sync::Semaphore::new(12)),
+            job_slots: std::rc::Rc::new(JobSlots {
+                max_jobs: 12,
+                running_jobs: std::cell::Cell::new(0),
+                native: None,
+                job_done: tokio::sync::Notify::new(),
+            }),
             job_owner: JobOwner::new(),
             native: None,
             disabled: false,
@@ -824,6 +901,7 @@ fn get_as_php_http_wrapper(url: &BStr, options: &StreamContextOptions) -> anyhow
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::io::NullIO;
     use shirabe_php_shim::display_to_bytes;
     use std::io::{Read as _, Write as _};
 
@@ -882,5 +960,49 @@ mod tests {
             get_as_php_http_wrapper(url.as_bstr(), &http_options(false, false)).unwrap(),
             b"moved"
         );
+    }
+
+    fn job_slots(max_jobs: usize) -> (JobSlots, std::rc::Rc<NativeHttpDownloader>) {
+        let native = std::rc::Rc::new(NativeHttpDownloader::new(
+            std::rc::Rc::new(NullIO::new()),
+            std::rc::Rc::new(Config::new(false, None)),
+            StreamContextOptions::new(),
+            false,
+        ));
+        let job_slots = JobSlots {
+            max_jobs,
+            running_jobs: std::cell::Cell::new(0),
+            native: Some(native.clone()),
+            job_done: tokio::sync::Notify::new(),
+        };
+        (job_slots, native)
+    }
+
+    #[tokio::test]
+    async fn a_delayed_retry_frees_its_slot() {
+        let (job_slots, native) = job_slots(1);
+        let origin = BStr::new("example.org");
+        let _first = job_slots.acquire(origin).await;
+        let mut second = std::pin::pin!(job_slots.acquire(BStr::new("other.org")));
+        assert!(futures::poll!(&mut second).is_pending());
+
+        let mut retry = std::pin::pin!(native.__restart_job_with_delay(origin, 1, Some(30.0), 429));
+        assert!(futures::poll!(&mut retry).is_pending());
+        assert!(futures::poll!(&mut second).is_ready());
+    }
+
+    #[tokio::test]
+    async fn an_origin_on_hold_gets_no_new_request() {
+        let (job_slots, native) = job_slots(12);
+        let origin = BStr::new("example.org");
+        let mut retry = std::pin::pin!(native.__restart_job_with_delay(origin, 1, Some(30.0), 429));
+        assert!(futures::poll!(&mut retry).is_pending());
+
+        let mut held = std::pin::pin!(job_slots.acquire(origin));
+        assert!(futures::poll!(&mut held).is_pending());
+        let _other = job_slots.acquire(BStr::new("other.org")).await;
+
+        native.__let_waits_run_out();
+        assert!(futures::poll!(&mut held).is_ready());
     }
 }

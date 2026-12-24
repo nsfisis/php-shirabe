@@ -1,3 +1,4 @@
+mod curl_downloader_test;
 mod proxy_item_test;
 mod proxy_manager_test;
 mod request_proxy_test;
