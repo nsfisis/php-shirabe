@@ -5,12 +5,27 @@
 
 namespace Composer\Package;
 
+use Composer\Pcre\Preg;
+
 class Package extends BasePackage
 {
     public function __construct(string $name, string $version, string $prettyVersion)
     {
         $this->__entityId = \Shirabe\RpcRuntime::newRust(static::class, [$name, $version, $prettyVersion]);
         \Shirabe\RustStubRegistry::adopt($this->__entityId, $this);
+    }
+
+    public static function replaceDistUrlReference(string $distUrl, string $reference, ?int &$count = null): ?string
+    {
+        $count = 0;
+
+        // only bitbucket, codeberg, github and gitlab have auto generated dist URLs that easily allow replacing the reference in the dist URL
+        // TODO generalize this a bit for self-managed/on-prem versions? Some kind of replace token in dist urls which allow this?
+        if (!Preg::isMatch('{^https?://(?:(?:www\.)?bitbucket\.org|(api\.)?github\.com|(?:www\.)?gitlab\.com|codeberg\.org)/}i', $distUrl)) {
+            return null;
+        }
+
+        return Preg::replace('{(?<=/|sha=)[a-f0-9]{40}(?=/|(?:\.zip)?(?:$|\?))}i', $reference, $distUrl, -1, $count);
     }
 
     public function setType(string $type): void
