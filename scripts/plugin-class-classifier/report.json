@@ -6015,6 +6015,11 @@
                     "target": "Composer\\Util\\Filesystem::isReadable"
                 },
                 {
+                    "member": "rollback",
+                    "kind": "new",
+                    "target": "RuntimeException"
+                },
+                {
                     "member": "setLocalPhar",
                     "kind": "static",
                     "target": "Composer\\Util\\Platform::isWindows"
@@ -6025,9 +6030,24 @@
                     "target": "Composer\\Downloader\\FilesystemException"
                 },
                 {
+                    "member": "verifyPhar",
+                    "kind": "new",
+                    "target": "RuntimeException"
+                },
+                {
                     "member": "cleanBackups",
                     "kind": "new",
                     "target": "Composer\\Util\\Filesystem"
+                },
+                {
+                    "member": "parseBackupVersion",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatchStrictGroups"
+                },
+                {
+                    "member": "parseBackupVersion",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
                     "member": "getOldInstallationFinder",
@@ -6104,6 +6124,14 @@
                 },
                 {
                     "name": "isWindowsNonAdminUser",
+                    "visibility": "protected",
+                    "static": false,
+                    "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "parseBackupVersion",
                     "visibility": "protected",
                     "static": false,
                     "purity": "pure",
