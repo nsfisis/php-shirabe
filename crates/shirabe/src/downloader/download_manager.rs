@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/DownloadManager.php sha1:13600ee30eb03a12f8830e12cb73d659adbd8507
+//! ref: composer/src/Composer/Downloader/DownloadManager.php sha1:1f81f191a1e1aa34178638e71a753064671f4a88
 
 use crate::downloader::DownloaderInterface;
 use crate::exception::IrrecoverableDownloadException;
@@ -26,8 +26,6 @@ pub struct DownloadManager {
     downloaders: PhpProp<
         std::rc::Rc<IndexMap<BString, std::rc::Rc<std::cell::RefCell<dyn DownloaderInterface>>>>,
     >,
-    source_fallback: PhpProp<bool>,
-    source_fallback_deprecation_warned: PhpProp<bool>,
 }
 
 impl DownloadManager {
@@ -45,8 +43,6 @@ impl DownloadManager {
             package_preferences: PhpProp::default(),
             filesystem,
             downloaders: PhpProp::default(),
-            source_fallback: PhpProp::new(false),
-            source_fallback_deprecation_warned: PhpProp::new(false),
         }
     }
 
@@ -63,17 +59,6 @@ impl DownloadManager {
     /// Sets fine tuned preference settings for package level source/dist selection.
     pub fn set_preferences(&self, preferences: IndexMap<BString, BString>) {
         self.package_preferences.set(std::rc::Rc::new(preferences));
-    }
-
-    /// Allow fallback to alternative sources when download fails.
-    pub fn set_source_fallback(&self, source_fallback: bool) {
-        if source_fallback && !self.source_fallback_deprecation_warned.cloned() {
-            self.io.write_error("<warning>The source-fallback option is deprecated and will be removed in Composer 2.11 as automatic fallback between dist and source has security implications.</warning>");
-            self.io.write_error("<warning>If you have a legitimate use case and do not want us to remove it in 2.11, please open an issue at https://github.com/composer/composer/issues to let us know.</warning>");
-            self.source_fallback_deprecation_warned.set(true);
-        }
-
-        self.source_fallback.set(source_fallback);
     }
 
     /// Sets installer downloader for a specific installation type.
@@ -197,27 +182,9 @@ impl DownloadManager {
                         && !e.is_instanceof::<IrrecoverableDownloadException>()
                     {
                         let next_source = sources.first();
-                        // Only fallback from dist to source is gated by the sourceFallback flag, as it can
-                        // silently switch to less-trusted code or cause other issues where people rely on dists.
+                        // Only fallback from dist to source is risky as it can silently switch to less-trusted
+                        // code or cause other issues where people rely on dists.
                         // Falling back the other way around (source -> dist) is always allowed.
-                        let blocked = next_source.is_some_and(|s| s == "source")
-                            && !self.source_fallback.cloned();
-                        if next_source.is_none() || blocked {
-                            if blocked {
-                                let message = e
-                                    .catch::<RuntimeException>()
-                                    .unwrap()
-                                    .get_message()
-                                    .to_owned();
-                                self.io.write_error(bformat!(
-                                    "    <warning>Failed to download {} from {source}: {message}</warning>",
-                                    package.get_pretty_name()
-                                ));
-                                self.io.write_error("    <warning>Source fallback is disabled. Not trying alternative sources.</warning>");
-                            }
-                            return Err(e);
-                        }
-
                         let message = e
                             .catch::<RuntimeException>()
                             .unwrap()
@@ -227,6 +194,9 @@ impl DownloadManager {
                             "    <warning>Failed to download {} from {source}: {message}</warning>",
                             package.get_pretty_name()
                         ));
+                        if next_source.is_none_or(|s| s != "dist") {
+                            return Err(e);
+                        }
 
                         retry = true;
                         continue;
@@ -503,7 +473,6 @@ impl DownloadManager {
 pub trait DownloadManagerInterface: std::fmt::Debug {
     fn set_prefer_source(&self, prefer_source: bool);
     fn set_prefer_dist(&self, prefer_dist: bool);
-    fn set_source_fallback(&self, source_fallback: bool);
     #[php(skip)]
     fn get_downloader_for_package(
         &self,
@@ -555,10 +524,6 @@ impl DownloadManagerInterface for DownloadManager {
 
     fn set_prefer_dist(&self, prefer_dist: bool) {
         self.set_prefer_dist(prefer_dist);
-    }
-
-    fn set_source_fallback(&self, source_fallback: bool) {
-        self.set_source_fallback(source_fallback);
     }
 
     fn get_downloader_for_package(

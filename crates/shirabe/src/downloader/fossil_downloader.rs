@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/FossilDownloader.php sha1:1dbb589ce0f0041da9868e719afc0c231bdb661e
+//! ref: composer/src/Composer/Downloader/FossilDownloader.php sha1:cd0ff20f668492aa7d6dd6066497d64cda8cfaea
 
 use crate::config::Config;
 use crate::downloader::{
@@ -7,7 +7,7 @@ use crate::downloader::{
 };
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::package::PackageInterfaceHandle;
-use crate::util::{Filesystem, ProcessExecutor};
+use crate::util::{Filesystem, ProcessExecutor, Url};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
@@ -41,11 +41,11 @@ impl FossilDownloader {
         output: &mut BString,
     ) -> anyhow::Result<()> {
         if self.inner.process.execute(&command, output, cwd)? != 0 {
-            return Err(RuntimeException::new(bformat!(
+            return Err(RuntimeException::new(Url::sanitize(bformat!(
                 "Failed to execute {}\n\n{}",
                 implode(" ", &command),
                 self.inner.process.get_error_output()
-            ))
+            )))
             .into());
         }
         Ok(())

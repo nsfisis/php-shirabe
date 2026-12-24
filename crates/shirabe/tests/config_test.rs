@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/ConfigTest.php sha1:d56de46f9ffd61b4ee63011e2cbcf26656eb6447
+//! ref: composer/tests/Composer/Test/ConfigTest.php sha1:906c5f45eabbb662ae53bef05262950f4b6e6aa7
 
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -354,6 +354,43 @@ fn test_merge_github_oauth() {
 }
 
 #[test]
+fn test_merge_custom_headers() {
+    let headers = |origin: &BStr, header: &BStr| {
+        config_section(vec![(
+            BStr::new("custom-headers"),
+            PhpMixed::Array(map(vec![(
+                origin,
+                PhpMixed::List(vec![PhpMixed::string(header.to_owned())]),
+            )])),
+        )])
+    };
+    let config = Config::new(false, None);
+    config.merge(
+        &headers(BStr::new("foo.example.org"), BStr::new("API-TOKEN: foo")),
+        "test",
+    );
+    config.merge(
+        &headers(BStr::new("bar.example.org"), BStr::new("API-TOKEN: bar")),
+        "test",
+    );
+
+    let expected = map(vec![
+        (
+            BStr::new("foo.example.org"),
+            PhpMixed::List(vec![PhpMixed::string(BString::from("API-TOKEN: foo"))]),
+        ),
+        (
+            BStr::new("bar.example.org"),
+            PhpMixed::List(vec![PhpMixed::string(BString::from("API-TOKEN: bar"))]),
+        ),
+    ]);
+    match config.get("custom-headers").unwrap() {
+        PhpMixed::Array(actual) => assert_map_equals(&expected, &actual),
+        other => panic!("expected array, got {other:?}"),
+    }
+}
+
+#[test]
 fn test_var_replacement() {
     let config = Config::new(false, None);
     config.merge(
@@ -561,6 +598,8 @@ fn test_allowed_urls_pass() {
         "file://example.org/mygit.git",
         "git:Department/Repo.git",
         "ssh://[user@]host.xz[:port]/path/to/repo.git/",
+        "http::https://example.org/repo.git",
+        "https://example.org/re po.git",
     ];
     for url in urls {
         let config = Config::new(false, None);
@@ -582,6 +621,14 @@ fn test_prohibited_urls_throw_exception() {
         "svn://192.168.0.1/trunk",
         "svn://1.2.3.4/trunk",
         "git://5.6.7.8/git.git",
+        "HTTP://example.org/foo.git",
+        "git://example.org/re po.git",
+        "git://example.org/répo.git",
+        "git://exämple.org/repo.git",
+        "http::http://example.org/repo.git",
+        "https::http://example.org/repo.git",
+        "git::git://example.org/repo.git",
+        "http::http::http://example.org/repo.git",
     ];
     for url in urls {
         let config = Config::new(false, None);
@@ -1291,48 +1338,54 @@ fn test_allows_all_plugins_from_local_boolean() {
 }
 
 #[test]
-fn test_source_fallback_defaults_to_false() {
+fn test_strict_psr_autoloader_defaults_to_false() {
     let config = Config::new(false, None);
     assert_eq!(
         PhpMixed::Bool(false),
-        config.get("source-fallback").unwrap()
+        config.get("strict-psr-autoloader").unwrap()
     );
 }
 
 #[test]
-fn test_source_fallback_can_be_disabled() {
+fn test_strict_psr_autoloader_can_be_disabled() {
     let config = Config::new(false, None);
     config.merge(
-        &config_section(vec![(BStr::new("source-fallback"), PhpMixed::Bool(false))]),
+        &config_section(vec![(
+            BStr::new("strict-psr-autoloader"),
+            PhpMixed::Bool(false),
+        )]),
         "test",
     );
     assert_eq!(
         PhpMixed::Bool(false),
-        config.get("source-fallback").unwrap()
+        config.get("strict-psr-autoloader").unwrap()
     );
 }
 
 #[test]
-fn test_source_fallback_can_be_set_from_string() {
+fn test_strict_psr_autoloader_can_be_set_from_string() {
     let config = Config::new(false, None);
     config.merge(
         &config_section(vec![(
-            BStr::new("source-fallback"),
+            BStr::new("strict-psr-autoloader"),
             PhpMixed::string(BString::from("false")),
         )]),
         "test",
     );
     assert_eq!(
         PhpMixed::Bool(false),
-        config.get("source-fallback").unwrap()
+        config.get("strict-psr-autoloader").unwrap()
     );
 
     config.merge(
         &config_section(vec![(
-            BStr::new("source-fallback"),
+            BStr::new("strict-psr-autoloader"),
             PhpMixed::string(BString::from("true")),
         )]),
         "test",
     );
-    assert_eq!(PhpMixed::Bool(true), config.get("source-fallback").unwrap());
+    assert_eq!(
+        PhpMixed::Bool(true),
+        config.get("strict-psr-autoloader").unwrap()
+    );
 }

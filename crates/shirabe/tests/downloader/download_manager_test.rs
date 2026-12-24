@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Downloader/DownloadManagerTest.php sha1:c7faf343adc5e42bfd5ab356458caa42d8ca4070
+//! ref: composer/tests/Composer/Test/Downloader/DownloadManagerTest.php sha1:66c422d5386ef07391fa8893eeff0aab93c448e3
 
 use crate::async_runtime::run;
 use crate::io_stub::IOStub;
@@ -255,48 +255,6 @@ fn test_full_package_download() {
     assert_eq!(
         package.get_installation_source().as_ref(),
         Some(&bstr::BString::from("dist"))
-    );
-}
-
-#[test]
-fn test_full_package_download_failover() {
-    let package = create_package_mock();
-    package.__set_source_type(Some(BString::from("git")));
-    package.set_dist_type(Some(BString::from("pear")));
-
-    // dist downloader fails, source downloader (tried next) succeeds.
-    let mut downloader_fail = downloader_mock(BStr::new("dist"));
-    downloader_fail
-        .expect_download_with_output()
-        .times(1)
-        .withf(|_pkg, path, _prev, _output| path == "target_dir")
-        .returning(|_, _, _, _| Err(RuntimeException::new(BString::from("Foo")).into()));
-
-    let mut downloader_success = downloader_mock(BStr::new("source"));
-    downloader_success
-        .expect_download_with_output()
-        .times(1)
-        .withf(|_pkg, path, _prev, _output| path == "target_dir")
-        .returning(|_, _, _, _| Ok(None));
-
-    let manager = create_manager();
-    manager.set_downloader("pear", as_dyn(downloader_fail));
-    manager.set_downloader("git", as_dyn(downloader_success));
-
-    // Source fallback now defaults to false; opt in to exercise failover.
-    manager.set_source_fallback(true);
-
-    run(manager.download(package.clone(), std::path::Path::new("target_dir"), None)).unwrap();
-
-    // PHP asserts setInstallationSource was called with 'dist' then 'source'
-    // (withConsecutive/exactly(2)). The real package retains only the final
-    // installation_source, so the dist-before-failover step is instead evidenced by
-    // both downloaders' expect_download().times(1): the 'dist' downloader is reached
-    // and fails, then the 'source' downloader is reached and succeeds. A faithful
-    // ordering check would need a src-side set-history hook on Package.
-    assert_eq!(
-        package.get_installation_source().as_ref(),
-        Some(&bstr::BString::from("source"))
     );
 }
 
@@ -1003,7 +961,7 @@ fn test_install_preference_with_match_dist() {
 }
 
 #[test]
-fn test_download_fails_without_fallback_when_disabled() {
+fn test_download_fails_without_fallback_when_dist_fails() {
     let package = make_package(BStr::new("foo/bar"), false);
     package.__set_source_type(Some(BString::from("git")));
     package.set_dist_type(Some(BString::from("pear")));
@@ -1018,9 +976,6 @@ fn test_download_fails_without_fallback_when_disabled() {
     let io = std::rc::Rc::new(IOStub::new());
     let manager = DownloadManager::new(io.clone() as std::rc::Rc<dyn IOInterface>, false, None);
     manager.set_downloader("pear", as_dyn(downloader_fail));
-
-    // Disable source fallback
-    manager.set_source_fallback(false);
 
     let err = run(manager.download(package.clone(), std::path::Path::new("target_dir"), None))
         .expect_err("expected a RuntimeException");
@@ -1029,7 +984,7 @@ fn test_download_fails_without_fallback_when_disabled() {
         .expect("expected a RuntimeException");
     assert_eq!("Foo", e.get_message());
 
-    assert_eq!(2, io.write_error_calls().len());
+    assert_eq!(1, io.write_error_calls().len());
 
     // PHP asserts setInstallationSource was called once, with 'dist'. The real package retains
     // only the last installation source, and the source downloader is never registered, so a
@@ -1037,50 +992,6 @@ fn test_download_fails_without_fallback_when_disabled() {
     assert_eq!(
         package.get_installation_source().as_ref(),
         Some(&bstr::BString::from("dist"))
-    );
-}
-
-#[test]
-fn test_download_falls_back_when_enabled() {
-    let package = make_package(BStr::new("foo/bar"), false);
-    package.__set_source_type(Some(BString::from("git")));
-    package.set_dist_type(Some(BString::from("pear")));
-
-    let mut downloader_fail = downloader_mock(BStr::new("dist"));
-    downloader_fail
-        .expect_download_with_output()
-        .times(1)
-        .withf(|_pkg, path, _prev, _output| path == "target_dir")
-        .returning(|_, _, _, _| Err(RuntimeException::new(BString::from("Foo")).into()));
-
-    let mut downloader_success = downloader_mock(BStr::new("source"));
-    downloader_success
-        .expect_download_with_output()
-        .times(1)
-        .withf(|_pkg, path, _prev, _output| path == "target_dir")
-        .returning(|_, _, _, _| Ok(None));
-
-    let io = std::rc::Rc::new(IOStub::new());
-    let manager = DownloadManager::new(io.clone() as std::rc::Rc<dyn IOInterface>, false, None);
-    manager.set_downloader("pear", as_dyn(downloader_fail));
-    manager.set_downloader("git", as_dyn(downloader_success));
-
-    // Explicitly enable source fallback (opt-in, deprecated)
-    manager.set_source_fallback(true);
-
-    run(manager.download(package.clone(), std::path::Path::new("target_dir"), None)).unwrap();
-
-    // 4 writeError calls fire: 2 deprecation warnings, "Failed to download from dist",
-    // and "Now trying to download from source" during the retry.
-    assert_eq!(4, io.write_error_calls().len());
-
-    // PHP asserts setInstallationSource was called with 'dist' then 'source'. As in
-    // test_full_package_download_failover, the real package retains only the final
-    // installation source; the dist step is evidenced by the failing dist downloader's
-    // times(1).
-    assert_eq!(
-        package.get_installation_source().as_ref(),
-        Some(&bstr::BString::from("source"))
     );
 }
 
@@ -1109,18 +1020,14 @@ fn test_download_falls_back_from_source_to_dist_by_default() {
     manager.set_downloader("git", as_dyn(downloader_fail));
     manager.set_downloader("pear", as_dyn(downloader_success));
 
-    // Do NOT call set_source_fallback — fallback to dist must work by default.
     run(manager.download(package.clone(), std::path::Path::new("target_dir"), None)).unwrap();
 
     // 2 writeError calls fire: "Failed to download from source" and
-    // "Now trying to download from dist" during the retry. No deprecation
-    // warning, no "Source fallback is disabled" warning — source-fallback
-    // only governs the dist → source direction.
+    // "Now trying to download from dist" during the retry.
     assert_eq!(2, io.write_error_calls().len());
 
-    // PHP asserts setInstallationSource was called with 'source' then 'dist'. As in
-    // test_full_package_download_failover, the real package retains only the final
-    // installation source; the source step is evidenced by the failing source downloader's
+    // PHP asserts setInstallationSource was called with 'source' then 'dist'. The real
+    // package retains only the final installation source; the source step is evidenced by the failing source downloader's
     // times(1).
     assert_eq!(
         package.get_installation_source().as_ref(),

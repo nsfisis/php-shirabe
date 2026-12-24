@@ -1,5 +1,6 @@
-//! ref: composer/src/Composer/Util/Zip.php sha1:d6b1e4700db652c170f1317e805db1ed05a5d570
+//! ref: composer/src/Composer/Util/Zip.php sha1:41a4e8547c3f87cadac6b8308ee6f380b07163c6
 
+use crate::util::Platform;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
@@ -30,7 +31,9 @@ impl Zip {
         let found_file_index = Self::locate_file(&zip, BStr::new("composer.json"))?;
 
         let mut content: Option<BString> = None;
-        let configuration_file_name = zip.get_name_index(found_file_index);
+        let configuration_file_name = zip
+            .get_name_index(found_file_index)
+            .expect("locate_file returns an existing index");
         let stream = zip.get_stream(&configuration_file_name);
 
         if let Some(stream) = &stream {
@@ -52,11 +55,13 @@ impl Zip {
 
         let mut top_level_paths: IndexMap<BString, bool> = IndexMap::new();
         for i in 0..zip.num_files {
-            let name = zip.get_name_index(i);
+            let Some(name) = zip.get_name_index(i) else {
+                continue;
+            };
             let dir_name = dirname(&name);
 
-            // ignore OSX specific resource fork folder
-            if name.contains_str("__MACOSX") {
+            // ignore well-known OS/editor metadata entries (resource forks, thumbnail caches, etc.)
+            if Platform::is_metadata_path(&name) {
                 continue;
             }
 

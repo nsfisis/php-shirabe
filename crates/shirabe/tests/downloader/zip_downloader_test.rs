@@ -1,22 +1,29 @@
-//! ref: composer/tests/Composer/Test/Downloader/ZipDownloaderTest.php sha1:921817344e7138c1d863e79705af58b8e24c835c
+//! ref: composer/tests/Composer/Test/Downloader/ZipDownloaderTest.php sha1:e03d7d65c216ef52ffa54170c83c4c0489695dcf
 //!
 //! `testSystemUnzipOnlyFailed` and `testSystemUnzipOnlyGood` are not ported. They set
 //! `hasZipArchive` to false, which cannot happen in Shirabe: it implements `ZipArchive` natively,
 //! so `ZipDownloader` has no such state.
 
 use crate::async_runtime::run;
+use crate::http_downloader_mock::{HttpDownloaderMockGuard, expect_full, get_http_downloader_mock};
+use crate::io_mock::{Expectation, get_io_mock};
 use crate::io_stub::IOStub;
 use crate::test_case::get_unique_tmp_directory;
-use bstr::{BString, ByteSlice as _};
+use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
+use shirabe::cache::Cache;
 use shirabe::config::Config;
-use shirabe::downloader::{ArchiveDownloader, DownloaderInterface, ZipDownloader};
-use shirabe::io::IOInterface;
+use shirabe::downloader::{
+    ArchiveDownloader, DownloaderInterface, TransportException, ZipDownloader,
+};
+use shirabe::io::{IOInterface, NullIO, io_interface};
 use shirabe::package::{CompletePackageHandle, PackageInterfaceHandle};
 use shirabe::util::r#loop::Loop;
-use shirabe::util::{Filesystem, HttpDownloader, MockHandler, ProcessExecutor};
+use shirabe::util::{
+    Filesystem, HttpDownloader, HttpDownloaderMockHandler, MockHandler, ProcessExecutor,
+};
 use shirabe_php_shim::{
-    PhpMixed, ZipArchive, ZipArchiveMock, bformat, error_message, path_to_bytes,
+    Catch as _, PhpMixed, ZipArchive, ZipArchiveMock, bformat, error_message, path_to_bytes,
 };
 use shirabe_semver::VersionParser;
 
@@ -192,7 +199,164 @@ fn test_error_messages() {
 
     let e = result.expect_err("Download of invalid zip files should throw an exception");
     assert!(
-        error_message(&e).contains_str("is not a zip archive"),
+        error_message(&e)
+            .contains_str("is truncated or corrupt, zip end of central directory not found"),
+        "got: {e}"
+    );
+}
+
+fn valid_zip() -> BString {
+    std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../composer/tests/Composer/Test/Util/Fixtures/Zip/multiple.zip"
+    ))
+    .unwrap()
+    .into()
+}
+
+/// ref: ZipDownloaderTest::getZipPackage
+fn get_zip_package() -> PackageInterfaceHandle {
+    let package: PackageInterfaceHandle = CompletePackageHandle::new(
+        BString::from("test/pkg"),
+        VersionParser.normalize("1.0.0", None).unwrap(),
+        BString::from("1.0.0"),
+    )
+    .into();
+    package.set_dist_type(Some(BString::from("zip")));
+    package.set_dist_url(Some(BString::from("https://example.org/test-pkg.zip")));
+    package
+}
+
+/// ref: ZipDownloaderTest::getDownloaderWithFakeDownloads
+///
+/// `contents` is what each download attempt gets, and the guard checks that every one of them has
+/// been downloaded. An attempt beyond them panics.
+fn get_downloader_with_fake_downloads(
+    test_dir: &std::path::Path,
+    contents: Vec<BString>,
+    io: std::rc::Rc<dyn IOInterface>,
+    cache: Option<std::rc::Rc<std::cell::RefCell<Cache>>>,
+) -> (
+    ZipDownloader,
+    std::rc::Rc<HttpDownloader>,
+    HttpDownloaderMockGuard,
+) {
+    let (http_downloader, guard) = get_http_downloader_mock(
+        contents
+            .into_iter()
+            .map(|body| expect_full("https://example.org/test-pkg.zip", None, 200, body, vec![]))
+            .collect(),
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+    http_downloader.__write_mock_copies();
+
+    let config = Config::new(false, None);
+    let mut config_options: IndexMap<BString, PhpMixed> = IndexMap::new();
+    config_options.insert(
+        "vendor-dir".into(),
+        PhpMixed::string(path_to_bytes(&test_dir.join("vendor"))),
+    );
+    let mut merged: IndexMap<BString, PhpMixed> = IndexMap::new();
+    merged.insert("config".into(), PhpMixed::Array(config_options));
+    config.merge(&merged, "test");
+
+    let downloader = ZipDownloader::new(
+        io.clone(),
+        std::rc::Rc::new(config),
+        http_downloader.clone(),
+        None,
+        cache,
+        std::rc::Rc::new(Filesystem::new(None)),
+        std::rc::Rc::new(ProcessExecutor::new(Some(io))),
+    )
+    .unwrap();
+    (downloader, http_downloader, guard)
+}
+
+fn download_and_wait(
+    downloader: &ZipDownloader,
+    http_downloader: std::rc::Rc<HttpDownloader>,
+    path: &std::path::Path,
+) -> anyhow::Result<()> {
+    let loop_ = Loop::new(http_downloader, None);
+    let promise = Box::pin(async {
+        DownloaderInterface::download_with_output(downloader, get_zip_package(), path, None, true)
+            .await
+            .map(|_| ())
+    });
+    run(loop_.wait(vec![promise], None))
+}
+
+#[test]
+#[serial_test::serial]
+fn test_truncated_download_is_retried() {
+    let test_dir = get_unique_tmp_directory();
+    let _tear_down = TearDown::new(test_dir.path().to_path_buf());
+
+    let valid_zip = valid_zip();
+    let (io, _io_guard) = get_io_mock(io_interface::DEBUG).unwrap();
+    // The second "Downloading" also shows that the truncated archive did not end up in the cache:
+    // the retry would have loaded it from there.
+    io.expects(
+        vec![
+            Expectation::text_regex("{Downloading test/pkg}"),
+            Expectation::text_regex(
+                "{The downloaded archive for test/pkg is truncated or corrupt, .*, retrying}",
+            ),
+            Expectation::text_regex("{Downloading test/pkg}"),
+        ],
+        true,
+    )
+    .unwrap();
+
+    let cache_dir = test_dir.path().join("cache");
+    let cache = std::rc::Rc::new(std::cell::RefCell::new(Cache::new(
+        std::rc::Rc::new(NullIO::new()),
+        &cache_dir,
+        Some(BStr::new("a-z0-9_./")),
+        None,
+        false,
+    )));
+
+    let (downloader, http_downloader, _http_guard) = get_downloader_with_fake_downloads(
+        test_dir.path(),
+        vec![valid_zip[..400].into(), valid_zip.clone()],
+        io,
+        Some(cache),
+    );
+
+    download_and_wait(&downloader, http_downloader, &test_dir.path().join("pkg")).unwrap();
+
+    // only the valid archive from the retry must end up in the cache
+    let cached: Vec<_> = std::fs::read_dir(cache_dir.join("test/pkg"))
+        .unwrap()
+        .map(|entry| std::fs::read(entry.unwrap().path()).unwrap())
+        .collect();
+    assert_eq!(1, cached.len());
+    assert!(valid_zip == cached[0]);
+}
+
+#[test]
+#[serial_test::serial]
+fn test_truncated_download_fails_after_retries() {
+    let test_dir = get_unique_tmp_directory();
+    let _tear_down = TearDown::new(test_dir.path().to_path_buf());
+
+    let truncated: BString = valid_zip()[..400].into();
+    let (downloader, http_downloader, _http_guard) = get_downloader_with_fake_downloads(
+        test_dir.path(),
+        vec![truncated; 4],
+        std::rc::Rc::new(IOStub::new()),
+        None,
+    );
+
+    let e = download_and_wait(&downloader, http_downloader, &test_dir.path().join("pkg"))
+        .expect_err("Download of truncated zip files should throw an exception");
+    assert!(e.is_instanceof::<TransportException>());
+    assert!(
+        error_message(&e)
+            .contains_str("The downloaded archive for test/pkg is truncated or corrupt"),
         "got: {e}"
     );
 }

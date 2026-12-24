@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/TarTest.php sha1:dec84bf5c2be8d31244fcbf4f0238a190f2a513d
+//! ref: composer/tests/Composer/Test/Util/TarTest.php sha1:83f12a7ac9d2c275b9c2626fee9cdb122a04fafb
 
 use bstr::ByteSlice as _;
 use shirabe::util::{Platform, Tar};
@@ -46,6 +46,12 @@ fn test_returns_composer_json_in_tar_root() {
 #[test]
 fn test_returns_composer_json_in_first_folder() {
     let result = Tar::get_composer_json(&fixture("folder.tar.gz")).unwrap();
+    assert_eq!(Some("{\n    \"name\": \"foo/bar\"\n}\n".into()), result);
+}
+
+#[test]
+fn test_returns_composer_json_ignoring_os_metadata_entries() {
+    let result = Tar::get_composer_json(&fixture("metadata.tar.gz")).unwrap();
     assert_eq!(Some("{\n    \"name\": \"foo/bar\"\n}\n".into()), result);
 }
 

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/FileDownloader.php sha1:bd07d932bba64199c7e7e8644567bfd364452e65
+//! ref: composer/src/Composer/Downloader/FileDownloader.php sha1:12378b3b1497812e58e79a4f7e7512a2f677e70d
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -27,7 +27,7 @@ use shirabe_php_shim::{
     RuntimeException, ToPhpString, UnexpectedValueException, bformat, chmod, dirname,
     error_message, explode, extension_loaded, file_exists, filesize, get_class, hash, hash_file,
     impl_php_class, is_dir, is_executable, parse_url, path_from_bytes, path_to_bytes, pathinfo,
-    realpath, rtrim_chars, strlen, strpos, strtr, trim, umask, usleep,
+    php_regex, preg_is_match, realpath, rtrim_chars, strlen, strpos, strtr, trim, umask, usleep,
 };
 
 pub static DOWNLOAD_METADATA: std::sync::LazyLock<std::sync::Mutex<IndexMap<BString, PhpMixed>>> =
@@ -195,6 +195,323 @@ impl FileDownloader {
         this.install_with_output(target, path, false).await
     }
 
+    /// Shared body of `DownloaderInterface::download`. `validate_downloaded_file` checks that a
+    /// downloaded file is usable, e.g. not truncated, before it is written to the cache; it is
+    /// passed in because `validateDownloadedFile` is protected and not part of
+    /// `DownloaderInterface`. A TransportException from it makes the file get downloaded again.
+    pub(crate) async fn base_download(
+        &self,
+        package: PackageInterfaceHandle,
+        path: &std::path::Path,
+        _prev_package: Option<PackageInterfaceHandle>,
+        output: bool,
+        validate_downloaded_file: &dyn Fn(
+            &PackageInterfaceHandle,
+            &std::path::Path,
+        ) -> anyhow::Result<()>,
+    ) -> anyhow::Result<Option<PhpMixed>> {
+        if package.get_dist_url().is_none() {
+            return Err(InvalidArgumentException::new(BString::from(
+                "The given package is missing url information",
+            ))
+            .into());
+        }
+
+        let cache_key_generator = |package: PackageInterfaceHandle, key: &BStr| -> BString {
+            let cache_key = hash("sha1", key);
+
+            bformat!(
+                "{}/{cache_key}.{}",
+                package.get_name(),
+                package.get_dist_type().unwrap_or_default()
+            )
+        };
+
+        let mut retries: i64 = 3;
+        let dist_urls = package.get_dist_urls();
+        // @var array<array{base: non-empty-string, processed: non-empty-string, cacheKey: string}> $urls
+        let mut urls: Vec<UrlEntry> = vec![];
+        for url in dist_urls {
+            let processed_url = self.process_url(package.clone(), &url)?;
+            let cache_key = cache_key_generator(package.clone(), processed_url.as_bstr());
+            urls.push(UrlEntry {
+                base: url,
+                processed: processed_url,
+                // we use the complete download url here to avoid conflicting entries
+                // from different packages, which would potentially allow a given package
+                // in a third party repo to pre-populate the cache for the same package in
+                // packagist for example.
+                cache_key,
+            });
+        }
+        debug_assert!(!urls.is_empty());
+
+        let file_name = self.get_file_name(package.clone(), path)?;
+        self.filesystem.ensure_directory_exists(path)?;
+        let dir_of_file = dirname(path_to_bytes(&file_name));
+        self.filesystem
+            .ensure_directory_exists(path_from_bytes(&dir_of_file))?;
+
+        // The PHP $download/$accept/$reject closures form a retry loop driven by recursion; here it
+        // is expressed as a loop. $reject's "return $download()" maps to `continue`, "throw" to
+        // `return Err`, and the success path runs the verification block and returns the file name.
+        loop {
+            // === $download() ===
+            let mut url = urls[0].clone();
+
+            if let Some(event_dispatcher) = self.event_dispatcher.as_ref() {
+                let pre_file_download_event = std::rc::Rc::new(PreFileDownloadEvent::new(
+                    PluginEvents::PRE_FILE_DOWNLOAD.to_php_string(),
+                    self.http_downloader.clone(),
+                    url.processed.clone(),
+                    "package".into(),
+                    Some(FileDownloadContext::Package(package.clone())),
+                ));
+                let pre_file_download_event_name = pre_file_download_event.get_name().to_owned();
+                event_dispatcher.dispatch(
+                    Some(pre_file_download_event_name.as_ref()),
+                    Some(pre_file_download_event.clone()),
+                )?;
+                if let Some(custom_cache_key) = pre_file_download_event.get_custom_cache_key() {
+                    url.cache_key =
+                        cache_key_generator(package.clone(), custom_cache_key.as_bstr());
+                } else if pre_file_download_event.get_processed_url() != url.processed {
+                    url.cache_key = cache_key_generator(
+                        package.clone(),
+                        pre_file_download_event.get_processed_url().as_bstr(),
+                    );
+                }
+                url.processed = pre_file_download_event.get_processed_url();
+            }
+
+            urls[0] = url.clone();
+
+            let checksum = package.get_dist_sha1_checksum();
+            let cache_key = url.cache_key.clone();
+
+            // use from cache if it is present and has a valid checksum or we have no checksum to check against
+            let mut from_cache = false;
+            if let Some(cache) = self.cache.clone() {
+                let checksum_matches = match checksum.as_ref() {
+                    None => true,
+                    Some(c) if c.is_empty() => true,
+                    Some(c) => cache.borrow_mut().sha1(&cache_key).as_ref() == Some(c),
+                };
+                if checksum_matches && cache.borrow_mut().copy_to(&cache_key, &file_name)? {
+                    from_cache = true;
+                }
+            }
+
+            if from_cache {
+                if output {
+                    self.io.borrow().write_error_with_verbosity(
+                        bformat!(
+                            "  - Loading <info>{}</info> (<comment>{}</comment>) from cache",
+                            package.get_name(),
+                            package.get_full_pretty_version(true, DisplayMode::SourceRefIfDev)
+                        ),
+                        io_interface::VERY_VERBOSE,
+                    );
+                }
+                // mark the file as having been written in cache even though it is only read from cache, so that if
+                // the cache is corrupt the archive will be deleted and the next attempt will re-download it
+                // see https://github.com/composer/composer/issues/10028
+                if let Some(cache) = self.cache.as_ref()
+                    && !cache.borrow().is_read_only()
+                {
+                    self.last_cache_writes
+                        .lock()
+                        .unwrap()
+                        .insert(package.get_name(), cache_key.clone());
+                }
+            } else {
+                if output {
+                    self.io.borrow().write_error(bformat!(
+                        "  - Downloading <info>{}</info> (<comment>{}</comment>)",
+                        package.get_name(),
+                        package.get_full_pretty_version(true, DisplayMode::SourceRefIfDev)
+                    ));
+                }
+
+                let add_copy_result = self
+                    .http_downloader
+                    .add_copy(
+                        &url.processed,
+                        &file_name,
+                        StreamContextOptions::from_array(std::rc::Rc::unwrap_or_clone(
+                            package.get_transport_options(),
+                        ))?,
+                    )
+                    .await;
+                let result = match add_copy_result {
+                    Ok(mut response) => {
+                        // === $accept($response) ===
+                        let cache_key = urls[0].cache_key.clone();
+                        let file_size = match filesize(&file_name) {
+                            Some(size) => PhpMixed::Int(size),
+                            None => PhpMixed::string(
+                                response
+                                    .get_header(BStr::new("Content-Length"))
+                                    .unwrap_or_else(|| "?".into()),
+                            ),
+                        };
+                        DOWNLOAD_METADATA
+                            .lock()
+                            .unwrap()
+                            .insert(package.get_name(), file_size);
+
+                        if Platform::get_env("GITHUB_ACTIONS").is_some()
+                            && Platform::get_env("COMPOSER_TESTS_ARE_RUNNING").is_none()
+                        {
+                            RESPONSE_HEADERS
+                                .lock()
+                                .unwrap()
+                                .insert(package.get_name(), response.get_headers().clone());
+                        }
+
+                        let validation = validate_downloaded_file(&package, &file_name);
+                        if let Err(e) = &validation {
+                            if !e.is_instanceof::<TransportException>() {
+                                return validation.map(|()| None);
+                            }
+
+                            // a broken file from a local source will not get better by downloading it again
+                            if !preg_is_match(php_regex!("{^https?://}i"), &urls[0].processed) {
+                                retries = 0;
+                            } else if retries > 0 {
+                                self.io.borrow().write_error(bformat!(
+                                    "    <warning>{}, retrying</warning>",
+                                    error_message(e)
+                                ));
+                            }
+                        } else if let Some(cache) = self.cache.as_ref()
+                            && !cache.borrow().is_read_only()
+                        {
+                            self.last_cache_writes
+                                .lock()
+                                .unwrap()
+                                .insert(package.get_name(), cache_key.clone());
+                            cache.borrow_mut().copy_from(&cache_key, &file_name);
+                        }
+
+                        response.collect();
+                        validation
+                    }
+                    Err(e) => Err(e),
+                };
+                if let Err(e) = result {
+                    {
+                        // === $reject($e) ===
+                        // clean up
+                        if file_exists(&file_name) {
+                            self.filesystem.unlink(&file_name)?;
+                        }
+                        self.clear_last_cache_write(package.clone());
+
+                        if e.is_instanceof::<IrrecoverableDownloadException>() {
+                            return Err(e);
+                        }
+
+                        if e.is_instanceof::<MaxFileSizeExceededException>() {
+                            return Err(e);
+                        }
+
+                        if let Some(te) = e.catch::<TransportException>() {
+                            // if we got an http response with a proper code, then requesting again will probably not help, abort
+                            if 0 != te.get_code() && !matches!(te.get_code(), 500 | 502 | 503 | 504)
+                            {
+                                retries = 0;
+                            }
+
+                            // special error code returned when network is being artificially disabled
+                            if te.get_status_code() == Some(499) {
+                                retries = 0;
+                                urls.clear();
+                            }
+                        }
+
+                        if retries > 0 {
+                            usleep(500000);
+                            retries -= 1;
+
+                            continue;
+                        }
+
+                        if !urls.is_empty() {
+                            urls.remove(0);
+                        }
+                        if !urls.is_empty() {
+                            let code = e
+                                .catch::<TransportException>()
+                                .map_or(0, |te| te.get_code());
+                            if self.io.borrow().is_debug() {
+                                self.io.borrow().write_error(bformat!(
+                                    "    Failed downloading {}: [{}] {code}: {}",
+                                    package.get_name(),
+                                    get_class(&PhpMixed::Null),
+                                    error_message(&e)
+                                ));
+                                self.io.borrow().write_error(bformat!(
+                                    "    Trying the next URL for {}",
+                                    package.get_name()
+                                ));
+                            } else {
+                                self.io.borrow().write_error(bformat!(
+                                    "    Failed downloading {}, trying the next URL ({code}: {})",
+                                    package.get_name(),
+                                    error_message(&e)
+                                ));
+                            }
+
+                            retries = 3;
+                            usleep(100000);
+
+                            continue;
+                        }
+
+                        return Err(e);
+                    }
+                }
+            }
+
+            // === $result->then(verify) ===
+            if !file_exists(&file_name) {
+                return Err(UnexpectedValueException::new(bformat!("{} could not be saved to {file_name}, make sure the directory is writable and you have internet connectivity", UrlUtil::sanitize(&url.base)))
+                .into());
+            }
+
+            if let Some(checksum) = checksum.as_deref()
+                && !checksum.is_empty()
+                && hash_file("sha1", &file_name).as_ref().map(|h| h.as_slice())
+                    != Some(checksum.as_bytes())
+            {
+                return Err(UnexpectedValueException::new(bformat!(
+                    "The checksum verification of the file failed (downloaded from {})",
+                    UrlUtil::sanitize(&url.base)
+                ))
+                .into());
+            }
+
+            if let Some(event_dispatcher) = self.event_dispatcher.as_ref() {
+                let post_file_download_event = PostFileDownloadEvent::new(
+                    PluginEvents::POST_FILE_DOWNLOAD.to_php_string(),
+                    Some(file_name.clone()),
+                    checksum.clone(),
+                    url.processed.clone(),
+                    "package".into(),
+                    Some(FileDownloadContext::Package(package.clone())),
+                );
+                let post_file_download_event_name = post_file_download_event.get_name().to_owned();
+                event_dispatcher.dispatch(
+                    Some(post_file_download_event_name.as_ref()),
+                    Some(std::rc::Rc::new(post_file_download_event)),
+                )?;
+            }
+
+            return Ok(Some(PhpMixed::string(path_to_bytes(&file_name))));
+        }
+    }
+
     fn get_dist_path(&self, package: PackageInterfaceHandle, component: i64) -> BString {
         pathinfo(
             parse_url(strtr(package.get_dist_url().unwrap_or_default(), "\\", "/"))
@@ -334,290 +651,11 @@ impl DownloaderInterface for FileDownloader {
         &self,
         package: PackageInterfaceHandle,
         path: &std::path::Path,
-        _prev_package: Option<PackageInterfaceHandle>,
+        prev_package: Option<PackageInterfaceHandle>,
         output: bool,
     ) -> anyhow::Result<Option<PhpMixed>> {
-        if package.get_dist_url().is_none() {
-            return Err(InvalidArgumentException::new(BString::from(
-                "The given package is missing url information",
-            ))
-            .into());
-        }
-
-        let cache_key_generator = |package: PackageInterfaceHandle, key: &BStr| -> BString {
-            let cache_key = hash("sha1", key);
-
-            bformat!(
-                "{}/{cache_key}.{}",
-                package.get_name(),
-                package.get_dist_type().unwrap_or_default()
-            )
-        };
-
-        let mut retries: i64 = 3;
-        let dist_urls = package.get_dist_urls();
-        // @var array<array{base: non-empty-string, processed: non-empty-string, cacheKey: string}> $urls
-        let mut urls: Vec<UrlEntry> = vec![];
-        for url in dist_urls {
-            let processed_url = self.process_url(package.clone(), &url)?;
-            let cache_key = cache_key_generator(package.clone(), processed_url.as_bstr());
-            urls.push(UrlEntry {
-                base: url,
-                processed: processed_url,
-                // we use the complete download url here to avoid conflicting entries
-                // from different packages, which would potentially allow a given package
-                // in a third party repo to pre-populate the cache for the same package in
-                // packagist for example.
-                cache_key,
-            });
-        }
-        debug_assert!(!urls.is_empty());
-
-        let file_name = self.get_file_name(package.clone(), path)?;
-        self.filesystem.ensure_directory_exists(path)?;
-        let dir_of_file = dirname(path_to_bytes(&file_name));
-        self.filesystem
-            .ensure_directory_exists(path_from_bytes(&dir_of_file))?;
-
-        // The PHP $download/$accept/$reject closures form a retry loop driven by recursion; here it
-        // is expressed as a loop. $reject's "return $download()" maps to `continue`, "throw" to
-        // `return Err`, and the success path runs the verification block and returns the file name.
-        loop {
-            // === $download() ===
-            let mut url = urls[0].clone();
-
-            if let Some(event_dispatcher) = self.event_dispatcher.as_ref() {
-                let pre_file_download_event = std::rc::Rc::new(PreFileDownloadEvent::new(
-                    PluginEvents::PRE_FILE_DOWNLOAD.to_php_string(),
-                    self.http_downloader.clone(),
-                    url.processed.clone(),
-                    "package".into(),
-                    Some(FileDownloadContext::Package(package.clone())),
-                ));
-                let pre_file_download_event_name = pre_file_download_event.get_name().to_owned();
-                event_dispatcher.dispatch(
-                    Some(pre_file_download_event_name.as_ref()),
-                    Some(pre_file_download_event.clone()),
-                )?;
-                if let Some(custom_cache_key) = pre_file_download_event.get_custom_cache_key() {
-                    url.cache_key =
-                        cache_key_generator(package.clone(), custom_cache_key.as_bstr());
-                } else if pre_file_download_event.get_processed_url() != url.processed {
-                    url.cache_key = cache_key_generator(
-                        package.clone(),
-                        pre_file_download_event.get_processed_url().as_bstr(),
-                    );
-                }
-                url.processed = pre_file_download_event.get_processed_url();
-            }
-
-            urls[0] = url.clone();
-
-            let checksum = package.get_dist_sha1_checksum();
-            let cache_key = url.cache_key.clone();
-
-            // use from cache if it is present and has a valid checksum or we have no checksum to check against
-            let mut from_cache = false;
-            if let Some(cache) = self.cache.clone() {
-                let checksum_matches = match checksum.as_ref() {
-                    None => true,
-                    Some(c) if c.is_empty() => true,
-                    Some(c) => cache.borrow_mut().sha1(&cache_key).as_ref() == Some(c),
-                };
-                if checksum_matches && cache.borrow_mut().copy_to(&cache_key, &file_name)? {
-                    from_cache = true;
-                }
-            }
-
-            if from_cache {
-                if output {
-                    self.io.borrow().write_error_with_verbosity(
-                        bformat!(
-                            "  - Loading <info>{}</info> (<comment>{}</comment>) from cache",
-                            package.get_name(),
-                            package.get_full_pretty_version(true, DisplayMode::SourceRefIfDev)
-                        ),
-                        io_interface::VERY_VERBOSE,
-                    );
-                }
-                // mark the file as having been written in cache even though it is only read from cache, so that if
-                // the cache is corrupt the archive will be deleted and the next attempt will re-download it
-                // see https://github.com/composer/composer/issues/10028
-                if let Some(cache) = self.cache.as_ref()
-                    && !cache.borrow().is_read_only()
-                {
-                    self.last_cache_writes
-                        .lock()
-                        .unwrap()
-                        .insert(package.get_name(), cache_key.clone());
-                }
-            } else {
-                if output {
-                    self.io.borrow().write_error(bformat!(
-                        "  - Downloading <info>{}</info> (<comment>{}</comment>)",
-                        package.get_name(),
-                        package.get_full_pretty_version(true, DisplayMode::SourceRefIfDev)
-                    ));
-                }
-
-                let add_copy_result = self
-                    .http_downloader
-                    .add_copy(
-                        &url.processed,
-                        &file_name,
-                        StreamContextOptions::from_array(std::rc::Rc::unwrap_or_clone(
-                            package.get_transport_options(),
-                        ))?,
-                    )
-                    .await;
-                match add_copy_result {
-                    Ok(mut response) => {
-                        // === $accept($response) ===
-                        let cache_key = urls[0].cache_key.clone();
-                        let file_size = match filesize(&file_name) {
-                            Some(size) => PhpMixed::Int(size),
-                            None => PhpMixed::string(
-                                response
-                                    .get_header(BStr::new("Content-Length"))
-                                    .unwrap_or_else(|| "?".into()),
-                            ),
-                        };
-                        DOWNLOAD_METADATA
-                            .lock()
-                            .unwrap()
-                            .insert(package.get_name(), file_size);
-
-                        if Platform::get_env("GITHUB_ACTIONS").is_some()
-                            && Platform::get_env("COMPOSER_TESTS_ARE_RUNNING").is_none()
-                        {
-                            RESPONSE_HEADERS
-                                .lock()
-                                .unwrap()
-                                .insert(package.get_name(), response.get_headers().clone());
-                        }
-
-                        if let Some(cache) = self.cache.as_ref()
-                            && !cache.borrow().is_read_only()
-                        {
-                            self.last_cache_writes
-                                .lock()
-                                .unwrap()
-                                .insert(package.get_name(), cache_key.clone());
-                            cache.borrow_mut().copy_from(&cache_key, &file_name);
-                        }
-
-                        response.collect();
-                    }
-                    Err(e) => {
-                        // === $reject($e) ===
-                        // clean up
-                        if file_exists(&file_name) {
-                            self.filesystem.unlink(&file_name)?;
-                        }
-                        self.clear_last_cache_write(package.clone());
-
-                        if e.is_instanceof::<IrrecoverableDownloadException>() {
-                            return Err(e);
-                        }
-
-                        if e.is_instanceof::<MaxFileSizeExceededException>() {
-                            return Err(e);
-                        }
-
-                        if let Some(te) = e.catch::<TransportException>() {
-                            // if we got an http response with a proper code, then requesting again will probably not help, abort
-                            if 0 != te.get_code() && !matches!(te.get_code(), 500 | 502 | 503 | 504)
-                            {
-                                retries = 0;
-                            }
-
-                            // special error code returned when network is being artificially disabled
-                            if te.get_status_code() == Some(499) {
-                                retries = 0;
-                                urls.clear();
-                            }
-                        }
-
-                        if retries > 0 {
-                            usleep(500000);
-                            retries -= 1;
-
-                            continue;
-                        }
-
-                        if !urls.is_empty() {
-                            urls.remove(0);
-                        }
-                        if !urls.is_empty() {
-                            let code = e
-                                .catch::<TransportException>()
-                                .map_or(0, |te| te.get_code());
-                            if self.io.borrow().is_debug() {
-                                self.io.borrow().write_error(bformat!(
-                                    "    Failed downloading {}: [{}] {code}: {}",
-                                    package.get_name(),
-                                    get_class(&PhpMixed::Null),
-                                    error_message(&e)
-                                ));
-                                self.io.borrow().write_error(bformat!(
-                                    "    Trying the next URL for {}",
-                                    package.get_name()
-                                ));
-                            } else {
-                                self.io.borrow().write_error(bformat!(
-                                    "    Failed downloading {}, trying the next URL ({code}: {})",
-                                    package.get_name(),
-                                    error_message(&e)
-                                ));
-                            }
-
-                            retries = 3;
-                            usleep(100000);
-
-                            continue;
-                        }
-
-                        return Err(e);
-                    }
-                }
-            }
-
-            // === $result->then(verify) ===
-            if !file_exists(&file_name) {
-                return Err(UnexpectedValueException::new(bformat!("{} could not be saved to {file_name}, make sure the directory is writable and you have internet connectivity", UrlUtil::sanitize(&url.base)))
-                .into());
-            }
-
-            if let Some(checksum) = checksum.as_deref()
-                && !checksum.is_empty()
-                && hash_file("sha1", &file_name).as_ref().map(|h| h.as_slice())
-                    != Some(checksum.as_bytes())
-            {
-                return Err(UnexpectedValueException::new(bformat!(
-                    "The checksum verification of the file failed (downloaded from {})",
-                    UrlUtil::sanitize(&url.base)
-                ))
-                .into());
-            }
-
-            if let Some(event_dispatcher) = self.event_dispatcher.as_ref() {
-                let post_file_download_event = PostFileDownloadEvent::new(
-                    PluginEvents::POST_FILE_DOWNLOAD.to_php_string(),
-                    Some(file_name.clone()),
-                    checksum.clone(),
-                    url.processed.clone(),
-                    "package".into(),
-                    Some(FileDownloadContext::Package(package.clone())),
-                );
-                let post_file_download_event_name = post_file_download_event.get_name().to_owned();
-                event_dispatcher.dispatch(
-                    Some(post_file_download_event_name.as_ref()),
-                    Some(std::rc::Rc::new(post_file_download_event)),
-                )?;
-            }
-
-            return Ok(Some(PhpMixed::string(path_to_bytes(&file_name))));
-        }
+        self.base_download(package, path, prev_package, output, &|_, _| Ok(()))
+            .await
     }
 
     async fn prepare(

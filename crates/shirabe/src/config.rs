@@ -3,10 +3,10 @@
 use shirabe_php_shim::{
     E_USER_DEPRECATED, Error, PhpMixed, PhpProp, PregMatches, RuntimeException, ToPhpString,
     TypeError, array_key_exists, array_merge, array_search_mixed, array_unique, bformat, boolval,
-    canonical_int_key, empty, filter_var_url, get_debug_type, implode, in_array_loose,
-    in_array_strict, intval, is_array, is_numeric_string, is_string, loose_eq, parse_url,
-    php_regex, php_str, preg_is_match, preg_match, preg_replace_callback, rtrim_chars, strtolower,
-    strtoupper, strtr, substr, trigger_error, utf8_text,
+    canonical_int_key, empty, get_debug_type, implode, in_array_loose, in_array_strict, intval,
+    is_array, is_numeric_string, is_string, loose_eq, parse_url, php_regex, php_str, preg_is_match,
+    preg_match, preg_replace_callback, rtrim_chars, strtolower, strtoupper, strtr, substr,
+    trigger_error, utf8_text,
 };
 mod config_source_interface;
 mod json_config_source;
@@ -197,6 +197,7 @@ impl Config {
         c.insert("autoloader-suffix".into(), PhpMixed::Null);
         c.insert("sort-packages".into(), PhpMixed::Bool(false));
         c.insert("optimize-autoloader".into(), PhpMixed::Bool(false));
+        c.insert("strict-psr-autoloader".into(), PhpMixed::Bool(false));
         c.insert("classmap-authoritative".into(), PhpMixed::Bool(false));
         c.insert("apcu-autoloader".into(), PhpMixed::Bool(false));
         c.insert("prepend-autoloader".into(), PhpMixed::Bool(true));
@@ -363,6 +364,7 @@ impl Config {
                             | b"gitlab-token"
                             | b"http-basic"
                             | b"bearer"
+                            | b"custom-headers"
                             | b"client-certificate"
                             | b"forgejo-token"
                     ) && this_config.contains_key(key)
@@ -715,7 +717,7 @@ impl Config {
             // booleans with env var support
             b"cache-read-only" | b"htaccess-protect"
             // booleans without env var support
-            | b"disable-tls" | b"secure-http" | b"use-github-api" | b"lock" | b"source-fallback" => {
+            | b"disable-tls" | b"secure-http" | b"use-github-api" | b"lock" | b"source-fallback" | b"strict-psr-autoloader" => {
                 Ok(PhpMixed::Bool(self.get_bool(key)))
             }
 
@@ -888,7 +890,12 @@ impl Config {
             }
 
             // booleans without env var support
-            b"disable-tls" | b"secure-http" | b"use-github-api" | b"lock" | b"source-fallback" => {
+            b"disable-tls"
+            | b"secure-http"
+            | b"use-github-api"
+            | b"lock"
+            | b"source-fallback"
+            | b"strict-psr-autoloader" => {
                 // special case for secure-http
                 if key == b"secure-http" && self.get_bool("disable-tls") {
                     return false;
@@ -1549,20 +1556,22 @@ impl Config {
         io: Option<std::rc::Rc<dyn IOInterface>>,
         repo_options: &IndexMap<BString, PhpMixed>,
     ) -> anyhow::Result<()> {
-        // Return right away if the URL is malformed or custom (see issue #5173), but only for non-HTTP(S) URLs
-        if !filter_var_url(url) && !preg_is_match(php_regex!(r"{^https?://}i"), url) {
-            return Ok(());
+        // git's <transport>::<address> syntax connects to the address, so check that
+        let mut checked_url = BString::from(url);
+        while let Some(m) = preg_match(php_regex!(r"{^[a-z][a-z0-9+.-]*::(.+)$}i"), &checked_url) {
+            let address = BString::from(m.get(1).unwrap_or_default());
+            checked_url = address;
         }
 
-        // Extract scheme and throw exception on known insecure protocols
-        let parsed = parse_url(url);
-        let scheme = strtolower(
-            parsed
-                .as_ref()
-                .and_then(|parsed| parsed.scheme.clone())
-                .unwrap_or_default(),
-        );
-        let hostname = parsed.and_then(|parsed| parsed.host);
+        // Return right away for custom URLs without a scheme like local paths (see issue #5173), but do not rely
+        // on filter_var for this as it rejects many malformed URLs which tools would still happily connect to
+        let Some(m) = preg_match(php_regex!(r"{^([a-z][a-z0-9+.-]*)://}i"), &checked_url) else {
+            return Ok(());
+        };
+
+        // Throw exception on known insecure protocols
+        let scheme = strtolower(m.get(1).unwrap_or_default());
+        let hostname = parse_url(&checked_url).and_then(|parsed| parsed.host);
         if matches!(scheme.as_slice(), b"http" | b"git" | b"ftp" | b"svn") {
             if self.get_bool("secure-http") {
                 if scheme == "svn" {

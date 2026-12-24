@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/ArchiveDownloader.php sha1:c22f4b27ad7bab8f09c8764a2e4eff7f88eceede
+//! ref: composer/src/Composer/Downloader/ArchiveDownloader.php sha1:0ea92ededfd92fef60743af82c056a17f4bd833c
 
 use crate::dependency_resolver::operation::InstallOperation;
 use crate::downloader::{DownloaderInterface, FileDownloader};
@@ -143,7 +143,8 @@ pub trait ArchiveDownloader {
                     }
                 }
 
-                let content_dir = get_folder_content(&temporary_dir);
+                // metadata siblings must not prevent unwrapping a single top-level dir
+                let content_dir = get_folder_content(&temporary_dir, true);
                 let single_dir_at_top_level =
                     content_dir.len() == 1 && content_dir.first().map(is_dir).unwrap_or(false);
 
@@ -211,15 +212,21 @@ fn install_cleanup(
     Ok(())
 }
 
-/// Returns the folder content, excluding .DS_Store
-fn get_folder_content(dir: impl AsRef<std::path::Path>) -> Vec<std::path::PathBuf> {
+/// Returns the folder content, optionally excluding OS metadata entries
+fn get_folder_content(
+    dir: impl AsRef<std::path::Path>,
+    skip_metadata: bool,
+) -> Vec<std::path::PathBuf> {
     let mut finder = Finder::create();
     finder
         .ignore_vcs(false)
         .ignore_dot_files(false)
-        .not_name(BStr::new(".DS_Store"))
         .depth(0)
         .r#in(dir.as_ref());
+
+    if skip_metadata {
+        finder.not_name(Platform::METADATA_NAME_REGEX);
+    }
 
     finder.iter().collect()
 }
@@ -235,7 +242,7 @@ fn rename_recursively(
     from: &std::path::Path,
     to: &std::path::Path,
 ) -> anyhow::Result<()> {
-    let content_dir = get_folder_content(from);
+    let content_dir = get_folder_content(from, false);
 
     // move files back out of the temp dir
     for file in &content_dir {

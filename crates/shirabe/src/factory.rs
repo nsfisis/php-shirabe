@@ -971,10 +971,6 @@ impl Factory {
             );
         }
 
-        if config.get_bool("source-fallback") {
-            dm.set_source_fallback(true);
-        }
-
         dm.set_downloader(
             "git",
             std::rc::Rc::new(std::cell::RefCell::new(GitDownloader::new(

@@ -71,7 +71,6 @@ mod mock_download_manager {
         impl DownloadManagerInterface for DownloadManager {
             fn set_prefer_source(&self, prefer_source: bool);
             fn set_prefer_dist(&self, prefer_dist: bool);
-            fn set_source_fallback(&self, source_fallback: bool);
             fn get_downloader_for_package(
                 &self,
                 package: PackageInterfaceHandle,

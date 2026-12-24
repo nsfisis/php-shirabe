@@ -17,9 +17,9 @@ use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
     Catch as _, InvalidArgumentException, LogicException, PHP_EOL, PhpJson, PhpMixed, PhpProp,
-    bformat, boolval, empty, extension_loaded, implode, intval, is_numeric, path_to_bytes,
-    pcre_check_utf8_subject, php_regex, preg_is_match, preg_match, preg_replace, rawurldecode,
-    stripos, strpos, substr, ucfirst, utf8_text,
+    bformat, boolval, empty, extension_loaded, file_put_contents, implode, intval, is_numeric,
+    path_to_bytes, pcre_check_utf8_subject, php_regex, preg_is_match, preg_match, preg_replace,
+    rawurldecode, stripos, strpos, substr, ucfirst, utf8_text,
 };
 use shirabe_semver::constraint::SimpleConstraint;
 
@@ -64,6 +64,7 @@ pub struct HttpDownloaderMockState {
     strict: bool,
     default_handler: HttpDownloaderMockHandler,
     log: Vec<BString>,
+    write_copies: bool,
 }
 
 /// For testing only. A single expected HTTP request and the canned response to return.
@@ -212,7 +213,15 @@ impl HttpDownloader {
         sync: bool,
     ) -> anyhow::Result<Response> {
         if self.mock.update(|mock| mock.is_some()) {
-            return self.mock_get(url, &options);
+            let response = self.mock_get(url, &options)?;
+            if let Some(copy_to) = copy_to
+                && self
+                    .mock
+                    .update(|mock| mock.as_ref().is_some_and(|mock| mock.write_copies))
+            {
+                file_put_contents(copy_to, response.get_body().unwrap_or_default());
+            }
+            return Ok(response);
         }
         if url.is_empty() {
             return Err(InvalidArgumentException::new(BString::from(
@@ -667,7 +676,18 @@ impl HttpDownloader {
             strict,
             default_handler,
             log: Vec::new(),
+            write_copies: false,
         }));
+    }
+
+    /// For testing only. Makes the mocked `copy`/`add_copy` write the response body to the
+    /// destination file, which HttpDownloaderMock never does.
+    pub fn __write_mock_copies(&self) {
+        self.mock.update(|mock| {
+            mock.as_mut()
+                .expect("__expects must be called first")
+                .write_copies = true;
+        });
     }
 
     /// For testing only. Mirrors HttpDownloaderMock::assertComplete: panics if any expected

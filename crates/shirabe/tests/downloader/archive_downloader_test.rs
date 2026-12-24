@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Downloader/ArchiveDownloaderTest.php sha1:b491be023082501d01d424a28c7d8dd511691b57
+//! ref: composer/tests/Composer/Test/Downloader/ArchiveDownloaderTest.php sha1:851296eeb2588f5f380d01f948fce1a794385b95
 
 // The PHP test builds an anonymous ArchiveDownloader subclass; getFileName/processUrl are
 // inherited unchanged from FileDownloader, so the concrete FileDownloader is exercised here
@@ -6,10 +6,12 @@
 // real Config merged with `vendor-dir`, and real CompletePackage instances with dist
 // url/reference set.
 
+use crate::async_runtime::run;
+use crate::test_case::get_unique_tmp_directory;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::Config;
-use shirabe::downloader::FileDownloader;
+use shirabe::downloader::{ArchiveDownloader, FileDownloader};
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::package::{CompletePackageHandle, PackageInterfaceHandle};
 use shirabe::util::HttpDownloader;
@@ -175,5 +177,90 @@ fn test_process_url_rewrite_bitbucket_dist() {
         let url = downloader.__process_url(package, &url).unwrap();
 
         assert_eq!(expected, url);
+    }
+}
+
+/// The anonymous subclass of `testInstallUnwrapsSingleDirNextToMetadataAndKeepsNestedFiles`.
+struct FakeArchiveDownloader {
+    inner: FileDownloader,
+    cleanup_executed: std::cell::RefCell<IndexMap<BString, bool>>,
+}
+
+impl ArchiveDownloader for FakeArchiveDownloader {
+    fn inner(&self) -> &FileDownloader {
+        &self.inner
+    }
+
+    fn cleanup_executed(&self) -> &std::cell::RefCell<IndexMap<BString, bool>> {
+        &self.cleanup_executed
+    }
+
+    async fn extract(
+        &self,
+        _package: PackageInterfaceHandle,
+        _file: &std::path::Path,
+        path: &std::path::Path,
+    ) -> anyhow::Result<Option<PhpMixed>> {
+        for entry in [
+            "pkg/composer.json",
+            "pkg/.DS_Store",
+            "pkg/sub/Thumbs.db",
+            "pkg/sub/._foo",
+            "Thumbs.db",
+            "._pkg",
+            "__MACOSX/pkg/._composer.json",
+        ] {
+            let entry = path.join(entry);
+            std::fs::create_dir_all(entry.parent().unwrap())?;
+            std::fs::write(entry, "")?;
+        }
+
+        Ok(None)
+    }
+}
+
+/// ref: ArchiveDownloaderTest::provideInstallTargets
+fn provide_install_targets() -> Vec<(&'static BStr, bool)> {
+    vec![
+        (BStr::new("rename as one"), false),
+        (BStr::new("merge into non-empty target"), true),
+    ]
+}
+
+#[test]
+fn test_install_unwraps_single_dir_next_to_metadata_and_keeps_nested_files() {
+    for (data_set, merge) in provide_install_targets() {
+        let test_dir = get_unique_tmp_directory();
+        let path = test_dir.path().join("target");
+        // a vendor dir inside the target prevents emptying it, which forces the merge code path
+        let vendor_dir = if merge {
+            path.join("vendor")
+        } else {
+            test_dir.path().join("vendor")
+        };
+        std::fs::create_dir_all(&vendor_dir).unwrap();
+
+        let downloader = FakeArchiveDownloader {
+            inner: get_archive_downloader(Some(path_to_bytes(&vendor_dir).as_bstr())),
+            cleanup_executed: std::cell::RefCell::new(IndexMap::new()),
+        };
+
+        let package = get_package(BStr::new("foo/bar"), BStr::new("1.0.0"));
+        package.set_dist_url(Some(BString::from("https://example.org/foo.zip")));
+
+        run(ArchiveDownloader::install(
+            &downloader,
+            package,
+            &path,
+            false,
+        ))
+        .unwrap();
+
+        for file in ["composer.json", ".DS_Store", "sub/Thumbs.db", "sub/._foo"] {
+            assert!(path.join(file).exists(), "{data_set:?}: {file}");
+        }
+        for file in ["pkg", "Thumbs.db", "._pkg", "__MACOSX"] {
+            assert!(!path.join(file).exists(), "{data_set:?}: {file}");
+        }
     }
 }
