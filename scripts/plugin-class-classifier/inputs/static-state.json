@@ -26,6 +26,9 @@
         "installedIsLocalDir": "memo-cache",
         "selfDir": "memo-cache"
     },
+    "Composer\\Package\\Package": {
+        "utc": "memo-cache"
+    },
     "Composer\\Package\\Version\\VersionParser": {
         "constraints": "memo-cache"
     },
@@ -48,7 +51,11 @@
     "Composer\\Util\\Http\\ProxyManager": {
         "instance": "memo-cache"
     },
+    "Composer\\Util\\Http\\ResponseWarnings": {
+        "shownWarnings": "needs-sync"
+    },
     "Composer\\Util\\Platform": {
+        "aiAgent": "memo-cache",
         "isDocker": "memo-cache",
         "isVirtualBoxGuest": "memo-cache",
         "isWindowsSubsystemForLinux": "memo-cache"

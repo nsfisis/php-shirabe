@@ -5,6 +5,7 @@
 
 namespace Composer\IO;
 
+use Composer\Console\ProgramStatus;
 use Composer\Pcre\Preg;
 use Symfony\Component\Console\Helper\HelperSet;
 use Symfony\Component\Console\Helper\Table;
@@ -75,6 +76,31 @@ class ConsoleIO extends BaseIO
     public function enableTimestamps(string $format = DATE_RFC3339_EXTENDED)
     {
         return \Shirabe\RpcRuntime::callRust($this->__entityId, 'enableTimestamps', [$format]);
+    }
+
+    public function writeOsc(string $command, string $payload): void
+    {
+        \Shirabe\RpcRuntime::callRust($this->__entityId, 'writeOsc', [$command, $payload]);
+    }
+
+    public function isProgramStatusEnabled(): bool
+    {
+        return \Shirabe\RpcRuntime::callRust($this->__entityId, 'isProgramStatusEnabled', []);
+    }
+
+    public function startProgramStatus(): void
+    {
+        \Shirabe\RpcRuntime::callRust($this->__entityId, 'startProgramStatus', []);
+    }
+
+    public function writeProgramStatus(ProgramStatus $status): void
+    {
+        \Shirabe\RpcRuntime::callRust($this->__entityId, 'writeProgramStatus', [$status]);
+    }
+
+    public function writeProgress(?int $progress): void
+    {
+        \Shirabe\RpcRuntime::callRust($this->__entityId, 'writeProgress', [$progress]);
     }
 
     public function getProgressBar(int $max = 0)

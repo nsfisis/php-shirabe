@@ -491,6 +491,17 @@
             "forwarded": true
         },
         {
+            "name": "isProgramStatusEnabled",
+            "rust": "is_program_status_enabled",
+            "declaredIn": "Composer\\IO\\ConsoleIO",
+            "static": false,
+            "params": [],
+            "returnType": "bool",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
             "name": "isVerbose",
             "rust": "is_verbose",
             "declaredIn": "Composer\\IO\\IOInterface",
@@ -866,6 +877,17 @@
             "forwarded": true
         },
         {
+            "name": "startProgramStatus",
+            "rust": "start_program_status",
+            "declaredIn": "Composer\\IO\\ConsoleIO",
+            "static": false,
+            "params": [],
+            "returnType": "void",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
             "name": "warning",
             "rust": "warning",
             "declaredIn": "Composer\\IO\\BaseIO",
@@ -1013,6 +1035,78 @@
             "forwarded": true
         },
         {
+            "name": "writeOsc",
+            "rust": "write_osc",
+            "declaredIn": "Composer\\IO\\ConsoleIO",
+            "static": false,
+            "params": [
+                {
+                    "name": "command",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "string",
+                    "docType": null
+                },
+                {
+                    "name": "payload",
+                    "position": 1,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "string",
+                    "docType": null
+                }
+            ],
+            "returnType": "void",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
+            "name": "writeProgramStatus",
+            "rust": "write_program_status",
+            "declaredIn": "Composer\\IO\\ConsoleIO",
+            "static": false,
+            "params": [
+                {
+                    "name": "status",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "\\Composer\\Console\\ProgramStatus",
+                    "docType": null
+                }
+            ],
+            "returnType": "void",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
+            "name": "writeProgress",
+            "rust": "write_progress",
+            "declaredIn": "Composer\\IO\\ConsoleIO",
+            "static": false,
+            "params": [
+                {
+                    "name": "progress",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": true,
+                    "type": "?int",
+                    "docType": null
+                }
+            ],
+            "returnType": "void",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
             "name": "writeRaw",
             "rust": "write_raw",
             "declaredIn": "Composer\\IO\\IOInterface",
@@ -1141,6 +1235,24 @@
             "readonly": false,
             "type": null,
             "docType": "OutputInterface"
+        },
+        {
+            "name": "programStatus",
+            "declaredIn": "Composer\\IO\\ConsoleIO",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "ProgramStatus|null"
+        },
+        {
+            "name": "programStatusEncoders",
+            "declaredIn": "Composer\\IO\\ConsoleIO",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "list<AbstractOscProgramStatusEncoder>"
         },
         {
             "name": "sendTimestamps",

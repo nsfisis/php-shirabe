@@ -30,11 +30,11 @@
                     "variadic": false,
                     "nullable": false,
                     "type": "bool",
-                    "docType": null
+                    "docType": "bool"
                 }
             ],
             "returnType": "array",
-            "docReturnType": "($allowPartialAdvisories is true ? array{namesFound: string[], advisories: array<string, list<PartialSecurityAdvisory|SecurityAdvisory>>} : array{namesFound: string[], advisories: array<string, list<SecurityAdvisory>>})",
+            "docReturnType": "array{namesFound: string[], advisories: array<string, list<PartialSecurityAdvisory|SecurityAdvisory>>}",
             "funcNumArgs": false
         },
         {

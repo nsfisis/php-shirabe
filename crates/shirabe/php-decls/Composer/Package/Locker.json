@@ -347,6 +347,27 @@
             "forwarded": true
         },
         {
+            "name": "setRepositoryManager",
+            "rust": "set_repository_manager",
+            "declaredIn": "Composer\\Package\\Locker",
+            "static": false,
+            "params": [
+                {
+                    "name": "repositoryManager",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "\\Composer\\Repository\\RepositoryManager",
+                    "docType": null
+                }
+            ],
+            "returnType": "void",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
             "name": "updateHash",
             "rust": "update_hash",
             "declaredIn": "Composer\\Package\\Locker",
@@ -468,6 +489,15 @@
             "docType": "InstallationManager"
         },
         {
+            "name": "io",
+            "declaredIn": "Composer\\Package\\Locker",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "IOInterface"
+        },
+        {
             "name": "loader",
             "declaredIn": "Composer\\Package\\Locker",
             "visibility": "private",
@@ -502,6 +532,15 @@
             "readonly": false,
             "type": null,
             "docType": "ProcessExecutor"
+        },
+        {
+            "name": "repositoryManager",
+            "declaredIn": "Composer\\Package\\Locker",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?RepositoryManager"
         },
         {
             "name": "virtualFileWritten",

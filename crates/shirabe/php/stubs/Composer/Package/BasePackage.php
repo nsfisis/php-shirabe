@@ -248,6 +248,11 @@ abstract class BasePackage implements PackageInterface, \Shirabe\RustStub
         return \Shirabe\RpcRuntime::callRust($this->__entityId, 'getReleaseDate', []);
     }
 
+    public function getPublishedDate(): ?\DateTimeImmutable
+    {
+        return \Shirabe\RpcRuntime::callRust($this->__entityId, 'getPublishedDate', []);
+    }
+
     public function getStability(): string
     {
         return \Shirabe\RpcRuntime::callRust($this->__entityId, 'getStability', []);

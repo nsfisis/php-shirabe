@@ -82,7 +82,16 @@ php_entity! {
         },
         r"Composer\IO\ConsoleIO": {
             handwritten: { module: self, members: [enableTimestamps] },
-            unimplemented: [enableDebugging, getProgressBar, getTable],
+            unimplemented: [
+                enableDebugging,
+                getProgressBar,
+                getTable,
+                isProgramStatusEnabled,
+                startProgramStatus,
+                writeOsc,
+                writeProgramStatus,
+                writeProgress,
+            ],
         },
         r"Composer\IO\BufferIO": {
             instance: {

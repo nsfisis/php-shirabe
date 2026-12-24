@@ -361,6 +361,27 @@
             "forwarded": true
         },
         {
+            "name": "setRepositoryManager",
+            "rust": "set_repository_manager",
+            "declaredIn": "Composer\\Repository\\FilesystemRepository",
+            "static": false,
+            "params": [
+                {
+                    "name": "repositoryManager",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "\\Composer\\Repository\\RepositoryManager",
+                    "docType": null
+                }
+            ],
+            "returnType": "void",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
             "name": "write",
             "rust": "write",
             "declaredIn": "Composer\\Repository\\WritableRepositoryInterface",
@@ -498,6 +519,15 @@
             "readonly": false,
             "type": null,
             "docType": "?array<BasePackage>"
+        },
+        {
+            "name": "repositoryManager",
+            "declaredIn": "Composer\\Repository\\FilesystemRepository",
+            "visibility": "private",
+            "static": false,
+            "readonly": false,
+            "type": null,
+            "docType": "?RepositoryManager"
         },
         {
             "name": "rootPackage",

@@ -481,6 +481,17 @@
             "forwarded": true
         },
         {
+            "name": "getPublishedDate",
+            "rust": "get_published_date",
+            "declaredIn": "Composer\\Package\\PackageInterface",
+            "static": false,
+            "params": [],
+            "returnType": "?\\DateTimeImmutable",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": true
+        },
+        {
             "name": "getReferences",
             "rust": "get_references",
             "declaredIn": "Composer\\Package\\RootPackageInterface",

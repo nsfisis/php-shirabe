@@ -114,6 +114,71 @@ class Filesystem implements \Shirabe\RustStub
         return false;
     }
 
+    public static function safeFilePutContents(string $path, string $content)
+    {
+        $replaced = self::replaceFile($path, static function ($handle) use ($content): bool {
+            return \strlen($content) === fwrite($handle, $content);
+        });
+
+        return $replaced ? \strlen($content) : file_put_contents($path, $content);
+    }
+
+    private static function replaceFile(string $path, callable $write): bool
+    {
+        // stream wrappers (php://memory, ...) do not support renaming
+        if (false !== strpos($path, '://')) {
+            return false;
+        }
+
+        // write through symlinks instead of replacing them
+        if (is_link($path)) {
+            $path = realpath($path);
+            if (false === $path) {
+                return false;
+            }
+        }
+
+        // rename() only needs the dir to be writable, so read-only files are left to the direct write which fails as before,
+        // and so are is_writable false negatives, see https://github.com/composer/composer/issues/8231
+        if (file_exists($path) && !is_writable($path)) {
+            return false;
+        }
+
+        $tempPath = $path.'~'.bin2hex(random_bytes(5)).'.tmp';
+        $handle = Silencer::call('fopen', $tempPath, 'x');
+        if (false === $handle) {
+            return false;
+        }
+
+        // restrict permissions before writing as the content may be sensitive, e.g. auth.json
+        $written = true === Silencer::call('chmod', $tempPath, 0600);
+
+        $stat = Silencer::call('stat', $path);
+        if ($written && \is_array($stat)) {
+            // the renamed file would be ours, so only replace it if its owner and group can be kept
+            $tempStat = fstat($handle);
+            $written = false !== $tempStat
+                && ($stat['uid'] === $tempStat['uid'] || true === Silencer::call('chown', $tempPath, $stat['uid']))
+                && ($stat['gid'] === $tempStat['gid'] || true === Silencer::call('chgrp', $tempPath, $stat['gid']));
+        }
+
+        $written = $written && $write($handle);
+        $written = fclose($handle) && $written;
+
+        if ($written) {
+            Silencer::call('chmod', $tempPath, \is_array($stat) ? $stat['mode'] & 0777 : 0666 & ~umask());
+
+            // not using Filesystem::rename() as its fallbacks copy onto the target, rewriting it in place
+            if (true === Silencer::call('rename', $tempPath, $path)) {
+                return true;
+            }
+        }
+
+        Silencer::call('unlink', $tempPath);
+
+        return false;
+    }
+
     public function remove(string $file)
     {
         return \Shirabe\RpcRuntime::callRust($this->__entityId, 'remove', [$file]);

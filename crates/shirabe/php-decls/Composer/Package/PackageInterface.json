@@ -288,6 +288,16 @@
             "funcNumArgs": false
         },
         {
+            "name": "getPublishedDate",
+            "rust": "get_published_date",
+            "declaredIn": "Composer\\Package\\PackageInterface",
+            "static": false,
+            "params": [],
+            "returnType": "?\\DateTimeImmutable",
+            "docReturnType": null,
+            "funcNumArgs": false
+        },
+        {
             "name": "getReleaseDate",
             "rust": "get_release_date",
             "declaredIn": "Composer\\Package\\PackageInterface",

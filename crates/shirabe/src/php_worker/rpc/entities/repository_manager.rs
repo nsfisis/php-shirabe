@@ -24,6 +24,8 @@ php_entity! {
                 findPackages,
                 getRepositories,
                 prependRepository,
+                removeRestorableHttpHeaders,
+                restoreHttpHeaders,
                 setLocalRepository,
                 setRepositoryClass,
             ],

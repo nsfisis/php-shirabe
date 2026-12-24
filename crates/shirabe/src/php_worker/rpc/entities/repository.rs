@@ -59,6 +59,9 @@ php_entity! {
         r"Composer\Repository\WritableArrayRepository": {
             unimplemented: [getDevMode],
         },
+        r"Composer\Repository\FilesystemRepository": {
+            unimplemented: [setRepositoryManager],
+        },
         r"Composer\Repository\LockArrayRepository": {
             handwritten: { module: self, members: [getCanonicalPackages] },
         },

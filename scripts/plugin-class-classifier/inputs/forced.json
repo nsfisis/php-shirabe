@@ -1,4 +1,12 @@
 {
+    "Composer\\Advisory\\Auditor": {
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
+    },
+    "Composer\\Advisory\\CooldownAuditor": {
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
+    },
     "Composer\\Advisory\\IgnoredSecurityAdvisory": {
         "treatment": "guard"
     },
@@ -39,6 +47,10 @@
             "logo": "static-config"
         }
     },
+    "Composer\\DependencyResolver\\CooldownPoolFilter": {
+        "treatment": "real",
+        "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
+    },
     "Composer\\DependencyResolver\\Decisions": {
         "treatment": "real",
         "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
@@ -62,6 +74,10 @@
     "Composer\\DependencyResolver\\MultiConflictRule": {
         "treatment": "real",
         "reason": "the Rust side hands no instance to plugin code, so every instance in the worker is one plugin code constructed"
+    },
+    "Composer\\DependencyResolver\\PolicyRemovalReason": {
+        "treatment": "real",
+        "reason": "only the Pool and the pool filters hold one, and the Rust side hands no instance of those to plugin code, so every instance in the worker is one the real code made there"
     },
     "Composer\\DependencyResolver\\Pool": {
         "treatment": "real",
@@ -245,6 +261,9 @@
         "treatment": "runtime",
         "reason": "dual-mode, like its parent Event: the worker's real code constructs it natively, while the Rust side hands its own instances over as entities"
     },
+    "Composer\\Policy\\CooldownPolicyConfig": {
+        "treatment": "guard"
+    },
     "Composer\\Repository\\ArrayRepository": {
         "treatment": "dual"
     },
@@ -360,6 +379,11 @@
     "Composer\\Util\\Http\\CurlResponse": {
         "treatment": "real",
         "reason": "only CurlDownloader builds one, and that class runs as real code in the worker; the Rust-side HttpDownloader answers with a plain Response"
+    },
+    "Composer\\Util\\Http\\ResponseWarnings": {
+        "staticProperties": {
+            "shownWarnings": "unsynced"
+        }
     },
     "Composer\\Util\\Loop": {
         "treatment": "runtime",
