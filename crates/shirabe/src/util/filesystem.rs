@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Filesystem.php sha1:3792e765baeceda1cb9bf3998d12a2b3037d50b1
+//! ref: composer/src/Composer/Util/Filesystem.php sha1:096b56fb59761bc54f9db15b47af58d2bb08f161
 
 use crate::util::{Platform, ProcessExecutor};
 use bstr::{BString, ByteVec as _};
@@ -313,6 +313,12 @@ impl Filesystem {
             }
 
             if let Err(last_error) = mkdir(directory, 0o777, true) {
+                // maybe another process created it since we checked above?
+                clearstatcache();
+                if is_dir(directory) {
+                    return Ok(());
+                }
+
                 let e = RuntimeException::new(bformat!(
                     "{directory} does not exist and could not be created: {}",
                     display_to_bytes(&last_error)
