@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/FilterList/FilterListApiClient.php sha1:b579f12f12e09242dd6df992743bf096cc246812
+//! ref: composer/src/Composer/FilterList/FilterListApiClient.php sha1:e9478cb2e655337476fcd82429331c89f966c82f
 
 use crate::util::http::Response;
 use crate::util::{HttpDownloader, StreamContextOptions};
@@ -57,6 +57,7 @@ impl FilterListApiClient {
         http.push_header(PhpMixed::string("Content-type: application/json"))?;
         http.set_timeout(10);
         http.set_content(json_encode(&PhpMixed::Array(body))?);
+        options.set_idempotent(true);
 
         self.http_downloader.get(url, options)
     }

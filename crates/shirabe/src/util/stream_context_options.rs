@@ -190,6 +190,12 @@ impl StreamContextOptions {
             .expect("`retry-auth-failure` is not a group");
     }
 
+    /// Marks a request which is no GET as safe to send again, so it gets retried like a GET.
+    pub fn set_idempotent(&mut self, idempotent: bool) {
+        self.insert("idempotent", PhpMixed::Bool(idempotent))
+            .expect("`idempotent` is not a group");
+    }
+
     /// `max_file_size`, when it is set. Its consumers declare it `?int` under strict_types, so
     /// any other value is invalid.
     pub fn max_file_size(&self) -> anyhow::Result<Option<i64>> {

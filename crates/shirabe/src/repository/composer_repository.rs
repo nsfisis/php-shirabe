@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:cb66848f8233542231b50348300dacae32c8ee62
+//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:ce478f60a13c76b44535c8b443bae52259d4f845
 
 use crate::advisory::{AnySecurityAdvisory, PartialSecurityAdvisory};
 use crate::cache::Cache;
@@ -1156,6 +1156,7 @@ impl ComposerRepository {
                     "Content-type: application/x-www-form-urlencoded",
                 ))?;
                 http.set_timeout(10);
+                options.set_idempotent(true);
 
                 let responses: Vec<anyhow::Result<Response>> = sync_executor::block_on(async {
                     let requests: futures::stream::FuturesOrdered<_> = names

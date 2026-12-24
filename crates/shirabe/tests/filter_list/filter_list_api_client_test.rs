@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/FilterList/FilterListApiClientTest.php sha1:3e0b35f445e4bcc05d4e5d7b9db843ba5eb19113
+//! ref: composer/tests/Composer/Test/FilterList/FilterListApiClientTest.php sha1:4fa008f5cb2c0d9578495afeb56a8c9e2d859a26
 
 use crate::http_downloader_mock::{expect_full, get_http_downloader_mock};
 use bstr::{B, BStr, BString};
@@ -40,18 +40,23 @@ fn test_post_purls_sends_packages_and_lists_as_body() {
     let (http_downloader, _http_guard) = get_http_downloader_mock(
         vec![expect_full(
             "https://example.org/api/filter",
-            Some(IndexMap::from([(
-                BString::from("http"),
-                arr(vec![
-                    (B("method"), PhpMixed::string("POST")),
-                    (
-                        B("header"),
-                        PhpMixed::List(vec![PhpMixed::string("Content-type: application/json")]),
-                    ),
-                    (B("timeout"), PhpMixed::Int(10)),
-                    (B("content"), PhpMixed::String(expected_api_request_body)),
-                ]),
-            )])),
+            Some(IndexMap::from([
+                (
+                    BString::from("http"),
+                    arr(vec![
+                        (B("method"), PhpMixed::string("POST")),
+                        (
+                            B("header"),
+                            PhpMixed::List(vec![PhpMixed::string(
+                                "Content-type: application/json",
+                            )]),
+                        ),
+                        (B("timeout"), PhpMixed::Int(10)),
+                        (B("content"), PhpMixed::String(expected_api_request_body)),
+                    ]),
+                ),
+                (BString::from("idempotent"), PhpMixed::Bool(true)),
+            ])),
             200,
             JsonFile::encode(&arr(vec![(B("filter"), PhpMixed::List(vec![]))])).unwrap(),
             vec![],
@@ -147,6 +152,7 @@ fn test_post_purls_sends_repository_transport_options() {
                                 ),
                             ]),
                         ),
+                        (BString::from("idempotent"), PhpMixed::Bool(true)),
                     ])),
                     200,
                     JsonFile::encode(&arr(vec![(B("filter"), PhpMixed::List(vec![]))])).unwrap(),

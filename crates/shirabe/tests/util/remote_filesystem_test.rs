@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/RemoteFilesystemTest.php sha1:a48d24cca1053ad591f5b07a38b116ae71c205f4
+//! ref: composer/tests/Composer/Test/Util/RemoteFilesystemTest.php sha1:630624757f745ec3ff1f459a2889d649511cebf2
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_stub::IOStub;
@@ -10,7 +10,7 @@ use shirabe::util::{GetResult, RemoteFilesystem};
 use shirabe_php_rpc::RpcValue;
 use shirabe_php_shim::{
     PhpMixed, STREAM_NOTIFY_FAILURE, STREAM_NOTIFY_FILE_SIZE_IS, STREAM_NOTIFY_PROGRESS, bformat,
-    error_message, parse_url, strpos,
+    error_message, parse_url, php_str, strpos,
 };
 
 // Mirrors RemoteFilesystemTest::getConfigMock: get('github-domains') and
@@ -311,6 +311,44 @@ fn test_credential_headers_are_only_kept_on_same_origin_redirects() {
     todo!()
 }
 
+/// PHP code which sets `$io` and `$config` to the mocks of `getRemoteFilesystemWithMockedMethods`.
+const MOCK_IO_AND_CONFIG: &BStr = php_str(
+    br#"
+$io = new class implements \Composer\IO\IOInterface {
+    use \Psr\Log\LoggerTrait;
+    public function log($level, $message, array $context = array()) {}
+    public function isInteractive() {}
+    public function isVerbose() {}
+    public function isVeryVerbose() {}
+    public function isDebug() {}
+    public function isDecorated() {}
+    public function write($messages, bool $newline = true, int $verbosity = self::NORMAL) {}
+    public function writeError($messages, bool $newline = true, int $verbosity = self::NORMAL) {}
+    public function writeRaw($messages, bool $newline = true, int $verbosity = self::NORMAL) {}
+    public function writeErrorRaw($messages, bool $newline = true, int $verbosity = self::NORMAL) {}
+    public function overwrite($messages, bool $newline = true, ?int $size = null, int $verbosity = self::NORMAL) {}
+    public function overwriteError($messages, bool $newline = true, ?int $size = null, int $verbosity = self::NORMAL) {}
+    public function ask(string $question, $default = null) {}
+    public function askConfirmation(string $question, bool $default = true) {}
+    public function askAndValidate(string $question, callable $validator, ?int $attempts = null, $default = null) {}
+    public function askAndHideAnswer(string $question) {}
+    public function select(string $question, array $choices, $default, $attempts = false, string $errorMessage = 'Value "%s" is invalid', bool $multiselect = false) {}
+    public function getAuthentications() {}
+    public function hasAuthentication(string $repositoryName) {}
+    public function getAuthentication(string $repositoryName) {}
+    public function setAuthentication(string $repositoryName, string $username, ?string $password = null) {}
+    public function loadConfiguration(\Composer\Config $config) {}
+};
+$config = new class extends \Composer\Config {
+    public function __construct() {}
+    public function get(string $key, int $flags = 0) {
+        return $key === 'github-domains' || $key === 'gitlab-domains' ? [] : null;
+    }
+    public function prohibitUrlByConfig(string $url, ?\Composer\IO\IOInterface $io = null, array $repoOptions = []): void {}
+};
+"#,
+);
+
 /// The instance lives in the PHP worker, so the mocks of `getRemoteFilesystemWithMockedMethods` are
 /// built there as subclasses, and the body of the upstream test runs there too.
 #[test]
@@ -324,38 +362,7 @@ fn test_error_messages_do_not_contain_url_credentials() {
     ] {
         let result = php_eval(bformat!(
             r#"
-            $io = new class implements \Composer\IO\IOInterface {{
-                use \Psr\Log\LoggerTrait;
-                public function log($level, $message, array $context = array()) {{}}
-                public function isInteractive() {{}}
-                public function isVerbose() {{}}
-                public function isVeryVerbose() {{}}
-                public function isDebug() {{}}
-                public function isDecorated() {{}}
-                public function write($messages, bool $newline = true, int $verbosity = self::NORMAL) {{}}
-                public function writeError($messages, bool $newline = true, int $verbosity = self::NORMAL) {{}}
-                public function writeRaw($messages, bool $newline = true, int $verbosity = self::NORMAL) {{}}
-                public function writeErrorRaw($messages, bool $newline = true, int $verbosity = self::NORMAL) {{}}
-                public function overwrite($messages, bool $newline = true, ?int $size = null, int $verbosity = self::NORMAL) {{}}
-                public function overwriteError($messages, bool $newline = true, ?int $size = null, int $verbosity = self::NORMAL) {{}}
-                public function ask(string $question, $default = null) {{}}
-                public function askConfirmation(string $question, bool $default = true) {{}}
-                public function askAndValidate(string $question, callable $validator, ?int $attempts = null, $default = null) {{}}
-                public function askAndHideAnswer(string $question) {{}}
-                public function select(string $question, array $choices, $default, $attempts = false, string $errorMessage = 'Value "%s" is invalid', bool $multiselect = false) {{}}
-                public function getAuthentications() {{}}
-                public function hasAuthentication(string $repositoryName) {{}}
-                public function getAuthentication(string $repositoryName) {{}}
-                public function setAuthentication(string $repositoryName, string $username, ?string $password = null) {{}}
-                public function loadConfiguration(\Composer\Config $config) {{}}
-            }};
-            $config = new class extends \Composer\Config {{
-                public function __construct() {{}}
-                public function get(string $key, int $flags = 0) {{
-                    return $key === 'github-domains' || $key === 'gitlab-domains' ? [] : null;
-                }}
-                public function prohibitUrlByConfig(string $url, ?\Composer\IO\IOInterface $io = null, array $repoOptions = []): void {{}}
-            }};
+            {MOCK_IO_AND_CONFIG}
             $fs = new class($io, $config) extends \Composer\Util\RemoteFilesystem {{
                 public $calls = 0;
                 protected function getRemoteContents(string $originUrl, string $fileUrl, $context, ?array &$responseHeaders = null, ?int $maxFileSize = null) {{
@@ -387,6 +394,63 @@ fn test_error_messages_do_not_contain_url_credentials() {
             message.contains_str("https://user:***@example.org/packages.json"),
             "{name}: {message:?}"
         );
+    }
+}
+
+/// Runs in the PHP worker, like `test_error_messages_do_not_contain_url_credentials`.
+#[test]
+fn test_redirect_target_origin_includes_port() {
+    let _worker = lock_php_worker();
+    load_composer_php_runtime();
+
+    // provideRedirectOrigins
+    for (name, location, expected_origin) in [
+        ("same origin", "/other.json", "example.org:8443"),
+        (
+            "other port",
+            "https://example.org:9443/other.json",
+            "example.org:9443",
+        ),
+        (
+            "default port",
+            "https://example.org/other.json",
+            "example.org",
+        ),
+        (
+            "other host",
+            "https://example.net:8443/other.json",
+            "example.net:8443",
+        ),
+    ] {
+        let result = php_eval(bformat!(
+            r#"
+            {MOCK_IO_AND_CONFIG}
+            $fs = new class($io, $config) extends \Composer\Util\RemoteFilesystem {{
+                public $origins = [];
+                protected function getRemoteContents(string $originUrl, string $fileUrl, $context, ?array &$responseHeaders = null, ?int $maxFileSize = null) {{
+                    $this->origins[] = $originUrl;
+                    $responseHeaders = count($this->origins) === 1 ? ['HTTP/1.1 302 Found', 'Location: {location}'] : ['HTTP/1.1 200 OK'];
+
+                    return 'ok';
+                }}
+            }};
+            $fs->getContents('example.org:8443', 'https://example.org:8443/packages.json', false);
+
+            return $fs->origins;
+            "#
+        ));
+
+        let RpcValue::List(origins) = result else {
+            panic!("{name}: unexpected result {result:?}");
+        };
+        let origins: Vec<&BString> = origins
+            .iter()
+            .map(|origin| match origin {
+                RpcValue::String(origin) => origin,
+                _ => panic!("{name}: unexpected origin {origin:?}"),
+            })
+            .collect();
+        assert_eq!(vec!["example.org:8443", expected_origin], origins, "{name}");
     }
 }
 

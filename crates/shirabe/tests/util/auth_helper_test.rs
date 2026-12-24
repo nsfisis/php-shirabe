@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:9050068b56afe7deada5a940c0b8cb1adad15b8d
+//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:1f63518cc01edf2de99a746b0381e2ba2224061b
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_mock::{Expectation, IOMock, IOMockGuard, get_io_mock};
@@ -1235,6 +1235,46 @@ fn test_prompt_auth_if_needed_multiple_github_downloads() {
 
     assert!(result.retry);
     assert_eq!(StoreAuth::Bool(false), result.store_auth);
+}
+
+#[test]
+fn test_prompt_auth_if_needed_reports_why_github_refused_the_token_when_not_interactive() {
+    use crate::io_stub::IOStub;
+
+    let config = ConfigStubBuilder::new()
+        .with(
+            "github-domains",
+            PhpMixed::List(vec![PhpMixed::string("github.com")]),
+        )
+        .with("gitlab-domains", PhpMixed::List(vec![]))
+        .build_shared();
+    let io = std::rc::Rc::new(
+        IOStub::new()
+            .with_has_authentication(true)
+            .with_is_interactive(false),
+    );
+    let mut auth_helper = AuthHelper::new(io.clone() as std::rc::Rc<dyn IOInterface>, config);
+
+    let e = auth_helper
+        .prompt_auth_if_needed(
+            BStr::new("https://api.github.com/repos/acme/sdk/zipball/abc"),
+            BStr::new("github.com"),
+            403,
+            Some(BStr::new("HTTP/2 403 ")),
+            vec![],
+            1,
+            Some(BStr::new(
+                r#"{"message":"`acme` forbids access via a personal access token (classic).","status":"403"}"#,
+            )),
+        )
+        .unwrap_err();
+
+    assert!(
+        io.has_authentication_calls()
+            .iter()
+            .all(|call| call == "github.com")
+    );
+    assert!(e.catch::<shirabe::downloader::TransportException>().unwrap().get_message().contains_str("Could not authenticate against github.com: Could not fetch https://api.github.com/repos/acme/sdk/zipball/abc: `acme` forbids access via a personal access token (classic)."));
 }
 
 fn find_auth_origin_provider() -> Vec<(

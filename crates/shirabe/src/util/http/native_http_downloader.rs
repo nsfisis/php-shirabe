@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:827b0caa5fbb5bfa93e8d8709f51eb763be0ca27
+//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:bceb96118c6756c117362da7fea7778e62cef0b6
 //!
 //! The downloader `HttpDownloader` hands http(s) requests to, in the place of Composer's
 //! `CurlDownloader`. It performs the requests in-process over reqwest instead of libcurl, so it
@@ -29,14 +29,14 @@ use crate::util::{
     StreamContextFactory, StreamContextOptions, Url,
 };
 use bstr::{B, BStr, BString, ByteSlice as _, ByteVec as _};
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use shirabe_php_shim::{
     CURLOPT_PROXY, CURLOPT_PROXYUSERPWD, InvalidArgumentException, PHP_EOL, PhpMixed,
     RuntimeException, ToPhpString, TypeError, base64_encode, bformat, boolval, ctype_digit,
     date_create_from_http_date, display_to_bytes, get_debug_type, in_array_loose, in_array_strict,
     intval, json_decode_assoc, microtime, parse_url, path_from_bytes, path_to_bytes, php_regex,
-    preg_is_match, preg_quote, preg_replace, rawurldecode, rename, stripos, strlen, strpos,
-    strtolower, substr, time, trim, unlink, utf8_text,
+    preg_is_match, preg_match, preg_quote, preg_replace, rawurldecode, rename, stripos, strlen,
+    strpos, strtolower, substr, time, trim, unlink, utf8_text,
 };
 
 #[derive(Debug)]
@@ -58,6 +58,24 @@ pub struct NativeHttpDownloader {
     retry_after_origins: std::cell::RefCell<IndexMap<BString, RetryAfterOrigin>>,
     /// Notified when a retry starts or stops waiting.
     delayed_jobs_changed: tokio::sync::Notify,
+    /// Responses in which GitHub refused the token, keyed by origin and repository owner, see
+    /// `get_repository_key()`.
+    refused_tokens: std::cell::RefCell<IndexMap<BString, std::rc::Rc<NativeHttpResponse>>>,
+    /// Repositories which answered a request without the token, keyed by origin, owner and name.
+    public_repositories: std::cell::RefCell<IndexSet<BString>>,
+}
+
+/// The entries of PHP's `$job` which change when it is restarted, apart from its attributes.
+#[derive(Debug)]
+struct Job {
+    url: BString,
+    origin: BString,
+    /// The options the request was made with, without the ones initDownload() adds.
+    options: StreamContextOptions,
+    /// The `authFailure` attribute: the response which refused the credentials, when the request
+    /// is retried without credentials.
+    auth_failure: Option<std::rc::Rc<NativeHttpResponse>>,
+    authenticated: bool,
 }
 
 #[derive(Debug)]
@@ -368,6 +386,8 @@ impl NativeHttpDownloader {
             next_delayed_job_id: std::cell::Cell::new(0),
             retry_after_origins: std::cell::RefCell::new(IndexMap::new()),
             delayed_jobs_changed: tokio::sync::Notify::new(),
+            refused_tokens: std::cell::RefCell::new(IndexMap::new()),
+            public_repositories: std::cell::RefCell::new(IndexSet::new()),
         }
     }
 
@@ -406,6 +426,8 @@ impl NativeHttpDownloader {
         let mut attributes: IndexMap<BString, PhpMixed> = {
             let mut m = IndexMap::new();
             m.insert("retryAuthFailure".into(), PhpMixed::Bool(true));
+            // set by callers whose non-GET requests are safe to send again, so they get retried like GETs
+            m.insert("idempotent".into(), PhpMixed::Bool(false));
             m.insert("redirects".into(), PhpMixed::Int(0));
             m.insert("retries".into(), PhpMixed::Int(0));
             m.insert("authRetries".into(), PhpMixed::Int(0));
@@ -417,6 +439,11 @@ impl NativeHttpDownloader {
             && let Some(retry_auth_failure) = options.remove("retry-auth-failure")
         {
             attributes.insert("retryAuthFailure".into(), retry_auth_failure);
+        }
+        if options.isset("idempotent")
+            && let Some(idempotent) = options.remove("idempotent")
+        {
+            attributes.insert("idempotent".into(), PhpMixed::Bool(boolval(&idempotent)));
         }
 
         if attributes
@@ -495,8 +522,8 @@ impl NativeHttpDownloader {
             .transpose()?
             .and_then(|p| p.get_status(Some(BStr::new(" using proxy (%s)"))).ok())
             .unwrap_or_default();
-        // `attributes.redirects == 0 && attributes.retries == 0` in PHP is always true here since
-        // this runs exactly once, before the retry loop below has a chance to advance either.
+        // PHP's check that `redirects`, `retries` and `authRetries` are all 0 is always true here since
+        // this runs exactly once, before the retry loop below has a chance to advance any of them.
         self.io.write_error_with_verbosity(
             bformat!(
                 "Downloading {}{using_proxy}{if_modified}",
@@ -505,25 +532,25 @@ impl NativeHttpDownloader {
             DEBUG,
         );
 
-        let mut current_url = url.to_owned();
-        let mut current_origin = origin.to_owned();
+        let mut job = Job {
+            url: url.to_owned(),
+            origin: origin.to_owned(),
+            options,
+            auth_failure: None,
+            authenticated: false,
+        };
         loop {
             // PHP merges auth options + stream-context options at curl_setopt time. We need the
             // resulting header/method/content/timeout/ssl/max_file_size, so do it here per send.
-            let send_options = self.auth_helper.borrow_mut().add_authentication_options(
-                options.clone(),
-                current_origin.as_bstr(),
-                current_url.as_bstr(),
-            )?;
-            let send_options =
-                StreamContextFactory::init_options(&current_url, send_options, true)??;
+            let send_options = self.authenticate_job(&mut job, &attributes)?;
+            let send_options = StreamContextFactory::init_options(&job.url, send_options, true)??;
 
             let request = Self::curl_request_options(&send_options)?;
             let connection =
-                Self::connection_options(current_url.as_bstr(), &send_options, &attributes)?;
+                Self::connection_options(job.url.as_bstr(), &send_options, &attributes)?;
             let send_result = self
                 .send_once(
-                    current_url.as_bstr(),
+                    job.url.as_bstr(),
                     &request,
                     &connection,
                     // when retrying, do not re-use a kept-alive connection from the pool as it may be the cause of the failure
@@ -537,14 +564,7 @@ impl NativeHttpDownloader {
                 .await;
 
             match self
-                .decide(
-                    send_result,
-                    current_url.as_bstr(),
-                    current_origin.as_bstr(),
-                    copy_to,
-                    &options,
-                    &mut attributes,
-                )
+                .decide(send_result, &mut job, copy_to, &mut attributes)
                 .await?
             {
                 Decision::Retry {
@@ -557,27 +577,79 @@ impl NativeHttpDownloader {
                             .and_then(|v| v.as_int())
                             .unwrap_or(0);
                         self.restart_job_with_delay(
-                            current_origin.as_bstr(),
+                            job.origin.as_bstr(),
                             retries,
                             delay.retry_after,
                             delay.status_code,
                         )
                         .await;
                     }
-                    // a retry of the same URL keeps its origin and thus every header
-                    options = AuthHelper::strip_credential_headers_on_redirect(
-                        options,
-                        current_url.as_bstr(),
-                        new_url.as_bstr(),
-                    );
-                    current_url = new_url;
-                    current_origin = Url::get_origin(&self.config, &current_url)?;
+                    job = self.restart_job(job, new_url)?;
                     continue;
                 }
                 Decision::Done(response) => return Ok(Ok(response)),
                 Decision::Failed(e) => return Ok(Err(e)),
             }
         }
+    }
+
+    /// The part of PHP's `initDownload()` which adds the credentials to the options of the request.
+    fn authenticate_job(
+        &self,
+        job: &mut Job,
+        attributes: &IndexMap<BString, PhpMixed>,
+    ) -> anyhow::Result<StreamContextOptions> {
+        let mut options = job.options.clone();
+        let http = options.http_mut();
+        if http.header().is_none() {
+            http.set_header(PhpMixed::List(vec![]));
+        }
+
+        // GitHub refused the token for another repository of this owner, so save a request by trying without it first
+        if attributes.get(B("authRetries")).and_then(PhpMixed::as_int) == Some(0)
+            && attributes
+                .get(B("retryAuthFailure"))
+                .and_then(PhpMixed::as_bool)
+                .unwrap_or(false)
+            && job.auth_failure.is_none()
+            && let Some(owner_key) =
+                Self::get_repository_key(job.origin.as_bstr(), job.url.as_bstr(), true)
+        {
+            job.auth_failure = self.refused_tokens.borrow().get(&owner_key).cloned();
+        }
+
+        job.authenticated = false;
+        if job.auth_failure.is_none() {
+            let without_auth = options.to_array();
+            options = self.auth_helper.borrow_mut().add_authentication_options(
+                options,
+                job.origin.as_bstr(),
+                job.url.as_bstr(),
+            )?;
+            job.authenticated = options.to_array() != without_auth;
+        }
+
+        Ok(options)
+    }
+
+    fn restart_job(&self, job: Job, url: BString) -> anyhow::Result<Job> {
+        // a retry of the same URL keeps its origin and thus every header
+        let options = AuthHelper::strip_credential_headers_on_redirect(
+            job.options,
+            job.url.as_bstr(),
+            url.as_bstr(),
+        );
+        let origin = Url::get_origin(&self.config, &url)?;
+        // another origin did not refuse anything, and gets its own credentials
+        let auth_failure = job.auth_failure.filter(|_| origin == job.origin);
+
+        Ok(Job {
+            url,
+            origin,
+            options,
+            auth_failure,
+            authenticated: false,
+        })
     }
 
     /// Decides what to do with one send attempt's result: retry (transport error, auth-retry,
@@ -587,24 +659,26 @@ impl NativeHttpDownloader {
     async fn decide(
         &self,
         send_result: Result<RawResponse, TransportError>,
-        url: &BStr,
-        origin: &BStr,
+        job: &mut Job,
         filename: Option<&std::path::Path>,
-        options: &StreamContextOptions,
         attributes: &mut IndexMap<BString, PhpMixed>,
     ) -> anyhow::Result<Decision> {
+        let url = &job.url.clone();
+        let url = url.as_bstr();
+        let origin = &job.origin.clone();
+        let origin = origin.as_bstr();
         let response = match send_result {
             Ok(resp) => resp,
             Err(transport_err) => {
                 // PHP retried on a set of curl errnos (7/16/92/6/28 and 56/35 with "Connection
                 // reset by peer"); reqwest does not expose those errnos, so approximate with
-                // is_connect/is_timeout/is_request on GET requests.
+                // is_connect/is_timeout/is_request on retryable requests.
                 let retries = attributes
                     .get(B("retries"))
                     .and_then(|v| v.as_int())
                     .unwrap_or(0);
                 if transport_err.retryable
-                    && Self::method_is_get(options)
+                    && Self::is_retryable_method(&job.options, attributes)
                     && retries < self.max_retries
                 {
                     attributes.insert("retries".into(), PhpMixed::Int(retries + 1));
@@ -668,7 +742,7 @@ impl NativeHttpDownloader {
         };
 
         let status_code = response.status;
-        let native_response = response.into_native_http_response(url);
+        let native_response = std::rc::Rc::new(response.into_native_http_response(url));
 
         self.io
             .write_error_with_verbosity(bformat!("[{status_code}] {}", Url::sanitize(url)), DEBUG);
@@ -684,14 +758,41 @@ impl NativeHttpDownloader {
                 ResponseWarnings::output(self.io.clone(), origin, decoded.as_array())?;
         }
 
+        if self.is_retry_without_auth_needed(job, attributes, &native_response.inner)? {
+            self.io.write_error_with_verbosity(
+                bformat!(
+                    "Retrying {} without authentication as GitHub refused the token",
+                    Url::sanitize(url)
+                ),
+                DEBUG,
+            );
+            if let Some(owner_key) = Self::get_repository_key(origin, url, true) {
+                self.refused_tokens
+                    .borrow_mut()
+                    .insert(owner_key, native_response.clone());
+            }
+            // the token counts as tried so it is not sent again if this fails too, and the connection is fine so retries is left alone
+            attributes.insert("authRetries".into(), PhpMixed::Int(1));
+            job.auth_failure = Some(native_response);
+            if let Some(filename) = filename {
+                let _ = unlink(Self::temp_file(filename));
+            }
+            return Ok(Decision::Retry {
+                url: url.to_owned(),
+                delay: None,
+            });
+        }
+
+        if job.auth_failure.is_some()
+            && status_code < 400
+            && let Some(repo_key) = Self::get_repository_key(origin, url, false)
+        {
+            self.public_repositories.borrow_mut().insert(repo_key);
+        }
+
         // Authenticated-retry detection (401/403, Bitbucket login page, GitLab archive 404).
-        let auth_result = self.is_authenticated_retry_needed(
-            url,
-            origin,
-            filename,
-            attributes,
-            &native_response,
-        )?;
+        let auth_result =
+            self.is_authenticated_retry_needed(job, filename, attributes, &native_response)?;
         match auth_result {
             Ok(prompt) if prompt.retry => {
                 attributes.insert(
@@ -711,6 +812,7 @@ impl NativeHttpDownloader {
                     .and_then(|v| v.as_int())
                     .unwrap_or(0);
                 attributes.insert("authRetries".into(), PhpMixed::Int(auth_retries + 1));
+                job.auth_failure = None;
                 if let Some(filename) = filename {
                     let _ = unlink(Self::temp_file(filename));
                 }
@@ -753,14 +855,18 @@ impl NativeHttpDownloader {
             }
         }
 
-        // Fail 4xx and 5xx responses (some are retried on GET).
+        // Fail 4xx and 5xx responses (some are retried).
         if (400..=599).contains(&status_code) {
             let retries = attributes
                 .get(B("retries"))
                 .and_then(|v| v.as_int())
                 .unwrap_or(0);
-            let status_retry =
-                self.is_status_code_retry_needed(url, options, retries, &native_response.inner);
+            let status_retry = self.is_status_code_retry_needed(
+                url,
+                &job.options,
+                attributes,
+                &native_response.inner,
+            );
             if status_retry.retry {
                 self.io.write_error_with_verbosity(
                     bformat!(
@@ -820,6 +926,8 @@ impl NativeHttpDownloader {
             let _ = rename(Self::temp_file(filename), filename);
         }
 
+        let native_response = std::rc::Rc::into_inner(native_response)
+            .expect("only a response which refused the credentials is kept");
         Ok(Decision::Done(native_response.inner))
     }
 
@@ -1124,14 +1232,84 @@ impl NativeHttpDownloader {
         ))))
     }
 
+    /// GitHub can refuse a token for a public repository, for example when its organization forbids classic tokens,
+    /// see <https://github.com/composer/composer/issues/12915>
+    fn is_retry_without_auth_needed(
+        &self,
+        job: &Job,
+        attributes: &IndexMap<BString, PhpMixed>,
+        response: &Response,
+    ) -> anyhow::Result<bool> {
+        if response.get_status_code() != 403
+            || !attributes
+                .get(B("retryAuthFailure"))
+                .and_then(PhpMixed::as_bool)
+                .unwrap_or(false)
+            || attributes.get(B("authRetries")).and_then(PhpMixed::as_int) != Some(0)
+            || job.auth_failure.is_some()
+            || !in_array_strict(
+                PhpMixed::string(job.origin.clone()),
+                &self.config.get_list("github-domains")?,
+            )
+            || !job.authenticated
+        {
+            return Ok(false);
+        }
+
+        // a rate limit or a missing SSO authorization is reported by AuthHelper::prompt_auth_if_needed()
+        // secondary rate limits come with a Retry-After and quota left, the token is not their cause either
+        Ok(response
+            .get_header(BStr::new("x-ratelimit-remaining"))
+            .is_none_or(|remaining| remaining != "0")
+            && response.get_header(BStr::new("retry-after")).is_none()
+            && !preg_is_match(
+                php_regex!(r"{^required\b}i"),
+                response
+                    .get_header(BStr::new("x-github-sso"))
+                    .unwrap_or_default(),
+            ))
+    }
+
+    /// Identifies the repository a GitHub API URL is about, or its owner.
+    fn get_repository_key(origin: &BStr, url: &BStr, owner_only: bool) -> Option<BString> {
+        let matches = preg_match(
+            php_regex!(r"{^https?://[^/]+/(?:api/v3/)?repos/([^/]+)/([^/?]+)}"),
+            url,
+        )?;
+        let owner = BStr::new(matches.get(1).unwrap_or_default());
+        let name = BStr::new(matches.get(2).unwrap_or_default());
+
+        Some(strtolower(if owner_only {
+            bformat!("{origin}/{owner}")
+        } else {
+            bformat!("{origin}/{owner}/{name}")
+        }))
+    }
+
     fn is_authenticated_retry_needed(
         &self,
-        url: &BStr,
-        origin: &BStr,
+        job: &Job,
         filename: Option<&std::path::Path>,
         attributes: &IndexMap<BString, PhpMixed>,
         response: &NativeHttpResponse,
     ) -> anyhow::Result<Result<PromptAuthResult, Box<TransportException>>> {
+        let url = job.url.as_bstr();
+        let origin = job.origin.as_bstr();
+
+        let mut response = response;
+        // the request failed without credentials too, so report why GitHub refused the token
+        if let Some(auth_failure) = &job.auth_failure
+            && matches!(response.inner.get_status_code(), 401 | 403 | 404)
+        {
+            // unless the repository is known to be public, as its 404s are then about the file or ref
+            if response.inner.get_status_code() != 404
+                || Self::get_repository_key(origin, url, false)
+                    .is_none_or(|repo_key| !self.public_repositories.borrow().contains(&repo_key))
+            {
+                response = auth_failure;
+            }
+        }
+
         let retry_auth_failure = attributes
             .get(B("retryAuthFailure"))
             .and_then(|b| b.as_bool())
@@ -1228,12 +1406,23 @@ impl NativeHttpDownloader {
         }))
     }
 
+    fn is_retryable_method(
+        options: &StreamContextOptions,
+        attributes: &IndexMap<BString, PhpMixed>,
+    ) -> bool {
+        Self::method_is_get(options)
+            || attributes
+                .get(B("idempotent"))
+                .and_then(PhpMixed::as_bool)
+                .unwrap_or(false)
+    }
+
     /// Decides whether a 4xx/5xx response should be retried, and how long to wait beforehand
     fn is_status_code_retry_needed(
         &self,
         url: &BStr,
         options: &StreamContextOptions,
-        retries: i64,
+        attributes: &IndexMap<BString, PhpMixed>,
         response: &Response,
     ) -> StatusCodeRetry {
         let no_retry = StatusCodeRetry {
@@ -1241,10 +1430,14 @@ impl NativeHttpDownloader {
             delay: None,
         };
 
-        if !Self::method_is_get(options) {
+        if !Self::is_retryable_method(options, attributes) {
             return no_retry;
         }
 
+        let retries = attributes
+            .get(B("retries"))
+            .and_then(PhpMixed::as_int)
+            .unwrap_or(0);
         if retries >= self.max_retries {
             return no_retry;
         }
@@ -1511,10 +1704,96 @@ impl NativeHttpDownloader {
         url: &BStr,
         options: &StreamContextOptions,
         retries: i64,
+        idempotent: bool,
         response: &Response,
     ) -> (bool, Option<f64>) {
-        let result = self.is_status_code_retry_needed(url, options, retries, response);
+        let attributes = IndexMap::from([
+            ("idempotent".into(), PhpMixed::Bool(idempotent)),
+            ("retries".into(), PhpMixed::Int(retries)),
+        ]);
+        let result = self.is_status_code_retry_needed(url, options, &attributes, response);
         (result.retry, result.delay)
+    }
+
+    /// For testing only: invoke the private `is_retryable_method`.
+    pub fn __is_retryable_method(options: &StreamContextOptions, idempotent: bool) -> bool {
+        Self::is_retryable_method(
+            options,
+            &IndexMap::from([("idempotent".into(), PhpMixed::Bool(idempotent))]),
+        )
+    }
+
+    /// For testing only: the job of a request whose `authFailure` attribute is `auth_failure`.
+    fn job_for_testing(url: &BStr, origin: &BStr, auth_failure: Option<Response>) -> Job {
+        Job {
+            url: url.to_owned(),
+            origin: origin.to_owned(),
+            options: StreamContextOptions::new(),
+            auth_failure: auth_failure
+                .map(|response| std::rc::Rc::new(Self::native_response_for_testing(response))),
+            authenticated: false,
+        }
+    }
+
+    /// For testing only: `response` as `is_authenticated_retry_needed` takes it.
+    fn native_response_for_testing(response: Response) -> NativeHttpResponse {
+        let (url, code, headers, body) = response.into_parts();
+        NativeHttpResponse::new(url, Some(code), headers, body, IndexMap::new())
+    }
+
+    /// For testing only: invoke the private `is_retry_without_auth_needed`.
+    pub fn __is_retry_without_auth_needed(
+        &self,
+        url: &BStr,
+        origin: &BStr,
+        auth_retries: i64,
+        auth_failure: Option<Response>,
+        authenticated: bool,
+        response: &Response,
+    ) -> anyhow::Result<bool> {
+        let attributes = IndexMap::from([
+            ("retryAuthFailure".into(), PhpMixed::Bool(true)),
+            ("authRetries".into(), PhpMixed::Int(auth_retries)),
+        ]);
+        let job = Job {
+            authenticated,
+            ..Self::job_for_testing(url, origin, auth_failure)
+        };
+        self.is_retry_without_auth_needed(&job, &attributes, response)
+    }
+
+    /// For testing only: the options a request without options of its own is sent with, and whether
+    /// it carries credentials.
+    pub fn __authenticate_job(
+        &self,
+        url: &BStr,
+        origin: &BStr,
+        auth_failure: Option<Response>,
+    ) -> anyhow::Result<(StreamContextOptions, bool)> {
+        let attributes = IndexMap::from([
+            ("retryAuthFailure".into(), PhpMixed::Bool(true)),
+            ("authRetries".into(), PhpMixed::Int(0)),
+        ]);
+        let mut job = Self::job_for_testing(url, origin, auth_failure);
+        let options = self.authenticate_job(&mut job, &attributes)?;
+        Ok((options, job.authenticated))
+    }
+
+    /// For testing only: whether a job which is restarted with another URL keeps its `authFailure`
+    /// attribute.
+    pub fn __is_auth_failure_kept_on_restart(
+        &self,
+        url: &BStr,
+        origin: &BStr,
+        auth_failure: Response,
+        new_url: &BStr,
+    ) -> anyhow::Result<bool> {
+        let job = Self::job_for_testing(url, origin, Some(auth_failure));
+        let auth_failure = job.auth_failure.clone().unwrap();
+        let restarted = self.restart_job(job, new_url.to_owned())?;
+        Ok(restarted
+            .auth_failure
+            .is_some_and(|kept| std::rc::Rc::ptr_eq(&kept, &auth_failure)))
     }
 
     /// For testing only: invoke the private `is_authenticated_retry_needed` for a request that has
@@ -1524,16 +1803,16 @@ impl NativeHttpDownloader {
         url: &BStr,
         origin: &BStr,
         auth_retries: i64,
+        auth_failure: Option<Response>,
         response: Response,
     ) -> anyhow::Result<PromptAuthResult> {
         let mut attributes = IndexMap::new();
         attributes.insert("retryAuthFailure".into(), PhpMixed::Bool(true));
         attributes.insert("authRetries".into(), PhpMixed::Int(auth_retries));
-        let (url_of_response, code, headers, body) = response.into_parts();
-        let response =
-            NativeHttpResponse::new(url_of_response, Some(code), headers, body, IndexMap::new());
+        let job = Self::job_for_testing(url, origin, auth_failure);
+        let response = Self::native_response_for_testing(response);
 
-        self.is_authenticated_retry_needed(url, origin, None, &attributes, &response)?
+        self.is_authenticated_retry_needed(&job, None, &attributes, &response)?
             .map_err(|e| (*e).into())
     }
 
@@ -1916,10 +2195,12 @@ mod tests {
                         headers: vec![BString::from("HTTP/1.1 400 Bad Request")],
                         body: Body::Memory(vec![]),
                     }),
-                    BStr::new(url),
-                    BStr::new("github.com"),
+                    &mut NativeHttpDownloader::job_for_testing(
+                        BStr::new(url),
+                        BStr::new("github.com"),
+                        None,
+                    ),
                     None,
-                    &StreamContextOptions::new(),
                     &mut attributes,
                 )
                 .await

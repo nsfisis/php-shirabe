@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/ComposerRepositoryTest.php sha1:62607a689abf81dbef0a5af55603c6b756b70bb6
+//! ref: composer/tests/Composer/Test/Repository/ComposerRepositoryTest.php sha1:6d70ded9f5a508fc7431ad16dc3713aae376609d
 
 use crate::http_downloader_mock::{HttpDownloaderMockGuard, expect_full, get_http_downloader_mock};
 use crate::test_case::get_unique_tmp_directory;
@@ -625,8 +625,10 @@ fn test_get_security_advisories_assert_repository_http_options_are_used() {
 
     let (http_downloader, _http_guard): (_, HttpDownloaderMockGuard) = get_http_downloader_mock(
         vec![
-            http_body(
-                BStr::new("https://example.org/packages.json"),
+            expect_full(
+                "https://example.org/packages.json",
+                Some(verify_peer_false()),
+                200,
                 json_file_encode(&str_kv(&[
                     (
                         BStr::new("packages"),
@@ -664,13 +666,17 @@ fn test_get_security_advisories_assert_repository_http_options_are_used() {
                         )]),
                     ),
                 ])),
+                vec![BString::default()],
             ),
-            http_body(
-                BStr::new("https://example.org/security-advisories"),
+            expect_full(
+                "https://example.org/security-advisories",
+                Some(advisories_request_options(&[BStr::new("foo/bar")])),
+                200,
                 json_file_encode(&str_kv(&[(
                     BStr::new("advisories"),
                     PhpMixed::List(vec![]),
                 )])),
+                vec![BString::default()],
             ),
         ],
         true,
@@ -701,6 +707,40 @@ fn test_get_security_advisories_assert_repository_http_options_are_used() {
     let result = repository.get_security_advisories(map, false).unwrap();
     assert!(result.names_found.is_empty());
     assert!(result.advisories.is_empty());
+}
+
+/// The options of the request for the advisories of the given packages.
+fn advisories_request_options(packages: &[&BStr]) -> IndexMap<BString, PhpMixed> {
+    let query = IndexMap::from([(
+        BString::from("packages"),
+        PhpMixed::List(
+            packages
+                .iter()
+                .map(|name| PhpMixed::string(*name))
+                .collect(),
+        ),
+    )]);
+    IndexMap::from([
+        (
+            BString::from("http"),
+            str_kv(&[
+                (BStr::new("verify_peer"), PhpMixed::Bool(false)),
+                (BStr::new("method"), PhpMixed::string("POST")),
+                (
+                    BStr::new("header"),
+                    PhpMixed::List(vec![PhpMixed::string(
+                        "Content-type: application/x-www-form-urlencoded",
+                    )]),
+                ),
+                (BStr::new("timeout"), PhpMixed::Int(10)),
+                (
+                    BStr::new("content"),
+                    PhpMixed::string(http_build_query_mixed(&query, "", "&")),
+                ),
+            ]),
+        ),
+        (BString::from("idempotent"), PhpMixed::Bool(true)),
+    ])
 }
 
 fn generate_security_advisory(
@@ -800,8 +840,10 @@ fn test_get_security_advisories_assert_repository_advisories_is_zero_indexed_arr
 
     let (http_downloader, _http_guard): (_, HttpDownloaderMockGuard) = get_http_downloader_mock(
         vec![
-            http_body(
-                BStr::new("https://example.org/packages.json"),
+            expect_full(
+                "https://example.org/packages.json",
+                Some(verify_peer_false()),
+                200,
                 json_file_encode(&str_kv(&[
                     (
                         BStr::new("packages"),
@@ -839,9 +881,12 @@ fn test_get_security_advisories_assert_repository_advisories_is_zero_indexed_arr
                         )]),
                     ),
                 ])),
+                vec![BString::default()],
             ),
-            http_body(
-                BStr::new("https://example.org/security-advisories"),
+            expect_full(
+                "https://example.org/security-advisories",
+                Some(advisories_request_options(&[BStr::new("foo/bar")])),
+                200,
                 json_file_encode(&str_kv(&[(
                     BStr::new("advisories"),
                     str_kv(&[(
@@ -849,6 +894,7 @@ fn test_get_security_advisories_assert_repository_advisories_is_zero_indexed_arr
                         PhpMixed::List(vec![advisory1, advisory2, advisory3]),
                     )]),
                 )])),
+                vec![BString::default()],
             ),
         ],
         true,
@@ -1600,22 +1646,25 @@ fn test_get_filter_uses_api_url_instead_of_summary() {
             ),
             expect_full(
                 "https://example.org/api/filter",
-                Some(IndexMap::from([(
-                    BString::from("http"),
-                    str_kv(&[
-                        (BStr::new("verify_peer"), PhpMixed::Bool(false)),
-                        (BStr::new("method"), s(B("POST"))),
-                        (
-                            BStr::new("header"),
-                            PhpMixed::List(vec![s(B("Content-type: application/json"))]),
-                        ),
-                        (BStr::new("timeout"), PhpMixed::Int(10)),
-                        (
-                            BStr::new("content"),
-                            PhpMixed::String(expected_api_request_body),
-                        ),
-                    ]),
-                )])),
+                Some(IndexMap::from([
+                    (
+                        BString::from("http"),
+                        str_kv(&[
+                            (BStr::new("verify_peer"), PhpMixed::Bool(false)),
+                            (BStr::new("method"), s(B("POST"))),
+                            (
+                                BStr::new("header"),
+                                PhpMixed::List(vec![s(B("Content-type: application/json"))]),
+                            ),
+                            (BStr::new("timeout"), PhpMixed::Int(10)),
+                            (
+                                BStr::new("content"),
+                                PhpMixed::String(expected_api_request_body),
+                            ),
+                        ]),
+                    ),
+                    (BString::from("idempotent"), PhpMixed::Bool(true)),
+                ])),
                 200,
                 json_file_encode(&str_kv(&[(
                     BStr::new("filter"),
@@ -1871,7 +1920,7 @@ fn test_get_security_advisories_batches_large_requests() {
             "method": "POST",
             "header": ["Content-type: application/x-www-form-urlencoded"],
             "timeout": 10,
-        } }));
+        }, "idempotent": true }));
         let Some(PhpMixed::Array(http)) = options.get_mut(B("http")) else {
             unreachable!()
         };
@@ -1961,7 +2010,7 @@ fn test_get_security_advisories_only_queries_the_api_once_per_package_name() {
             "method": "POST",
             "header": ["Content-type: application/x-www-form-urlencoded"],
             "timeout": 10,
-        } }));
+        }, "idempotent": true }));
         let Some(PhpMixed::Array(http)) = options.get_mut(B("http")) else {
             unreachable!()
         };

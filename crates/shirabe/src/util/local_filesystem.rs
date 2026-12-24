@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/RemoteFilesystem.php sha1:077e94dc1ff43c8a0201ffc62c277d2a79777835
+//! ref: composer/src/Composer/Util/RemoteFilesystem.php sha1:a0381c07767533be4777bbe34f06711c10487aba
 //!
 //! Reads `file://` URLs and plain local paths for `HttpDownloader`, which Composer hands to
 //! `RemoteFilesystem` along with every other request curl does not take. It reproduces what
@@ -123,6 +123,8 @@ impl LocalFilesystem {
         }
 
         let max_file_size = options.max_file_size()?;
+        // only the curl downloader retries, but the option must not reach the stream context
+        options.remove("idempotent");
 
         let using_proxy = {
             let proxy_manager_guard = ProxyManager::get_instance();
