@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/ShowCommandTest.php sha1:de6b2edd08a089a400ec5f1727f9403b208cee33
+//! ref: composer/tests/Composer/Test/Command/ShowCommandTest.php sha1:9e31cde81c854c5d37ce3a334d77507eacaecb30
 
 use crate::test_case::{
     RunOptions, TearDown, get_application_tester, get_complete_package, get_package,
@@ -8,9 +8,11 @@ use bstr::{BStr, BString, ByteSlice as _};
 use shirabe::package::version::VersionParser;
 use shirabe::package::{Link, PackageInterfaceHandle};
 use shirabe::repository::PlatformRepository;
+use shirabe::util::Platform;
 use shirabe_php_shim::{
     PhpMixed, STR_PAD_RIGHT, ToPhpString, bformat, date_local, date_time_immutable_now,
-    error_message, implode, php_regex, preg_is_match, rtrim, str_pad, trim, utf8_text,
+    error_message, implode, path_to_bytes, php_regex, preg_is_match, realpath, rtrim, str_pad,
+    trim, utf8_text,
 };
 
 /// Build a `Vec<(ParameterName, InputValue)>` command input from `(key, value)` pairs.
@@ -543,6 +545,7 @@ Everything up to date",
 fn test_outdated_strict_fails_for_packages_missing_from_all_repositories() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
+            "repositories": [],
             "require": {"vendor/removed": "^1.0"},
         })),
         None,
@@ -1060,6 +1063,60 @@ vendor/locked2 2.0.0 description of locked2 package",
     );
 }
 
+/// PHP's `getcwd()`.
+fn cwd() -> BString {
+    BString::from(path_to_bytes(&std::env::current_dir().unwrap()))
+}
+
+/// Runs `show` with the given options, asserts that it succeeds and returns its output.
+fn show(options: Vec<(&BStr, InputValue)>) -> BString {
+    let mut pairs = vec![(BStr::new("command"), InputValue::from("show"))];
+    pairs.extend(options);
+    let (exit_code, display) = run_command(pairs);
+    assert_eq!(0, exit_code);
+    display
+}
+
+#[test]
+#[serial_test::serial]
+fn test_locked_path_of_package_which_is_not_installed() {
+    let _tear_down = init_temp_composer(None, None, None, true);
+    create_composer_lock(&[get_package("vendor/locked", "3.0.0")], &[]);
+
+    let locked = || (BStr::new("--locked"), InputValue::from(true));
+    let path = || (BStr::new("--path"), InputValue::from(true));
+    let json = || (BStr::new("--format"), InputValue::from("json"));
+    let package = || (BStr::new("package"), InputValue::from("vendor/locked"));
+
+    assert_eq!("vendor/locked null", trim(show(vec![locked(), path()])));
+
+    let display = show(vec![locked(), path(), json()]);
+    let decoded: serde_json::Value = serde_json::from_slice(&display).unwrap();
+    assert_eq!(
+        serde_json::json!([{
+            "name": "vendor/locked",
+            "direct-dependency": false,
+            "homepage": null,
+            "source": null,
+            "path": null,
+            "abandoned": false,
+        }]),
+        decoded["locked"]
+    );
+
+    assert_eq!(
+        "vendor/locked null",
+        trim(show(vec![locked(), path(), package()]))
+    );
+
+    let display = show(vec![locked(), package()]);
+    assert!(display.contains_str("\npath     : null\n"), "{display:?}");
+
+    let display = show(vec![locked(), package(), json()]);
+    let decoded: serde_json::Value = serde_json::from_slice(&display).unwrap();
+    assert_eq!(Some(&serde_json::Value::Null), decoded.get("path"));
+}
+
 #[test]
 #[serial_test::serial]
 fn test_invalid_option_combinations() {
@@ -1248,7 +1305,7 @@ fn test_self() {
         (BStr::new("homepage"), BString::from("")),
         (BStr::new("source"), BString::from("[]  ")),
         (BStr::new("dist"), BString::from("[]  ")),
-        (BStr::new("path"), BString::from("")),
+        (BStr::new("path"), cwd()),
         (BStr::new("names"), BString::from("vendor/package")),
     ];
     let lines: Vec<BString> = expected
@@ -1258,6 +1315,71 @@ fn test_self() {
     let expected_string = bformat!("{}\n", implode("\n", &lines));
 
     assert_eq!(expected_string, app_tester.get_display());
+}
+
+#[test]
+#[serial_test::serial]
+fn test_self_path_is_working_dir() {
+    let _tear_down = init_temp_composer(
+        Some(&serde_json::json!({"name": "vendor/package", "version": "1.2.3"})),
+        None,
+        None,
+        true,
+    );
+    create_composer_lock(&[get_package("vendor/locked", "3.0.0")], &[]);
+    let cwd = cwd();
+
+    let (_, display) = run_command(vec![
+        (BStr::new("command"), InputValue::from("show")),
+        (BStr::new("--self"), InputValue::from(true)),
+        (BStr::new("--path"), InputValue::from(true)),
+    ]);
+    assert_eq!(bformat!("vendor/package {cwd}"), trim(display));
+
+    let (_, display) = run_command(vec![
+        (BStr::new("command"), InputValue::from("show")),
+        (BStr::new("--self"), InputValue::from(true)),
+        (BStr::new("--format"), InputValue::from("json")),
+    ]);
+    let decoded: serde_json::Value = serde_json::from_slice(&display).unwrap();
+    assert_eq!(utf8_text(&cwd), decoded["path"].as_str());
+
+    let (_, display) = run_command(vec![
+        (BStr::new("command"), InputValue::from("show")),
+        (BStr::new("--locked"), InputValue::from(true)),
+        (BStr::new("--self"), InputValue::from(true)),
+        (BStr::new("--path"), InputValue::from(true)),
+    ]);
+    assert_eq!(
+        bformat!("vendor/locked null\nvendor/package {cwd}"),
+        trim(display)
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_self_path_follows_composer_env() {
+    struct ClearComposerEnv;
+
+    impl Drop for ClearComposerEnv {
+        fn drop(&mut self) {
+            Platform::clear_env("COMPOSER").unwrap();
+        }
+    }
+
+    let _tear_down = init_temp_composer(None, None, None, true);
+    std::fs::create_dir("sub").unwrap();
+    std::fs::write("sub/composer.json", r#"{"name": "vendor/sub"}"#).unwrap();
+    let expected = realpath("sub").unwrap();
+
+    Platform::put_env("COMPOSER", "sub/composer.json").unwrap();
+    let _clear_env = ClearComposerEnv;
+    let (_, display) = run_command(vec![
+        (BStr::new("command"), InputValue::from("show")),
+        (BStr::new("--self"), InputValue::from(true)),
+        (BStr::new("--path"), InputValue::from(true)),
+    ]);
+    assert_eq!(bformat!("vendor/sub {expected}"), trim(display));
 }
 
 #[test]
@@ -1392,6 +1514,7 @@ fn run_not_existing_package_case(
 ) {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
+            "repositories": [],
             "require": {"vendor/package": "1.0.0"},
         })),
         None,
@@ -1483,6 +1606,7 @@ fn test_not_existing_platform_without_platform_option() {
 fn test_not_existing_package_with_working_dir() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
+            "repositories": [],
             "require": {"vendor/package": "1.0.0"},
         })),
         None,

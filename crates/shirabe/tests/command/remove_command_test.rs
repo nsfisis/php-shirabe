@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/RemoveCommandTest.php sha1:38475a6213b564f51e181f7dd77d835f4c7697a2
+//! ref: composer/tests/Composer/Test/Command/RemoveCommandTest.php sha1:381d04f746cfccd1ea9c19cbcded7a314bebc580
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester, get_package,
@@ -87,7 +87,12 @@ fn test_exception_when_running_unused_without_lock_file() {
 #[test]
 #[serial_test::serial]
 fn test_warning_when_removing_non_existent_package() {
-    let tear_down = init_temp_composer(None, None, None, true);
+    let tear_down = init_temp_composer(
+        Some(&serde_json::json!({ "repositories": [] })),
+        None,
+        None,
+        true,
+    );
     create_installed_json(&[], &[], true);
 
     let mut app_tester = get_application_tester();
@@ -828,6 +833,7 @@ fn test_warning_when_removing_packages_by_vendor_from_wrong_type() {
 fn test_package_still_present_error_when_no_install_flag_used() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
+            "repositories": [],
             "require": { "root/req": "1.*" },
         })),
         None,
@@ -884,9 +890,8 @@ fn test_package_still_present_error_when_no_install_flag_used() {
         "got: {}",
         display.display_lossy()
     );
-    assert!(
-        is_empty_json(&read_json_file(BStr::new("./composer.json"))),
-        "expected composer.json to be empty, got: {}",
+    assert_eq!(
+        serde_json::json!({ "repositories": [{ "packagist.org": false }] }),
         read_json_file(BStr::new("./composer.json"))
     );
     assert!(
@@ -1011,4 +1016,70 @@ fn test_update_inherited_dependencies_flag_is_passed_to_post_remove_installer() 
         BStr::new("--no-update-with-dependencies"),
         BStr::new("Running shirabe update root/req --with-dependencies"),
     );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_remove_path_repository_package_installed_to_its_source_keeps_the_source() {
+    // the url is the package's install path, like a custom installer path pointing at the source, see https://github.com/composer/composer/pull/9116
+    let tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "repositories": [{ "type": "path", "url": "vendor/test/bar" }],
+            "require": { "test/bar": "*" },
+        })),
+        None,
+        None,
+        true,
+    );
+    let source_file = tear_down
+        .working_dir()
+        .join("vendor/test/bar/composer.json");
+    std::fs::create_dir_all(source_file.parent().unwrap()).unwrap();
+
+    let run = |pairs: Vec<(&BStr, InputValue)>, expected: &BStr| {
+        let mut app_tester = get_application_tester();
+        let status_code = app_tester.run(input(pairs), RunOptions::default()).unwrap();
+        assert_eq!(SUCCESS, status_code);
+        let display = app_tester.get_display();
+        assert!(display.contains_str(expected), "got: {display:?}");
+    };
+
+    let source = r#"{"name": "test/bar", "version": "1.0.0"}"#;
+    std::fs::write(&source_file, source).unwrap();
+    run(
+        vec![
+            (BStr::new("command"), InputValue::from("install")),
+            (BStr::new("--no-interaction"), InputValue::from(true)),
+        ],
+        BStr::new("- Installing test/bar (1.0.0): Source already present"),
+    );
+    assert_eq!(source.as_bytes(), std::fs::read(&source_file).unwrap());
+
+    let source = r#"{"name": "test/bar", "version": "1.0.1"}"#;
+    std::fs::write(&source_file, source).unwrap();
+    run(
+        vec![
+            (BStr::new("command"), InputValue::from("update")),
+            (BStr::new("--no-audit"), InputValue::from(true)),
+            (BStr::new("--no-interaction"), InputValue::from(true)),
+        ],
+        BStr::new("- Upgrading test/bar (1.0.0 => 1.0.1): Source already present"),
+    );
+    assert_eq!(source.as_bytes(), std::fs::read(&source_file).unwrap());
+
+    run(
+        vec![
+            (BStr::new("command"), InputValue::from("remove")),
+            (
+                BStr::new("packages"),
+                InputValue::Array(vec!["test/bar".into()]),
+            ),
+            (BStr::new("--no-audit"), InputValue::from(true)),
+            (BStr::new("--no-interaction"), InputValue::from(true)),
+        ],
+        BStr::new("- Removing test/bar (1.0.1), source is still present in "),
+    );
+    assert_eq!(source.as_bytes(), std::fs::read(&source_file).unwrap());
+
+    drop(tear_down);
 }

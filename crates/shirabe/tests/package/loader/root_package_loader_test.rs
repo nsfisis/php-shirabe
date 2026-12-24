@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Package/Loader/RootPackageLoaderTest.php sha1:a30c01bfbcebdcd8619aef65c655302077a39a69
+//! ref: composer/tests/Composer/Test/Package/Loader/RootPackageLoaderTest.php sha1:931e37c295a0030dad2d073d1bcd7d02eea9070a
 
 // These build a RootPackageLoader with a mocked RepositoryManager and either a mocked
 // ProcessExecutor / VersionGuesser or require constraints whose parsing goes through a
@@ -15,7 +15,7 @@ use shirabe::package::version::{
     VersionData, VersionGuesser, VersionGuesserInterface, VersionParser,
 };
 use shirabe::package::{RootPackage, STABILITY_ALPHA, STABILITY_DEV, STABILITY_RC};
-use shirabe::repository::RepositoryManager;
+use shirabe::repository::{RepositoryManager, VcsRepository};
 use shirabe::util::{
     Git as GitUtil, HttpDownloader, MockExpectation, MockHandler, ProcessExecutor,
 };
@@ -197,6 +197,97 @@ fn test_stability_flags_parsing() {
     expected.insert(BString::from("or/op-without-flags"), STABILITY_DEV);
     expected.insert(BString::from("or/op-without-flags2"), STABILITY_ALPHA);
     assert_eq!(expected, *package.get_stability_flags());
+}
+
+#[test]
+#[serial_test::serial]
+fn test_root_required_branches_are_passed_to_vcs_repositories() {
+    let io = null_io();
+    let config = std::rc::Rc::new(Config::new(true, None));
+    config.merge(
+        &IndexMap::from([(
+            "repositories".into(),
+            PhpMixed::Array(IndexMap::from([
+                ("packagist".into(), PhpMixed::Bool(false)),
+                (
+                    "0".into(),
+                    require_map(&[
+                        (BStr::new("type"), BStr::new("vcs")),
+                        (
+                            BStr::new("url"),
+                            BStr::new("https://example.org/acme/lib.git"),
+                        ),
+                    ]),
+                ),
+            ])),
+        )]),
+        "test",
+    );
+
+    // PHP's mocked manager returns a mocked VcsRepository; here the manager creates a real one,
+    // which the loader registers, and which does not access the URL before it is initialized.
+    let manager = make_manager(&io, &config);
+    manager.set_repository_class(
+        BStr::new("vcs"),
+        BStr::new("Composer\\Repository\\VcsRepository"),
+    );
+
+    let process_executor = ProcessExecutor::new(Some(io.clone()));
+    process_executor.enable_async();
+    let guesser = VersionGuesser::new(
+        config.clone(),
+        std::rc::Rc::new(process_executor),
+        VersionParser::new(),
+        None,
+    );
+
+    let mut loader =
+        RootPackageLoader::new(manager.clone(), config, None, Some(Box::new(guesser)), None);
+    loader
+        .load(
+            IndexMap::from([
+                (
+                    "require".into(),
+                    require_map(&[
+                        (BStr::new("acme/lib"), BStr::new("dev-feature-x")),
+                        (
+                            BStr::new("acme/aliased"),
+                            BStr::new("dev-feature-y as 1.2.0"),
+                        ),
+                        (BStr::new("acme/numeric"), BStr::new("1.0.x-dev")),
+                        (BStr::new("acme/ref"), BStr::new("dev-feature-z#abcdef1")),
+                        (BStr::new("acme/or"), BStr::new("^2.0 || dev-next")),
+                        (BStr::new("acme/stable"), BStr::new("^1.0@dev")),
+                    ]),
+                ),
+                (
+                    "require-dev".into(),
+                    require_map(&[(BStr::new("acme/dev-tool"), BStr::new("dev-wip"))]),
+                ),
+            ]),
+            BStr::new("Composer\\Package\\RootPackage"),
+            None,
+        )
+        .unwrap();
+
+    let repositories = manager.get_repositories();
+    assert_eq!(1, repositories.len());
+    let vcs_repo = repositories[0]
+        .as_any()
+        .downcast_ref::<VcsRepository>()
+        .unwrap();
+    let expected: IndexMap<BString, Vec<BString>> = IndexMap::from([
+        ("acme/lib".into(), vec!["dev-feature-x".into()]),
+        ("acme/aliased".into(), vec!["dev-feature-y".into()]),
+        (
+            "acme/numeric".into(),
+            vec!["1.0.9999999.9999999-dev".into()],
+        ),
+        ("acme/ref".into(), vec!["dev-feature-z".into()]),
+        ("acme/or".into(), vec!["dev-next".into()]),
+        ("acme/dev-tool".into(), vec!["dev-wip".into()]),
+    ]);
+    assert_eq!(expected, vcs_repo.__root_required_branches());
 }
 
 #[test]

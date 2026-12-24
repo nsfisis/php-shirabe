@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Package/Version/VersionBumperTest.php sha1:4a4383455082da4ac39f874839d0f403fae1ca6e
+//! ref: composer/tests/Composer/Test/Package/Version/VersionBumperTest.php sha1:5c0d5d11aeef2f8f892f7e7dd708c78619e39413
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -329,6 +329,24 @@ fn provide_bump_requirement_tests() -> Vec<(
             BStr::new("^0.3 || ^0.4"),
             BStr::new("0.4.3"),
             BStr::new("^0.3 || ^0.4.3"),
+            None,
+        ),
+        (
+            BStr::new("^0.0"),
+            BStr::new("0.0.5"),
+            BStr::new("^0.0"),
+            None,
+        ),
+        (
+            BStr::new("0.0.*"),
+            BStr::new("0.0.5"),
+            BStr::new("0.0.*"),
+            None,
+        ),
+        (
+            BStr::new("~0.0.3"),
+            BStr::new("0.0.5"),
+            BStr::new("~0.0.5"),
             None,
         ),
         (

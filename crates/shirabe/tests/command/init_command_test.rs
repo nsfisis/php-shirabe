@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/InitCommandTest.php sha1:0dd449fbc1f32a3b6eee9520b1bc017fb2b615e7
+//! ref: composer/tests/Composer/Test/Command/InitCommandTest.php sha1:a8d2056f11a64e67455982c648d8fadc98ee2785
 
 use crate::test_case::{
     RestoreEnv, RunOptions, get_application_tester, get_unique_tmp_directory, init_temp_composer,
@@ -431,6 +431,16 @@ fn run_invalid_data_provider() -> Vec<(InvalidExpectation, Vec<(ParameterName, I
         (
             InvalidExpectation::Throws(None),
             vec![opt(BStr::new("--name"), BStr::new("test"))],
+        ),
+        // invalid name argument that used to exhaust the backtrack limit
+        (
+            InvalidExpectation::Throws(Some(BStr::new(
+                "The package name php-regex/regex-parser-symfony-Bundle is invalid",
+            ))),
+            vec![opt(
+                BStr::new("--name"),
+                BStr::new("php-regex/regex-parser-symfony-Bundle"),
+            )],
         ),
         // invalid author argument
         (

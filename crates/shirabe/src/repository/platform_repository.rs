@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/PlatformRepository.php sha1:755316f37fd9d4bed58c70c3003c16004b23fd99
+//! ref: composer/src/Composer/Repository/PlatformRepository.php sha1:45d4ce4176086248a40df9d54ed6a399bf7807fe
 
 use crate::composer;
 use crate::package::version::VersionParser;

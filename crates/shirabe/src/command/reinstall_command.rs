@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/ReinstallCommand.php sha1:9736259e9c2fd78ab135c53e23dcfaa66c1c9c04
+//! ref: composer/src/Composer/Command/ReinstallCommand.php sha1:adb2bb0988253cf861ac48e3bc89b7a10dbd9dac
 
 use crate::command::{
     BaseCommand, BaseCommandData, CompletionTrait, base_command_complete, base_command_initialize,
@@ -278,6 +278,7 @@ impl Command for ReinstallCommand {
 
             let autoload_generator = composer.get_autoload_generator();
             autoload_generator.set_class_map_authoritative(authoritative);
+            autoload_generator.set_run_scripts(true);
             autoload_generator.set_apcu(apcu, apcu_prefix);
             autoload_generator
                 .set_platform_requirement_filter(self.get_platform_requirement_filter(input)?);

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/VcsRepository.php sha1:67b8248dad74f26228f6343a3f6096ec3fb16ebe
+//! ref: composer/src/Composer/Repository/VcsRepository.php sha1:9c00a387b58ed828499a0564b697ccc27b4fc863
 
 use crate::config::Config;
 use crate::downloader::TransportException;
@@ -22,8 +22,10 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, InvalidArgumentException, PhpClass, PhpMixed, PhpProp, ToPhpString, bformat,
     error_message, impl_php_class, php_regex, preg_is_match, preg_replace, str_replace, strpos,
+    strtolower,
 };
 use shirabe_semver::constraint::SimpleConstraint;
+use shirabe_symfony_console::formatter::OutputFormatter;
 
 // TODO(port): the driver registration should be refactored later.
 #[derive(Debug)]
@@ -55,6 +57,7 @@ pub struct VcsRepository {
         PhpProp<std::rc::Rc<IndexMap<BString, IndexMap<BString, TransportException>>>>,
     only_branches_regex: Option<BString>,
     exclude_branches_regex: Option<BString>,
+    root_required_branches: PhpProp<std::rc::Rc<IndexMap<BString, Vec<BString>>>>,
     _dispatcher: Option<std::rc::Rc<EventDispatcher>>,
 }
 
@@ -142,6 +145,7 @@ impl VcsRepository {
             version_transport_exceptions: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
             only_branches_regex,
             exclude_branches_regex,
+            root_required_branches: PhpProp::default(),
             _dispatcher: dispatcher,
         })
     }
@@ -170,6 +174,11 @@ impl VcsRepository {
 
     pub fn set_loader(&self, loader: Box<dyn LoaderInterface>) {
         self.loader.set(Some(std::rc::Rc::from(loader)));
+    }
+
+    /// Normalized branch versions, indexed by lowercased package name.
+    pub fn set_root_required_branches(&self, branches: IndexMap<BString, Vec<BString>>) {
+        self.root_required_branches.set(std::rc::Rc::new(branches));
     }
 
     /// PHP `getDriver()` lazily instantiates and memoizes the matching VCS driver. This populates
@@ -271,6 +280,11 @@ impl VcsRepository {
         self.driver
             .set(Some(std::rc::Rc::new(std::cell::RefCell::new(driver))));
         self.driver_kind.set(Some(kind));
+    }
+
+    /// For testing only: the branches given to `set_root_required_branches`.
+    pub fn __root_required_branches(&self) -> IndexMap<BString, Vec<BString>> {
+        (*self.root_required_branches.cloned()).clone()
     }
 
     /// For testing only: drives `initialize` (which shells out to the VCS driver to discover
@@ -380,10 +394,11 @@ impl VcsRepository {
         let tags = self.driver().borrow_mut().get_tags()?;
         for (tag, identifier) in tags {
             let msg = bformat!(
-                "Reading composer.json of <info>{}</info> (<comment>{tag}</comment>)",
+                "Reading composer.json of <info>{}</info> (<comment>{}</comment>)",
                 self.package_name
                     .cloned()
-                    .unwrap_or_else(|| Url::sanitize(&self.url))
+                    .unwrap_or_else(|| Url::sanitize(&self.url)),
+                OutputFormatter::escape(&tag)?
             );
 
             // strip the release- prefix from tags if present
@@ -414,7 +429,8 @@ impl VcsRepository {
             if parsed_tag.is_none() {
                 if is_very_verbose {
                     self.io.write_error(bformat!(
-                        "<warning>Skipped tag {tag}, invalid tag name</warning>"
+                        "<warning>Skipped tag {tag}, invalid tag name</warning>",
+                        tag = OutputFormatter::escape(&tag)?
                     ));
                 }
                 continue;
@@ -435,7 +451,8 @@ impl VcsRepository {
                 if data_opt.is_none() {
                     if is_very_verbose {
                         self.io.write_error(bformat!(
-                            "<warning>Skipped tag {tag}, no composer file</warning>"
+                            "<warning>Skipped tag {tag}, no composer file</warning>",
+                            tag = OutputFormatter::escape(&tag)?
                         ));
                     }
                     self.empty_references.update(|empty_references| {
@@ -502,9 +519,9 @@ impl VcsRepository {
                 if version_normalized != parsed_tag {
                     if is_very_verbose {
                         if preg_is_match(php_regex!(r"{(^dev-|[.-]?dev$)}i"), &parsed_tag) {
-                            self.io.write_error(bformat!("<warning>Skipped tag {tag}, invalid tag name, tags can not use dev prefixes or suffixes</warning>"));
+                            self.io.write_error(bformat!("<warning>Skipped tag {tag}, invalid tag name, tags can not use dev prefixes or suffixes</warning>", tag = OutputFormatter::escape(&tag)?));
                         } else {
-                            self.io.write_error(bformat!("<warning>Skipped tag {tag}, tag ({parsed_tag}) does not match version ({version_normalized}) in composer.json</warning>"));
+                            self.io.write_error(bformat!("<warning>Skipped tag {tag}, tag ({parsed_tag}) does not match version ({version_normalized}) in composer.json</warning>", tag = OutputFormatter::escape(&tag)?));
                         }
                     }
                     return Ok(());
@@ -529,7 +546,7 @@ impl VcsRepository {
                     ),
                 )? {
                     if is_very_verbose {
-                        self.io.write_error(bformat!("<warning>Skipped tag {tag}, it conflicts with an another tag ({}) as both resolve to {version_normalized} internally</warning>", existing_package.get_pretty_version()));
+                        self.io.write_error(bformat!("<warning>Skipped tag {tag}, it conflicts with an another tag ({}) as both resolve to {version_normalized} internally</warning>", existing_package.get_pretty_version(), tag = OutputFormatter::escape(&tag)?));
                     }
                     return Ok(());
                 }
@@ -581,8 +598,10 @@ impl VcsRepository {
                     } else {
                         error_message(&e).to_php_string()
                     };
-                    self.io
-                        .write_error(bformat!("<warning>Skipped tag {tag}, {detail}</warning>"));
+                    self.io.write_error(bformat!(
+                        "<warning>Skipped tag {tag}, {detail}</warning>",
+                        tag = OutputFormatter::escape(&tag)?
+                    ));
                 }
                 continue;
             }
@@ -612,10 +631,11 @@ impl VcsRepository {
 
         for (branch, identifier) in branches {
             let msg = bformat!(
-                "Reading composer.json of <info>{}</info> (<comment>{branch}</comment>)",
+                "Reading composer.json of <info>{}</info> (<comment>{}</comment>)",
                 self.package_name
                     .cloned()
-                    .unwrap_or_else(|| Url::sanitize(&self.url))
+                    .unwrap_or_else(|| Url::sanitize(&self.url)),
+                OutputFormatter::escape(&branch)?
             );
             if is_very_verbose {
                 self.io.write_error(&msg);
@@ -627,7 +647,8 @@ impl VcsRepository {
             if parsed_branch_opt.is_none() {
                 if is_very_verbose {
                     self.io.write_error(bformat!(
-                        "<warning>Skipped branch {branch}, invalid name</warning>"
+                        "<warning>Skipped branch {branch}, invalid name</warning>",
+                        branch = OutputFormatter::escape(&branch)?
                     ));
                 }
                 continue;
@@ -683,7 +704,8 @@ impl VcsRepository {
                 if data_opt.is_none() {
                     if is_very_verbose {
                         self.io.write_error(bformat!(
-                            "<warning>Skipped branch {branch}, no composer file</warning>"
+                            "<warning>Skipped branch {branch}, no composer file</warning>",
+                            branch = OutputFormatter::escape(&branch)?
                         ));
                     }
                     self.empty_references.update(|empty_references| {
@@ -762,7 +784,7 @@ impl VcsRepository {
                         return Err(e);
                     }
                     if is_very_verbose {
-                        self.io.write_error(bformat!("<warning>Skipped branch {branch}, no composer file was found ({} HTTP status code)</warning>", te.get_code()));
+                        self.io.write_error(bformat!("<warning>Skipped branch {branch}, no composer file was found ({} HTTP status code)</warning>", te.get_code(), branch = OutputFormatter::escape(&branch)?));
                     }
                     continue;
                 }
@@ -772,7 +794,8 @@ impl VcsRepository {
                 self.branch_error_occurred.set(true);
                 self.io.write_error(bformat!(
                     "<error>Skipped branch {branch}, {}</error>",
-                    error_message(&e)
+                    error_message(&e),
+                    branch = OutputFormatter::escape(&branch)?
                 ));
                 self.io.write_error("");
                 continue;
@@ -870,7 +893,8 @@ impl VcsRepository {
     }
 
     /// Restricts the branches to the ones matching "only-branches" and not matching
-    /// "exclude-branches", the default branch is always kept
+    /// "exclude-branches", the default branch is always kept and branches required by the root
+    /// package bypass "only-branches"
     fn filter_branches(
         &self,
         mut branches: IndexMap<BString, BString>,
@@ -887,6 +911,7 @@ impl VcsRepository {
             }
             let reason = if let Some(only_branches_regex) = &self.only_branches_regex
                 && !preg_is_match(only_branches_regex, branch)
+                && !self.is_required_by_root(branch.as_bstr())
             {
                 "not matching the only-branches filter"
             } else if let Some(exclude_branches_regex) = &self.exclude_branches_regex
@@ -898,13 +923,34 @@ impl VcsRepository {
             };
             if self.is_very_verbose {
                 self.io.write_error(bformat!(
-                    "<warning>Skipped branch {branch}, {reason}</warning>"
+                    "<warning>Skipped branch {branch}, {reason}</warning>",
+                    branch = OutputFormatter::escape(branch)
+                        .expect("OutputFormatter::escape never fails")
                 ));
             }
             false
         });
 
         branches
+    }
+
+    fn is_required_by_root(&self, branch: &BStr) -> bool {
+        // without a known package name we can't tell which requirements apply to this repo
+        let Some(package_name) = self.package_name.cloned() else {
+            return false;
+        };
+
+        let root_required_branches = self.root_required_branches.cloned();
+        let Some(required) = root_required_branches.get(&strtolower(&package_name)) else {
+            return false;
+        };
+
+        // match the version initialize() loads, which turns # into +
+        self.version_parser
+            .cloned()
+            .expect("initialize sets the version parser")
+            .normalize_branch(branch)
+            .is_ok_and(|normalized| required.contains(&str_replace("#", "+", &normalized)))
     }
 
     fn create_branch_filter_regex(
@@ -988,7 +1034,7 @@ impl VcsRepository {
             .get_version_package(version, identifier)?;
         if matches!(cached_package, VersionCacheResult::Missing) {
             if is_very_verbose {
-                self.io.write_error(bformat!("<warning>Skipped {version}, no composer file (cached from ref {identifier})</warning>"));
+                self.io.write_error(bformat!("<warning>Skipped {}, no composer file (cached from ref {identifier})</warning>", OutputFormatter::escape(version)?));
             }
 
             return Ok(CachedPackageResult::Missing);
@@ -996,10 +1042,11 @@ impl VcsRepository {
 
         if let VersionCacheResult::Package(ref mut data) = cached_package {
             let msg = bformat!(
-                "Found cached composer.json of <info>{}</info> (<comment>{version}</comment>)",
+                "Found cached composer.json of <info>{}</info> (<comment>{}</comment>)",
                 self.package_name
                     .cloned()
-                    .unwrap_or_else(|| Url::sanitize(&self.url))
+                    .unwrap_or_else(|| Url::sanitize(&self.url)),
+                OutputFormatter::escape(version)?
             );
             if is_very_verbose {
                 self.io.write_error(&msg);
@@ -1029,7 +1076,7 @@ impl VcsRepository {
                 ),
             )? {
                 if is_very_verbose {
-                    self.io.write_error(bformat!("<warning>Skipped cached version {version}, it conflicts with an another tag ({}) as both resolve to {version_normalized} internally</warning>", existing_package.get_pretty_version()));
+                    self.io.write_error(bformat!("<warning>Skipped cached version {}, it conflicts with an another tag ({}) as both resolve to {version_normalized} internally</warning>", OutputFormatter::escape(version)?, existing_package.get_pretty_version()));
                 }
                 cached_package = VersionCacheResult::None;
             }

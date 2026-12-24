@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/PlatformRepositoryTest.php sha1:aebc7b7ef86e52916cdfc3d1c5579d9ddf9a95f2
+//! ref: composer/tests/Composer/Test/Repository/PlatformRepositoryTest.php sha1:5f447343907a49c200f0bf9b72ca9c25bdb57bb0
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -8,7 +8,7 @@ use shirabe::platform::HhvmDetectorInterface;
 use shirabe::repository::{
     FindPackageConstraint, PlatformRepository, RepositoryInterface, SEARCH_NAME,
 };
-use shirabe_php_shim::{PhpMixed, ToPhpString, bformat};
+use shirabe_php_shim::{PhpMixed, ToPhpString, bformat, str_repeat};
 use shirabe_semver::constraint::SimpleConstraint;
 
 #[expect(
@@ -1923,6 +1923,7 @@ fn test_composer_platform_version() {
 
 #[test]
 fn test_valid_platform_packages() {
+    let backtracking_name = bformat!("ext-{}/", str_repeat("a", 40));
     let cases: Vec<(&BStr, bool)> = vec![
         (BStr::new("php"), true),
         (BStr::new("php-debug"), true),
@@ -1945,6 +1946,7 @@ fn test_valid_platform_packages() {
         (BStr::new("composer-plugin"), false),
         (BStr::new("composer-runtime-api"), true),
         (BStr::new("composer-runtime"), false),
+        (BStr::new(&backtracking_name), false),
     ];
 
     for (package_name, expectation) in cases {

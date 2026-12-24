@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/FilterRepositoryTest.php sha1:6026ad2909ed97133aed1eaf4ebe08ee4dd3f68b
+//! ref: composer/tests/Composer/Test/Repository/FilterRepositoryTest.php sha1:0658beb712f5b6f51303c017ca0c37f73ee5e561
 
 use crate::test_case::get_package;
 use bstr::{BStr, BString};
@@ -99,7 +99,8 @@ fn test_repo_matching() {
     ];
 
     for (expected, cfg) in cases {
-        let repo = FilterRepository::new(set_up(), cfg).unwrap();
+        let array_repo = set_up();
+        let repo = FilterRepository::new(array_repo.clone(), cfg).unwrap();
         let packages = repo.get_packages().unwrap();
         let names: Vec<bstr::BString> = packages
             .iter()
@@ -108,6 +109,15 @@ fn test_repo_matching() {
 
         let expected: Vec<BString> = expected.iter().map(|s| s.to_php_string()).collect();
         assert_eq!(expected, names);
+
+        for package in array_repo.get_packages().unwrap() {
+            let name = package.get_name();
+            assert_eq!(
+                expected.contains(&name),
+                repo.has_package(package).unwrap(),
+                "{name:?}"
+            );
+        }
     }
 }
 

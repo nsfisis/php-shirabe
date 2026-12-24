@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Loader/RootPackageLoader.php sha1:8f6673160a0e00e0448e88e8ee16f04187a2f18e
+//! ref: composer/src/Composer/Package/Loader/RootPackageLoader.php sha1:fab4d6aa28bf0efbe361313a146c77f39e149f9d
 
 use crate::config::Config;
 use crate::io::{IOInterface, IOInterfaceWrite};
@@ -7,7 +7,7 @@ use crate::package::version::{VersionGuesser, VersionGuesserInterface, VersionPa
 use crate::package::{
     PackageInterfaceHandle, RootPackage, STABILITIES, SUPPORTED_LINK_TYPES, stability_priority,
 };
-use crate::repository::{RepositoryFactory, RepositoryManager};
+use crate::repository::{FilterRepository, RepositoryFactory, RepositoryManager, VcsRepository};
 use crate::util::{Platform, ProcessExecutor};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -165,6 +165,7 @@ impl RootPackageLoader {
         let mut aliases: Vec<IndexMap<BString, BString>> = vec![];
         let mut stability_flags: IndexMap<BString, i64> = IndexMap::new();
         let mut references: IndexMap<BString, BString> = IndexMap::new();
+        let mut required_branches: IndexMap<BString, Vec<BString>> = IndexMap::new();
 
         for link_type in ["require", "require-dev"] {
             if config.contains_key(B(link_type)) {
@@ -188,6 +189,7 @@ impl RootPackageLoader {
                     stability_flags,
                 );
                 references = Self::extract_references(&links, references);
+                required_branches = self.extract_required_branches(&links, required_branches);
 
                 let package_name = config[B("name")].as_string().unwrap_or_default();
                 if links.contains_key(package_name) {
@@ -233,6 +235,13 @@ impl RootPackageLoader {
             Some(&*self.manager),
         )?;
         for (_, repo) in repos {
+            let vcs_repo = match repo.as_any().downcast_ref::<FilterRepository>() {
+                Some(filter_repo) => filter_repo.get_repository(),
+                None => repo.clone(),
+            };
+            if let Some(vcs_repo) = vcs_repo.as_any().downcast_ref::<VcsRepository>() {
+                vcs_repo.set_root_required_branches(required_branches.clone());
+            }
             self.manager.add_repository(repo);
         }
         real_package.set_repositories(self.config.get_repositories());
@@ -349,6 +358,33 @@ impl RootPackageLoader {
         }
 
         stability_flags
+    }
+
+    fn extract_required_branches(
+        &self,
+        requires: &IndexMap<BString, BString>,
+        mut branches: IndexMap<BString, Vec<BString>>,
+    ) -> IndexMap<BString, Vec<BString>> {
+        for (req_name, req_version) in requires {
+            let req_version = preg_replace(php_regex!(r"{ +as +[^,\s|]+}"), "", req_version);
+            for constraint in preg_split(php_regex!(r"{\s*(?:\|\|?|,)\s*|\s+}"), trim(&req_version))
+            {
+                let constraint = preg_replace(php_regex!(r"{[#@].*$}"), "", &constraint);
+                if !preg_is_match(php_regex!(r"{^[a-z0-9]}i"), &constraint)
+                    || VersionParser::parse_stability(&constraint) != "dev"
+                {
+                    continue;
+                }
+                if let Ok(normalized) = self.inner.version_parser.normalize(&constraint, None) {
+                    branches
+                        .entry(strtolower(req_name))
+                        .or_default()
+                        .push(normalized);
+                }
+            }
+        }
+
+        branches
     }
 
     pub fn extract_references(
