@@ -18,6 +18,8 @@ static IS_VIRTUAL_BOX_GUEST: std::sync::Mutex<Option<bool>> = std::sync::Mutex::
 static IS_WINDOWS_SUBSYSTEM_FOR_LINUX: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
 static IS_DOCKER: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
 
+/// Test-only seam. See [`Platform::__set_input_completion_process`].
+static INPUT_COMPLETION_PROCESS_MOCK: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
 static AI_AGENT: std::sync::Mutex<Option<Option<BString>>> = std::sync::Mutex::new(None);
 
 /// Looks up `key` in one of the name tables of `Platform`.
@@ -527,8 +529,18 @@ impl Platform {
         stream_isatty(&fd)
     }
 
+    /// For testing only. Overrides `is_input_completion_process()`, like a test that replaces
+    /// `$_SERVER['argv']`.
+    pub fn __set_input_completion_process(value: Option<bool>) {
+        *INPUT_COMPLETION_PROCESS_MOCK.lock().unwrap() = value;
+    }
+
     /// Whether the current command is for bash completion
     pub fn is_input_completion_process() -> bool {
+        if let Some(value) = *INPUT_COMPLETION_PROCESS_MOCK.lock().unwrap() {
+            return value;
+        }
+
         std::env::args_os()
             .nth(1)
             .is_some_and(|arg| arg == "_complete")

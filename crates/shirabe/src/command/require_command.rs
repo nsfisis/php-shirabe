@@ -6,13 +6,14 @@ use crate::command::{
     base_command_initialize,
 };
 use crate::composer::composer_full;
+use crate::console::ProgramStatus;
 use crate::console::input::{InputArgument, InputOption, SuggestedValues};
 use crate::delegate_base_command_trait_impls_to_inner;
 use crate::dependency_resolver::UpdateAllowTransitiveDeps;
 use crate::event_dispatcher::Callable;
 use crate::factory::Factory;
 use crate::installer::{Installer, InstallerEvents};
-use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
+use crate::io::{ConsoleIO, IOInterface, IOInterfaceWrite, io_interface};
 use crate::json::{JsonFile, JsonManipulator};
 use crate::package::loader::{ArrayLoader, RootPackageLoader};
 use crate::package::version::{VersionParser, VersionSelector};
@@ -764,6 +765,9 @@ impl Command for RequireCommand {
                 io_interface::DEBUG,
             );
             self.revert_composer_file();
+            if let Some(console_io) = ConsoleIO::from_io(&*self.get_io()) {
+                console_io.write_program_status(ProgramStatus::idle(None));
+            }
             signals.exit_with_last_signal();
         };
 

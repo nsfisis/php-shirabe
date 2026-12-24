@@ -8,7 +8,7 @@ use bstr::{BStr, BString, ByteSlice as _};
 use shirabe::io::{BufferIO, ConsoleIO, IOInterface};
 use shirabe::util::ProcessExecutor;
 use shirabe_php_shim::{PHP_EOL, bformat, trim};
-use shirabe_symfony_console::helper::QuestionHelper;
+use shirabe_symfony_console::helper::{HelperSet, QuestionHelper};
 use shirabe_symfony_console::input::{ArrayInput, InputInterface};
 use shirabe_symfony_console::output::{
     BufferedOutput, OutputInterface, VERBOSITY_DEBUG, VERBOSITY_NORMAL,
@@ -248,7 +248,10 @@ fn test_console_io_does_not_format_symfony_console_style() {
     let console_io = ConsoleIO::new(
         input,
         output.clone() as std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
-        QuestionHelper::default(),
+        HelperSet::new(vec![(
+            None,
+            std::rc::Rc::new(std::cell::RefCell::new(QuestionHelper::default())),
+        )]),
     );
     let process = ProcessExecutor::new(Some(
         std::rc::Rc::new(console_io) as std::rc::Rc<dyn IOInterface>

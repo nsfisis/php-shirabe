@@ -1,18 +1,20 @@
-//! ref: composer/src/Composer/IO/ConsoleIO.php sha1:42b67fbf015af9cc9f1c7a4ddbd91188e0b58a39
+//! ref: composer/src/Composer/IO/ConsoleIO.php sha1:8adb7f3efbc1910f3bb2d22421795be10b58d550
 
 use crate::config::Config;
-use crate::io::{BaseIO, IOInterface, io_interface};
+use crate::console::{
+    AbstractOscProgramStatusEncoder, Osc7501ProgramStatusEncoder, OscHelper, ProgramStatus,
+    TerminalStatusPolicy,
+};
+use crate::io::{BaseIO, BufferIO, IOInterface, io_interface};
 use crate::question::StrictConfirmationQuestion;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    DATE_RFC3339_EXTENDED, PhpProp, bformat, canonical_int_key, date_format_to_strftime,
+    DATE_RFC3339_EXTENDED, PhpMixed, PhpProp, bformat, canonical_int_key, date_format_to_strftime,
     date_time_immutable_now, display_to_bytes, error_message, mb_check_encoding,
     mb_convert_encoding, microtime, preg_replace, str_repeat, strip_tags, strlen,
 };
-use shirabe_symfony_console::helper::{
-    ProgressBar, QuestionHelper, QuestionHelperInterface, Table,
-};
+use shirabe_symfony_console::helper::{HelperSet, ProgressBar, QuestionHelperInterface, Table};
 use shirabe_symfony_console::input::{InputInterface, InputValue};
 use shirabe_symfony_console::output::{
     ConsoleOutput, ConsoleOutputInterface, OutputInterface, output_interface,
@@ -34,16 +36,14 @@ pub struct ConsoleIO {
     pub(crate) input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>>,
     pub(crate) output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
 
-    /// `$helperSet` is flattened to `question_helper`. PHP stores a `HelperSet` and calls
-    /// `$this->helperSet->get('question')` on every ask. The Application class, which constructs
-    /// this class, registers a single `QuestionHelper`. So this port holds the `QuestionHelper`
-    /// directly instead of a `HelperSet`.
-    question_helper: std::rc::Rc<std::cell::RefCell<QuestionHelper>>,
+    pub(crate) helper_set: std::rc::Rc<std::cell::RefCell<HelperSet>>,
 
     last_message: PhpProp<BString>,
     last_message_err: PhpProp<BString>,
 
     send_timestamps: PhpProp<Option<BString>>,
+    program_status: PhpProp<Option<ProgramStatus>>,
+    program_status_encoders: Vec<Box<dyn AbstractOscProgramStatusEncoder>>,
     start_time: PhpProp<Option<f64>>,
     verbosity_map: IndexMap<i64, i64>,
 }
@@ -52,8 +52,15 @@ impl ConsoleIO {
     pub fn new(
         input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>>,
         output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
-        question_helper: QuestionHelper,
+        helper_set: std::rc::Rc<std::cell::RefCell<HelperSet>>,
     ) -> Self {
+        if !helper_set.borrow().has(BStr::new("osc")) {
+            HelperSet::set(
+                &helper_set,
+                std::rc::Rc::new(std::cell::RefCell::new(OscHelper::default())),
+                None,
+            );
+        }
         let mut verbosity_map = IndexMap::new();
         verbosity_map.insert(io_interface::QUIET, output_interface::VERBOSITY_QUIET);
         verbosity_map.insert(io_interface::NORMAL, output_interface::VERBOSITY_NORMAL);
@@ -67,13 +74,88 @@ impl ConsoleIO {
             authentications: PhpProp::default(),
             input,
             output,
-            question_helper: std::rc::Rc::new(std::cell::RefCell::new(question_helper)),
+            helper_set,
             last_message: PhpProp::default(),
             last_message_err: PhpProp::default(),
             send_timestamps: PhpProp::new(None),
+            program_status: PhpProp::new(None),
+            program_status_encoders: TerminalStatusPolicy::from_environment().into_encoders(),
             start_time: PhpProp::new(None),
             verbosity_map,
         }
+    }
+
+    /// PHP's `$io instanceof ConsoleIO`. `BufferIO` extends `ConsoleIO` in PHP but is modeled as
+    /// composition here.
+    pub fn from_io(io: &dyn IOInterface) -> Option<&ConsoleIO> {
+        let io = io.as_any();
+        io.downcast_ref::<ConsoleIO>()
+            .or_else(|| io.downcast_ref::<BufferIO>().map(|io| &io.inner))
+    }
+
+    fn osc_helper(&self) -> std::rc::Rc<std::cell::RefCell<OscHelper>> {
+        self.helper_set.borrow().get_typed(BStr::new("osc"))
+    }
+
+    /// Sends a terminal command to stderr without changing normal message output.
+    pub fn write_osc(&self, command: &BStr, payload: &BStr) -> anyhow::Result<()> {
+        self.osc_helper()
+            .borrow()
+            .write(&*self.get_error_output().borrow(), command, payload)
+    }
+
+    pub fn is_program_status_enabled(&self) -> bool {
+        !self.program_status_encoders.is_empty()
+            && self
+                .osc_helper()
+                .borrow()
+                .supports_output(&*self.get_error_output().borrow())
+    }
+
+    pub fn start_program_status(&self) {
+        self.program_status.set(Some(ProgramStatus::working(None)));
+        for encoder in &self.program_status_encoders {
+            if let Some(payload) = encoder.encode_start() {
+                self.write_encoded_status(&**encoder, &payload);
+            }
+        }
+    }
+
+    pub fn write_program_status(&self, status: ProgramStatus) {
+        self.program_status.set(Some(status.clone()));
+        for encoder in &self.program_status_encoders {
+            self.write_encoded_status(&**encoder, &encoder.encode(&status));
+        }
+    }
+
+    fn write_encoded_status(
+        &self,
+        encoder: &dyn AbstractOscProgramStatusEncoder,
+        payload: &BString,
+    ) {
+        self.write_osc(encoder.get_command(), payload.as_bstr())
+            .expect("the encoders do not produce control characters");
+    }
+
+    /// What `write_program_status` writes for `status`, for a signal handler to write.
+    pub(crate) fn encode_program_status(&self, status: &ProgramStatus) -> BString {
+        BString::from(
+            self.program_status_encoders
+                .iter()
+                .map(|encoder| {
+                    OscHelper::sequence(encoder.get_command(), encoder.encode(status).as_bstr())
+                })
+                .collect::<Vec<_>>()
+                .concat(),
+        )
+    }
+
+    pub fn write_progress(&self, progress: Option<i64>) {
+        let status = self
+            .program_status
+            .cloned()
+            .unwrap_or_else(|| ProgramStatus::working(None));
+        self.write_program_status(status.with_progress(progress));
     }
 
     pub fn enable_debugging(&self, start_time: f64) {
@@ -313,9 +395,35 @@ impl ConsoleIO {
     /// propagate to the caller. The double `Result` is flattened: the inner
     /// `MissingInputException` is wrapped with its concrete type preserved so that
     /// `Application`'s `instanceof ExceptionInterface` downcast still recognizes it.
-    fn ask_question(&self, question: &impl QuestionInterface) -> anyhow::Result<InputValue> {
+    fn ask_question(
+        &self,
+        question: &impl QuestionInterface,
+        osc7501_kind: &BStr,
+    ) -> anyhow::Result<InputValue> {
+        if !self.is_interactive() {
+            return self.ask_question_helper(question);
+        }
+
+        let previous_status = self
+            .program_status
+            .cloned()
+            .unwrap_or_else(|| ProgramStatus::working(None));
+        let status = ProgramStatus::blocked(Some(question.get_question().to_owned()))
+            .with_protocol_option(
+                Osc7501ProgramStatusEncoder::PROTOCOL,
+                "kind",
+                PhpMixed::string(osc7501_kind),
+            );
+        self.write_program_status(status);
+        let result = self.ask_question_helper(question);
+        self.write_program_status(previous_status);
+        result
+    }
+
+    fn ask_question_helper(&self, question: &impl QuestionInterface) -> anyhow::Result<InputValue> {
         let error_output = self.get_error_output();
-        let mut question_helper = self.question_helper.borrow_mut();
+        let question_helper = self.helper_set.borrow().get_question();
+        let mut question_helper = question_helper.borrow_mut();
         let mut input = self.input.borrow_mut();
         question_helper
             .ask(&mut *input, error_output, question)?
@@ -390,7 +498,7 @@ impl IOInterface for ConsoleIO {
             Self::sanitize_default(default),
         );
 
-        self.ask_question(&question)
+        self.ask_question(&question, Osc7501ProgramStatusEncoder::KIND_QUESTION)
     }
 
     fn ask_confirmation_bytes(&self, question: &bstr::BStr, default: bool) -> anyhow::Result<bool> {
@@ -402,7 +510,7 @@ impl IOInterface for ConsoleIO {
             BString::from("/^no?$/i"),
         );
 
-        let result = self.ask_question(&question)?;
+        let result = self.ask_question(&question, Osc7501ProgramStatusEncoder::KIND_PERMISSION)?;
         Ok(result
             .as_bool()
             .expect("the StrictConfirmationQuestion validator only lets a bool through"))
@@ -428,7 +536,7 @@ impl IOInterface for ConsoleIO {
         })));
         question.set_max_attempts(attempts)?;
 
-        self.ask_question(&question)
+        self.ask_question(&question, Osc7501ProgramStatusEncoder::KIND_QUESTION)
     }
 
     fn ask_and_hide_answer_bytes(
@@ -442,7 +550,7 @@ impl IOInterface for ConsoleIO {
             .set_hidden(true)
             .expect("a freshly constructed question has no autocompleter");
 
-        match self.ask_question(&question)? {
+        match self.ask_question(&question, Osc7501ProgramStatusEncoder::KIND_AUTH)? {
             InputValue::String(answer) => Ok(Some(answer)),
             InputValue::Null => Ok(None),
             other => panic!("a hidden question answered {:?}, not a string", other),
@@ -476,7 +584,7 @@ impl IOInterface for ConsoleIO {
         question.set_error_message(error_message);
         question.set_multiselect(multiselect);
 
-        let result = self.ask_question(&question)?;
+        let result = self.ask_question(&question, Osc7501ProgramStatusEncoder::KIND_QUESTION)?;
 
         // PHP: $isAssoc = (bool) \count(array_filter(array_keys($choices), 'is_string'));
         let is_assoc = choices.keys().any(|k| canonical_int_key(k).is_none());

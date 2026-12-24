@@ -1,6 +1,7 @@
-//! ref: composer/src/Composer/Installer/InstallationManager.php sha1:a6a4d0d43896bdde576a4db13340fa5ea04c34aa
+//! ref: composer/src/Composer/Installer/InstallationManager.php sha1:bf322eb3b143d92aad7ea875122a605e2dfcecf6
 //! ref: composer/tests/Composer/Test/Mock/InstallationManagerMock.php sha1:6dc5ee6d8f4799eac740e976cf4f8e10ac626c5c
 
+use crate::console::ProgramStatus;
 use crate::dependency_resolver::operation::{
     AnyOperation, InstallOperation, MarkAliasInstalledOperation, MarkAliasUninstalledOperation,
     UninstallOperation, UpdateOperation,
@@ -8,7 +9,7 @@ use crate::dependency_resolver::operation::{
 use crate::downloader::FileDownloader;
 use crate::event_dispatcher::EventDispatcher;
 use crate::installer::{InstallerInterface, PackageEvents};
-use crate::io::{BufferIO, ConsoleIO, IOInterface, IOInterfaceWrite, io_interface};
+use crate::io::{ConsoleIO, IOInterface, IOInterfaceWrite, io_interface};
 use crate::package::PackageInterfaceHandle;
 use crate::repository::{InstalledRepositoryInterface, InstalledRepositoryInterfaceHandle};
 use crate::signal::SignalSubscription;
@@ -947,26 +948,31 @@ impl InstallationManager {
             std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + 'p>>,
         >,
     ) -> anyhow::Result<()> {
+        let console_io = ConsoleIO::from_io(&*self.io);
         let mut progress = None;
         if self.output_progress.cloned()
             && !boolval(&Platform::get_env("CI"))
             && !self.io.is_debug()
             && promises.len() > 1
         {
-            let io_ref = &self.io;
-            // BufferIO extends ConsoleIO in PHP but is modeled as composition here.
-            progress = io_ref
-                .as_any()
-                .downcast_ref::<ConsoleIO>()
-                .or_else(|| {
-                    io_ref
-                        .as_any()
-                        .downcast_ref::<BufferIO>()
-                        .map(|buffer_io| &buffer_io.inner)
-                })
-                .map(|console_io| console_io.get_progress_bar(0));
+            progress = console_io.map(|console_io| console_io.get_progress_bar(0));
         }
-        self.loop_.wait(promises, progress.as_mut()).await?;
+        let on_progress = if progress.is_some() { console_io } else { None };
+        let result = self
+            .loop_
+            .wait_with_on_progress(
+                promises,
+                progress.as_mut(),
+                on_progress
+                    .map(|console_io| move |percent| console_io.write_progress(Some(percent)))
+                    .as_ref()
+                    .map(|on_progress| on_progress as &dyn Fn(i64)),
+            )
+            .await;
+        if let Some(console_io) = on_progress {
+            console_io.write_progress(None);
+        }
+        result?;
         if let Some(mut progress) = progress {
             progress.clear()?;
             // ProgressBar in non-decorated output does not output a final line-break and clear() does nothing
@@ -1028,6 +1034,9 @@ impl InstallationManager {
             io_interface::DEBUG,
         );
         self.run_cleanup(cleanup_promises).await;
+        if let Some(console_io) = ConsoleIO::from_io(&*self.io) {
+            console_io.write_program_status(ProgramStatus::idle(None));
+        }
         signals.exit_with_last_signal();
     }
 }

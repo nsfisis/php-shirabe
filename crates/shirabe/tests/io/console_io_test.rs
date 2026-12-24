@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/IO/ConsoleIOTest.php sha1:862a7ff3155bd18bb72473372e168d3b5b67345e
+//! ref: composer/tests/Composer/Test/IO/ConsoleIOTest.php sha1:3630d5743a113ecd931817a1909ccb93ade0df63
 
 // PHP drives ConsoleIO with PHPUnit mocks of Symfony's InputInterface/OutputInterface/HelperSet
 // (and QuestionHelper). There is no mocking framework here, so the mocks are reproduced with real,
@@ -13,15 +13,417 @@
 
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::{IndexMap, indexmap};
+use shirabe::console::{
+    AbstractOscProgramStatusEncoder as _, Osc7501ProgramStatusEncoder, OscHelper, ProgramStatus,
+};
 use shirabe::io::{ConsoleIO, IOInterface, IOInterfaceWrite};
-use shirabe_php_shim::{PhpResource, bformat, fwrite, php_fopen_resource, rewind, str_repeat};
-use shirabe_symfony_console::helper::QuestionHelper;
+use shirabe::util::Platform;
+use shirabe_php_shim::{
+    Catch as _, PhpResource, RuntimeException, base64_encode, bformat, error_message, fwrite,
+    microtime, php_fopen_resource, rewind, str_repeat, stream_get_contents,
+};
+use shirabe_symfony_console::helper::{HelperSet, QuestionHelper};
 use shirabe_symfony_console::input::{
     ArrayInput, InputInterface, InputValue, StreamableInputInterface,
 };
 use shirabe_symfony_console::output::{
-    BufferedOutput, ConsoleOutput, ConsoleOutputInterface, OutputInterface,
+    BufferedOutput, ConsoleOutput, ConsoleOutputInterface, OutputInterface, StreamOutput,
+    output_interface,
 };
+
+fn helper_set(question_helper: QuestionHelper) -> std::rc::Rc<std::cell::RefCell<HelperSet>> {
+    HelperSet::new(vec![(
+        None,
+        std::rc::Rc::new(std::cell::RefCell::new(question_helper)),
+    )])
+}
+
+/// ref: ConsoleIOTest::setUp, ConsoleIOTest::tearDown
+struct TerminalStatusEnv {
+    original_terminal_status: Option<BString>,
+}
+
+impl TerminalStatusEnv {
+    fn set_up() -> Self {
+        let original_terminal_status = Platform::get_env("COMPOSER_TERMINAL_STATUS");
+        Platform::put_env("COMPOSER_TERMINAL_STATUS", "7501").unwrap();
+        Self {
+            original_terminal_status,
+        }
+    }
+}
+
+impl Drop for TerminalStatusEnv {
+    fn drop(&mut self) {
+        match &self.original_terminal_status {
+            None => Platform::clear_env("COMPOSER_TERMINAL_STATUS").unwrap(),
+            Some(status) => Platform::put_env("COMPOSER_TERMINAL_STATUS", status).unwrap(),
+        }
+    }
+}
+
+fn decorated_output() -> std::rc::Rc<std::cell::RefCell<BufferedOutput>> {
+    std::rc::Rc::new(std::cell::RefCell::new(BufferedOutput::new(
+        Some(output_interface::VERBOSITY_NORMAL),
+        true,
+        None,
+    )))
+}
+
+fn status_io(
+    output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
+    helper_set: std::rc::Rc<std::cell::RefCell<HelperSet>>,
+) -> ConsoleIO {
+    ConsoleIO::new(
+        std::rc::Rc::new(std::cell::RefCell::new(
+            ArrayInput::new(vec![], None).unwrap(),
+        )),
+        output,
+        helper_set,
+    )
+}
+
+#[test]
+#[serial_test::serial]
+fn test_selected_status_protocols() {
+    let _env = TerminalStatusEnv::set_up();
+    for (setting, expected) in terminal_status_provider() {
+        Platform::put_env("COMPOSER_TERMINAL_STATUS", setting).unwrap();
+        let output = decorated_output();
+        let io = status_io(output.clone(), HelperSet::new(vec![]));
+        // Selection stays fixed for the lifetime of this IO instance.
+        Platform::put_env("COMPOSER_TERMINAL_STATUS", "off").unwrap();
+        io.write_program_status(ProgramStatus::working(None).with_progress(Some(42)));
+
+        assert_eq!(expected, output.borrow().fetch());
+    }
+}
+
+fn terminal_status_provider() -> Vec<(&'static BStr, BString)> {
+    let rich = "\x1b]7501;state=working:app=composer:progress=42\x1b\\";
+    let progress = "\x1b]9;4;1;42\x1b\\";
+
+    vec![
+        (BStr::new("off"), "".into()),
+        (BStr::new("7501"), rich.into()),
+        (BStr::new("9;4"), progress.into()),
+        (BStr::new("7501,9;4"), bformat!("{progress}{rich}")),
+    ]
+}
+
+#[test]
+#[serial_test::serial]
+fn test_command_start_does_not_activate_progress() {
+    let _env = TerminalStatusEnv::set_up();
+    let working = "\x1b]7501;state=working:app=composer\x1b\\";
+    for (setting, expected) in [
+        ("off", ""),
+        ("7501", working),
+        ("9;4", ""),
+        ("7501,9;4", working),
+    ] {
+        Platform::put_env("COMPOSER_TERMINAL_STATUS", setting).unwrap();
+        let output = decorated_output();
+        let io = status_io(output.clone(), HelperSet::new(vec![]));
+        io.start_program_status();
+
+        assert_eq!(expected, output.borrow().fetch());
+    }
+}
+
+#[test]
+#[serial_test::serial]
+fn test_progress_activates_indicator_after_command_start() {
+    let _env = TerminalStatusEnv::set_up();
+    Platform::put_env("COMPOSER_TERMINAL_STATUS", "7501,9;4").unwrap();
+    let output = decorated_output();
+    let io = status_io(output.clone(), HelperSet::new(vec![]));
+    io.start_program_status();
+    output.borrow().fetch();
+
+    io.write_progress(Some(42));
+    assert_eq!(
+        "\x1b]9;4;1;42\x1b\\\x1b]7501;state=working:app=composer:progress=42\x1b\\",
+        output.borrow().fetch()
+    );
+    io.write_progress(None);
+    assert_eq!(
+        "\x1b]9;4;3\x1b\\\x1b]7501;state=working:app=composer\x1b\\",
+        output.borrow().fetch()
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_prompt_activates_and_resumes_indicator_after_command_start() {
+    let _env = TerminalStatusEnv::set_up();
+    Platform::put_env("COMPOSER_TERMINAL_STATUS", "7501,9;4").unwrap();
+    let output = decorated_output();
+    let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+    let helper = QuestionHelper::__mock_ask(Box::new({
+        let asked = asked.clone();
+        move || {
+            asked.set(asked.get() + 1);
+            Ok(InputValue::from(true))
+        }
+    }));
+    let io = status_io(output.clone(), helper_set(helper));
+    io.start_program_status();
+    output.borrow().fetch();
+
+    assert!(io.ask_confirmation("Continue?", true).unwrap());
+    assert_eq!(1, asked.get());
+    assert_eq!(
+        bformat!(
+            "\x1b]9;4;4\x1b\\\x1b]7501;state=blocked:app=composer:kind=permission:msg={}\x1b\\\x1b]9;4;3\x1b\\\x1b]7501;state=working:app=composer\x1b\\",
+            base64_encode("Continue?")
+        ),
+        output.borrow().fetch()
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_program_status_enabled() {
+    let _env = TerminalStatusEnv::set_up();
+    let output = |decorated: bool| {
+        std::rc::Rc::new(std::cell::RefCell::new(BufferedOutput::new(
+            Some(output_interface::VERBOSITY_NORMAL),
+            decorated,
+            None,
+        )))
+    };
+    assert!(status_io(output(true), HelperSet::new(vec![])).is_program_status_enabled());
+    assert!(!status_io(output(false), HelperSet::new(vec![])).is_program_status_enabled());
+
+    Platform::put_env("COMPOSER_TERMINAL_STATUS", "off").unwrap();
+    assert!(!status_io(output(true), HelperSet::new(vec![])).is_program_status_enabled());
+}
+
+#[test]
+#[serial_test::serial]
+fn test_explicit_protocols_respect_output_settings() {
+    let _env = TerminalStatusEnv::set_up();
+    for (verbosity, decorated) in [
+        (output_interface::VERBOSITY_QUIET, true),
+        (output_interface::VERBOSITY_NORMAL, false),
+    ] {
+        Platform::put_env("COMPOSER_TERMINAL_STATUS", "7501,9;4").unwrap();
+        let output = std::rc::Rc::new(std::cell::RefCell::new(BufferedOutput::new(
+            Some(verbosity),
+            decorated,
+            None,
+        )));
+        let io = status_io(output.clone(), HelperSet::new(vec![]));
+        io.write_program_status(ProgramStatus::working(None));
+
+        assert_eq!("", output.borrow().fetch());
+    }
+}
+
+/// PHP mocks ConsoleOutputInterface so that getErrorOutput() returns `stderr` and write() is never
+/// called. Here stdout is replaced by a memory stream, which `assert_nothing_written` reads back.
+fn console_output_with_stderr(
+    stderr: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
+) -> (
+    std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
+    PhpResource,
+) {
+    let stdout = php_fopen_resource("php://memory", "w+");
+    let mut console_output = ConsoleOutput::new(None, Some(true), None).unwrap();
+    console_output.__set_stream(stdout.clone());
+    console_output.set_error_output(stderr);
+    (
+        std::rc::Rc::new(std::cell::RefCell::new(console_output)),
+        stdout,
+    )
+}
+
+fn assert_nothing_written(stream: &PhpResource) {
+    rewind(stream);
+    assert!(stream_get_contents(stream).unwrap().is_empty());
+}
+
+#[test]
+#[serial_test::serial]
+fn test_explicit_protocols_respect_redirected_stderr() {
+    let _env = TerminalStatusEnv::set_up();
+    Platform::put_env("COMPOSER_TERMINAL_STATUS", "7501,9;4").unwrap();
+    let stream = php_fopen_resource("php://memory", "w+");
+    let stderr = StreamOutput::new(
+        stream.clone(),
+        Some(output_interface::VERBOSITY_NORMAL),
+        Some(true),
+        None,
+    )
+    .unwrap()
+    .unwrap();
+    let (output, stdout) =
+        console_output_with_stderr(std::rc::Rc::new(std::cell::RefCell::new(stderr)));
+    let io = status_io(output, HelperSet::new(vec![]));
+    io.write_program_status(ProgramStatus::working(None));
+
+    assert_nothing_written(&stream);
+    assert_nothing_written(&stdout);
+}
+
+#[test]
+#[serial_test::serial]
+fn test_osc_helper_is_registered_and_reused_across_outputs() {
+    let _env = TerminalStatusEnv::set_up();
+    let helper_set = HelperSet::new(vec![]);
+    let first_output = decorated_output();
+    let first_io = status_io(first_output.clone(), helper_set.clone());
+    let helper = helper_set.borrow().get(BStr::new("osc")).unwrap();
+    assert!((*helper.borrow()).as_any().is::<OscHelper>());
+    assert!(std::rc::Rc::ptr_eq(
+        &helper_set,
+        &helper.borrow().get_helper_set().unwrap()
+    ));
+
+    let second_output = decorated_output();
+    let second_io = status_io(second_output.clone(), helper_set.clone());
+    assert!(std::rc::Rc::ptr_eq(
+        &helper,
+        &helper_set.borrow().get(BStr::new("osc")).unwrap()
+    ));
+    first_io
+        .write_osc(BStr::new("2"), BStr::new("First"))
+        .unwrap();
+    second_io
+        .write_osc(BStr::new("2"), BStr::new("Second"))
+        .unwrap();
+    first_io
+        .write_osc(BStr::new("2"), BStr::new("First again"))
+        .unwrap();
+
+    assert_eq!(
+        "\x1b]2;First\x1b\\\x1b]2;First again\x1b\\",
+        first_output.borrow().fetch()
+    );
+    assert_eq!("\x1b]2;Second\x1b\\", second_output.borrow().fetch());
+}
+
+#[test]
+#[serial_test::serial]
+fn test_osc_uses_stderr_without_profiling_prefixes() {
+    let _env = TerminalStatusEnv::set_up();
+    let stderr = decorated_output();
+    let (output, stdout) = console_output_with_stderr(stderr.clone());
+    let io = status_io(output, HelperSet::new(vec![]));
+    io.enable_debugging(microtime());
+    io.enable_timestamps(None);
+    io.write_osc(BStr::new("7501"), BStr::new("state=working"))
+        .unwrap();
+
+    assert_eq!("\x1b]7501;state=working\x1b\\", stderr.borrow().fetch());
+    assert_nothing_written(&stdout);
+}
+
+#[test]
+#[serial_test::serial]
+fn test_question_reports_blocked_and_restores_progress() {
+    let _env = TerminalStatusEnv::set_up();
+    for (method, kind) in [
+        ("ask", Osc7501ProgramStatusEncoder::KIND_QUESTION),
+        (
+            "askConfirmation",
+            Osc7501ProgramStatusEncoder::KIND_PERMISSION,
+        ),
+        ("askAndHideAnswer", Osc7501ProgramStatusEncoder::KIND_AUTH),
+    ] {
+        let output = decorated_output();
+        let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+        let helper = QuestionHelper::__mock_ask(Box::new({
+            let output = output.clone();
+            let asked = asked.clone();
+            move || {
+                assert_eq!(
+                    bformat!(
+                        "\x1b]7501;state=blocked:app=composer:kind={kind}:msg={}\x1b\\",
+                        base64_encode("Continue?")
+                    ),
+                    output.borrow().fetch()
+                );
+                asked.set(asked.get() + 1);
+
+                // PHP answers true to every method; askAndHideAnswer() gives a string here.
+                Ok(if method == "askAndHideAnswer" {
+                    InputValue::from("1")
+                } else {
+                    InputValue::from(true)
+                })
+            }
+        }));
+        let io = status_io(output.clone(), helper_set(helper));
+        let status =
+            ProgramStatus::working(Some(BString::from("Installing"))).with_progress(Some(42));
+        io.write_program_status(status.clone());
+        output.borrow().fetch();
+        match method {
+            "askConfirmation" => {
+                io.ask_confirmation("<info>Continue?</info>", true).unwrap();
+            }
+            "askAndHideAnswer" => {
+                io.ask_and_hide_answer("<info>Continue?</info>").unwrap();
+            }
+            _ => {
+                io.ask("<info>Continue?</info>", InputValue::Null).unwrap();
+            }
+        }
+        assert_eq!(1, asked.get());
+
+        assert_eq!(
+            bformat!(
+                "\x1b]7501;{}\x1b\\",
+                Osc7501ProgramStatusEncoder.encode(&status)
+            ),
+            output.borrow().fetch()
+        );
+    }
+}
+
+#[test]
+#[serial_test::serial]
+fn test_non_interactive_question_does_not_report_blocked() {
+    let _env = TerminalStatusEnv::set_up();
+    let mut input = ArrayInput::new(vec![], None).unwrap();
+    input.set_interactive(false);
+    let output = decorated_output();
+    let io = ConsoleIO::new(
+        std::rc::Rc::new(std::cell::RefCell::new(input)),
+        output.clone(),
+        helper_set(QuestionHelper::default()),
+    );
+
+    assert_eq!(
+        InputValue::from("default"),
+        io.ask("Question?", InputValue::from("default")).unwrap()
+    );
+    assert_eq!("", output.borrow().fetch());
+}
+
+#[test]
+#[serial_test::serial]
+fn test_failed_question_restores_working_status() {
+    let _env = TerminalStatusEnv::set_up();
+    let output = decorated_output();
+    let helper = QuestionHelper::__mock_ask(Box::new(|| {
+        Err(RuntimeException::new(BString::from("No input")).into())
+    }));
+    let io = status_io(output.clone(), helper_set(helper));
+    let err = io
+        .ask("Question?", InputValue::Null)
+        .expect_err("Expected question failure");
+    assert!(err.is_instanceof::<RuntimeException>());
+    assert_eq!("No input", error_message(&err));
+    assert!(
+        output
+            .borrow()
+            .fetch()
+            .ends_with(b"\x1b]7501;state=working:app=composer\x1b\\")
+    );
+}
 
 /// Builds a ConsoleIO backed by real, side-effect-free Input/Output/QuestionHelper. PHP uses
 /// PHPUnit mocks here, but for tests that exercise only the authentication map they carry no
@@ -33,7 +435,7 @@ fn make_console_io() -> ConsoleIO {
     let output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>> = std::rc::Rc::new(
         std::cell::RefCell::new(BufferedOutput::new(None, false, None)),
     );
-    ConsoleIO::new(input, output, QuestionHelper::default())
+    ConsoleIO::new(input, output, helper_set(QuestionHelper::default()))
 }
 
 /// Opens a `php://memory` stream pre-filled with `input`, mirroring
@@ -60,7 +462,7 @@ fn make_console_io_with_answer(
     )));
     let output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>> = buffered.clone();
     (
-        ConsoleIO::new(input, output, QuestionHelper::default()),
+        ConsoleIO::new(input, output, helper_set(QuestionHelper::default())),
         buffered,
     )
 }
@@ -75,7 +477,7 @@ fn test_is_interactive() {
     let output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>> = std::rc::Rc::new(
         std::cell::RefCell::new(BufferedOutput::new(None, false, None)),
     );
-    let console_io = ConsoleIO::new(input.clone(), output, QuestionHelper::default());
+    let console_io = ConsoleIO::new(input.clone(), output, helper_set(QuestionHelper::default()));
 
     input.borrow_mut().set_interactive(true);
     assert!(console_io.is_interactive());
@@ -95,7 +497,7 @@ fn test_write() {
         None, false, None,
     )));
     let output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>> = buffered.clone();
-    let console_io = ConsoleIO::new(input, output, QuestionHelper::default());
+    let console_io = ConsoleIO::new(input, output, helper_set(QuestionHelper::default()));
 
     console_io.write_no_newline("some information about something");
 
@@ -122,7 +524,7 @@ fn test_write_error() {
     console_output.set_error_output(error_buffer.clone());
     let output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>> =
         std::rc::Rc::new(std::cell::RefCell::new(console_output));
-    let console_io = ConsoleIO::new(input, output, QuestionHelper::default());
+    let console_io = ConsoleIO::new(input, output, helper_set(QuestionHelper::default()));
 
     console_io.write_error_no_newline("some information about something");
 
@@ -164,7 +566,7 @@ fn test_overwrite() {
         None, true, None,
     )));
     let output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>> = buffered.clone();
-    let console_io = ConsoleIO::new(input, output, QuestionHelper::default());
+    let console_io = ConsoleIO::new(input, output, helper_set(QuestionHelper::default()));
 
     console_io.write("something (<question>strlen = 23</question>)");
     console_io.overwrite_no_newline("shorter (<comment>12</comment>)");
@@ -194,7 +596,7 @@ fn test_overwrite_error_without_decoration_writes_no_backspaces() {
     let output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>> =
         std::rc::Rc::new(std::cell::RefCell::new(console_output));
 
-    let console_io = ConsoleIO::new(input, output, QuestionHelper::default());
+    let console_io = ConsoleIO::new(input, output, helper_set(QuestionHelper::default()));
     console_io.write_error("Loading composer repositories with package information");
     console_io.overwrite_error_no_newline("");
 
@@ -220,7 +622,7 @@ fn test_overwrite_error_checks_the_error_output_decoration() {
     let output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>> =
         std::rc::Rc::new(std::cell::RefCell::new(console_output));
 
-    let console_io = ConsoleIO::new(input, output, QuestionHelper::default());
+    let console_io = ConsoleIO::new(input, output, helper_set(QuestionHelper::default()));
     console_io.write_error("Loading composer repositories with package information");
     console_io.overwrite_error_no_newline("Reading composer.json of acme/foo (1.0.0)");
 

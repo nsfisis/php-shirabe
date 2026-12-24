@@ -10,7 +10,7 @@ use shirabe_php_shim::{
     fwrite, php_regex, preg_replace_callback, rewind, rtrim, stream_get_contents, strip_tags,
 };
 use shirabe_symfony_console::formatter::OutputFormatterInterface;
-use shirabe_symfony_console::helper::QuestionHelper;
+use shirabe_symfony_console::helper::{HelperSet, QuestionHelper};
 use shirabe_symfony_console::input::{InputInterface, InputValue, StringInput};
 use shirabe_symfony_console::output::{OutputInterface, StreamOutput};
 
@@ -50,7 +50,10 @@ impl BufferIO {
             std::rc::Rc::new(std::cell::RefCell::new(input_obj))
                 as std::rc::Rc<std::cell::RefCell<dyn InputInterface>>,
             output,
-            QuestionHelper::default(),
+            HelperSet::new(vec![(
+                None,
+                std::rc::Rc::new(std::cell::RefCell::new(QuestionHelper::default())),
+            )]),
         );
 
         Ok(Self { inner })

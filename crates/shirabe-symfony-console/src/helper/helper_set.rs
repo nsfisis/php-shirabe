@@ -98,7 +98,7 @@ impl HelperSet {
     /// Every helper in this set is registered by Rust code (a plugin command runs in the PHP
     /// worker and resolves helpers against that process's own helper set), so a missing name or
     /// a helper of another class under a built-in name is a programming error.
-    fn get_typed<T: HelperInterface + 'static>(
+    pub fn get_typed<T: HelperInterface + 'static>(
         &self,
         name: &BStr,
     ) -> std::rc::Rc<std::cell::RefCell<T>> {

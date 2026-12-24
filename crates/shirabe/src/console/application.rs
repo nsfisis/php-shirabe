@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Console/Application.php sha1:a2669279d7fa9f2c088d3c54627f405eb7f51d2f
+//! ref: composer/src/Composer/Console/Application.php sha1:975fe0b49a767b817a8236815d551be259e6f009
 //! ref: composer/vendor/symfony/console/Application.php sha1:b1f6f6136fb657791ac69b1a42cdc9926c2f2566
 
 use crate::autoload::ClassLoader;
@@ -14,7 +14,7 @@ use crate::command::{
 use crate::composer;
 use crate::composer::{ComposerHandle, PartialComposerHandle, composer_full};
 use crate::config::UseParentDir;
-use crate::console::GithubActionError;
+use crate::console::{GithubActionError, ProgramStatus};
 use crate::downloader::TransportException;
 use crate::event_dispatcher::ScriptExecutionException;
 use crate::exception::NoSslException;
@@ -33,6 +33,7 @@ use crate::php_worker::rpc::dispatch::find_file_in_registered_loaders;
 use crate::php_worker::runtime::{self, PhpRuntime};
 use crate::php_worker::xdebug::is_xdebug_active;
 use crate::plugin::CapabilityArgument;
+use crate::signal::TerminationOutput;
 use crate::util::{ErrorHandler, Filesystem, HttpDownloader, Platform};
 use bstr::{B, BStr, BString, ByteSlice as _, ByteVec as _};
 use indexmap::IndexMap;
@@ -286,12 +287,12 @@ impl Application {
             && strpos(&message, "The system cannot find the path specified").is_some()
         {
             io.write_error_with_verbosity("<error>The following exception may be caused by a stale entry in your cmd.exe AutoRun</error>", io_interface::QUIET);
-            io.write_error_with_verbosity("<error>Check https://getcomposer.org/doc/articles/troubleshooting.md#-the-system-cannot-find-the-path-specified-windows- for details</error>", io_interface::QUIET);
+            io.write_error_with_verbosity("<error>Check https://getcomposer.org/doc/articles/troubleshooting.md#the-system-cannot-find-the-path-specified-windows for details</error>", io_interface::QUIET);
         }
 
         if strpos(&message, "fork failed - Cannot allocate memory").is_some() {
             io.write_error_with_verbosity("<error>The following exception is caused by a lack of memory or swap, or not having swap configured</error>", io_interface::QUIET);
-            io.write_error_with_verbosity("<error>Check https://getcomposer.org/doc/articles/troubleshooting.md#proc-open-fork-failed-errors for details</error>", io_interface::QUIET);
+            io.write_error_with_verbosity("<error>Check https://getcomposer.org/doc/articles/troubleshooting.md#proc_open-fork-failed-errors for details</error>", io_interface::QUIET);
         }
 
         if exception.is_instanceof::<ProcessTimedOutException>() {
@@ -359,6 +360,11 @@ impl Application {
                         if required {
                             self.io.write_error(error_message(&e));
                             if self.are_exceptions_caught() {
+                                if let Some(console_io) = ConsoleIO::from_io(&*self.io)
+                                    && !Platform::is_input_completion_process()
+                                {
+                                    console_io.write_program_status(ProgramStatus::error(None));
+                                }
                                 exit(1);
                             }
                             return Err(e);
@@ -1878,6 +1884,48 @@ impl ApplicationHandle {
         input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>>,
         output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
     ) -> anyhow::Result<i32> {
+        let io = std::rc::Rc::new(ConsoleIO::new(
+            input.clone(),
+            output.clone(),
+            HelperSet::new(vec![(
+                None,
+                std::rc::Rc::new(std::cell::RefCell::new(QuestionHelper::default())),
+            )]),
+        ));
+        self.0.borrow_mut().io = io.clone();
+        let report_status =
+            !Platform::is_input_completion_process() && io.is_program_status_enabled();
+        if !report_status {
+            return self.do_run_composer(input, output, io).await;
+        }
+
+        let original_terminal_status = Platform::get_env("COMPOSER_TERMINAL_STATUS");
+        io.start_program_status();
+        let _termination_output =
+            TerminationOutput::new(io.encode_program_status(&ProgramStatus::idle(None)));
+
+        // This IO keeps its encoders while nested Composer processes inherit disabled reporting.
+        Platform::put_env("COMPOSER_TERMINAL_STATUS", "off")?;
+        let result = self.do_run_composer(input, output, io.clone()).await;
+        io.write_program_status(match &result {
+            Ok(exit_code) => ProgramStatus::from_exit_code(i64::from(*exit_code)),
+            Err(_) => ProgramStatus::error(None),
+        });
+
+        match original_terminal_status {
+            None => Platform::clear_env("COMPOSER_TERMINAL_STATUS")?,
+            Some(status) => Platform::put_env("COMPOSER_TERMINAL_STATUS", status)?,
+        }
+
+        result
+    }
+
+    async fn do_run_composer(
+        &self,
+        input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>>,
+        output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
+        io: std::rc::Rc<ConsoleIO>,
+    ) -> anyhow::Result<i32> {
         let application = &self.0;
         application.borrow_mut().disable_plugins_by_default = input
             .borrow()
@@ -1894,12 +1942,7 @@ impl ApplicationHandle {
             input.borrow_mut().set_interactive(false);
         }
 
-        application.borrow_mut().io = std::rc::Rc::new(ConsoleIO::new(
-            input.clone(),
-            output.clone(),
-            QuestionHelper::default(),
-        ));
-        let io = application.borrow().io.clone();
+        let io: std::rc::Rc<dyn IOInterface> = io;
 
         // Register error handler again to pass it the IO instance
         ErrorHandler::register(Some(io.clone()))?;

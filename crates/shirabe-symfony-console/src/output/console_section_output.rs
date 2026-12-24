@@ -22,6 +22,10 @@ pub struct ConsoleSectionOutput {
 }
 
 impl ConsoleSectionOutput {
+    pub fn get_stream(&self) -> &PhpResource {
+        self.inner.get_stream()
+    }
+
     /// `$sections` is shared by reference (PHP `array &$sections`); the new instance
     /// is unshifted into it.
     pub fn new(

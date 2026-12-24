@@ -1,6 +1,7 @@
 //! The methods a `Composer\IO\IOInterface` entity answers over RPC.
 
 use crate::config::Config;
+use crate::console::{Osc7501ProgramStatusEncoder, ProgramStatus};
 use crate::io::{
     __php_binding_buffer_io, __php_binding_io_interface, BufferIO, ConsoleIO, IOInterface, LogLevel,
 };
@@ -81,16 +82,21 @@ php_entity! {
             },
         },
         r"Composer\IO\ConsoleIO": {
-            handwritten: { module: self, members: [enableTimestamps] },
+            handwritten: {
+                module: self,
+                members: [
+                    enableTimestamps,
+                    isProgramStatusEnabled,
+                    startProgramStatus,
+                    writeOsc,
+                    writeProgramStatus,
+                    writeProgress,
+                ],
+            },
             unimplemented: [
                 enableDebugging,
                 getProgressBar,
                 getTable,
-                isProgramStatusEnabled,
-                startProgramStatus,
-                writeOsc,
-                writeProgramStatus,
-                writeProgress,
             ],
         },
         r"Composer\IO\BufferIO": {
@@ -327,21 +333,87 @@ fn load_configuration(
     Ok(RpcValue::Null)
 }
 
+fn console_io(io: &std::rc::Rc<dyn IOInterface>) -> &ConsoleIO {
+    ConsoleIO::from_io(&**io)
+        .expect("only a ConsoleIO or a BufferIO crosses as a Composer\\IO\\ConsoleIO")
+}
+
+fn is_program_status_enabled(
+    io: &std::rc::Rc<dyn IOInterface>,
+    _: &mut Call<'_>,
+) -> Result<RpcValue, PhpThrow> {
+    Ok(console_io(io).is_program_status_enabled().to_rpc_value())
+}
+
+fn start_program_status(
+    io: &std::rc::Rc<dyn IOInterface>,
+    _: &mut Call<'_>,
+) -> Result<RpcValue, PhpThrow> {
+    console_io(io).start_program_status();
+    Ok(RpcValue::Null)
+}
+
+fn write_osc(io: &std::rc::Rc<dyn IOInterface>, call: &mut Call<'_>) -> Result<RpcValue, PhpThrow> {
+    let command = call.arg::<BString>(0)?;
+    let payload = call.arg::<BString>(1)?;
+    console_io(io)
+        .write_osc(command.as_bstr(), payload.as_bstr())
+        .map_err(call.failed())?;
+    Ok(RpcValue::Null)
+}
+
+/// `writeProgramStatus()`. The status is an object of the worker, from which what the encoders of
+/// the Rust side read is copied.
+fn write_program_status(
+    io: &std::rc::Rc<dyn IOInterface>,
+    call: &mut Call<'_>,
+) -> Result<RpcValue, PhpThrow> {
+    let Some(RpcValue::PhpEntityHandle(handle)) = call.args().first() else {
+        return Err(PhpThrow::runtime(
+            "Composer\\IO\\ConsoleIO::writeProgramStatus() expects a Composer\\Console\\ProgramStatus",
+        ));
+    };
+    let handle = handle.clone();
+    let status = (|| -> anyhow::Result<ProgramStatus> {
+        let get = |method: &'static BStr| PhpCall::Method(&handle, method);
+        let state: BString = get(BStr::new("getState")).run(vec![])?;
+        let message: Option<BString> = get(BStr::new("getMessage")).run(vec![])?;
+        let progress: Option<i64> = get(BStr::new("getProgress")).run(vec![])?;
+        let mut status = ProgramStatus::new(state, message)?.with_progress(progress);
+        let kind: RpcValue = get(BStr::new("getProtocolOption")).run(vec![
+            RpcValue::string(Osc7501ProgramStatusEncoder::PROTOCOL),
+            RpcValue::string("kind"),
+        ])?;
+        // The encoder ignores a kind that is not a string.
+        if let RpcValue::String(kind) = kind {
+            status = status.with_protocol_option(
+                Osc7501ProgramStatusEncoder::PROTOCOL,
+                "kind",
+                PhpMixed::string(kind),
+            );
+        }
+        Ok(status)
+    })()
+    .map_err(call.failed())?;
+    console_io(io).write_program_status(status);
+    Ok(RpcValue::Null)
+}
+
+fn write_progress(
+    io: &std::rc::Rc<dyn IOInterface>,
+    call: &mut Call<'_>,
+) -> Result<RpcValue, PhpThrow> {
+    console_io(io).write_progress(call.arg::<Option<i64>>(0)?);
+    Ok(RpcValue::Null)
+}
+
 /// `ConsoleIO::enableTimestamps()`, which a `BufferIO` inherits.
 fn enable_timestamps(
     io: &std::rc::Rc<dyn IOInterface>,
     call: &mut Call<'_>,
 ) -> Result<RpcValue, PhpThrow> {
     let format = call.arg::<BString>(0)?;
-    let io = io.as_any();
-    let console_io = match io.downcast_ref::<ConsoleIO>() {
-        Some(console_io) => console_io,
-        None => {
-            &io.downcast_ref::<BufferIO>()
-                .expect("only a ConsoleIO or a BufferIO crosses as a Composer\\IO\\ConsoleIO")
-                .inner
-        }
-    };
+    let console_io = console_io(io);
     console_io.enable_timestamps(Some(format.as_bstr()));
     Ok(RpcValue::Null)
 }

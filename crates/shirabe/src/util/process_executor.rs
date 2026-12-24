@@ -1,6 +1,7 @@
-//! ref: composer/src/Composer/Util/ProcessExecutor.php sha1:0295779bcd8ea803d7b70dffb0601f888fd28425
+//! ref: composer/src/Composer/Util/ProcessExecutor.php sha1:ead5b6a5543a2bd8158c5398f5b0b93855fe9d01
 
-use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
+use crate::console::ProgramStatus;
+use crate::io::{ConsoleIO, IOInterface, IOInterfaceWrite, io_interface};
 use crate::signal::SignalSubscription;
 use crate::util::jobs::{JobOwner, record_internal_job};
 use crate::util::{Platform, Url};
@@ -335,6 +336,9 @@ impl ProcessExecutor {
                 if let Some(pse) = e.catch::<ProcessSignaledException>() {
                     if signals.is_triggered() {
                         // exiting as we were signaled and the child process exited too due to the signal
+                        if let Some(console_io) = self.io.as_deref().and_then(ConsoleIO::from_io) {
+                            console_io.write_program_status(ProgramStatus::idle(None));
+                        }
                         signals.exit_with_last_signal();
                     }
                     let _ = pse;

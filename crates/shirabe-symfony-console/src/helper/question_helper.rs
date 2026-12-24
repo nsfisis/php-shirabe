@@ -24,6 +24,17 @@ use shirabe_symfony_string::s;
 pub struct QuestionHelper {
     inner: Helper,
     input_stream: Option<PhpResource>,
+    /// Test-only seam. Always `None` in production; see [`QuestionHelper::__mock_ask`].
+    ask_mock: Option<AskMock>,
+}
+
+/// For testing only. What a mocked `ask()` runs.
+struct AskMock(Box<dyn FnMut() -> anyhow::Result<InputValue>>);
+
+impl std::fmt::Debug for AskMock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AskMock")
+    }
 }
 
 /// self::$stty
@@ -48,6 +59,10 @@ pub trait QuestionHelperInterface {
         output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
         question: &impl QuestionInterface,
     ) -> anyhow::Result<Result<InputValue, MissingInputException>> {
+        if let Some(AskMock(ask)) = &mut self.inner_mut().ask_mock {
+            return ask().map(Ok);
+        }
+
         let mut output = output;
         let error_output = {
             let borrowed = output.borrow();
@@ -280,6 +295,14 @@ impl QuestionHelperInterface for QuestionHelper {
 }
 
 impl QuestionHelper {
+    /// For testing only. A helper whose `ask()` is replaced by `ask`, like a PHPUnit mock of it.
+    pub fn __mock_ask(ask: Box<dyn FnMut() -> anyhow::Result<InputValue>>) -> Self {
+        Self {
+            ask_mock: Some(AskMock(ask)),
+            ..Self::default()
+        }
+    }
+
     pub fn get_name(&self) -> BString {
         "question".into()
     }
@@ -375,7 +398,10 @@ impl QuestionHelper {
         output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
         error: &Exception,
     ) {
-        let message = if let Some(helper_set) = self.get_helper_set() {
+        let message = if let Some(helper_set) = self
+            .get_helper_set()
+            .filter(|helper_set| helper_set.borrow().has(BStr::new("formatter")))
+        {
             let formatter = helper_set.borrow().get_formatter();
 
             formatter.borrow().format_block(

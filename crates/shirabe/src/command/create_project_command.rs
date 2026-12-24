@@ -6,6 +6,7 @@ use crate::command::{
 };
 use crate::composer::composer_full;
 use crate::config::{Config, ConfigSourceInterface, JsonConfigSource};
+use crate::console::ProgramStatus;
 use crate::console::input::{InputArgument, InputOption, SuggestedValues};
 use crate::delegate_base_command_trait_impls_to_inner;
 use crate::dependency_resolver::operation::InstallOperation;
@@ -16,7 +17,7 @@ use crate::filter::platform_requirement_filter::{
     PlatformRequirementFilterInterface,
 };
 use crate::installer::{Installer, ProjectInstaller, SuggestedPackagesReporter};
-use crate::io::{DEBUG, IOInterface, IOInterfaceWrite};
+use crate::io::{ConsoleIO, DEBUG, IOInterface, IOInterfaceWrite};
 use crate::json::JsonFile;
 use crate::package::version::{ShowWarnings, VersionParser, VersionSelector};
 use crate::package::{DisplayMode, STABILITIES, SUPPORTED_LINK_TYPES, stability_priority};
@@ -682,6 +683,9 @@ impl CreateProjectCommand {
                     .expect("subscribed only when realpath succeeded"),
             )
             .ok();
+            if let Some(console_io) = ConsoleIO::from_io(&*self.get_io()) {
+                console_io.write_program_status(ProgramStatus::idle(None));
+            }
             signals.exit_with_last_signal();
         };
 
