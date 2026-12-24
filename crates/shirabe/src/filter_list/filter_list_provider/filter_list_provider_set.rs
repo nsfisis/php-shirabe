@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/FilterList/FilterListProvider/FilterListProviderSet.php sha1:cd2886d37147953dc571016d00148a5ee81531f6
+//! ref: composer/src/Composer/FilterList/FilterListProvider/FilterListProviderSet.php sha1:41fa4a9b22e9c91406c3fa8b4cadb1b63b570d6b
 
 use crate::downloader::TransportException;
 use crate::filter_list::FilterListEntry;
@@ -103,7 +103,8 @@ impl FilterListProviderSet {
         configured_lists: &[BString],
         ignore_unreachable: bool,
     ) -> anyhow::Result<MatchingFilterLists> {
-        let mut map: IndexMap<BString, AnyConstraint> = IndexMap::new();
+        let mut constraints_by_name: IndexMap<BString, IndexMap<BString, AnyConstraint>> =
+            IndexMap::new();
         for package in packages {
             // ignore root alias versions as they are not actual package versions and should not matter when it comes to vulnerabilities
             if let Some(alias) = package.as_alias()
@@ -111,19 +112,24 @@ impl FilterListProviderSet {
             {
                 continue;
             }
-            let name = BString::from(&package.get_name()[..]);
-            let constraint: AnyConstraint =
-                SimpleConstraint::new("=", BString::from(&package.get_version()[..]), None).into();
-            match map.get(&name) {
-                Some(existing) => {
-                    let multi =
-                        MultiConstraint::new(vec![constraint, existing.clone()], false, None);
-                    map.insert(name, multi.into());
-                }
-                None => {
-                    map.insert(name, constraint);
-                }
-            }
+            // key by version so duplicate versions collapse and the resulting OR constraint stays flat
+            // (nesting one MultiConstraint per version produces trees deep enough to blow the stack, see composer/semver#177)
+            let version = BString::from(&package.get_version()[..]);
+            constraints_by_name
+                .entry(BString::from(&package.get_name()[..]))
+                .or_default()
+                .insert(
+                    version.clone(),
+                    SimpleConstraint::new("=", version, None).into(),
+                );
+        }
+
+        let mut map: IndexMap<BString, AnyConstraint> = IndexMap::new();
+        for (name, constraints) in constraints_by_name {
+            map.insert(
+                name,
+                MultiConstraint::create(constraints.into_values().collect(), false, None)?,
+            );
         }
 
         let mut unreachable_repos = Vec::new();
