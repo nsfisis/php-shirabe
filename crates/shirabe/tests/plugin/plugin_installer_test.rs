@@ -1,9 +1,9 @@
-//! ref: composer/tests/Composer/Test/Plugin/PluginInstallerTest.php sha1:8796f169f09df6f0e369d5c6041fa2dc8ad4858d
+//! ref: composer/tests/Composer/Test/Plugin/PluginInstallerTest.php sha1:c1cfde10acceb463d88483981762a813783e4e09
 
 use crate::async_runtime::run;
 use crate::php_worker::{load_composer_php_runtime, lock_php_worker};
 use crate::test_case::get_unique_tmp_directory;
-use bstr::{BStr, BString};
+use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::autoload::AutoloadGenerator;
 use shirabe::composer::{Composer, ComposerHandle, PartialOrFullComposer};
@@ -34,7 +34,7 @@ use shirabe::util::{HttpDownloader, Platform, ProcessExecutor};
 use shirabe_php_rpc::RpcValue;
 use shirabe_php_shim::{
     Catch as _, PhpMixed, PhpProp, RuntimeException, ToPhpString, UnexpectedValueException,
-    bformat, path_from_bytes, path_to_bytes,
+    bformat, error_message, path_from_bytes, path_to_bytes,
 };
 use shirabe_semver::VersionParser;
 use shirabe_symfony_console::output::VERBOSITY_NORMAL;
@@ -845,12 +845,13 @@ fn test_incapable_plugin_is_correctly_detected() {
     assert!(result.is_none());
 }
 
-/// PHPUnit autoloads `Composer\Test\Plugin\Mock\Capability` from the Composer checkout; the
+/// PHPUnit autoloads the classes of `Composer\Test\Plugin\Mock` from the Composer checkout; the
 /// worker resolves `Composer\` to `src/Composer` only, so the class file is loaded by path.
-fn load_mock_capability_class() {
+fn load_mock_class(name: &BStr) {
     load_composer_php_runtime();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../composer/tests/Composer/Test/Plugin/Mock/Capability.php")
+        .join("../../composer/tests/Composer/Test/Plugin/Mock")
+        .join(path_from_bytes(&bformat!("{name}.php")))
         .canonicalize()
         .expect("the Composer checkout must provide the plugin test mocks");
     PhpCall::Function(BStr::new("__shirabe_require"))
@@ -863,7 +864,7 @@ fn load_mock_capability_class() {
 fn test_capability_implements_composer_plugin_api_class_and_is_constructed_with_args() {
     let _worker = lock_php_worker();
     let set_up = set_up();
-    load_mock_capability_class();
+    load_mock_class(BStr::new("Capability"));
 
     let capability_api = "Composer\\Plugin\\Capability\\Capability";
     let capability_implementation = "Composer\\Test\\Plugin\\Mock\\Capability";
@@ -1065,6 +1066,7 @@ fn test_querying_non_provided_capability_returns_null_safely() {
 fn non_existing_or_invalid_implementation_class_types() -> Vec<&'static BStr> {
     vec![
         BStr::new("\\stdClass"),
+        BStr::new("\\DateTime"),
         BStr::new("NonExistentClassLikeMiddleClass"),
     ]
 }
@@ -1072,8 +1074,6 @@ fn non_existing_or_invalid_implementation_class_types() -> Vec<&'static BStr> {
 #[test]
 fn test_querying_with_non_existing_or_wrong_capability_class_types_throws() {
     let _worker = lock_php_worker();
-    // `new \stdClass($ctorArgs)` receives the plugin, whose proxy stub implements the real
-    // PluginInterface in the child.
     load_composer_php_runtime();
     for wrong_implementation_class_type in non_existing_or_invalid_implementation_class_types() {
         assert_querying_with_invalid_capability_class_name_throws(
@@ -1082,4 +1082,36 @@ fn test_querying_with_non_existing_or_wrong_capability_class_types_throws() {
             BStr::new("RuntimeException"),
         );
     }
+}
+
+#[test]
+fn test_wrong_capability_is_rejected_before_construction() {
+    let _worker = lock_php_worker();
+    let set_up = set_up();
+    load_mock_class(BStr::new("WrongCapability"));
+
+    let capability_api = "Composer\\Plugin\\Capability\\CommandProvider";
+    let capability_implementation = "Composer\\Test\\Plugin\\Mock\\WrongCapability";
+
+    let get_capabilities_calls = std::rc::Rc::new(std::cell::RefCell::new(0));
+    let plugin: std::rc::Rc<dyn PluginInterface> = std::rc::Rc::new(CapablePlugin {
+        capabilities: IndexMap::from([(
+            capability_api.into(),
+            PhpMixed::string(capability_implementation.to_php_string()),
+        )]),
+        get_capabilities_calls: get_capabilities_calls.clone(),
+    });
+
+    let err = set_up
+        .pm
+        .borrow()
+        .get_plugin_capability(&plugin, BStr::new(capability_api), IndexMap::new())
+        .err()
+        .unwrap();
+    assert!(err.is_instanceof::<RuntimeException>());
+    assert!(error_message(&err).contains_str(bformat!(
+        "Class {capability_implementation} must implement both Composer\\Plugin\\Capability\\Capability and {capability_api}."
+    )));
+    // PHP: ->expects($this->once())->method('getCapabilities').
+    assert_eq!(1, *get_capabilities_calls.borrow());
 }
