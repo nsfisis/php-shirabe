@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/PoolOptimizer.php sha1:2036acb38351cbe71bf3d5db88cf5d63e1d407e3
+//! ref: composer/src/Composer/DependencyResolver/PoolOptimizer.php sha1:c3ce6752c62013940824c6f073031ae565678677
 
 use crate::dependency_resolver::{PolicyInterface, Pool, Request};
 use crate::package::version::VersionParser;
@@ -177,9 +177,7 @@ impl PoolOptimizer {
             pool.get_unacceptable_fixed_or_locked_packages().clone(),
             removed_versions,
             self.removed_versions_by_package.clone(),
-            pool.get_all_security_removed_package_versions().clone(),
-            pool.get_all_abandoned_removed_package_versions().clone(),
-            pool.get_all_filter_list_removed_package_versions().clone(),
+            pool.get_all_policy_removed_versions().clone(),
         )
     }
 
@@ -205,71 +203,61 @@ impl PoolOptimizer {
 
             let dependency_hash = self.calculate_dependency_hash(package.clone());
 
+            let package_version = package.get_version();
+            let mut replace_hash_parts: Vec<BString> = vec![];
+            for link in package.get_replaces().values() {
+                if CompilingMatcher::r#match(link.get_constraint(), CmpOp::Eq, &package_version) {
+                    // Use the same hash part as the regular require hash because that's what the replacement does
+                    replace_hash_parts.push(bformat!(
+                        "require:{}",
+                        link.get_constraint().to_php_string()
+                    ));
+                }
+            }
+
             for package_name in package.get_names(false) {
-                if !self
-                    .require_constraints_per_package
-                    .contains_key(&package_name)
-                {
+                let Some(require_constraints) =
+                    self.require_constraints_per_package.get(&package_name)
+                else {
                     continue;
+                };
+
+                let mut invariant_hash_parts = replace_hash_parts.clone();
+                for conflict_constraint in self
+                    .conflict_constraints_per_package
+                    .get(&package_name)
+                    .into_iter()
+                    .flat_map(|constraints| constraints.values())
+                {
+                    if CompilingMatcher::r#match(conflict_constraint, CmpOp::Eq, &package_version) {
+                        invariant_hash_parts
+                            .push(bformat!("conflict:{}", conflict_constraint.to_php_string()));
+                    }
                 }
 
-                let require_constraints = self.require_constraints_per_package.get(&package_name);
-                let empty_constraints = IndexMap::new();
-                let require_constraints = require_constraints.unwrap_or(&empty_constraints);
-                for (_, require_constraint) in require_constraints.iter() {
-                    let mut group_hash_parts: Vec<BString> = vec![];
-
-                    if CompilingMatcher::r#match(
+                let invariant_hash = implode("", &invariant_hash_parts);
+                let mut added_to_invariant_group = false;
+                for require_constraint in require_constraints.values() {
+                    let group_hash = if CompilingMatcher::r#match(
                         require_constraint,
                         CmpOp::Eq,
-                        package.get_version(),
+                        &package_version,
                     ) {
-                        group_hash_parts.push(bformat!(
-                            "require:{}",
-                            require_constraint.get_pretty_string()
-                        ));
-                    }
-
-                    if !package.get_replaces().is_empty() {
-                        for (_, link) in package.get_replaces().iter() {
-                            if CompilingMatcher::r#match(
-                                link.get_constraint(),
-                                CmpOp::Eq,
-                                package.get_version(),
-                            ) {
-                                // Use the same hash part as the regular require hash because that's what the replacement does
-                                group_hash_parts.push(bformat!(
-                                    "require:{}",
-                                    link.get_constraint().get_pretty_string()
-                                ));
-                            }
+                        bformat!(
+                            "require:{}{invariant_hash}",
+                            require_constraint.to_php_string()
+                        )
+                    } else {
+                        // Every non-matching constraint yields the same hash, only add the package to it once
+                        if added_to_invariant_group || invariant_hash.is_empty() {
+                            continue;
                         }
-                    }
+                        added_to_invariant_group = true;
+                        invariant_hash.clone()
+                    };
 
-                    if let Some(conflict_constraints) =
-                        self.conflict_constraints_per_package.get(&package_name)
-                    {
-                        for (_, conflict_constraint) in conflict_constraints {
-                            if CompilingMatcher::r#match(
-                                conflict_constraint,
-                                CmpOp::Eq,
-                                package.get_version(),
-                            ) {
-                                group_hash_parts.push(bformat!(
-                                    "conflict:{}",
-                                    conflict_constraint.get_pretty_string()
-                                ));
-                            }
-                        }
-                    }
-
-                    if group_hash_parts.is_empty() {
-                        continue;
-                    }
-
-                    let group_hash = BString::from(&implode("", &group_hash_parts)[..]);
                     identical_definitions_per_package
-                        .entry(BString::from(&package_name.clone()[..]))
+                        .entry(package_name.clone())
                         .or_default()
                         .entry(group_hash)
                         .or_default()
@@ -283,13 +271,14 @@ impl PoolOptimizer {
         for (package_name, constraint_groups) in identical_definitions_per_package.iter() {
             for (_, constraint_group) in constraint_groups.iter() {
                 for (_, package_ids) in constraint_group.iter() {
+                    let versions = Self::get_group_versions(pool, package_ids);
+
                     // Only one package in this constraint group has the same requirements, we're not allowed to remove that package
                     if 1 == package_ids.len() {
                         self.keep_package_in_group(
                             pool.package_by_id(package_ids[0]),
-                            pool,
                             package_name.as_bstr(),
-                            package_ids,
+                            &versions,
                         );
                         continue;
                     }
@@ -302,9 +291,8 @@ impl PoolOptimizer {
                     {
                         self.keep_package_in_group(
                             pool.literal_to_package(preferred_literal),
-                            pool,
                             package_name.as_bstr(),
-                            package_ids,
+                            &versions,
                         );
                     }
                 }
@@ -347,10 +335,8 @@ impl PoolOptimizer {
             let mut subhash: IndexMap<BString, BString> = IndexMap::new();
 
             for link in links {
-                // To get the best dependency hash matches we should use Intervals::compactConstraint() here.
-                // However, the majority of projects are going to specify their constraints already pretty
-                // much in the best variant possible. In other words, we'd be wasting time here and it would actually hurt
-                // performance more than the additional few packages that could be filtered out would benefit the process.
+                // Intervals::compactConstraint() would let equivalent constraints hash the same, but constraints are
+                // nearly always written in their compact form already, so it only adds overhead without grouping more packages.
                 subhash.insert(
                     BString::from(link.get_target()),
                     BString::from(&link.get_constraint().to_php_string()[..]),
@@ -381,10 +367,48 @@ impl PoolOptimizer {
     fn keep_package_in_group(
         &mut self,
         package: BasePackageHandle,
-        pool: &Pool,
         package_name: &BStr,
-        package_ids: &[i64],
+        versions: &IndexMap<BString, BString>,
     ) {
+        // Always record versions even if already kept — the package may appear in
+        // groups for multiple names (own name + replacement names)
+        self.record_removed_versions_for_package(&package, package_name, versions);
+
+        // Already marked to keep — version recording done, skip unmarking/alias handling
+        if !self.packages_to_remove.contains_key(&package.id()) {
+            return;
+        }
+
+        self.unmark_package_for_removal(&package);
+
+        if let Some(alias_pkg) = package.as_alias() {
+            let alias_of: BasePackageHandle = alias_pkg.get_alias_of().into();
+            self.unmark_package_for_removal(&alias_of);
+            self.record_removed_versions_for_package(&alias_of, package_name, versions);
+
+            if let Some(aliases) = self.aliases_per_package.get(&alias_of.id()).cloned() {
+                for alias_package in aliases {
+                    self.unmark_package_for_removal(&alias_package);
+                    self.record_removed_versions_for_package(
+                        &alias_package,
+                        package_name,
+                        versions,
+                    );
+                }
+            }
+
+            return;
+        }
+
+        if let Some(aliases) = self.aliases_per_package.get(&package.id()).cloned() {
+            for alias_package in aliases {
+                self.unmark_package_for_removal(&alias_package);
+                self.record_removed_versions_for_package(&alias_package, package_name, versions);
+            }
+        }
+    }
+
+    fn get_group_versions(pool: &Pool, package_ids: &[i64]) -> IndexMap<BString, BString> {
         let mut versions: IndexMap<BString, BString> = IndexMap::new();
         for package_id in package_ids {
             let mut group_package = pool.package_by_id(*package_id);
@@ -399,42 +423,7 @@ impl PoolOptimizer {
             );
         }
 
-        // Always record versions even if already kept — the package may appear in
-        // groups for multiple names (own name + replacement names)
-        self.record_removed_versions_for_package(&package, package_name, &versions);
-
-        // Already marked to keep — version recording done, skip unmarking/alias handling
-        if !self.packages_to_remove.contains_key(&package.id()) {
-            return;
-        }
-
-        self.unmark_package_for_removal(&package);
-
-        if let Some(alias_pkg) = package.as_alias() {
-            let alias_of: BasePackageHandle = alias_pkg.get_alias_of().into();
-            self.unmark_package_for_removal(&alias_of);
-            self.record_removed_versions_for_package(&alias_of, package_name, &versions);
-
-            if let Some(aliases) = self.aliases_per_package.get(&alias_of.id()).cloned() {
-                for alias_package in aliases {
-                    self.unmark_package_for_removal(&alias_package);
-                    self.record_removed_versions_for_package(
-                        &alias_package,
-                        package_name,
-                        &versions,
-                    );
-                }
-            }
-
-            return;
-        }
-
-        if let Some(aliases) = self.aliases_per_package.get(&package.id()).cloned() {
-            for alias_package in aliases {
-                self.unmark_package_for_removal(&alias_package);
-                self.record_removed_versions_for_package(&alias_package, package_name, &versions);
-            }
-        }
+        versions
     }
 
     fn unmark_package_for_removal(&mut self, package: &BasePackageHandle) {

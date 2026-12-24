@@ -110,8 +110,6 @@ fn test_pretty_string() {
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
-        IndexMap::new(),
-        IndexMap::new(),
     );
 
     let repository_set = RepositorySet::new(
@@ -175,8 +173,6 @@ fn test_pretty_string_for_locked_filter_list_removed_rule() {
     let mut pool = Pool::new(
         vec![package.clone()],
         vec![],
-        IndexMap::new(),
-        IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),

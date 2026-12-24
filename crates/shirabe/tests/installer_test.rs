@@ -1174,11 +1174,14 @@ fn do_test_integration(case: &IntegrationCase, expect_output: Option<&BString>) 
 
     let result = match run_result.borrow().as_ref() {
         Some(Ok(c)) => *c,
-        Some(Err(e)) => panic!(
-            "installer run failed: {}\n{}",
-            e,
-            output_string.display_lossy()
-        ),
+        // The application renders the exception and turns it into an exit code.
+        Some(Err(e)) => {
+            eprintln!(
+                "installer run failed: {e}\n{}",
+                output_string.display_lossy()
+            );
+            app_run.unwrap_or(-1) as i64
+        }
         None => app_run.unwrap_or(-1) as i64,
     };
 

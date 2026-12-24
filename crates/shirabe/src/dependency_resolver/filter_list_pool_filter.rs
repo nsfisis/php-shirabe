@@ -1,6 +1,6 @@
-//! ref: composer/src/Composer/DependencyResolver/FilterListPoolFilter.php sha1:b3526efa8e8710f616b45abb2b804b661a714518
+//! ref: composer/src/Composer/DependencyResolver/FilterListPoolFilter.php sha1:6f30c9988c51d811edd42971a7cf346a19a3abd5
 
-use crate::dependency_resolver::{Pool, Request};
+use crate::dependency_resolver::{PolicyRemovalReason, Pool, Request};
 use crate::filter_list::filter_list_provider::FilterListProviderSet;
 use crate::filter_list::{CollectedFilterLists, FilterListAuditor, FilterListEntry};
 use crate::io::{IOInterface, IOInterfaceWrite as _};
@@ -125,10 +125,7 @@ impl FilterListPoolFilter {
         };
 
         let mut packages: Vec<BasePackageHandle> = vec![];
-        let mut filter_list_removed_versions: IndexMap<
-            BString,
-            IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>>,
-        > = IndexMap::new();
+        let mut policy_removed_versions = pool.get_all_policy_removed_versions().clone();
         for package in pool.get_packages() {
             if !Self::is_filterable(package) {
                 packages.push(package.clone());
@@ -154,12 +151,15 @@ impl FilterListPoolFilter {
             };
 
             if !matching_entries.is_empty() {
-                for package_name in package.get_names(false) {
-                    filter_list_removed_versions
-                        .entry(package_name)
-                        .or_default()
-                        .insert(package.get_version(), matching_entries.clone());
-                }
+                Pool::record_policy_removal(
+                    &mut policy_removed_versions,
+                    package,
+                    std::rc::Rc::new(PolicyRemovalReason::filter_list(
+                        package.get_name(),
+                        package.get_pretty_version(),
+                        matching_entries,
+                    )),
+                );
 
                 continue;
             }
@@ -172,9 +172,7 @@ impl FilterListPoolFilter {
             pool.get_unacceptable_fixed_or_locked_packages().clone(),
             pool.get_all_removed_versions().clone(),
             pool.get_all_removed_versions_by_package().clone(),
-            pool.get_all_security_removed_package_versions().clone(),
-            pool.get_all_abandoned_removed_package_versions().clone(),
-            filter_list_removed_versions,
+            policy_removed_versions,
         ))
     }
 

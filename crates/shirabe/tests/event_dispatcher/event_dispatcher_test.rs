@@ -350,10 +350,9 @@ fn test_dispatcher_installer_events() {
     let dispatcher =
         dispatcher_with_listeners(&composer, null_io(), process, listeners_const(vec![]));
 
-    let transaction = std::rc::Rc::new(AnyTransaction::Transaction(Transaction::new(
-        vec![],
-        vec![],
-    )));
+    let transaction = std::rc::Rc::new(AnyTransaction::Transaction(
+        Transaction::new(vec![], vec![]).unwrap(),
+    ));
 
     dispatcher
         .dispatch_installer_event(

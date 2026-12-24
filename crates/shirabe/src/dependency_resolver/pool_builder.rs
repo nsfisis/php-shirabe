@@ -127,6 +127,7 @@ impl PoolBuilder {
         repositories: Vec<RepositoryInterfaceHandle>,
         request: &mut Request,
     ) -> anyhow::Result<Pool> {
+        let start = microtime();
         self.restricted_packages_list = if request.get_restricted_packages().is_some() {
             Some(
                 request
@@ -153,7 +154,7 @@ impl PoolBuilder {
             }
 
             for locked_package in request.get_locked_repository().unwrap().get_packages()? {
-                if !self.is_update_allowed(locked_package.clone()) {
+                if !request.is_in_update_allow_list(locked_package.get_name().as_bstr()) {
                     // remember which packages we skipped loading remote content for in this partial update
                     self.skipped_load
                         .entry(BString::from(&locked_package.get_name()[..]))
@@ -334,8 +335,6 @@ impl PoolBuilder {
             IndexMap::new(),
             IndexMap::new(),
             IndexMap::new(),
-            IndexMap::new(),
-            IndexMap::new(),
         );
 
         self.alias_map = IndexMap::new();
@@ -348,7 +347,13 @@ impl PoolBuilder {
         self.skipped_load = IndexMap::new();
         self.index_counter = 0;
 
-        self.io.debug("Built pool.", &[]);
+        self.io.debug(
+            bformat!(
+                "Built pool in {}s",
+                PhpMixed::Float(microtime() - start).to_php_string()
+            ),
+            &[],
+        );
 
         // filter vulnerable packages before optimizing the pool otherwise we may end up with inconsistent state where the optimizer took away versions
         // that were not vulnerable and now suddenly the vulnerable ones are removed and we are missing some versions to make it solvable
@@ -809,18 +814,6 @@ impl PoolBuilder {
         }
 
         matches
-    }
-
-    /// Checks whether the update allow list allows this package in the lock file to be updated
-    fn is_update_allowed(&self, package: PackageInterfaceHandle) -> bool {
-        for pattern in &self.update_allow_list {
-            let pattern_regexp = base_package::package_name_to_regexp(pattern);
-            if preg_is_match(&pattern_regexp, package.get_name()) {
-                return true;
-            }
-        }
-
-        false
     }
 
     fn warn_about_non_matching_update_allow_list(&self, request: &Request) -> anyhow::Result<()> {

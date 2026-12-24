@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/SolverProblemsException.php sha1:19fcbddb76767fa34141021c02fb1646e80e7d8d
+//! ref: composer/src/Composer/DependencyResolver/SolverProblemsException.php sha1:6f1e13563033ce240c128d30dc6ad860fb73d3e2
 
 use crate::dependency_resolver::{Pool, Problem, Request, Rule};
 use crate::repository::RepositorySet;
@@ -78,7 +78,7 @@ impl SolverProblemsException {
             && (text.contains_str("could not be found")
                 || text.contains_str("no matching package found"))
         {
-            hints.push(BString::from("Potential causes:\n - A typo in the package name\n - The package is not available in a stable-enough version according to your minimum-stability setting\n   see <https://getcomposer.org/doc/04-schema.md#minimum-stability> for more details.\n - It's a private package and you forgot to add a custom repository to find it\n\nRead <https://getcomposer.org/doc/articles/troubleshooting.md> for further common problems."));
+            hints.push(BString::from("Potential causes:\n - A typo in the package name\n - The package is not available in a stable-enough version according to your minimum-stability setting\n   see <https://getcomposer.org/doc/04-schema.md#minimum-stability-root-only> for more details.\n - It's a private package and you forgot to add a custom repository to find it\n\nRead <https://getcomposer.org/doc/articles/troubleshooting.md> for further common problems."));
         }
 
         if !missing_extensions.is_empty() {

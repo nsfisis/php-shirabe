@@ -1,10 +1,10 @@
-//! ref: composer/src/Composer/DependencyResolver/Request.php sha1:e128b2f32d03d13b752f7946cf82bccfad16d530
+//! ref: composer/src/Composer/DependencyResolver/Request.php sha1:a86b087dbae59617c19395026117858d57592eae
 
-use crate::package::BasePackageHandle;
+use crate::package::{BasePackageHandle, base_package};
 use crate::repository::{LockArrayRepositoryHandle, RepositoryInterface};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{LogicException, bformat, strtolower};
+use shirabe_php_shim::{LogicException, bformat, preg_is_match, strtolower};
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint};
 
 /// Identifies a partial update for listed packages only, all dependencies will remain at locked versions
@@ -33,6 +33,7 @@ impl Request {
             locked_packages: IndexMap::new(),
             fixed_locked_packages: IndexMap::new(),
             update_allow_list: vec![],
+            update_allow_list_regex: None,
             update_allow_transitive_dependencies: UpdateAllowTransitiveDeps::False,
             restrict_packages: None,
         }
@@ -99,8 +100,23 @@ impl Request {
         update_allow_list: Vec<BString>,
         update_allow_transitive_dependencies: UpdateAllowTransitiveDeps,
     ) {
+        self.update_allow_list_regex = if update_allow_list.is_empty() {
+            None
+        } else {
+            Some(base_package::package_names_to_regexp(
+                &update_allow_list,
+                "{^(?:%s)$}iD",
+            ))
+        };
         self.update_allow_list = update_allow_list;
         self.update_allow_transitive_dependencies = update_allow_transitive_dependencies;
+    }
+
+    /// Whether the package name matches one of the update allow list patterns (not including transitive dependencies)
+    pub fn is_in_update_allow_list(&self, package_name: &BStr) -> bool {
+        self.update_allow_list_regex
+            .as_ref()
+            .is_some_and(|regex| preg_is_match(regex, package_name))
     }
 
     pub fn get_update_allow_list(&self) -> &Vec<BString> {
@@ -228,6 +244,7 @@ pub struct Request {
     locked_packages: IndexMap<i64, BasePackageHandle>,
     fixed_locked_packages: IndexMap<i64, BasePackageHandle>,
     update_allow_list: Vec<BString>,
+    update_allow_list_regex: Option<BString>,
     update_allow_transitive_dependencies: UpdateAllowTransitiveDeps,
     restrict_packages: Option<Vec<BString>>,
 }

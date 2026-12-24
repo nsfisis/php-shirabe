@@ -1,12 +1,13 @@
-//! ref: composer/tests/Composer/Test/DependencyResolver/TransactionTest.php sha1:44497ca1cb158b8ba79cfd82a1e76f303a10d1b5
+//! ref: composer/tests/Composer/Test/DependencyResolver/TransactionTest.php sha1:6a360b26f72a4d336b8a27059a7350a7a0fe09f6
 
 use crate::test_case::{get_alias_package, get_package, get_version_constraint};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe::dependency_resolver::Transaction;
 use shirabe::dependency_resolver::operation::AnyOperation;
+use shirabe::exception::SecurityException;
 use shirabe::package::{Link, PackageInterfaceHandle};
-use shirabe_php_shim::{PhpMixed, ToPhpString};
+use shirabe_php_shim::{Catch as _, PhpMixed, ToPhpString};
 
 /// PHP `new Link($source, $target, $constraint, $type)`: prettyConstraint defaults to
 /// `(string) $constraint`.
@@ -287,6 +288,18 @@ fn test_transaction_generation_and_sorting() {
         },
     ];
 
-    let transaction = Transaction::new(present_packages, result_packages);
+    let transaction = Transaction::new(present_packages, result_packages).unwrap();
     check_transaction_operations(&transaction, expected_operations);
+}
+
+#[test]
+fn test_rejects_invalid_present_package() {
+    let err = Transaction::new(vec![get_package("a/../../b", "1.0.0")], vec![]).unwrap_err();
+    assert!(err.is_instanceof::<SecurityException>());
+}
+
+#[test]
+fn test_rejects_invalid_result_package() {
+    let err = Transaction::new(vec![], vec![get_package("a/../../b", "1.0.0")]).unwrap_err();
+    assert!(err.is_instanceof::<SecurityException>());
 }

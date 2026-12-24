@@ -162,8 +162,6 @@ fn test_pretty_string() {
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
-        IndexMap::new(),
-        IndexMap::new(),
     );
 
     let repository_set = RepositorySet::new(

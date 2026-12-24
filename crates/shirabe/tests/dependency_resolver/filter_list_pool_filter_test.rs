@@ -1,10 +1,10 @@
-//! ref: composer/tests/Composer/Test/DependencyResolver/FilterListPoolFilterTest.php sha1:e57dab0499c70b2eff2938bf66fa00f5aac5a644
+//! ref: composer/tests/Composer/Test/DependencyResolver/FilterListPoolFilterTest.php sha1:80201c3c3745642f9356b1ce4beafe22b34a75c7
 
 use crate::http_downloader_mock::{expect, get_http_downloader_mock};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::Config;
-use shirabe::dependency_resolver::{FilterListPoolFilter, Pool, Request};
+use shirabe::dependency_resolver::{FilterListPoolFilter, PolicyRemovalReason, Pool, Request};
 use shirabe::downloader::TransportException;
 use shirabe::filter_list::{FilterListAuditor, FilterListEntry};
 use shirabe::io::{BufferIO, NullIO};
@@ -18,7 +18,7 @@ use shirabe::repository::{
     SearchResult,
 };
 use shirabe::util::{HttpDownloaderMockExpectation, HttpDownloaderMockHandler};
-use shirabe_php_shim::{Catch as _, PhpMixed, impl_php_class, json_encode};
+use shirabe_php_shim::{Catch as _, PhpMixed, bformat, impl_php_class, json_encode};
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
 use shirabe_symfony_console::output::VERBOSITY_NORMAL;
 
@@ -65,13 +65,30 @@ fn pool(packages: Vec<BasePackageHandle>) -> Pool {
         IndexMap::new(),
         IndexMap::new(),
         IndexMap::new(),
-        IndexMap::new(),
-        IndexMap::new(),
     )
 }
 
-fn eq_constraint(version: impl AsRef<[u8]>) -> AnyConstraint {
-    SimpleConstraint::new("==", BString::from(version.as_ref()), None).into()
+fn get_removal_type(
+    pool: &Pool,
+    package_name: impl AsRef<[u8]>,
+    version: impl AsRef<[u8]>,
+) -> Option<&'static BStr> {
+    pool.get_policy_removal_reason(BStr::new(&package_name), BStr::new(&version))
+        .map(|reason| reason.get_type())
+}
+
+/// Returns "name version" of every version the given policy removed
+fn get_removals(pool: &Pool, r#type: &BStr) -> Vec<BString> {
+    let mut removals = vec![];
+    for (package_name, versions) in pool.get_all_policy_removed_versions() {
+        for (version, reason) in versions {
+            if reason.get_type() == r#type {
+                removals.push(bformat!("{package_name} {version}"));
+            }
+        }
+    }
+
+    removals
 }
 
 /// `assertSame($expected, $pool->getPackages())`: same objects in the same order.
@@ -112,15 +129,13 @@ fn test_filter_packages() {
         &[&expected_package1, &expected_package2],
         filtered_pool.get_packages(),
     );
-    assert!(filtered_pool.is_filter_list_removed_package_version(
-        BStr::new("acme/package"),
-        Some(&eq_constraint("1.0.0.0"))
-    ));
+    assert_eq!(
+        Some(PolicyRemovalReason::FILTER_LIST),
+        get_removal_type(&filtered_pool, "acme/package", "1.0.0.0")
+    );
     assert_eq!(
         1,
-        filtered_pool
-            .get_all_filter_list_removed_package_versions()
-            .len()
+        get_removals(&filtered_pool, PolicyRemovalReason::FILTER_LIST).len()
     );
 }
 
@@ -174,9 +189,7 @@ fn test_unfiltered_packages_config() {
         );
         assert_eq!(
             0,
-            filtered_pool
-                .get_all_filter_list_removed_package_versions()
-                .len(),
+            get_removals(&filtered_pool, PolicyRemovalReason::FILTER_LIST).len(),
             "{name:?}"
         );
     }
@@ -218,9 +231,7 @@ fn test_unfiltered_packages_config_intersection() {
     assert_same_packages(&[&expected_package], filtered_pool.get_packages());
     assert_eq!(
         1,
-        filtered_pool
-            .get_all_filter_list_removed_package_versions()
-            .len()
+        get_removals(&filtered_pool, PolicyRemovalReason::FILTER_LIST).len()
     );
 }
 
@@ -280,15 +291,13 @@ fn test_filter_with_additional_sources() {
         &[&expected_package1, &expected_package2],
         filtered_pool.get_packages(),
     );
-    assert!(filtered_pool.is_filter_list_removed_package_version(
-        BStr::new("acme/package"),
-        Some(&eq_constraint("3.0.0.0"))
-    ));
+    assert_eq!(
+        Some(PolicyRemovalReason::FILTER_LIST),
+        get_removal_type(&filtered_pool, "acme/package", "3.0.0.0")
+    );
     assert_eq!(
         1,
-        filtered_pool
-            .get_all_filter_list_removed_package_versions()
-            .len()
+        get_removals(&filtered_pool, PolicyRemovalReason::FILTER_LIST).len()
     );
 }
 
@@ -340,10 +349,10 @@ fn test_install_scope_filters_locked_packages_against_malware_list() {
         install_pool.get_packages().is_empty(),
         "install-scope filter must include locked packages"
     );
-    assert!(install_pool.is_filter_list_removed_package_version(
-        BStr::new("acme/locked"),
-        Some(&eq_constraint("1.0.0.0"))
-    ));
+    assert_eq!(
+        Some(PolicyRemovalReason::FILTER_LIST),
+        get_removal_type(&install_pool, "acme/locked", "1.0.0.0")
+    );
 
     // Update scope: locked packages are checked against install-scope filter lists too,
     // so a malware-flagged locked package is still removed from the pool.
@@ -362,10 +371,10 @@ fn test_install_scope_filters_locked_packages_against_malware_list() {
         update_pool.get_packages().is_empty(),
         "update-scope filter must apply install-scope rules to locked packages"
     );
-    assert!(update_pool.is_filter_list_removed_package_version(
-        BStr::new("acme/locked"),
-        Some(&eq_constraint("1.0.0.0"))
-    ));
+    assert_eq!(
+        Some(PolicyRemovalReason::FILTER_LIST),
+        get_removal_type(&update_pool, "acme/locked", "1.0.0.0")
+    );
 }
 
 #[test]
@@ -401,7 +410,10 @@ fn test_update_scope_applies_install_scope_to_packages_in_locked_repository() {
     locked_repo.add_package(locked_package).unwrap();
     let mut request = Request::new(Some(locked_repo));
     request
-        .require_name(BStr::new("acme/mirrored"), Some(eq_constraint("1.0.0.0")))
+        .require_name(
+            BStr::new("acme/mirrored"),
+            Some(SimpleConstraint::new("==", BString::from("1.0.0.0"), None).into()),
+        )
         .unwrap();
 
     let update_filter = FilterListPoolFilter::new(
@@ -419,10 +431,10 @@ fn test_update_scope_applies_install_scope_to_packages_in_locked_repository() {
         update_pool.get_packages().is_empty(),
         "packages from the locked repo must be checked against install-scope filter lists"
     );
-    assert!(update_pool.is_filter_list_removed_package_version(
-        BStr::new("acme/mirrored"),
-        Some(&eq_constraint("1.0.0.0"))
-    ));
+    assert_eq!(
+        Some(PolicyRemovalReason::FILTER_LIST),
+        get_removal_type(&update_pool, "acme/mirrored", "1.0.0.0")
+    );
 }
 
 #[test]
@@ -476,9 +488,7 @@ fn test_update_scope_ignores_install_only_lists_for_non_locked_packages() {
     );
     assert_eq!(
         0,
-        update_pool
-            .get_all_filter_list_removed_package_versions()
-            .len()
+        get_removals(&update_pool, PolicyRemovalReason::FILTER_LIST).len()
     );
 }
 

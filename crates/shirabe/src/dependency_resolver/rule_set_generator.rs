@@ -1,8 +1,8 @@
-//! ref: composer/src/Composer/DependencyResolver/RuleSetGenerator.php sha1:67b446da3dfe4654682d19d50c0d0d42330f763d
+//! ref: composer/src/Composer/DependencyResolver/RuleSetGenerator.php sha1:c2f679b13372d9bf08c15e43de12dae96436d9a9
 
 use crate::dependency_resolver::{
-    GenericRule, MultiConflictRule, PolicyInterface, Pool, Request, Rule, Rule2Literals, RuleSet,
-    rule,
+    GenericRule, MultiConflictRule, PolicyInterface, PolicyRemovalReason, Pool, Request, Rule,
+    Rule2Literals, RuleSet, rule,
 };
 use crate::filter::platform_requirement_filter::{
     IgnoreListPlatformRequirementFilter, PlatformRequirementFilterFactory,
@@ -12,7 +12,6 @@ use crate::package::PackageInterfaceHandle;
 use bstr::{BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{LogicException, bformat};
-use shirabe_semver::constraint::SimpleConstraint;
 
 #[derive(Debug)]
 pub struct RuleSetGenerator {
@@ -313,10 +312,14 @@ impl RuleSetGenerator {
             // re-assigns ids for packages it actually contains, so removed
             // entries keep their previous id).
             if request.is_locked_package(package.clone())
-                && self.pool.borrow().is_filter_list_removed_package_version(
-                    package.get_name().as_bstr(),
-                    Some(&SimpleConstraint::new("==", package.get_version(), None).into()),
-                )
+                && self
+                    .pool
+                    .borrow()
+                    .get_policy_removal_reason(
+                        package.get_name().as_bstr(),
+                        package.get_version().as_bstr(),
+                    )
+                    .is_some_and(|reason| reason.get_type() == PolicyRemovalReason::FILTER_LIST)
             {
                 continue;
             }

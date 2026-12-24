@@ -7,7 +7,7 @@ use crate::dependency_resolver::{
 use crate::downloader::TransportException;
 use crate::event_dispatcher::EventDispatcherInterface;
 use crate::io::{IOInterface, NullIO};
-use crate::package::version::StabilityFilter;
+use crate::package::version::{StabilityFilter, VersionParser};
 use crate::package::{
     AliasPackageHandle, BasePackageHandle, CompleteAliasPackageHandle, PackageInterfaceHandle,
     STABILITIES, stability_priority,
@@ -266,6 +266,9 @@ impl RepositorySet {
             {
                 continue;
             }
+            if Self::is_unversioned_branch(&package) {
+                continue;
+            }
             // key by version so duplicate versions collapse and the resulting OR constraint stays flat
             // (nesting one MultiConstraint per version produces trees deep enough to blow the stack, see composer/semver#177)
             let version = BString::from(&package.get_version()[..]);
@@ -381,6 +384,12 @@ impl RepositorySet {
             names,
             stability,
         )
+    }
+
+    /// dev-* branches and the default branch alias have no version ordering, so advisory ranges cannot meaningfully match them, unlike numeric branches such as 3.3.x-dev
+    pub fn is_unversioned_branch(package: &PackageInterfaceHandle) -> bool {
+        let version = package.get_version();
+        version.starts_with(b"dev-") || version == VersionParser::DEFAULT_BRANCH_ALIAS
     }
 
     /// Create a pool for dependency resolution from the packages in this repository set.
@@ -505,8 +514,6 @@ impl RepositorySet {
         Ok(Pool::new(
             packages,
             vec![],
-            IndexMap::new(),
-            IndexMap::new(),
             IndexMap::new(),
             IndexMap::new(),
             IndexMap::new(),

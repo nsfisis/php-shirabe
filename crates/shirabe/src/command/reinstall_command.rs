@@ -162,7 +162,7 @@ impl Command for ReinstallCommand {
             })
             .collect();
 
-        let transaction = Transaction::new(present_packages, result_packages);
+        let transaction = Transaction::new(present_packages, result_packages)?;
         let install_operations = transaction.get_operations();
 
         let mut install_order = indexmap::IndexMap::new();

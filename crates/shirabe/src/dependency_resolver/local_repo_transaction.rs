@@ -18,7 +18,7 @@ impl LocalRepoTransaction {
             inner: Transaction::new(
                 local_repository.get_packages()?,
                 locked_repository.get_packages()?,
-            ),
+            )?,
         })
     }
 

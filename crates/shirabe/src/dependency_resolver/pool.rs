@@ -1,14 +1,12 @@
-//! ref: composer/src/Composer/DependencyResolver/Pool.php sha1:a67a6be062c923cd2886119d527c7f4c086d8439
+//! ref: composer/src/Composer/DependencyResolver/Pool.php sha1:2a131fd55c0beace81d584cd94156e3e9adbb86c
 
-use crate::advisory::AnySecurityAdvisory;
-use crate::filter_list::FilterListEntry;
+use crate::dependency_resolver::PolicyRemovalReason;
 use crate::package::BasePackageHandle;
 use crate::package::version::VersionParser;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    CmpOp, PhpDisplay, PhpTruthy as _, STR_PAD_LEFT, ToPhpString, bformat, bwrite, implode,
-    spl_object_id, str_pad,
+    CmpOp, PhpDisplay, STR_PAD_LEFT, ToPhpString, bformat, bwrite, str_pad, version_compare,
 };
 use shirabe_semver::CompilingMatcher;
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
@@ -23,11 +21,8 @@ pub struct Pool {
     unacceptable_fixed_or_locked_packages: Vec<BasePackageHandle>,
     removed_versions: IndexMap<BString, IndexMap<BString, BString>>,
     removed_versions_by_package: IndexMap<i64, IndexMap<BString, BString>>,
-    security_removed_versions:
-        IndexMap<BString, IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>>,
-    abandoned_removed_versions: IndexMap<BString, IndexMap<BString, BString>>,
-    filter_list_removed_versions:
-        IndexMap<BString, IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>>>,
+    /// Map of package name => normalized version => why a policy removed it
+    policy_removed_versions: IndexMap<BString, IndexMap<BString, std::rc::Rc<PolicyRemovalReason>>>,
 }
 
 impl Pool {
@@ -36,14 +31,9 @@ impl Pool {
         unacceptable_fixed_or_locked_packages: Vec<BasePackageHandle>,
         removed_versions: IndexMap<BString, IndexMap<BString, BString>>,
         removed_versions_by_package: IndexMap<i64, IndexMap<BString, BString>>,
-        security_removed_versions: IndexMap<
+        policy_removed_versions: IndexMap<
             BString,
-            IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>,
-        >,
-        abandoned_removed_versions: IndexMap<BString, IndexMap<BString, BString>>,
-        filter_list_removed_versions: IndexMap<
-            BString,
-            IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>>,
+            IndexMap<BString, std::rc::Rc<PolicyRemovalReason>>,
         >,
     ) -> Self {
         let mut this = Self {
@@ -54,9 +44,7 @@ impl Pool {
             unacceptable_fixed_or_locked_packages,
             removed_versions,
             removed_versions_by_package,
-            security_removed_versions,
-            abandoned_removed_versions,
-            filter_list_removed_versions,
+            policy_removed_versions,
         };
         this.set_packages(packages);
         this
@@ -99,168 +87,78 @@ impl Pool {
         &self.removed_versions_by_package
     }
 
-    pub fn is_security_removed_package_version(
+    /// Versions of a package that dependency policies removed from the pool, with the reason for each
+    ///
+    /// Returns normalized version => reason, in ascending version order
+    pub fn get_policy_removed_versions(
         &self,
         package_name: &BStr,
         constraint: Option<&AnyConstraint>,
-    ) -> bool {
-        let empty = IndexMap::new();
-        let versions = self
-            .security_removed_versions
+    ) -> IndexMap<BString, std::rc::Rc<PolicyRemovalReason>> {
+        let mut result: IndexMap<BString, std::rc::Rc<PolicyRemovalReason>> = IndexMap::new();
+        for (version, reason) in self
+            .policy_removed_versions
             .get(package_name)
-            .unwrap_or(&empty);
-        for (version, _package_with_security_advisories) in versions {
-            if let Some(c) = constraint
-                && c.matches(&SimpleConstraint::new("==", version.clone(), None).into())
-            {
-                return true;
+            .into_iter()
+            .flatten()
+        {
+            if constraint.is_none_or(|constraint| {
+                constraint.matches(&SimpleConstraint::new("==", version.clone(), None).into())
+            }) {
+                result.insert(version.clone(), reason.clone());
             }
         }
-
-        false
-    }
-
-    pub fn get_security_advisory_identifiers_for_package_version(
-        &self,
-        package_name: &BStr,
-        constraint: Option<&AnyConstraint>,
-    ) -> Vec<BString> {
-        let empty = IndexMap::new();
-        let versions = self
-            .security_removed_versions
-            .get(package_name)
-            .unwrap_or(&empty);
-        for (version, package_with_security_advisories) in versions {
-            if let Some(c) = constraint
-                && c.matches(&SimpleConstraint::new("==", version.clone(), None).into())
-            {
-                return package_with_security_advisories
-                    .iter()
-                    .map(|advisory| BString::from(advisory.advisory_id()))
-                    .collect();
-            }
-        }
-
-        vec![]
-    }
-
-    pub fn is_abandoned_removed_package_version(
-        &self,
-        package_name: &BStr,
-        constraint: Option<&AnyConstraint>,
-    ) -> bool {
-        let empty = IndexMap::new();
-        let versions = self
-            .abandoned_removed_versions
-            .get(package_name)
-            .unwrap_or(&empty);
-        for (version, _pretty_version) in versions {
-            if let Some(c) = constraint
-                && c.matches(&SimpleConstraint::new("==", version.clone(), None).into())
-            {
-                return true;
-            }
-        }
-
-        false
-    }
-
-    pub fn get_all_security_removed_package_versions(
-        &self,
-    ) -> &IndexMap<BString, IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>> {
-        &self.security_removed_versions
-    }
-
-    pub fn get_all_abandoned_removed_package_versions(
-        &self,
-    ) -> &IndexMap<BString, IndexMap<BString, BString>> {
-        &self.abandoned_removed_versions
-    }
-
-    pub fn is_filter_list_removed_package_version(
-        &self,
-        package_name: &BStr,
-        constraint: Option<&AnyConstraint>,
-    ) -> bool {
-        let empty = IndexMap::new();
-        let versions = self
-            .filter_list_removed_versions
-            .get(package_name)
-            .unwrap_or(&empty);
-        for (version, _entries) in versions {
-            if let Some(c) = constraint
-                && c.matches(&SimpleConstraint::new("==", version.clone(), None).into())
-            {
-                return true;
-            }
-        }
-
-        false
-    }
-
-    pub fn get_all_filter_list_removed_package_versions(
-        &self,
-    ) -> &IndexMap<BString, IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>>> {
-        &self.filter_list_removed_versions
-    }
-
-    pub fn get_filter_list_entry_for_package_version(
-        &self,
-        package_name: &BStr,
-        constraint: Option<&AnyConstraint>,
-    ) -> IndexMap<BString, BString> {
-        let mut lists: IndexMap<BString, Vec<BString>> = IndexMap::new();
-        let mut seen: IndexMap<i64, bool> = IndexMap::new();
-        let empty = IndexMap::new();
-        let versions = self
-            .filter_list_removed_versions
-            .get(package_name)
-            .unwrap_or(&empty);
-        for (version, filter_list_entries) in versions {
-            if let Some(c) = constraint
-                && c.matches(&SimpleConstraint::new("==", version.clone(), None).into())
-            {
-                for entry in filter_list_entries {
-                    let entry_key = spl_object_id(entry.clone());
-                    if seen.contains_key(&entry_key) {
-                        continue;
-                    }
-
-                    seen.insert(entry_key, true);
-
-                    let source = match &entry.source {
-                        Some(source) if source.is_truthy() => bformat!(" reported by {source}"),
-                        _ => BString::default(),
-                    };
-                    let url = match &entry.url {
-                        Some(url) if url.is_truthy() => bformat!(" (see {url})"),
-                        _ => BString::default(),
-                    };
-                    let reason = match &entry.reason {
-                        Some(reason) if reason.is_truthy() => bformat!(" reason: {reason}"),
-                        _ => BString::default(),
-                    };
-
-                    lists
-                        .entry(entry.list_name.clone())
-                        .or_default()
-                        .push(bformat!("{source}{url}{reason}"));
-                }
-            }
-        }
-
-        let mut result: IndexMap<BString, BString> = IndexMap::new();
-        for (list_name, list_entries) in lists {
-            let action = if list_name == "malware" {
-                "flagged as "
+        result.sort_by(|a, _, b, _| {
+            if version_compare(a, b, CmpOp::Lt) {
+                std::cmp::Ordering::Less
+            } else if version_compare(a, b, CmpOp::Gt) {
+                std::cmp::Ordering::Greater
             } else {
-                "filtered by "
-            };
-            let value = bformat!("{action}{list_name}{}", implode(", ", &list_entries));
-            result.insert(list_name, value);
-        }
+                std::cmp::Ordering::Equal
+            }
+        });
 
         result
+    }
+
+    pub fn get_policy_removal_reason(
+        &self,
+        package_name: &BStr,
+        version: &BStr,
+    ) -> Option<&std::rc::Rc<PolicyRemovalReason>> {
+        self.policy_removed_versions
+            .get(package_name)
+            .and_then(|versions| versions.get(version))
+    }
+
+    /// Records a removal under every name of the package, but a replacer never hides the removal of the package itself
+    pub fn record_policy_removal(
+        policy_removed_versions: &mut IndexMap<
+            BString,
+            IndexMap<BString, std::rc::Rc<PolicyRemovalReason>>,
+        >,
+        package: &BasePackageHandle,
+        reason: std::rc::Rc<PolicyRemovalReason>,
+    ) {
+        for name in package.get_names(false) {
+            let existing = policy_removed_versions
+                .get(&name)
+                .and_then(|versions| versions.get(&package.get_version()));
+            if existing.is_none_or(|existing| {
+                existing.get_package_name() != name && package.get_name() == name
+            }) {
+                policy_removed_versions
+                    .entry(name)
+                    .or_default()
+                    .insert(package.get_version(), reason.clone());
+            }
+        }
+    }
+
+    pub fn get_all_policy_removed_versions(
+        &self,
+    ) -> &IndexMap<BString, IndexMap<BString, std::rc::Rc<PolicyRemovalReason>>> {
+        &self.policy_removed_versions
     }
 
     fn set_packages(&mut self, packages: Vec<BasePackageHandle>) {
