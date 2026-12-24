@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/UrlTest.php sha1:7842eca9d32be325e502ef756bdeb43349a92e0d
+//! ref: composer/tests/Composer/Test/Util/UrlTest.php sha1:bb8913160e8b329deaa3c4d2de507cc1090d28ea
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -162,6 +162,59 @@ fn dist_refs_provider() -> Vec<(
             ),
             conf(&[(BStr::new("gitlab-domains"), &[BStr::new("mygitlab.com")])]),
             BStr::new("65"),
+        ),
+    ]
+}
+
+#[test]
+fn test_get_origin() {
+    for (expected, url, gitlab_domain) in get_origin_provider() {
+        let config = Config::new(false, None);
+        let mut merged: IndexMap<BString, PhpMixed> = IndexMap::new();
+        merged.insert(
+            "config".into(),
+            PhpMixed::Array(conf(&[(BStr::new("gitlab-domains"), &[gitlab_domain])])),
+        );
+        config.merge(&merged, "test");
+
+        assert_eq!(expected, Url::get_origin(&config, url).unwrap());
+    }
+}
+
+/// The last element is the only domain merged on top of the default gitlab.com.
+fn get_origin_provider() -> Vec<(&'static BStr, &'static BStr, &'static BStr)> {
+    vec![
+        // a host that is only a shorter prefix of a configured domain must not resolve to it
+        (
+            BStr::new("gitlab.example.co"),
+            BStr::new("https://gitlab.example.co/foo/bar/repository/archive.zip"),
+            BStr::new("gitlab.example.com"),
+        ),
+        (
+            BStr::new("gitlab.example.co"),
+            BStr::new("https://gitlab.example.co/foo/bar/repository/archive.zip"),
+            BStr::new("gitlab.example.co.uk/gitlab"),
+        ),
+        (
+            BStr::new("gitlab.example.com"),
+            BStr::new("https://gitlab.example.com/foo/bar/repository/archive.zip"),
+            BStr::new("gitlab.example.com"),
+        ),
+        (
+            BStr::new("gitlab.example.com/gitlab"),
+            BStr::new("https://gitlab.example.com/foo/bar/repository/archive.zip"),
+            BStr::new("gitlab.example.com/gitlab"),
+        ),
+        // a configured domain may spell out a port the URL omits
+        (
+            BStr::new("gitlab.example.com:443"),
+            BStr::new("https://gitlab.example.com/foo/bar/repository/archive.zip"),
+            BStr::new("gitlab.example.com:443"),
+        ),
+        (
+            BStr::new("gitlab.example.com:443/gitlab"),
+            BStr::new("https://gitlab.example.com/foo/bar/repository/archive.zip"),
+            BStr::new("gitlab.example.com:443/gitlab"),
         ),
     ]
 }

@@ -1,11 +1,12 @@
-//! ref: composer/src/Composer/Util/Url.php sha1:bd23ebb4157f4d8a1bad3eaefb6286b6f87dd0d7
+//! ref: composer/src/Composer/Util/Url.php sha1:489ab0bead97639bc2dbab2a97044814cbc228eb
 
 use crate::config::Config;
 use crate::util::GitHub;
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
-    PhpMixed, TypeError, bformat, get_debug_type, in_array_strict, parse_url, php_regex, php_str,
-    preg_is_match, preg_match, preg_replace, preg_replace_callback, strlen, strtolower, substr,
+    InvalidArgumentException, PhpMixed, ToPhpString as _, TypeError, bformat, get_debug_type,
+    in_array_strict, parse_url, php_regex, php_str, preg_is_match, preg_match, preg_replace,
+    preg_replace_callback, strlen, strtolower, substr,
 };
 
 pub struct Url;
@@ -169,11 +170,32 @@ impl Url {
             )
         {
             for gitlab_domain in config.get_list("gitlab-domains")? {
-                let PhpMixed::String(gitlab_domain) = gitlab_domain else {
-                    return Err(TypeError::new(bformat!("str_starts_with(): Argument #1 ($haystack) must be of type string, {} given", get_debug_type(&gitlab_domain)))
-                    .into());
+                let subject = match &gitlab_domain {
+                    PhpMixed::List(_) | PhpMixed::Array(_) => {
+                        return Err(InvalidArgumentException::new(
+                            "$subject as an array is not supported. You can use 'foreach' instead.",
+                        )
+                        .into());
+                    }
+                    PhpMixed::Null => {
+                        return Err(TypeError::new("$subject must be a string, NULL given.").into());
+                    }
+                    PhpMixed::Object(_) => {
+                        return Err(
+                            TypeError::new("$subject must be a string, object given.").into()
+                        );
+                    }
+                    scalar => scalar.to_php_string(),
                 };
-                if !gitlab_domain.is_empty() && gitlab_domain.starts_with(&origin) {
+                // configured domains may spell out a port the URL omits, see GitLab::authorize_oauth
+                let bc_domain = preg_replace(php_regex!(r"{^([^/]+):\d+}"), "$1", &subject);
+                if !subject.is_empty()
+                    && (bc_domain == origin || bc_domain.starts_with(&bformat!("{origin}/")))
+                {
+                    let PhpMixed::String(gitlab_domain) = gitlab_domain else {
+                        return Err(TypeError::new(bformat!("Composer\\Util\\Url::getOrigin(): Return value must be of type string, {} returned", get_debug_type(&gitlab_domain)))
+                        .into());
+                    };
                     return Ok(gitlab_domain);
                 }
             }
