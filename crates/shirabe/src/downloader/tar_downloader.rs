@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/TarDownloader.php sha1:ab507d2e498a51e16cfc6dd419960a542209f818
+//! ref: composer/src/Composer/Downloader/TarDownloader.php sha1:a57d5ff951f566613fd67f680f8d476d9ef692c9
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -8,7 +8,7 @@ use crate::downloader::{
 use crate::event_dispatcher::EventDispatcher;
 use crate::io::IOInterface;
 use crate::package::PackageInterfaceHandle;
-use crate::util::{Filesystem, HttpDownloader, ProcessExecutor};
+use crate::util::{Filesystem, HttpDownloader, Platform, ProcessExecutor};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{PharData, PhpMixed, impl_php_class};
@@ -61,6 +61,9 @@ impl ArchiveDownloader for TarDownloader {
         file: &std::path::Path,
         path: &std::path::Path,
     ) -> anyhow::Result<Option<PhpMixed>> {
+        // Guard against unsafe Phar/PharData metadata handling on PHP < 8.0
+        Platform::assert_phar_metadata_safe()?;
+
         let archive = PharData::new(file)?;
         archive.extract_to(path, None, true)?;
 

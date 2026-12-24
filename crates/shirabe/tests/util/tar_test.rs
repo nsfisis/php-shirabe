@@ -1,9 +1,14 @@
-//! ref: composer/tests/Composer/Test/Util/TarTest.php sha1:6625d2a4241e77fd2afa33180269d753b42e0f5b
+//! ref: composer/tests/Composer/Test/Util/TarTest.php sha1:dec84bf5c2be8d31244fcbf4f0238a190f2a513d
 
-use shirabe::util::Tar;
+use bstr::ByteSlice as _;
+use shirabe::util::{Platform, Tar};
+use shirabe_php_shim::{Catch as _, RuntimeException, error_message};
 
 /// Reuses the PHP fixtures under composer/tests/Composer/Test/Util/Fixtures/Tar.
 fn fixture(name: impl AsRef<std::path::Path>) -> std::path::PathBuf {
+    // What `main` registers before anything can spawn the PHP worker.
+    shirabe::php_worker::install();
+
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../composer/tests/Composer/Test/Util/Fixtures/Tar")
         .join(name)
@@ -47,4 +52,30 @@ fn test_returns_composer_json_in_first_folder() {
 #[test]
 fn test_multiple_top_level_dirs_is_invalid() {
     assert!(Tar::get_composer_json(&fixture("multiple.tar.gz")).is_err());
+}
+
+#[test]
+#[serial_test::serial(composer_test_bool_env)]
+fn test_throws_on_unsafe_php_version_without_opt_in() {
+    let root = fixture("root.tar.gz");
+    if shirabe_php_rpc::get_php_version().unwrap().version_id >= 80000 {
+        eprintln!("skipping: Parsing phar/tar metadata is only unsafe on PHP < 8.0");
+        return;
+    }
+
+    let original = Platform::get_env("COMPOSER_ALLOW_UNSAFE_PHAR_METADATA");
+    Platform::clear_env("COMPOSER_ALLOW_UNSAFE_PHAR_METADATA").unwrap();
+    let result = Tar::get_composer_json(&root);
+    match original {
+        None => Platform::clear_env("COMPOSER_ALLOW_UNSAFE_PHAR_METADATA").unwrap(),
+        Some(original) => {
+            Platform::put_env("COMPOSER_ALLOW_UNSAFE_PHAR_METADATA", original).unwrap()
+        }
+    }
+
+    let error = result.unwrap_err();
+    assert!(error.is_instanceof::<RuntimeException>());
+    assert!(
+        error_message(&error).contains_str("Refusing to parse a tar/phar archive on PHP < 8.0")
+    );
 }
