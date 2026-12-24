@@ -152,14 +152,6 @@ pub fn str_bitand(a: &[u8], b: &[u8]) -> BString {
     a.iter().zip(b).map(|(a, b)| a & b).collect()
 }
 
-pub fn str_replace_arrays(
-    search: &[impl AsRef<[u8]>],
-    replace: &[impl AsRef<[u8]>],
-    subject: impl AsRef<[u8]>,
-) -> BString {
-    str_replace_array(search, replace, subject)
-}
-
 pub fn str_replace_arr(
     search: &[impl AsRef<[u8]>],
     replace: impl AsRef<[u8]>,

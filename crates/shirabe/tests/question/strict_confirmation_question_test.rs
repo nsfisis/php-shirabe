@@ -3,8 +3,7 @@
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe::question::StrictConfirmationQuestion;
 use shirabe_php_shim::{
-    PhpResource, ToPhpString, bformat, error_message, fwrite_resource, php_fopen_resource, php_str,
-    rewind,
+    PhpResource, ToPhpString, bformat, error_message, fwrite, php_fopen_resource, php_str, rewind,
 };
 use shirabe_symfony_console::helper::{QuestionHelper, QuestionHelperInterface};
 use shirabe_symfony_console::input::{
@@ -109,7 +108,7 @@ fn test_ask_confirmation_with_custom_true_and_false_answer() {
 fn get_input_stream(input: &BStr) -> PhpResource {
     let stream = php_fopen_resource("php://memory", "r+");
 
-    fwrite_resource(&stream, input);
+    fwrite(&stream, input, None);
     rewind(&stream);
 
     stream

@@ -15,8 +15,7 @@ use shirabe_php_shim::{
     fopen, fread, fseek, ftell, function_exists, mb_detect_encoding, mb_strlen, ord,
     path_from_bytes, php_fopen_resource, rewind, rtrim, sapi_windows_cp_conv, sapi_windows_cp_get,
     sapi_windows_cp_set, shell_exec, stdin, str_bitand, str_repeat, stream_copy_to_stream,
-    stream_get_meta_data, stream_isatty_resource, stream_select, stream_set_blocking, strlen,
-    substr, trim,
+    stream_get_meta_data, stream_isatty, stream_select, stream_set_blocking, strlen, substr, trim,
 };
 use shirabe_symfony_string::s;
 
@@ -686,7 +685,7 @@ impl QuestionHelper {
             return value;
         }
 
-        let value = stream_isatty_resource(&php_fopen_resource("php://stdin", "r"));
+        let value = stream_isatty(&php_fopen_resource("php://stdin", "r"));
         *stdin_is_interactive = Some(value);
         value
     }

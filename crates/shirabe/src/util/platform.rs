@@ -293,7 +293,7 @@ impl Platform {
             return true;
         }
 
-        stream_isatty(fd)
+        stream_isatty(&fd)
     }
 
     /// Whether the current command is for bash completion

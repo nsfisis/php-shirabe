@@ -740,14 +740,6 @@ pub fn touch(path: impl AsRef<std::path::Path>) -> bool {
     nix::sys::stat::utimes(path, &now, &now).is_ok()
 }
 
-pub fn fflush_resource(resource: &PhpResource) {
-    fflush(resource);
-}
-
-pub fn fwrite_resource(resource: &PhpResource, data: impl AsRef<[u8]>) {
-    fwrite(resource, data, None);
-}
-
 /// PHP's `touch` creates the file first if it does not exist. An existing path is never opened, so
 /// directories — which `utimes` stamps just as well — go through untouched.
 fn touch_create(path: &std::path::Path) -> bool {
@@ -867,11 +859,6 @@ pub fn unlink(path: impl AsRef<std::path::Path>) -> Result<(), std::io::Error> {
     std::fs::remove_file(path)?;
     clearstatcache_with_realpath_cache(true);
     Ok(())
-}
-
-pub fn unlink_silent(path: impl AsRef<std::path::Path>) -> bool {
-    // PHP's `@unlink`: delete the file, suppressing any warning.
-    unlink(path).is_ok()
 }
 
 pub fn file_put_contents(path: impl AsRef<std::path::Path>, data: impl AsRef<[u8]>) -> Option<i64> {

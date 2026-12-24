@@ -73,10 +73,6 @@ pub fn stream_context_get_options(stream_or_context: &PhpMixed) -> IndexMap<BStr
     }
 }
 
-pub fn stream_isatty(stream: PhpResource) -> bool {
-    stream_isatty_resource(&stream)
-}
-
 /// PHP `stream_is_local()`: true for plain paths and the `file://` wrapper, false for remote
 /// wrappers (`http://`, `ftp://`, ...) and `data:`. The scheme is located the way
 /// `php_stream_locate_url_wrapper()` does: a run of alphanumerics, `+`, `-` and `.` followed by
@@ -159,7 +155,7 @@ pub fn stream_copy_to_stream(source: &PhpResource, dest: &PhpResource) -> Option
     }
 }
 
-pub fn stream_isatty_resource(resource: &PhpResource) -> bool {
+pub fn stream_isatty(resource: &PhpResource) -> bool {
     use std::io::IsTerminal as _;
     match resource {
         PhpResource::Stdin => std::io::stdin().is_terminal(),

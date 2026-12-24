@@ -14,9 +14,7 @@
 use bstr::{BStr, BString};
 use indexmap::{IndexMap, indexmap};
 use shirabe::io::{ConsoleIO, IOInterface, IOInterfaceWrite};
-use shirabe_php_shim::{
-    PhpResource, bformat, fwrite_resource, php_fopen_resource, rewind, str_repeat,
-};
+use shirabe_php_shim::{PhpResource, bformat, fwrite, php_fopen_resource, rewind, str_repeat};
 use shirabe_symfony_console::helper::QuestionHelper;
 use shirabe_symfony_console::input::{
     ArrayInput, InputInterface, InputValue, StreamableInputInterface,
@@ -42,7 +40,7 @@ fn make_console_io() -> ConsoleIO {
 /// StrictConfirmationQuestionTest::getInputStream.
 fn get_input_stream(input: &BStr) -> PhpResource {
     let stream = php_fopen_resource("php://memory", "r+");
-    fwrite_resource(&stream, input);
+    fwrite(&stream, input, None);
     rewind(&stream);
     stream
 }

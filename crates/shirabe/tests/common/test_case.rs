@@ -18,7 +18,7 @@ use shirabe::repository::{InstalledFilesystemRepository, WritableRepositoryInter
 use shirabe::util::r#loop::Loop;
 use shirabe::util::{Git as GitUtil, HttpDownloader, Platform, ProcessExecutor};
 use shirabe_php_shim::{
-    PHP_ENV, PHP_EOL, PHP_SERVER, PhpResource, bformat, function_exists, fwrite_resource, getenv,
+    PHP_ENV, PHP_EOL, PHP_SERVER, PhpResource, bformat, function_exists, fwrite, getenv,
     path_from_bytes, path_to_bytes, php_fopen_resource, putenv, realpath, rewind,
     stream_get_contents, sys_get_temp_dir,
 };
@@ -482,7 +482,7 @@ impl ApplicationTester {
     fn create_stream(inputs: &[BString]) -> PhpResource {
         let stream = php_fopen_resource("php://memory", "r+");
         for input in inputs {
-            fwrite_resource(&stream, bformat!("{input}{PHP_EOL}"));
+            fwrite(&stream, bformat!("{input}{PHP_EOL}"), None);
         }
         rewind(&stream);
         stream

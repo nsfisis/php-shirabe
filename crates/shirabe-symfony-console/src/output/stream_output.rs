@@ -5,8 +5,8 @@ use crate::formatter::OutputFormatterInterface;
 use crate::output::{DoWrite, Output, OutputInterface, VERBOSITY_NORMAL};
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
-    PHP_EOL, PHP_SERVER, PhpResource, fflush_resource, fwrite_resource, get_resource_type, getenv,
-    php_regex, preg_is_match, sapi_windows_vt100_support, stream_isatty_resource,
+    PHP_EOL, PHP_SERVER, PhpResource, fflush, fwrite, get_resource_type, getenv, php_regex,
+    preg_is_match, sapi_windows_vt100_support, stream_isatty,
 };
 
 /// StreamOutput writes the output to a given stream.
@@ -94,7 +94,7 @@ impl StreamOutput {
 
         // Detect msysgit/mingw and assume this is a tty because detection
         // does not work correctly, see https://github.com/composer/composer/issues/9690
-        if !stream_isatty_resource(stream)
+        if !stream_isatty(stream)
             && ![b"MINGW32".as_slice(), b"MINGW64"].contains(
                 &getenv("MSYSTEM")
                     .unwrap_or_default()
@@ -141,9 +141,9 @@ impl DoWrite for StreamOutput {
             message.extend_from_slice(PHP_EOL.as_bytes());
         }
 
-        fwrite_resource(&self.stream, &message);
+        fwrite(&self.stream, &message, None);
 
-        fflush_resource(&self.stream);
+        fflush(&self.stream);
     }
 }
 

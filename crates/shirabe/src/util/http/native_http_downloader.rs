@@ -35,7 +35,7 @@ use shirabe_php_shim::{
     TypeError, base64_encode, bformat, boolval, display_to_bytes, get_debug_type, in_array_loose,
     in_array_strict, intval, json_decode_assoc, parse_url, path_from_bytes, path_to_bytes,
     php_regex, preg_is_match, preg_quote, preg_replace, rawurldecode, rename, stripos, strlen,
-    strpos, strtolower, substr, trim, unlink_silent, utf8_text,
+    strpos, strtolower, substr, trim, unlink, utf8_text,
 };
 
 #[derive(Debug)]
@@ -465,7 +465,7 @@ impl NativeHttpDownloader {
                         DEBUG,
                     );
                     if let Some(filename) = filename {
-                        unlink_silent(Self::temp_file(filename));
+                        let _ = unlink(Self::temp_file(filename));
                     }
                     return Ok(Decision::Retry {
                         url: url.to_owned(),
@@ -474,7 +474,7 @@ impl NativeHttpDownloader {
                 }
 
                 if let Some(filename) = filename {
-                    unlink_silent(Self::temp_file(filename));
+                    let _ = unlink(Self::temp_file(filename));
                 }
                 // The message carries the raw "Maximum allowed download size reached..." text
                 // rather than the generic curl-error wrapper used below.
@@ -540,7 +540,7 @@ impl NativeHttpDownloader {
                     .unwrap_or(0);
                 attributes.insert("retries".into(), PhpMixed::Int(retries + 1));
                 if let Some(filename) = filename {
-                    unlink_silent(Self::temp_file(filename));
+                    let _ = unlink(Self::temp_file(filename));
                 }
                 return Ok(Decision::Retry {
                     url: url.to_owned(),
@@ -564,7 +564,7 @@ impl NativeHttpDownloader {
                 Ok(location) if !location.is_empty() => {
                     attributes.insert("redirects".into(), PhpMixed::Int(redirects + 1));
                     if let Some(filename) = filename {
-                        unlink_silent(Self::temp_file(filename));
+                        let _ = unlink(Self::temp_file(filename));
                     }
                     return Ok(Decision::Retry {
                         url: location,
@@ -574,7 +574,7 @@ impl NativeHttpDownloader {
                 Ok(_) => {}
                 Err(e) => {
                     if let Some(filename) = filename {
-                        unlink_silent(Self::temp_file(filename));
+                        let _ = unlink(Self::temp_file(filename));
                     }
                     return Ok(Decision::Failed((*e).into()));
                 }
@@ -601,7 +601,7 @@ impl NativeHttpDownloader {
                 );
                 attributes.insert("retries".into(), PhpMixed::Int(retries + 1));
                 if let Some(filename) = filename {
-                    unlink_silent(Self::temp_file(filename));
+                    let _ = unlink(Self::temp_file(filename));
                 }
                 return Ok(Decision::Retry {
                     url: url.to_owned(),
@@ -1006,7 +1006,7 @@ impl NativeHttpDownloader {
         error_message: &[u8],
     ) -> Box<TransportException> {
         if let Some(filename) = filename {
-            unlink_silent(Self::temp_file(filename));
+            let _ = unlink(Self::temp_file(filename));
         }
 
         let mut details = BString::default();

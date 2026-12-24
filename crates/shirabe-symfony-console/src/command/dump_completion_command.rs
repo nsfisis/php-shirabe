@@ -8,7 +8,7 @@ use crate::output::{OutputInterface, output_interface};
 use bstr::{BStr, BString};
 use shirabe_php_shim::{
     PHP_SERVER, PhpMixed, basename, bformat, file_exists, impl_php_class, implode, path_from_bytes,
-    path_to_bytes, php_str, realpath, str_replace_arrays, sys_get_temp_dir, touch,
+    path_to_bytes, php_str, realpath, str_replace_array, sys_get_temp_dir, touch,
 };
 use shirabe_symfony_process::Process;
 
@@ -223,7 +223,7 @@ impl Command for DumpCompletionCommand {
         let application = self.get_application().unwrap();
         let version = application.borrow().get_version();
         output.borrow_mut().write(
-            &[str_replace_arrays(
+            &[str_replace_array(
                 &["{{ COMMAND_NAME }}", "{{ VERSION }}"],
                 &[command_name, version],
                 completion_file,
