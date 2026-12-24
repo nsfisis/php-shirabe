@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Package.php sha1:53ed80ae26afa641d37fb5f4fd3b92c0e953bac0
+//! ref: composer/src/Composer/Package/Package.php sha1:f7762fde28bfe29280fdcbbee101bdcc908eb5cd
 
 use crate::package::version::VersionParser;
 use crate::package::{BasePackage, DisplayMode, Link, PackageInterface};
@@ -146,6 +146,10 @@ impl Package {
 
     pub fn get_target_dir(&self) -> Option<BString> {
         let target_dir = self.target_dir.cloned()?;
+
+        if strpos(&target_dir, ".").is_none() {
+            return Some(ltrim_chars(&target_dir, "/"));
+        }
 
         let replaced = preg_replace(
             php_regex!("{ (?:^|[\\\\/]+) \\.\\.? (?:[\\\\/]+|$) (?:\\.\\.? (?:[\\\\/]+|$) )*}x"),
@@ -465,27 +469,27 @@ impl Package {
     pub fn set_source_dist_references(&self, reference: BString) {
         self.set_source_reference(Some(reference.clone()));
 
-        // only bitbucket, github and gitlab have auto generated dist URLs that easily allow replacing the reference in the dist URL
+        // only bitbucket, codeberg, github and gitlab have auto generated dist URLs that easily allow replacing the reference in the dist URL
         // TODO generalize this a bit for self-managed/on-prem versions? Some kind of replace token in dist urls which allow this?
         if self.get_dist_url().is_some()
             && preg_is_match(
                 php_regex!(
-                    "{^https?://(?:(?:www\\.)?bitbucket\\.org|(api\\.)?github\\.com|(?:www\\.)?gitlab\\.com)/}i"
+                    "{^https?://(?:(?:www\\.)?bitbucket\\.org|(api\\.)?github\\.com|(?:www\\.)?gitlab\\.com|codeberg\\.org)/}i"
                 ),
                 self.get_dist_url().unwrap_or_default(),
             )
         {
             self.set_dist_reference(Some(reference.clone()));
             // Regex pattern compatibility:
-            // The `regex` crate has no look-around, so `(?<=/|sha=)[a-f0-9]{40}(?=/|$)` is
-            // rewritten to capture the boundary delimiters instead of asserting them, and the
+            // The `regex` crate has no look-around, so
+            // `(?<=/|sha=)[a-f0-9]{40}(?=/|(?:\.zip)?(?:$|\?))` is rewritten to capture the boundary delimiters instead of asserting them, and the
             // callback re-emits them around the replaced reference. Unlike the zero-width
             // lookaround, the capturing version consumes its boundary delimiter, so two 40-hex
             // SHAs sharing a single `/` between them would not both match; harmless here since a
             // dist URL never carries more than one SHA reference.
             self.set_dist_url(Some(
                 preg_replace_callback(
-                    php_regex!("{(/|sha=)[a-f0-9]{40}(/|$)}i"),
+                    php_regex!("{(/|sha=)[a-f0-9]{40}(/|(?:\\.zip)?(?:$|\\?))}i"),
                     |m: &PregMatches| -> anyhow::Result<BString> {
                         Ok(bformat!(
                             "{}{reference}{}",
