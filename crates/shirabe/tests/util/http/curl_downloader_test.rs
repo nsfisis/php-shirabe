@@ -1,22 +1,25 @@
-//! ref: composer/tests/Composer/Test/Util/Http/CurlDownloaderTest.php sha1:9088400cf3ee09103c0aae06953ac5e5f5e13c96
+//! ref: composer/tests/Composer/Test/Util/Http/CurlDownloaderTest.php sha1:55240c58e216c2fda73a63ffc96f58572b649c0d
 //!
 //! These tests run against `NativeHttpDownloader`, the counterpart of `CurlDownloader`. A job is a
 //! future there: polling the futures stands for `tick()` and `restartDueJobs()`, a future that
 //! finished waiting stands for a job in `$jobs`, and dropping one stands for `abortRequest()`.
 
+use crate::bootstrap::bootstrap;
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_stub::IOStub;
 use bstr::{BStr, BString, ByteSlice as _};
+use futures::StreamExt as _;
 use indexmap::IndexMap;
-use shirabe::downloader::TransportException;
+use shirabe::downloader::{MaxFileSizeExceededException, TransportException};
 use shirabe::io::{BufferIO, IOInterface};
 use shirabe::util::http::{NativeHttpDownloader, Response};
-use shirabe::util::{HttpOptions, StoreAuth, StreamContextOptions};
+use shirabe::util::{HttpOptions, Platform, StoreAuth, StreamContextOptions};
 use shirabe_php_shim::{
     Catch as _, InvalidArgumentException, PHP_EOL, PhpMixed, bformat, display_to_bytes, php_str,
     time,
 };
-use shirabe_symfony_console::output::VERBOSITY_NORMAL;
+use shirabe_symfony_console::output::{VERBOSITY_DEBUG, VERBOSITY_NORMAL};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 /// A retry which waits for its delay.
 struct Retry<'a>(std::pin::Pin<Box<dyn std::future::Future<Output = ()> + 'a>>);
@@ -43,9 +46,14 @@ fn http_date(timestamp: i64) -> BString {
 }
 
 fn create_downloader(io: std::rc::Rc<dyn IOInterface>) -> NativeHttpDownloader {
+    // the user agent of a request names the PHP version, which the worker reports
+    bootstrap();
+
     let config = ConfigStubBuilder::new()
         .with("github-domains", PhpMixed::Array(IndexMap::new()))
         .with("gitlab-domains", PhpMixed::Array(IndexMap::new()))
+        // PHP mocks Config, whose prohibitUrlByConfig() then lets every URL through
+        .with("secure-http", PhpMixed::Bool(false))
         .build_shared();
 
     NativeHttpDownloader::new(io, config, StreamContextOptions::new(), false)
@@ -462,6 +470,211 @@ fn test_failure_reports_a_retry_after_which_was_not_waited_out() {
         message(&[BStr::new("Retry-After: 5")])
     );
     assert_eq!("HTTP/1.1 429 Status", message(&[]));
+}
+
+#[tokio::test]
+async fn test_curl_error_for_a_url_curl_cannot_parse_names_the_requested_url() {
+    let downloader = create_downloader_with_stub();
+    // the space makes curl reject the URL before any DNS lookup, so no network access happens
+    let url = "https://example.invalid/foo bar";
+
+    let error = downloader
+        .download(
+            BStr::new("example.invalid"),
+            BStr::new(url),
+            StreamContextOptions::new(),
+            None,
+        )
+        .await
+        .unwrap()
+        .expect_err("The download of a malformed URL should not succeed");
+
+    let error = error.catch::<TransportException>().unwrap();
+    assert!(
+        error
+            .get_message()
+            .contains_str(bformat!("while downloading {url}:")),
+        "{error:?}"
+    );
+}
+
+#[test]
+#[ignore = "needs a prevent_ip_access_callable option, and stream context options hold no closures"]
+fn test_request_to_a_blocked_ip_is_removed_from_the_transfers_in_flight() {
+    // TODO(type-model): StreamContextOptions holds no closures, so a prevent_ip_access_callable
+    // can neither be passed nor honored.
+    todo!()
+}
+
+#[test]
+#[ignore = "needs a prevent_ip_access_callable option, and stream context options hold no closures"]
+fn test_request_to_a_blocked_ip_is_not_sent() {
+    // TODO(type-model): StreamContextOptions holds no closures, so a prevent_ip_access_callable
+    // can neither be passed nor honored.
+    todo!()
+}
+
+#[test]
+#[ignore = "needs a prevent_ip_access_callable option, and stream context options hold no closures"]
+fn test_exception_from_the_prevent_ip_access_callable_rejects_the_request() {
+    // TODO(type-model): StreamContextOptions holds no closures, so a prevent_ip_access_callable
+    // can neither be passed nor honored.
+    todo!()
+}
+
+/// Listens on a local port, and returns the URL of the server with it.
+async fn create_local_server() -> (tokio::net::TcpListener, BString) {
+    let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = bformat!("http://{}/", display_to_bytes(server.local_addr().unwrap()));
+    (server, url)
+}
+
+/// Accepts a connection and waits for the request on it: unlike curl, the native client drops a
+/// connection which answers before the request is sent.
+async fn accept_client(server: &tokio::net::TcpListener) -> tokio::net::TcpStream {
+    let (mut client, _) = server.accept().await.unwrap();
+    let mut request = Vec::new();
+    while !request.ends_with(b"\r\n\r\n") {
+        assert_ne!(0, client.read_buf(&mut request).await.unwrap());
+    }
+    client
+}
+
+fn max_file_size_options(max_file_size: i64) -> StreamContextOptions {
+    let mut options = StreamContextOptions::new();
+    options
+        .insert("max_file_size", PhpMixed::Int(max_file_size))
+        .unwrap();
+    options
+}
+
+/// Fails the test instead of waiting for a transfer which does not settle.
+async fn within_deadline<F: std::future::Future>(future: F) -> F::Output {
+    tokio::time::timeout(std::time::Duration::from_secs(5), future)
+        .await
+        .expect("Timed out waiting for the transfer")
+}
+
+#[tokio::test]
+async fn test_request_exceeding_the_max_file_size_is_rejected_once_and_removed_from_the_transfers_in_flight()
+ {
+    let (server, url) = create_local_server().await;
+    let downloader = create_downloader_with_stub();
+    let mut jobs = futures::stream::FuturesUnordered::from_iter([downloader.download(
+        BStr::new("localhost"),
+        url.as_bstr(),
+        max_file_size_options(10),
+        None,
+    )]);
+
+    let respond = async {
+        let mut client = accept_client(&server).await;
+        // only part of the body is sent so the transfer stays in flight, with both the announced and the received size over the limit
+        let mut response = b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n".to_vec();
+        response.extend([b'a'; 500]);
+        client.write_all(&response).await.unwrap();
+        client
+    };
+    let (_client, error) = within_deadline(futures::future::join(respond, jobs.next())).await;
+
+    let error = error.unwrap().unwrap().unwrap_err();
+    assert!(
+        error.is_instanceof::<MaxFileSizeExceededException>(),
+        "{error:?}"
+    );
+    assert!(
+        jobs.is_empty(),
+        "a rejected request must not keep transferring"
+    );
+}
+
+#[tokio::test]
+async fn test_rejection_which_aborts_another_transfer_does_not_break_the_progress_loop() {
+    let (server, url) = create_local_server().await;
+    let downloader = create_downloader_with_stub();
+    let mut jobs = futures::stream::FuturesUnordered::from_iter((0..2).map(|_| {
+        downloader.download(
+            BStr::new("localhost"),
+            url.as_bstr(),
+            max_file_size_options(10),
+            None,
+        )
+    }));
+
+    let respond = async {
+        let mut clients = vec![accept_client(&server).await, accept_client(&server).await];
+        // both responses are sent at once so both transfers go over the limit in the same tick
+        for client in &mut clients {
+            client
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n")
+                .await
+                .unwrap();
+        }
+        clients
+    };
+    let reject = async {
+        let mut errors = Vec::new();
+        while let Some(result) = jobs.next().await {
+            errors.push(result.unwrap().unwrap_err());
+            // e.g. a failed download aborting the rest of the batch
+            jobs.clear();
+        }
+        errors
+    };
+    let (_clients, errors) = within_deadline(futures::future::join(respond, reject)).await;
+
+    assert_eq!(1, errors.len());
+    assert!(jobs.is_empty());
+}
+
+#[test]
+#[serial_test::serial]
+fn test_stall_timeout_can_be_configured_via_env() {
+    struct ClearEnv;
+    impl Drop for ClearEnv {
+        fn drop(&mut self) {
+            Platform::clear_env("COMPOSER_HTTP_STALL_TIMEOUT").unwrap();
+        }
+    }
+    let _clear_env = ClearEnv;
+
+    Platform::put_env("COMPOSER_HTTP_STALL_TIMEOUT", "0").unwrap();
+    assert_eq!(0, create_downloader_with_stub().__get_stall_timeout());
+    Platform::put_env("COMPOSER_HTTP_STALL_TIMEOUT", "garbage").unwrap();
+    assert_eq!(30, create_downloader_with_stub().__get_stall_timeout());
+}
+
+#[tokio::test]
+async fn test_server_which_never_answers_is_given_up_on_before_the_transfer_timeout() {
+    // nothing ever accepts on this socket, but the kernel completes the TCP handshake and buffers the request
+    // anyway, so curl sees a server which took the request and never answers
+    let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = display_to_bytes(server.local_addr().unwrap());
+    let io = std::rc::Rc::new(BufferIO::new("", VERBOSITY_DEBUG, None).unwrap());
+    let mut downloader = create_downloader(io.clone());
+    // give up after 1s without data instead of the default 30s, to keep the test short
+    downloader.__set_stall_timeout(1);
+
+    let url = bformat!("http://{origin}/packages.json");
+    let mut job = std::pin::pin!(downloader.download(
+        origin.as_bstr(),
+        url.as_bstr(),
+        StreamContextOptions::new(),
+        None,
+    ));
+
+    // the request must be given up on once nothing arrived for the stall timeout, not held for the whole
+    // 300s transfer timeout
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::time::Instant::now() < deadline && !io.get_output().contains_str("Retrying (1)") {
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), job.as_mut()).await;
+    }
+
+    let output = io.get_output();
+    assert!(
+        output.contains_str(bformat!("Retrying (1) {url} due to curl error 28")),
+        "{output:?}"
+    );
 }
 
 #[tokio::test]
