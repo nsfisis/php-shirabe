@@ -5630,6 +5630,11 @@
                     "target": "Composer\\Package\\Loader\\RootPackageLoader::extractStabilityFlags"
                 },
                 {
+                    "member": "updateFile",
+                    "kind": "static",
+                    "target": "Composer\\Config\\JsonConfigSource::restoreEmptyObjects"
+                },
+                {
                     "member": "updateFileCleanly",
                     "kind": "new",
                     "target": "Composer\\Json\\JsonManipulator"
@@ -8088,6 +8093,11 @@
                     "target": "stdClass"
                 },
                 {
+                    "member": "restoreEmptyObjects",
+                    "kind": "new",
+                    "target": "stdClass"
+                },
+                {
                     "member": "manipulateJson",
                     "kind": "new",
                     "target": "RuntimeException"
@@ -8106,11 +8116,6 @@
                     "member": "manipulateJson",
                     "kind": "static",
                     "target": "Composer\\Util\\Filesystem::safeFilePutContents"
-                },
-                {
-                    "member": "manipulateJson",
-                    "kind": "new",
-                    "target": "stdClass"
                 },
                 {
                     "member": "manipulateJson",
@@ -8208,6 +8213,16 @@
                     "static": false,
                     "purity": "pure",
                     "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "restoreEmptyObjects",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [
+                        0
+                    ],
                     "callableParams": []
                 },
                 {
@@ -8463,6 +8478,11 @@
                 },
                 {
                     "member": "doRunComposer",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::isWindowsSubsystemForLinux"
+                },
+                {
+                    "member": "doRunComposer",
                     "kind": "new",
                     "target": "ReflectionProperty"
                 },
@@ -8695,6 +8715,21 @@
                     "member": "getUseParentDirConfigValue",
                     "kind": "static",
                     "target": "Composer\\Factory::createConfig"
+                },
+                {
+                    "member": "warnIfCacheDirIsOnWindowsDrive",
+                    "kind": "static",
+                    "target": "Composer\\Factory::createConfig"
+                },
+                {
+                    "member": "warnIfCacheDirIsOnWindowsDrive",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::isWindowsMountInWsl"
+                },
+                {
+                    "member": "warnIfCacheDirIsOnWindowsDrive",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::getEnv"
                 }
             ],
             "attributes": {
@@ -21437,6 +21472,14 @@
                 },
                 {
                     "name": "removeConfigSetting",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "removeLink",
                     "visibility": "public",
                     "static": false,
                     "purity": "mutator",
@@ -36370,14 +36413,24 @@
                     "target": "Composer\\Util\\Bitbucket"
                 },
                 {
-                    "member": "addAuthenticationOptions",
+                    "member": "applyAuthentication",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
-                    "member": "addAuthenticationOptions",
+                    "member": "applyAuthentication",
                     "kind": "static",
                     "target": "Composer\\Util\\Url::sanitizeUsername"
+                },
+                {
+                    "member": "addGitLabAuthentication",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
+                    "member": "addGitLabAuthentication",
+                    "kind": "new",
+                    "target": "LogicException"
                 }
             ],
             "attributes": {
@@ -39824,6 +39877,16 @@
                     "target": "Composer\\Util\\Silencer::call"
                 },
                 {
+                    "member": "isWindowsMountInWsl",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Silencer::call"
+                },
+                {
+                    "member": "isDrvfsMount",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
                     "member": "getAiAgent",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replace"
@@ -39930,6 +39993,14 @@
                     "callableParams": []
                 },
                 {
+                    "name": "isDrvfsMount",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
                     "name": "isInputCompletionProcess",
                     "visibility": "public",
                     "static": true,
@@ -39955,6 +40026,14 @@
                 },
                 {
                     "name": "isWindows",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "isWindowsMountInWsl",
                     "visibility": "public",
                     "static": true,
                     "purity": "n/a",
