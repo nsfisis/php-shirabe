@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Package/Loader/ValidatingArrayLoaderTest.php sha1:25cf6411f973686a5c0181503599971bcf71ccfd
+//! ref: composer/tests/Composer/Test/Package/Loader/ValidatingArrayLoaderTest.php sha1:ed7679e0c01d605b75b39d6e84d954355a75cd77
 
 use crate::test_case;
 use bstr::{BStr, BString, ByteSlice as _};
@@ -1000,6 +1000,22 @@ fn error_provider() -> Vec<(IndexMap<BString, PhpMixed>, Vec<BString>)> {
             "php-ext.configure-options.0.description : should be a string, int given",
         )],
     ));
+    data.push((
+        config(vec![
+            (BStr::new("name"), s(BStr::new("foo/bar"))),
+            (
+                BStr::new("source"),
+                arr(vec![
+                    (BStr::new("type"), s(BStr::new("perforce"))),
+                    (BStr::new("url"), s(BStr::new("rsh:touch /tmp/pwned"))),
+                    (BStr::new("reference"), s(BStr::new("//depot/main"))),
+                ]),
+            ),
+        ]),
+        vec![BString::from(
+            "source.url : invalid Perforce port (\"rsh:touch /tmp/pwned\"), it must be of the form [tcp|ssl:][host:]port",
+        )],
+    ));
 
     data
 }
@@ -1302,6 +1318,12 @@ fn test_validate_package_allows_valid_packages() {
     ]);
     ValidatingArrayLoader::validate_package(&package).unwrap();
 
+    let perforce_package = test_case::get_package("vendor/perforce", "1.0.0");
+    perforce_package.__set_source_type(Some(BString::from("perforce")));
+    perforce_package.set_source_url(Some(BString::from("ssl:p4.example.org:1666")));
+    perforce_package.set_source_reference(Some(BString::from("//depot/main")));
+    ValidatingArrayLoader::validate_package(&perforce_package).unwrap();
+
     // platform packages are accepted as-is, and the root package is skipped entirely
     ValidatingArrayLoader::validate_package(&test_case::get_package("php", "8.2.0")).unwrap();
     let root_package = RootPackageHandle::new(
@@ -1342,6 +1364,11 @@ fn provide_malicious_packages() -> Vec<(&'static BStr, PackageInterfaceHandle, &
         BString::from("../../../../escape-target.txt"),
     ]);
 
+    let bad_perforce_url = test_case::get_package("vendor/pkg", "1.0.0");
+    bad_perforce_url.__set_source_type(Some(BString::from("perforce")));
+    bad_perforce_url.set_source_url(Some(BString::from("rsh:touch /tmp/pwned")));
+    bad_perforce_url.set_source_reference(Some(BString::from("//depot/main")));
+
     vec![
         (
             BStr::new("invalid name"),
@@ -1373,6 +1400,13 @@ fn provide_malicious_packages() -> Vec<(&'static BStr, PackageInterfaceHandle, &
             bad_bin,
             BStr::new(
                 "vendor/pkg has an invalid bin ../../../../escape-target.txt, it must not contain \"..\" path segments",
+            ),
+        ),
+        (
+            BStr::new("perforce rsh source.url"),
+            bad_perforce_url,
+            BStr::new(
+                "vendor/pkg has an invalid source.url, it must be a Perforce port of the form [tcp|ssl:][host:]port: rsh:touch /tmp/pwned",
             ),
         ),
     ]

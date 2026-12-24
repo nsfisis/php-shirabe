@@ -1,5 +1,6 @@
-//! ref: composer/src/Composer/Util/Perforce.php sha1:00ef5f5b2cdc021dc0a6797dc82db0e65745dad3
+//! ref: composer/src/Composer/Util/Perforce.php sha1:80ecdc0202e56182f47a2f6031c1e7535e48d090
 
+use crate::exception::SecurityException;
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::util::{CommandLine, Filesystem, Platform, ProcessExecutor};
 use bstr::{B, BStr, BString, ByteSlice as _};
@@ -7,8 +8,8 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     Exception, PHP_EOL, PhpMixed, PhpResource, bformat, chdir, date_local, explode, fclose, feof,
     fgets, file_get_contents, fopen, fwrite, gethostname, json_decode_assoc, path_from_bytes,
-    php_regex, preg_replace, str_replace_array, strcmp, strlen, strpos, strrpos, substr, time,
-    trim,
+    php_regex, preg_is_match, preg_replace, str_replace_array, strcmp, strlen, strpos, strrpos,
+    substr, time, trim,
 };
 use shirabe_symfony_console::input::InputValue;
 use shirabe_symfony_process::{ExecutableFinder, Process};
@@ -41,7 +42,14 @@ impl Perforce {
         process: std::rc::Rc<ProcessExecutor>,
         is_windows: bool,
         io: std::rc::Rc<dyn IOInterface>,
-    ) -> Self {
+    ) -> anyhow::Result<Self> {
+        if !Self::is_valid_port(port.as_bstr()) {
+            return Err(SecurityException::new(bformat!(
+                "Invalid Perforce port ({port}), it must be of the form [tcp|ssl:][host:]port"
+            ))
+            .into());
+        }
+
         let mut this = Self {
             path: std::path::PathBuf::new(),
             p4_depot: None,
@@ -62,7 +70,7 @@ impl Perforce {
         };
         this.initialize_path(&path);
         this.initialize(&repo_config);
-        this
+        Ok(this)
     }
 
     pub fn create(
@@ -71,7 +79,7 @@ impl Perforce {
         path: std::path::PathBuf,
         process: std::rc::Rc<ProcessExecutor>,
         io: std::rc::Rc<dyn IOInterface>,
-    ) -> Self {
+    ) -> anyhow::Result<Self> {
         Self::new(repo_config, port, path, process, Platform::is_windows(), io)
     }
 
@@ -79,6 +87,12 @@ impl Perforce {
         url: &BStr,
         process_executor: &ProcessExecutor,
     ) -> anyhow::Result<bool> {
+        // this is a detection probe which runs against every VCS repository url when no driver
+        // matched yet, so an unusable port is simply "not a perforce server" and not an error
+        if !Self::is_valid_port(url) {
+            return Ok(false);
+        }
+
         let mut ignored_output = BString::default();
         Ok(process_executor.execute(
             &[
@@ -91,6 +105,26 @@ impl Perforce {
             &mut ignored_output,
             None,
         )? == 0)
+    }
+
+    /// Checks that a P4PORT value is a network endpoint the p4 client can connect to.
+    ///
+    /// A `rsh:`/`jsh:` P4PORT makes the p4 client run the rest of the value as a local child process
+    /// instead of connecting to a server, so a package-controlled source.url must never reach it
+    /// (GHSA-rvx4-ffvw-m9q3). Only the documented `[transport:][host:]port` forms are accepted.
+    pub fn is_valid_port(url: &BStr) -> bool {
+        // rsh/jsh are transport keywords to p4, so "rsh:foo" never parses as host "rsh" port "foo"
+        // and has to be rejected before the shape check below would happily accept it
+        if preg_is_match(php_regex!(r"{^\s*(?:rsh|jsh)\s*:}i"), url) {
+            return false;
+        }
+
+        preg_is_match(
+            php_regex!(
+                r"{^(?:(?:tcp|ssl)(?:4|6|46|64)?:)?(?:\[[0-9a-f:.]+\]|[a-z0-9._][a-z0-9._-]*)(?::[a-z0-9._][a-z0-9._-]*)?$}iD"
+            ),
+            url,
+        )
     }
 
     pub fn initialize(&mut self, repo_config: &IndexMap<BString, PhpMixed>) {

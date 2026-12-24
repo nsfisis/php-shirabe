@@ -1,13 +1,15 @@
-//! ref: composer/tests/Composer/Test/Util/PerforceTest.php sha1:d37373d44bb83053fb3c561efdcf46db74af7a56
+//! ref: composer/tests/Composer/Test/Util/PerforceTest.php sha1:5ec360f92b6cd5339560f239ea1f1054ef1c79e7
 
 use crate::io_stub::IOStub;
 use crate::process_executor_mock::{cmd, cmd_full, get_process_executor_mock};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
+use shirabe::exception::SecurityException;
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::util::{Filesystem, MockHandler, Perforce, ProcessExecutor};
 use shirabe_php_shim::{
-    PHP_EOL, PhpMixed, ToPhpString, bformat, path_from_bytes, path_to_bytes, php_str,
+    Catch as _, PHP_EOL, PhpMixed, ToPhpString, bformat, error_message, path_from_bytes,
+    path_to_bytes, php_str,
 };
 use shirabe_symfony_console::input::InputValue;
 
@@ -47,6 +49,7 @@ fn create_new_perforce_with_windows_flag(flag: bool) -> Perforce {
         flag,
         io,
     )
+    .unwrap()
 }
 
 // Mirrors PHP `createNewPerforceWithWindowsFlag` but lets each test inject the mocked
@@ -64,6 +67,7 @@ fn create_perforce(
         flag,
         io,
     )
+    .unwrap()
 }
 
 // The expected decoded composer.json, equivalent to PerforceTest::getComposerJson()
@@ -340,7 +344,8 @@ fn test_query_p4_password_with_password_already_set() {
         process,
         false,
         io,
-    );
+    )
+    .unwrap();
 
     let password = perforce.query_p4_password().unwrap();
     assert_eq!(Some(BString::from("TEST_PASSWORD")), password);
@@ -810,6 +815,83 @@ fn test_check_server_client_error() {
     let result =
         Perforce::check_server_exists("perforce.does.exist:port".into(), &process).unwrap();
     assert!(!result);
+}
+
+#[test]
+fn test_check_server_exists_rejects_command_executing_port() {
+    // no process must be started at all for a rsh:/jsh: endpoint, as the p4 client would
+    // execute it instead of connecting to a server
+    let (process, _guard) = get_process_executor_mock(vec![], true, MockHandler::default());
+
+    assert!(!Perforce::check_server_exists("rsh:touch /tmp/pwned".into(), &process).unwrap());
+}
+
+#[test]
+fn test_is_valid_port_accepts_network_endpoints() {
+    for port in provide_valid_ports() {
+        assert!(Perforce::is_valid_port(port), "{port:?}");
+    }
+}
+
+fn provide_valid_ports() -> Vec<&'static BStr> {
+    vec![
+        BStr::new("1666"),
+        BStr::new("perforce"),
+        BStr::new("p4.example.org:1666"),
+        BStr::new("perforce.does.exist:port"),
+        BStr::new("tcp:p4.example.org:1666"),
+        BStr::new("tcp4:p4.example.org:1666"),
+        BStr::new("ssl:p4.example.org:1666"),
+        BStr::new("SSL:p4.example.org:1666"),
+        BStr::new("ssl64:[2001:db8::1]:1666"),
+        BStr::new("tcp6:[::1]:1666"),
+    ]
+}
+
+#[test]
+fn test_is_valid_port_rejects_non_network_endpoints() {
+    for port in provide_invalid_ports() {
+        assert!(!Perforce::is_valid_port(port), "{port:?}");
+    }
+}
+
+fn provide_invalid_ports() -> Vec<&'static BStr> {
+    vec![
+        // rsh:/jsh: make the p4 client run the rest of the value as a local command
+        BStr::new("rsh:/tmp/evil.sh"),
+        BStr::new("rsh:evil"),
+        BStr::new("RSH:evil"),
+        BStr::new(" rsh:evil"),
+        BStr::new("jsh:evil"),
+        BStr::new("JsH:evil"),
+        BStr::new("rsh :evil"),
+        // not valid endpoints either way
+        BStr::new("tcp:p4.example.org:1666; touch /tmp/pwned"),
+        BStr::new("https://example.org/vendor/pkg.git"),
+        BStr::new("-p1666"),
+        BStr::new(""),
+    ]
+}
+
+#[test]
+fn test_creating_perforce_with_command_executing_port_throws() {
+    let process = std::rc::Rc::new(ProcessExecutor::new(None));
+    let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
+    let error = Perforce::new(
+        get_test_repo_config(),
+        "rsh:touch /tmp/pwned".into(),
+        path_from_bytes(TEST_PATH).to_path_buf(),
+        process,
+        false,
+        io,
+    )
+    .unwrap_err();
+
+    assert!(error.is_instanceof::<SecurityException>());
+    assert!(
+        error_message(&error).contains_str("Invalid Perforce port (rsh:touch /tmp/pwned)"),
+        "{error}"
+    );
 }
 
 #[test]

@@ -92,7 +92,9 @@ fn test_init_perforce_instantiates_a_new_perforce_object() {
     let fs = std::rc::Rc::new(Filesystem::new(None));
     let downloader = PerforceDownloader::new(io, config, process, fs);
 
-    downloader.init_perforce(package, test_path.path(), "SOURCE_REF".into());
+    downloader
+        .init_perforce(package, test_path.path(), "SOURCE_REF".into())
+        .unwrap();
 }
 
 #[test]
@@ -112,7 +114,9 @@ fn test_init_perforce_does_nothing_if_perforce_already_set() {
     downloader.set_perforce(Box::new(perforce));
 
     let package = make_package(None);
-    downloader.init_perforce(package, test_path.path(), "SOURCE_REF".into());
+    downloader
+        .init_perforce(package, test_path.path(), "SOURCE_REF".into())
+        .unwrap();
 }
 
 #[test]

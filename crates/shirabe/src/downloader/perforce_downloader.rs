@@ -51,10 +51,10 @@ impl PerforceDownloader {
         package: PackageInterfaceHandle,
         path: &std::path::Path,
         url: BString,
-    ) {
+    ) -> anyhow::Result<()> {
         if let Some(perforce) = self.perforce.borrow_mut().as_mut() {
             perforce.initialize_path(path);
-            return;
+            return Ok(());
         }
 
         let repository = package.get_repository();
@@ -71,7 +71,9 @@ impl PerforceDownloader {
             path.to_path_buf(),
             self.inner.process.clone(),
             self.inner.io.clone(),
-        )));
+        )?));
+
+        Ok(())
     }
 
     fn get_repo_config(&self, repository: &VcsRepository) -> IndexMap<BString, PhpMixed> {
@@ -128,7 +130,7 @@ impl VcsDownloader for PerforceDownloader {
             "Cloning {}",
             source_ref.clone().unwrap_or_default()
         ));
-        self.init_perforce(package, path, url.to_owned());
+        self.init_perforce(package, path, url.to_owned())?;
         {
             let mut perforce = self.perforce.borrow_mut();
             let perforce = perforce.as_mut().unwrap();
