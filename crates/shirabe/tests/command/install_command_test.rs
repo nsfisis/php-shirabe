@@ -1,12 +1,12 @@
-//! ref: composer/tests/Composer/Test/Command/InstallCommandTest.php sha1:08cdfda05bb0c0aed0b8e816f999a71d4fd2b87b
+//! ref: composer/tests/Composer/Test/Command/InstallCommandTest.php sha1:5b34358038ea7cd5c441dbe84b364c800ceba237
 
 use crate::test_case::{
-    RunOptions, create_composer_lock, create_installed_json, get_application_tester, get_package,
-    init_temp_composer,
+    RunOptions, create_composer_lock, create_installed_json, get_application_tester,
+    get_complete_package, get_package, init_temp_composer,
 };
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe::installer::Installer;
-use shirabe_php_shim::trim;
+use shirabe_php_shim::{PhpMixed, trim};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 fn input(pairs: Vec<(&BStr, InputValue)>) -> Vec<(ParameterName, InputValue)> {
@@ -247,5 +247,39 @@ Package operations: 1 install, 0 updates, 0 removals
   - Installing root/another (1.0.0)
 Generating autoload files",
         trim(app_tester.get_display())
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_abandoned_replacement_is_printed_literally() {
+    let composer_json = serde_json::json!({ "require": { "vendor/pkg": "1.*" } });
+    let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
+
+    let package = get_complete_package("vendor/pkg", "1.0.0");
+    package.__set_type(BString::from("metapackage"));
+    package.set_abandoned(PhpMixed::string(BString::from("<fg=foo>new/pkg</>")));
+    create_composer_lock(&[package.into()], &[]);
+
+    let mut app_tester = get_application_tester();
+    let status_code = app_tester
+        .run(
+            input(vec![
+                (BStr::new("command"), InputValue::from("install")),
+                (BStr::new("--no-progress"), InputValue::from(true)),
+            ]),
+            RunOptions::default(),
+        )
+        .unwrap();
+
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    let display = app_tester.get_display();
+    assert!(
+        display.contains_str("Package vendor/pkg is abandoned, you should avoid using it. Use <fg=foo>new/pkg</> instead."),
+        "{display:?}"
+    );
+    assert!(
+        display.contains_str("Generating autoload files"),
+        "{display:?}"
     );
 }

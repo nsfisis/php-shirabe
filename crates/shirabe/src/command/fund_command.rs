@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/FundCommand.php sha1:0de174fed688fc40fbd2886d33bd5c16513fe73d
+//! ref: composer/src/Composer/Command/FundCommand.php sha1:7562183af9ba035fc6f982994a3ba948c59212ee
 
 use crate::command::{
     BaseCommand, BaseCommandData, base_command_complete, base_command_initialize,
@@ -211,7 +211,8 @@ impl Command for FundCommand {
                         prev = Some(line);
                     }
                     io.write(bformat!(
-                        "    <href={}>{url}</>",
+                        "    <href={}>{}</>",
+                        OutputFormatter::escape(url)?,
                         OutputFormatter::escape(url)?
                     ));
                 }

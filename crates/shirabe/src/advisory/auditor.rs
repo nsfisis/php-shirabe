@@ -741,10 +741,11 @@ impl Auditor {
 
         if format == Self::FORMAT_PLAIN {
             for pkg in packages {
-                let replacement = if pkg.get_replacement_package().is_some() {
-                    bformat!("Use {} instead", pkg.get_replacement_package().unwrap())
-                } else {
-                    BString::from("No replacement was suggested")
+                let replacement = match pkg.get_replacement_package() {
+                    Some(replacement) => {
+                        bformat!("Use {} instead", OutputFormatter::escape(&replacement)?)
+                    }
+                    None => BString::from("No replacement was suggested"),
                 };
                 io.write(bformat!(
                     "{} is abandoned. {replacement}.",
@@ -780,9 +781,10 @@ impl Auditor {
             .set_column_max_width(1, 80);
 
         for pkg in packages {
-            let replacement = pkg
-                .get_replacement_package()
-                .unwrap_or_else(|| BString::from("none"));
+            let replacement = match pkg.get_replacement_package() {
+                Some(replacement) => OutputFormatter::escape(&replacement)?,
+                None => BString::from("none"),
+            };
             let row: Vec<Cell> = vec![
                 ConsoleIO::sanitize(self.get_package_name_with_link(pkg.clone().into()), true)
                     .into(),

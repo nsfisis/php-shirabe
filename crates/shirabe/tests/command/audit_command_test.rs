@@ -2,14 +2,14 @@
 
 use crate::test_case::{
     RunOptions, TearDown, create_composer_lock, create_installed_json, get_application_tester,
-    get_package, init_temp_composer,
+    get_complete_package, get_package, init_temp_composer,
 };
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::advisory::Auditor;
 use shirabe::package::{Link, PackageInterfaceHandle};
 use shirabe::policy::list_policy_config;
-use shirabe_php_shim::{error_message, trim, utf8_text};
+use shirabe_php_shim::{PhpMixed, error_message, trim, utf8_text};
 use shirabe_semver::constraint::MatchAllConstraint;
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
@@ -382,4 +382,36 @@ fn create_composer_lock_with_packages(packages: &serde_json::Value) {
 
     create_installed_json(&packages, &[], true);
     create_composer_lock(&packages, &[]);
+}
+
+#[test]
+#[serial_test::serial]
+fn test_abandoned_replacement_is_printed_literally() {
+    let _tear_down = init_temp_composer(None, None, None, true);
+    let package = get_complete_package("vendor/pkg", "1.0.0");
+    package.set_abandoned(PhpMixed::string(BString::from("<fg=foo>new/pkg</>")));
+    let packages: Vec<PackageInterfaceHandle> = vec![package.into()];
+    create_installed_json(&packages, &[], true);
+    create_composer_lock(&packages, &[]);
+
+    for format in ["plain", "table"] {
+        let mut app_tester = get_application_tester();
+        app_tester
+            .run(
+                vec![
+                    (ParameterName::of("command"), InputValue::from("audit")),
+                    (ParameterName::of("--locked"), InputValue::from(true)),
+                    (ParameterName::of("--format"), InputValue::from(format)),
+                    (ParameterName::of("--abandoned"), InputValue::from("report")),
+                ],
+                RunOptions::default(),
+            )
+            .unwrap();
+
+        let display = app_tester.get_display();
+        assert!(
+            display.contains_str("<fg=foo>new/pkg</>"),
+            "{format}: {display:?}"
+        );
+    }
 }

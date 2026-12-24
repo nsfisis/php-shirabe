@@ -9,8 +9,8 @@ use shirabe::package::version::VersionParser;
 use shirabe::package::{Link, PackageInterfaceHandle};
 use shirabe::repository::PlatformRepository;
 use shirabe_php_shim::{
-    STR_PAD_RIGHT, ToPhpString, bformat, date_local, date_time_immutable_now, error_message,
-    implode, php_regex, preg_is_match, rtrim, str_pad, trim, utf8_text,
+    PhpMixed, STR_PAD_RIGHT, ToPhpString, bformat, date_local, date_time_immutable_now,
+    error_message, implode, php_regex, preg_is_match, rtrim, str_pad, trim, utf8_text,
 };
 
 /// Build a `Vec<(ParameterName, InputValue)>` command input from `(key, value)` pairs.
@@ -2229,5 +2229,96 @@ fn test_show_package_as_json_includes_every_link_type() {
     assert_eq!(
         serde_json::json!({"vendor/replaced": "3.0.0"}),
         json["replaces"]
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_version_is_printed_literally() {
+    let _tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "repositories": [],
+            "require": { "vendor/pkg": "*" },
+        })),
+        None,
+        None,
+        true,
+    );
+    create_installed_json(&[get_package("vendor/pkg", "dev-<fg=foo>x</>")], &[], true);
+
+    let (status_code, display) = run_command(vec![
+        (BStr::new("command"), InputValue::from("show")),
+        (BStr::new("package"), InputValue::from("vendor/pkg")),
+    ]);
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    assert!(
+        display.contains_str("versions : * dev-<fg=foo>x</>"),
+        "{display:?}"
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_package_metadata_is_printed_literally() {
+    let _tear_down = init_temp_composer(
+        Some(&serde_json::json!({
+            "repositories": [],
+            "require": { "vendor/pkg": "*" },
+        })),
+        None,
+        None,
+        true,
+    );
+    let package = get_complete_package("vendor/pkg", "1.0.0");
+    package.set_description(BString::from("A <fg=foo>description</>"));
+    package.set_keywords(vec![BString::from("<href=https://example.org>keyword</>")]);
+    package.set_homepage(BString::from("<fg=foo>https://example.org</>"));
+    package.set_support(indexmap::IndexMap::from([(
+        BString::from("issues"),
+        BString::from("<error>https://example.org</error>"),
+    )]));
+    package.__set_suggests(indexmap::IndexMap::from([(
+        BString::from("other/pkg"),
+        BString::from("<fg=foo>reason</>"),
+    )]));
+    package.set_license(vec![BString::from("<fg=foo>MIT</>")]);
+    package.set_abandoned(PhpMixed::string(BString::from("<fg=foo>new/pkg</>")));
+    create_installed_json(&[package.into()], &[], true);
+
+    let (status_code, output) = run_command(vec![
+        (BStr::new("command"), InputValue::from("show")),
+        (BStr::new("package"), InputValue::from("vendor/pkg")),
+    ]);
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    for expected in [
+        "descrip. : A <fg=foo>description</>",
+        "keywords : <href=https://example.org>keyword</>",
+        "homepage : <fg=foo>https://example.org</>",
+        "issues : <error>https://example.org</error>",
+        "other/pkg <fg=foo>reason</>",
+        "license  : <fg=foo>MIT</>",
+        "The author suggests using the <fg=foo>new/pkg</> package instead.",
+    ] {
+        assert!(
+            output.contains_str(expected),
+            "{expected:?} not found in {output:?}"
+        );
+    }
+
+    let (status_code, output) = run_command(vec![(BStr::new("command"), InputValue::from("show"))]);
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    assert!(
+        output.contains_str("A <fg=foo>description</>"),
+        "{output:?}"
+    );
+
+    let (status_code, output) = run_command(vec![
+        (BStr::new("command"), InputValue::from("show")),
+        (BStr::new("--tree"), InputValue::from(true)),
+    ]);
+    assert_eq!(0, status_code, "assertCommandIsSuccessful");
+    assert!(
+        output.contains_str("vendor/pkg 1.0.0 A <fg=foo>description</>"),
+        "{output:?}"
     );
 }

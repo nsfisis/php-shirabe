@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Installer.php sha1:690995b723116c6a36c536725ad638e5448a298d
+//! ref: composer/src/Composer/Installer.php sha1:4fb7524bde207b8a203be3a2d03757c499d95830
 
 mod binary_installer;
 mod binary_presence_interface;
@@ -76,6 +76,7 @@ use shirabe_php_shim::{
 };
 use shirabe_seld_json_lint::ParsingException;
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
+use shirabe_symfony_console::formatter::OutputFormatter;
 
 #[derive(Debug)]
 pub struct Installer {
@@ -348,7 +349,7 @@ impl Installer {
             };
 
             let replacement = if let Some(repl) = complete.get_replacement_package() {
-                bformat!("Use {repl} instead")
+                bformat!("Use {} instead", OutputFormatter::escape(&repl)?)
             } else {
                 BString::from("No replacement was suggested")
             };
