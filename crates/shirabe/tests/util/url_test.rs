@@ -198,7 +198,7 @@ fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
             BStr::new("https://example.org/"),
         ),
         (
-            BStr::new("http://***:***@example.org"),
+            BStr::new("http://10a***:***@example.org"),
             BStr::new("http://10a8f08e8d7b7b9:foo@example.org"),
         ),
         (
@@ -214,24 +214,52 @@ fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
             BStr::new("https://example.org/foo/bar?foo=bar&access_token=abcdef"),
         ),
         (
-            BStr::new("https://***:***@github.com/acme/repo"),
+            BStr::new("https://ghp***:***@github.com/acme/repo"),
             BStr::new(
                 "https://ghp_1234567890abcdefghijklmnopqrstuvwxyzAB:x-oauth-basic@github.com/acme/repo",
             ),
         ),
         (
-            BStr::new("https://***:***@github.com/acme/repo"),
+            BStr::new("https://git***:***@github.com/acme/repo"),
             BStr::new(
                 "https://github_pat_1234567890abcdefghijkl_1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVW:x-oauth-basic@github.com/acme/repo",
             ),
         ),
         (
-            BStr::new("http://abcdefgh***:***@example.org:123/"),
+            BStr::new("http://abc***:***@example.org:123/"),
             BStr::new("http://abcdefghijkl:bar@example.org:123/"),
         ),
         (
-            BStr::new("https://abcdefgh***:***@example.org:123/"),
+            BStr::new("https://abc***:***@example.org:123/"),
             BStr::new("https://abcdefghijklmnop:bar@example.org:123/"),
+        ),
+        // token/long username in the user slot without a password (e.g. https://TOKEN@host)
+        (
+            BStr::new("https://ghp***@github.com/acme/repo"),
+            BStr::new("https://ghp_1234567890abcdefghijklmnopqrstuvwxyzAB@github.com/acme/repo"),
+        ),
+        (
+            BStr::new("https://git***@github.com/acme/repo"),
+            BStr::new(
+                "https://github_pat_1234567890abcdefghijkl_1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVW@github.com/acme/repo",
+            ),
+        ),
+        (
+            BStr::new("http://10a***@example.org"),
+            BStr::new("http://10a8f08e8d7b7b9@example.org"),
+        ),
+        (
+            BStr::new("https://abc***@example.org:123/"),
+            BStr::new("https://abcdefghijklmnop@example.org:123/"),
+        ),
+        // well-known non-secret credential markers are shown verbatim even though they are 12char+
+        (
+            BStr::new("https://x-token-auth:***@bitbucket.org/acme/repo"),
+            BStr::new("https://x-token-auth:secret@bitbucket.org/acme/repo"),
+        ),
+        (
+            BStr::new("https://gitlab-ci-token:***@gitlab.example.org/"),
+            BStr::new("https://gitlab-ci-token:realtoken@gitlab.example.org/"),
         ),
         // without scheme
         (
@@ -241,7 +269,7 @@ fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
         (BStr::new("foo@example.org/"), BStr::new("foo@example.org/")),
         (BStr::new("example.org/"), BStr::new("example.org/")),
         (
-            BStr::new("***:***@example.org"),
+            BStr::new("10a***:***@example.org"),
             BStr::new("10a8f08e8d7b7b9:foo@example.org"),
         ),
         (
@@ -257,12 +285,24 @@ fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
             BStr::new("example.org/foo/bar?foo=bar&access_token=abcdef"),
         ),
         (
-            BStr::new("abcdefgh***:***@example.org:123/"),
+            BStr::new("abc***:***@example.org:123/"),
             BStr::new("abcdefghijkl:bar@example.org:123/"),
         ),
         (
-            BStr::new("abcdefgh***:***@example.org:123/"),
+            BStr::new("abc***:***@example.org:123/"),
             BStr::new("abcdefghijklmnop:bar@example.org:123/"),
+        ),
+        (
+            BStr::new("ghp***@github.com/acme/repo"),
+            BStr::new("ghp_1234567890abcdefghijklmnopqrstuvwxyzAB@github.com/acme/repo"),
+        ),
+        (
+            BStr::new("10a***@example.org"),
+            BStr::new("10a8f08e8d7b7b9@example.org"),
+        ),
+        (
+            BStr::new("abc***@example.org:123/"),
+            BStr::new("abcdefghijklmnop@example.org:123/"),
         ),
     ]
 }

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/AuthHelper.php sha1:6bec88e39aa91fed4f24c2505dec67d490dfd552
+//! ref: composer/src/Composer/Util/AuthHelper.php sha1:3e5b54386d4c0b2b0365c6a9b162f38fbf414242
 
 use crate::config::Config;
 use crate::downloader::TransportException;
@@ -561,7 +561,8 @@ impl AuthHelper {
                     "Authorization: Basic {auth_str}"
                 )))?;
                 authentication_display_message = Some(bformat!(
-                    "Using HTTP basic authentication with username \"{username}\""
+                    "Using HTTP basic authentication with username \"{}\"",
+                    Url::sanitize_username(&username)
                 ));
             }
 

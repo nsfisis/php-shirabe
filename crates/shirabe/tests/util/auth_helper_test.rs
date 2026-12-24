@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:de38c35cb3786afc0c680bb539a148adf783fb2f
+//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:dea845f764fcdef047ff3b4d83b9de8d2cf6252c
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_mock::{Expectation, IOMock, IOMockGuard, get_io_mock};
@@ -437,6 +437,50 @@ fn test_add_authentication_header_with_basic_http_authentication() {
         BStr::new("gitlab.com"),
         BStr::new("my_username"),
         BStr::new("my_password"),
+    );
+}
+
+#[test]
+fn test_add_authentication_header_with_basic_http_authentication_masks_token_username() {
+    let mut f = set_up();
+    let origin = BStr::new("some-api.url.com");
+    let username = BStr::new("ghp_1234567890abcdefghijklmnopqrstuvwxyzAB");
+    let password = BStr::new("x-oauth-basic");
+
+    let mut http: IndexMap<BString, PhpMixed> = IndexMap::new();
+    http.insert("header".into(), PhpMixed::List(vec![]));
+    let mut options: IndexMap<BString, PhpMixed> = IndexMap::new();
+    options.insert("http".into(), PhpMixed::Array(http));
+
+    expects_authentication(&f.io, origin, username, password);
+
+    // the displayed username must be obfuscated so a token in the user slot does not leak to verbose logs
+    // (only the first 3 chars are kept, enough to tell which kind of token is in use)
+    f.io.expects(
+        vec![Expectation::text(
+            "Using HTTP basic authentication with username \"ghp***\"",
+        )],
+        true,
+    )
+    .unwrap();
+
+    let options = f
+        .auth_helper
+        .add_authentication_options(
+            options.try_into().unwrap(),
+            origin,
+            BStr::new("https://some-api.url.com"),
+        )
+        .unwrap()
+        .into_array();
+
+    // the actual auth header must still contain the real, un-obfuscated credentials
+    assert_eq!(
+        vec![bformat!(
+            "Authorization: Basic {}",
+            base64_encode(bformat!("{username}:{password}"))
+        )],
+        header_strings(&options)
     );
 }
 

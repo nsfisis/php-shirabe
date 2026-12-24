@@ -2,15 +2,26 @@
 
 use crate::config::Config;
 use crate::util::GitHub;
-use bstr::BString;
+use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
-    PhpMixed, TypeError, bformat, get_debug_type, in_array_strict, parse_url, php_regex,
+    PhpMixed, TypeError, bformat, get_debug_type, in_array_strict, parse_url, php_regex, php_str,
     preg_is_match, preg_match, preg_replace, preg_replace_callback, strlen, substr,
 };
 
 pub struct Url;
 
 impl Url {
+    /// Well-known credential markers used in the user or password slot of URLs by various services
+    /// (e.g. Bitbucket's x-token-auth or GitLab's gitlab-ci-token). These are not secret and are
+    /// therefore safe to display verbatim rather than obfuscating them.
+    pub const NON_SECRET_CREDENTIALS: &'static [&'static BStr] = &[
+        php_str(b"private-token"),
+        php_str(b"x-token-auth"),
+        php_str(b"oauth2"),
+        php_str(b"gitlab-ci-token"),
+        php_str(b"x-oauth-basic"),
+    ];
+
     pub fn update_dist_reference(
         config: &Config,
         url: impl AsRef<[u8]>,
@@ -177,21 +188,39 @@ impl Url {
         let url = preg_replace(php_regex!(r"{([&?]access_token=)[^&]+}"), "$1***", url);
 
         preg_replace_callback(
-            php_regex!(r"{^(?P<prefix>[a-z0-9]+://)?(?P<user>[^:/\s@]+):(?P<password>[^@\s/]+)@}i"),
+            php_regex!(
+                r"{^(?P<prefix>[a-z0-9]+://)?(?P<user>[^:/\s@]+)(?::(?P<password>[^@\s/]+))?@}i"
+            ),
             |m| {
-                let user = m.name("user").unwrap_or_default();
+                let user = Self::sanitize_username(m.name("user").unwrap_or_default());
                 let prefix = m.name("prefix").unwrap_or_default();
-                // if the username looks like a long (12char+) hex string, or a modern github token (e.g. ghp_xxx, github_pat_xxx) we obfuscate that
-                Ok(if preg_is_match(GitHub::GITHUB_TOKEN_REGEX, user) {
-                    bformat!("{prefix}***:***@")
-                } else if strlen(user) >= 12 {
-                    bformat!("{prefix}{}***:***@", substr(user, 0, Some(8)))
-                } else {
-                    bformat!("{prefix}{user}:***@")
-                })
+                if !m.name("password").unwrap_or_default().is_empty() {
+                    return Ok(bformat!("{prefix}{user}:***@"));
+                }
+
+                Ok(bformat!("{prefix}{user}@"))
             },
             &url,
         )
         .expect("the replacement callback cannot fail")
+    }
+
+    /// Returns a display-safe version of the user/token part of a URL's userinfo.
+    ///
+    /// Modern GitHub tokens (e.g. ghp_xxx, github_pat_xxx) and any other long (12char+) value keep
+    /// only their first 3 chars (enough to tell which token is in use); short values (typical
+    /// account names) and well-known non-secret markers are returned unchanged.
+    pub fn sanitize_username(user: impl AsRef<[u8]>) -> BString {
+        let user = user.as_ref();
+        // well-known non-secret credential markers (e.g. Bitbucket's x-token-auth) are safe to show verbatim
+        if Self::NON_SECRET_CREDENTIALS.contains(&user.as_bstr()) {
+            return user.into();
+        }
+        // GitHub tokens and any other long (12char+) value keep only their first 3 chars
+        if preg_is_match(GitHub::GITHUB_TOKEN_REGEX, user) || strlen(user) >= 12 {
+            return bformat!("{}***", substr(user, 0, Some(3)));
+        }
+
+        user.into()
     }
 }

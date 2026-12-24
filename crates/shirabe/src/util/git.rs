@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Git.php sha1:ff5de4fe4994d42c58b406279cc22570966ed037
+//! ref: composer/src/Composer/Util/Git.php sha1:518a6274eb601da72f9ae5e75af1f4a06537cd3d
 
 use crate::config::Config;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
@@ -11,9 +11,9 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     AnyThrowable, CmpOp, InvalidArgumentException, PHP_EOL, PhpMixed, PregMatches,
     RuntimeException, ToPhpString, TypeError, array_map, bformat, boolval, clearstatcache,
-    error_message, explode, explode_with_limit, get_debug_type, implode, in_array_loose, is_dir,
-    path_to_bytes, php_regex, preg_is_match, preg_match, preg_quote, preg_replace, rawurldecode,
-    rawurlencode, str_replace_array, strlen, strpos, substr, trim, version_compare,
+    error_message, explode, explode_with_limit, get_debug_type, implode, is_dir, path_to_bytes,
+    php_regex, preg_is_match, preg_match, preg_quote, preg_replace, rawurldecode, rawurlencode,
+    str_replace_array, strlen, strpos, substr, trim, version_compare,
 };
 use shirabe_symfony_console::input::InputValue;
 
@@ -1207,16 +1207,7 @@ impl Git {
         let mut masked_credentials: Vec<BString> = vec![];
 
         for credential in credentials {
-            if in_array_loose(
-                PhpMixed::string(credential.clone()),
-                &[
-                    PhpMixed::string("private-token"),
-                    PhpMixed::string("x-token-auth"),
-                    PhpMixed::string("oauth2"),
-                    PhpMixed::string("gitlab-ci-token"),
-                    PhpMixed::string("x-oauth-basic"),
-                ],
-            ) {
+            if Url::NON_SECRET_CREDENTIALS.contains(&credential.as_bstr()) {
                 masked_credentials.push(credential.clone());
             } else if strlen(credential) > 6 {
                 masked_credentials.push(bformat!(
