@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Package/Version/VersionBumperTest.php sha1:e31209bb4527aabf134daa2b14f52885f91cf8c5
+//! ref: composer/tests/Composer/Test/Package/Version/VersionBumperTest.php sha1:4a4383455082da4ac39f874839d0f403fae1ca6e
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -239,6 +239,84 @@ fn provide_bump_requirement_tests() -> Vec<(
             BStr::new(">=v3.0"),
             BStr::new("3.4.5"),
             BStr::new(">=3.4.5"),
+            None,
+        ),
+        (
+            BStr::new(">=10.0"),
+            BStr::new("10.5.2"),
+            BStr::new(">=10.5.2"),
+            None,
+        ),
+        (
+            BStr::new("^9.0 || >=10"),
+            BStr::new("12.1.3"),
+            BStr::new("^9.0 || >=12.1.3"),
+            None,
+        ),
+        (
+            BStr::new(">=2025.1"),
+            BStr::new("2025.3.0"),
+            BStr::new(">=2025.3"),
+            None,
+        ),
+        (
+            BStr::new("^8.5 || >=10"),
+            BStr::new("8.5.30"),
+            BStr::new("^8.5.30 || >=10"),
+            None,
+        ),
+        (
+            BStr::new("^1.0 || >=3"),
+            BStr::new("1.5.0"),
+            BStr::new("^1.5 || >=3"),
+            None,
+        ),
+        (
+            BStr::new(">=3.2"),
+            BStr::new("dev-main"),
+            BStr::new(">=3.3"),
+            Some(BStr::new("3.3.x-dev")),
+        ),
+        (
+            BStr::new(">=10.0 <11.0 || >=12.0"),
+            BStr::new("12.1.0"),
+            BStr::new(">=10.0 <11.0 || >=12.1"),
+            None,
+        ),
+        (
+            BStr::new(">=2.0 <3.0 || >=5.0"),
+            BStr::new("5.1.0"),
+            BStr::new(">=2.0 <3.0 || >=5.1"),
+            None,
+        ),
+        (
+            BStr::new(">=10.0 <11"),
+            BStr::new("10.5.2"),
+            BStr::new(">=10.5.2 <11"),
+            None,
+        ),
+        (
+            BStr::new(">=10.0,<11"),
+            BStr::new("10.5.2"),
+            BStr::new(">=10.5.2,<11"),
+            None,
+        ),
+        (
+            BStr::new(">=10.0@dev"),
+            BStr::new("10.5.2"),
+            BStr::new(">=10.5.2@dev"),
+            None,
+        ),
+        (
+            BStr::new("^10.0 || >=11"),
+            BStr::new("10.5.0"),
+            BStr::new("^10.5 || >=11"),
+            None,
+        ),
+        (
+            BStr::new(">=10.0 <11|>=12"),
+            BStr::new("12.1.0"),
+            BStr::new(">=10.0 <11|>=12.1"),
             None,
         ),
         (
