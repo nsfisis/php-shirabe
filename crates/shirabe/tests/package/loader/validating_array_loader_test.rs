@@ -1,11 +1,12 @@
-//! ref: composer/tests/Composer/Test/Package/Loader/ValidatingArrayLoaderTest.php sha1:c27941010b8febd9d121a330b08dd1ce19ddb3d0
+//! ref: composer/tests/Composer/Test/Package/Loader/ValidatingArrayLoaderTest.php sha1:25cf6411f973686a5c0181503599971bcf71ccfd
 
 use crate::test_case;
-use bstr::{BStr, BString};
+use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe::package::PackageInterfaceHandle;
+use shirabe::exception::SecurityException;
 use shirabe::package::loader::{InvalidPackageException, LoaderInterface, ValidatingArrayLoader};
-use shirabe_php_shim::{Catch as _, PHP_EOL, PhpMixed, ToPhpString, bformat};
+use shirabe::package::{PackageInterfaceHandle, RootPackageHandle};
+use shirabe_php_shim::{Catch as _, PHP_EOL, PhpMixed, ToPhpString, bformat, error_message};
 
 fn s(v: &BStr) -> PhpMixed {
     PhpMixed::string(v.to_php_string())
@@ -567,6 +568,32 @@ fn error_provider() -> Vec<(IndexMap<BString, PhpMixed>, Vec<BString>)> {
         ]),
         vec![BString::from(
             "require.foo/Bar : a package cannot set a require on itself",
+        )],
+    ));
+    data.push((
+        config(vec![
+            (BStr::new("name"), s(BStr::new("foo/bar"))),
+            (
+                BStr::new("bin"),
+                list(vec![
+                    s(BStr::new("bin/foo")),
+                    s(BStr::new("../../../../etc/evil")),
+                    s(BStr::new("nested/../../escape")),
+                ]),
+            ),
+        ]),
+        vec![
+            BString::from("bin.1 : invalid value (../../../../etc/evil), must not contain a \"..\" path component"),
+            BString::from("bin.2 : invalid value (nested/../../escape), must not contain a \"..\" path component"),
+        ],
+    ));
+    data.push((
+        config(vec![
+            (BStr::new("name"), s(BStr::new("foo/bar"))),
+            (BStr::new("bin"), s(BStr::new("../escape"))),
+        ]),
+        vec![BString::from(
+            "bin : invalid value (../escape), must not contain a \"..\" path component",
         )],
     ));
     data.push((
@@ -1213,5 +1240,153 @@ fn test_load_skips_warning_data_when_ignoring_errors() {
                 Some(BString::from("Composer\\Package\\CompletePackage")),
             )
             .unwrap();
+    }
+}
+
+// `load()` gets the lists of a decoded JSON file as `PhpMixed::List`, which `list()` above does not
+// build.
+#[test]
+fn test_load_rejects_path_traversal_in_decoded_bin_list() {
+    let loader = ValidatingArrayLoader::new(
+        Box::new(mock_loader()),
+        true,
+        None,
+        ValidatingArrayLoader::CHECK_ALL,
+    );
+    let error = loader
+        .load(
+            config(vec![
+                (BStr::new("name"), s(BStr::new("foo/bar"))),
+                (
+                    BStr::new("bin"),
+                    PhpMixed::List(vec![s(BStr::new("bin/foo")), s(BStr::new("../escape"))]),
+                ),
+            ]),
+            None,
+        )
+        .unwrap_err();
+    assert_eq!(
+        vec![BString::from(
+            "bin.1 : invalid value (../escape), must not contain a \"..\" path component",
+        )],
+        error
+            .catch::<InvalidPackageException>()
+            .unwrap()
+            .get_errors()
+            .to_vec()
+    );
+}
+
+/// ref: ValidatingArrayLoaderTest::testValidatePackageAllowsValidPackages
+#[test]
+fn test_validate_package_allows_valid_packages() {
+    let package = test_case::get_package("vendor/package", "1.0.0");
+    package.__set_source_type(Some(BString::from("git")));
+    package.set_source_url(Some(BString::from(
+        "https://example.org/vendor/package.git",
+    )));
+    package.set_source_reference(Some(BString::from(
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    )));
+    package.set_dist_type(Some(BString::from("zip")));
+    package.set_dist_url(Some(BString::from(
+        "https://example.org/vendor/package.zip",
+    )));
+    package.set_dist_reference(Some(BString::from(
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    )));
+    package.__set_binaries(vec![
+        BString::from("bin/foo"),
+        BString::from("console"),
+        BString::from("some.bin"),
+    ]);
+    ValidatingArrayLoader::validate_package(&package).unwrap();
+
+    // platform packages are accepted as-is, and the root package is skipped entirely
+    ValidatingArrayLoader::validate_package(&test_case::get_package("php", "8.2.0")).unwrap();
+    let root_package = RootPackageHandle::new(
+        BString::from("__root__"),
+        BString::from("1.0.0.0"),
+        BString::from("1.0.0"),
+    );
+    ValidatingArrayLoader::validate_package(&root_package.into()).unwrap();
+}
+
+/// ref: ValidatingArrayLoaderTest::provideMaliciousPackages
+fn provide_malicious_packages() -> Vec<(&'static BStr, PackageInterfaceHandle, &'static BStr)> {
+    let bad_name = test_case::get_package("--evil/pkg", "1.0.0");
+
+    let bad_source_url = test_case::get_package("vendor/pkg", "1.0.0");
+    bad_source_url.__set_source_type(Some(BString::from("git")));
+    bad_source_url.set_source_url(Some(BString::from("--upload-pack=touch /tmp/pwned")));
+    bad_source_url.set_source_reference(Some(BString::from("main")));
+
+    let bad_source_reference = test_case::get_package("vendor/pkg", "1.0.0");
+    bad_source_reference.__set_source_type(Some(BString::from("git")));
+    bad_source_reference.set_source_url(Some(BString::from("https://example.org/vendor/pkg.git")));
+    bad_source_reference
+        .set_source_reference(Some(BString::from("--upload-pack=touch /tmp/pwned")));
+
+    let bad_dist_url = test_case::get_package("vendor/pkg", "1.0.0");
+    bad_dist_url.set_dist_type(Some(BString::from("zip")));
+    bad_dist_url.set_dist_url(Some(BString::from("-oProxyCommand=touch /tmp/pwned")));
+
+    let bad_dist_reference = test_case::get_package("vendor/pkg", "1.0.0");
+    bad_dist_reference.set_dist_type(Some(BString::from("zip")));
+    bad_dist_reference.set_dist_url(Some(BString::from("https://example.org/vendor/pkg.zip")));
+    bad_dist_reference.set_dist_reference(Some(BString::from("--evil")));
+
+    let bad_bin = test_case::get_package("vendor/pkg", "1.0.0");
+    bad_bin.__set_binaries(vec![
+        BString::from("bin/ok"),
+        BString::from("../../../../escape-target.txt"),
+    ]);
+
+    vec![
+        (
+            BStr::new("invalid name"),
+            bad_name,
+            BStr::new("Invalid package found during dependency resolution"),
+        ),
+        (
+            BStr::new("dash source.url"),
+            bad_source_url,
+            BStr::new("vendor/pkg has an invalid source.url"),
+        ),
+        (
+            BStr::new("dash source.reference"),
+            bad_source_reference,
+            BStr::new("vendor/pkg has an invalid source.reference"),
+        ),
+        (
+            BStr::new("dash dist.url"),
+            bad_dist_url,
+            BStr::new("vendor/pkg has an invalid dist.url"),
+        ),
+        (
+            BStr::new("dash dist.reference"),
+            bad_dist_reference,
+            BStr::new("vendor/pkg has an invalid dist.reference"),
+        ),
+        (
+            BStr::new("bin path traversal"),
+            bad_bin,
+            BStr::new(
+                "vendor/pkg has an invalid bin ../../../../escape-target.txt, it must not contain \"..\" path segments",
+            ),
+        ),
+    ]
+}
+
+/// ref: ValidatingArrayLoaderTest::testValidatePackageRejectsMaliciousMetadata
+#[test]
+fn test_validate_package_rejects_malicious_metadata() {
+    for (name, package, expected_message) in provide_malicious_packages() {
+        let error = ValidatingArrayLoader::validate_package(&package).unwrap_err();
+        assert!(error.is_instanceof::<SecurityException>(), "{name:?}");
+        assert!(
+            error_message(&error).contains_str(expected_message),
+            "{name:?}"
+        );
     }
 }

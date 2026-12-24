@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/UrlTest.php sha1:6ca1da7618e67cba369c8f01c5ff637aff17b75f
+//! ref: composer/tests/Composer/Test/Util/UrlTest.php sha1:7842eca9d32be325e502ef756bdeb43349a92e0d
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -180,6 +180,28 @@ fn test_sanitize_is_idempotent() {
     }
 }
 
+#[test]
+fn test_is_allowed_redirect() {
+    for (expected, url) in is_allowed_redirect_provider() {
+        assert_eq!(expected, Url::is_allowed_redirect(url), "{url:?}");
+    }
+}
+
+fn is_allowed_redirect_provider() -> Vec<(bool, &'static BStr)> {
+    vec![
+        (true, BStr::new("http://example.org/foo")),
+        (true, BStr::new("https://example.org/foo")),
+        (true, BStr::new("HTTPS://example.org/foo")),
+        (false, BStr::new("file://localhost/etc/passwd")),
+        (false, BStr::new("file:///etc/passwd")),
+        (false, BStr::new("phar://archive.phar/file")),
+        (false, BStr::new("data://text/plain;base64,Zm9v")),
+        (false, BStr::new("ftp://example.org/foo")),
+        (false, BStr::new("/foo/bar")),
+        (false, BStr::new("example.org/foo")),
+    ]
+}
+
 fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
     vec![
         // empty input safe (callers may pass `$x ?? ''` for nullable URLs)
@@ -198,7 +220,7 @@ fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
             BStr::new("https://example.org/"),
         ),
         (
-            BStr::new("http://***:***@example.org"),
+            BStr::new("http://10a***:***@example.org"),
             BStr::new("http://10a8f08e8d7b7b9:foo@example.org"),
         ),
         (
@@ -214,24 +236,52 @@ fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
             BStr::new("https://example.org/foo/bar?foo=bar&access_token=abcdef"),
         ),
         (
-            BStr::new("https://***:***@github.com/acme/repo"),
+            BStr::new("https://ghp***:***@github.com/acme/repo"),
             BStr::new(
                 "https://ghp_1234567890abcdefghijklmnopqrstuvwxyzAB:x-oauth-basic@github.com/acme/repo",
             ),
         ),
         (
-            BStr::new("https://***:***@github.com/acme/repo"),
+            BStr::new("https://git***:***@github.com/acme/repo"),
             BStr::new(
                 "https://github_pat_1234567890abcdefghijkl_1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVW:x-oauth-basic@github.com/acme/repo",
             ),
         ),
         (
-            BStr::new("http://abcdefgh***:***@example.org:123/"),
+            BStr::new("http://abc***:***@example.org:123/"),
             BStr::new("http://abcdefghijkl:bar@example.org:123/"),
         ),
         (
-            BStr::new("https://abcdefgh***:***@example.org:123/"),
+            BStr::new("https://abc***:***@example.org:123/"),
             BStr::new("https://abcdefghijklmnop:bar@example.org:123/"),
+        ),
+        // token/long username in the user slot without a password (e.g. https://TOKEN@host)
+        (
+            BStr::new("https://ghp***@github.com/acme/repo"),
+            BStr::new("https://ghp_1234567890abcdefghijklmnopqrstuvwxyzAB@github.com/acme/repo"),
+        ),
+        (
+            BStr::new("https://git***@github.com/acme/repo"),
+            BStr::new(
+                "https://github_pat_1234567890abcdefghijkl_1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVW@github.com/acme/repo",
+            ),
+        ),
+        (
+            BStr::new("http://10a***@example.org"),
+            BStr::new("http://10a8f08e8d7b7b9@example.org"),
+        ),
+        (
+            BStr::new("https://abc***@example.org:123/"),
+            BStr::new("https://abcdefghijklmnop@example.org:123/"),
+        ),
+        // well-known non-secret credential markers are shown verbatim even though they are 12char+
+        (
+            BStr::new("https://x-token-auth:***@bitbucket.org/acme/repo"),
+            BStr::new("https://x-token-auth:secret@bitbucket.org/acme/repo"),
+        ),
+        (
+            BStr::new("https://gitlab-ci-token:***@gitlab.example.org/"),
+            BStr::new("https://gitlab-ci-token:realtoken@gitlab.example.org/"),
         ),
         // without scheme
         (
@@ -241,7 +291,7 @@ fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
         (BStr::new("foo@example.org/"), BStr::new("foo@example.org/")),
         (BStr::new("example.org/"), BStr::new("example.org/")),
         (
-            BStr::new("***:***@example.org"),
+            BStr::new("10a***:***@example.org"),
             BStr::new("10a8f08e8d7b7b9:foo@example.org"),
         ),
         (
@@ -257,12 +307,24 @@ fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
             BStr::new("example.org/foo/bar?foo=bar&access_token=abcdef"),
         ),
         (
-            BStr::new("abcdefgh***:***@example.org:123/"),
+            BStr::new("abc***:***@example.org:123/"),
             BStr::new("abcdefghijkl:bar@example.org:123/"),
         ),
         (
-            BStr::new("abcdefgh***:***@example.org:123/"),
+            BStr::new("abc***:***@example.org:123/"),
             BStr::new("abcdefghijklmnop:bar@example.org:123/"),
+        ),
+        (
+            BStr::new("ghp***@github.com/acme/repo"),
+            BStr::new("ghp_1234567890abcdefghijklmnopqrstuvwxyzAB@github.com/acme/repo"),
+        ),
+        (
+            BStr::new("10a***@example.org"),
+            BStr::new("10a8f08e8d7b7b9@example.org"),
+        ),
+        (
+            BStr::new("abc***@example.org:123/"),
+            BStr::new("abcdefghijklmnop@example.org:123/"),
         ),
     ]
 }

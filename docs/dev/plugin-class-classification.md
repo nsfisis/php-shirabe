@@ -268,16 +268,18 @@ The disposition of a static property that a class writes says whether its state 
   `ProcessExecutor::$executables`, `Platform::$isDocker`).
 * `seed-once`: copied from the Rust side once when the worker starts.
 * `needs-sync`: shared state (`ProcessExecutor::$timeout`, `InstalledVersions::$installed`,
-  `ErrorHandler::$io`, `FileDownloader::$downloadMetadata` and `$responseHeaders`).
+  `ErrorHandler::$io`, `Composer::$runningCommand` and `$runningOperation`,
+  `FileDownloader::$downloadMetadata` and `$responseHeaders`).
 
 How a `needs-sync` property is kept in sync depends on the treatment of its class:
 
 * `stub`: the stub forwards the static methods that read and write the property, so the worker
   holds no copy (`ProcessExecutor::$timeout`). PHP cannot intercept access to a public static
   property, so a public one cannot be kept in sync this way.
-* `real` or `runtime`: the state lives in the worker, and the Rust side pushes it there:
-  `InstalledVersions::$installed` after each dump of the installed packages, and `ErrorHandler::$io`
-  through `register()`. Nothing checks that the push happens at the right moments.
+* `real`, `runtime` or `dual`: the worker holds the state or a copy of it, and the Rust side pushes
+  it there: `InstalledVersions::$installed` after each dump of the installed packages,
+  `ErrorHandler::$io` through `register()`, and `Composer::$runningCommand` and `$runningOperation`
+  whenever they are set. Nothing checks that the push happens at the right moments.
 * `guard`: nothing keeps it in sync. The guard copies the public static properties from the real
   source, so a plugin reads their initial values.
 

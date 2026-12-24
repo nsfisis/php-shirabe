@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:b8decb35878c0eff0a9da1fa7592ec684bfbf317
+//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:df47c676a912519b3ee1f86e8f1210907db1fecb
 //!
 //! The downloader `HttpDownloader` hands http(s) requests to, in the place of Composer's
 //! `CurlDownloader`. It performs the requests in-process over reqwest instead of libcurl, so it
@@ -393,7 +393,18 @@ impl NativeHttpDownloader {
             let connection =
                 Self::connection_options(current_url.as_bstr(), &send_options, &attributes)?;
             let send_result = self
-                .send_once(current_url.as_bstr(), &request, &connection, copy_to)
+                .send_once(
+                    current_url.as_bstr(),
+                    &request,
+                    &connection,
+                    // when retrying, do not re-use a kept-alive connection from the pool as it may be the cause of the failure
+                    attributes
+                        .get(B("retries"))
+                        .and_then(|v| v.as_int())
+                        .unwrap_or(0)
+                        > 0,
+                    copy_to,
+                )
                 .await;
 
             match self
@@ -588,10 +599,13 @@ impl NativeHttpDownloader {
                 .get(B("retries"))
                 .and_then(|v| v.as_int())
                 .unwrap_or(0);
-            if Self::method_is_get(options)
-                && matches!(status_code, 423 | 425 | 500 | 502 | 503 | 504 | 507 | 510)
-                && retries < self.max_retries
-            {
+            let retryable_status_code = matches!(status_code, 423 | 425 | 500 | 502 | 503 | 504 | 507 | 510)
+                    // codeload.github.com intermittently returns 400 on reused connections, retry those specifically, see #12958
+                    || (status_code == 400
+                        && parse_url(url)
+                            .and_then(|parsed| parsed.host)
+                            .is_some_and(|host| host == "codeload.github.com"));
+            if Self::method_is_get(options) && retryable_status_code && retries < self.max_retries {
                 self.io.write_error_with_verbosity(
                     bformat!(
                         "Retrying ({}) {} due to status code {status_code}",
@@ -655,6 +669,8 @@ impl NativeHttpDownloader {
         url: &BStr,
         request: &CurlRequestOptions,
         connection: &ConnectionOptions,
+        // CURLOPT_FRESH_CONNECT: a newly built Client has no kept-alive connection to reuse.
+        fresh_connect: bool,
         filename: Option<&std::path::Path>,
     ) -> Result<RawResponse, TransportError> {
         let CurlRequestOptions {
@@ -668,7 +684,12 @@ impl NativeHttpDownloader {
 
         // curl reports a CA file, client certificate or proxy it cannot use as an error of the
         // transfer.
-        let client = runtime_client(connection).map_err(|message| TransportError {
+        let client = if fresh_connect {
+            build_client(connection)
+        } else {
+            runtime_client(connection)
+        }
+        .map_err(|message| TransportError {
             message,
             retryable: false,
             is_connect: false,
@@ -863,6 +884,16 @@ impl NativeHttpDownloader {
         }
 
         if !target_url.is_empty() {
+            if !Url::is_allowed_redirect(&target_url) {
+                return Ok(Err(Box::new(TransportException::new(
+                    bformat!(
+                        "Could not follow the redirect to \"{}\" because only http and https redirects are supported.",
+                        Url::sanitize(target_url)
+                    ),
+                    0,
+                ))));
+            }
+
             self.io.write_error_with_verbosity(
                 bformat!(
                     "Following redirect ({}) {}",
@@ -1198,6 +1229,8 @@ impl RawResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::io::NullIO;
+    use shirabe_php_shim::error_message;
     use std::io::{Read as _, Write as _};
 
     // Serves one HTTP/1.1 request on a loopback port with a fixed response, and hands the request
@@ -1277,6 +1310,91 @@ mod tests {
             base64_encode("us:er:p@ss:word")
         );
         assert!(request.contains_str(&header), "{request:?}");
+    }
+
+    #[test]
+    fn redirects_are_followed_to_http_urls_only() {
+        let downloader = NativeHttpDownloader::new(
+            std::rc::Rc::new(NullIO::new()),
+            std::rc::Rc::new(Config::new(false, None)),
+            StreamContextOptions::new(),
+            false,
+        );
+        let handle_redirect = |location: &BStr| {
+            let response = NativeHttpResponse::new(
+                BString::from("http://example.org/packages.json"),
+                Some(302),
+                vec![
+                    BString::from("HTTP/1.1 302 Found"),
+                    bformat!("Location: {location}"),
+                ],
+                None,
+                IndexMap::new(),
+            );
+            downloader
+                .handle_redirect(
+                    BStr::new("http://example.org/packages.json"),
+                    &IndexMap::new(),
+                    &response,
+                )
+                .unwrap()
+        };
+
+        for location in [
+            "file://localhost/etc/passwd",
+            "phar://archive.phar/file",
+            "data://text/plain;base64,Zm9v",
+        ] {
+            let error = handle_redirect(BStr::new(location)).unwrap_err();
+            assert!(
+                error_message(&(*error).into())
+                    .contains_str("only http and https redirects are supported"),
+                "{location}"
+            );
+        }
+        assert_eq!(
+            handle_redirect(BStr::new("https://example.org/foo")).unwrap(),
+            "https://example.org/foo"
+        );
+        assert_eq!(
+            handle_redirect(BStr::new("/foo")).unwrap(),
+            "http://example.org/foo"
+        );
+    }
+
+    #[tokio::test]
+    async fn bad_requests_are_retried_for_codeload_only() {
+        let downloader = NativeHttpDownloader::new(
+            std::rc::Rc::new(NullIO::new()),
+            std::rc::Rc::new(Config::new(false, None)),
+            StreamContextOptions::new(),
+            false,
+        );
+        for (url, retries, retried) in [
+            ("https://codeload.github.com/foo/bar/zip/1234", 0, true),
+            ("https://codeload.github.com/foo/bar/zip/1234", 3, false),
+            ("https://example.org/foo/bar/zip/1234", 0, false),
+        ] {
+            let mut attributes = IndexMap::new();
+            attributes.insert(BString::from("retries"), PhpMixed::Int(retries));
+            attributes.insert(BString::from("storeAuth"), PhpMixed::Bool(false));
+            let decision = downloader
+                .decide(
+                    Ok(RawResponse {
+                        status: 400,
+                        headers: vec![BString::from("HTTP/1.1 400 Bad Request")],
+                        body: Body::Memory(vec![]),
+                    }),
+                    BStr::new(url),
+                    BStr::new("github.com"),
+                    None,
+                    &StreamContextOptions::new(),
+                    &mut attributes,
+                )
+                .await
+                .unwrap();
+            assert_eq!(matches!(decision, Decision::Retry { .. }), retried, "{url}");
+        }
     }
 
     #[test]

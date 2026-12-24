@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/StreamContextFactoryTest.php sha1:a3618224224c00ccb58a28fbfd28fd9b9fb4d480
+//! ref: composer/tests/Composer/Test/Util/StreamContextFactoryTest.php sha1:abbe1cf5b0a46092d4994063de3dbeec25bb2338
 //!
 //! `testEnsureThatfixHttpHeaderFieldMovesContentTypeToEndOfOptions` is not ported, since
 //! `StreamContextFactory::fix_http_header_field()` does not reorder the headers (see its doc
@@ -12,13 +12,16 @@
 // execution), every test here is also tagged `#[serial_test::serial]` to avoid racing other
 // serial-tagged tests in this binary that touch the same global state (see
 // util/http/proxy_manager_test.rs and http_downloader_test.rs).
+use crate::php_worker::{load_composer_php_runtime, lock_php_worker, php_call_static};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
+use shirabe::composer;
 use shirabe::util::http::ProxyManager;
 use shirabe::util::{Platform, StreamContextFactory};
+use shirabe_php_rpc::RpcValue;
 use shirabe_php_shim::{
     PhpMixed, ToPhpString, base64_encode, bformat, error_message, extension_loaded, implode,
-    stream_context_get_options, stripos,
+    php_regex, preg_is_match, stream_context_get_options, stripos,
 };
 
 fn s(value: &BStr) -> PhpMixed {
@@ -85,6 +88,8 @@ fn set_up() {
     Platform::clear_env("NO_PROXY").unwrap();
     Platform::clear_env("no_proxy").unwrap();
     ProxyManager::reset();
+    composer::set_running_command(None).unwrap();
+    composer::set_running_operation(None).unwrap();
 }
 
 fn tear_down() {
@@ -95,6 +100,8 @@ fn tear_down() {
     Platform::clear_env("NO_PROXY").unwrap();
     Platform::clear_env("no_proxy").unwrap();
     ProxyManager::reset();
+    composer::set_running_command(None).unwrap();
+    composer::set_running_operation(None).unwrap();
 }
 
 struct TearDown;
@@ -630,4 +637,140 @@ fn test_get_tls_defaults_rejects_a_cafile_that_is_not_a_string() {
     assert!(error_message(&error).contains_str(
         "Composer\\Util\\Filesystem::isReadable(): Argument #1 ($path) must be of type string, int given"
     ));
+}
+
+#[test]
+#[serial_test::serial]
+fn test_user_agent_includes_running_command() {
+    let _tear_down = TearDown;
+    set_up();
+    composer::set_running_command(Some(BString::from("install"))).unwrap();
+
+    let options = init_options();
+
+    assert!(preg_is_match(
+        php_regex!(r"{User-Agent: Composer/\S.*; cmd:install\)}"),
+        get_user_agent(&options)
+    ));
+}
+
+#[test]
+#[serial_test::serial]
+fn test_user_agent_omits_command_when_not_set() {
+    let _tear_down = TearDown;
+    set_up();
+    composer::set_running_command(None).unwrap();
+
+    let options = init_options();
+
+    assert!(!get_user_agent(&options).contains_str("cmd:"));
+}
+
+#[test]
+#[serial_test::serial]
+fn test_user_agent_sanitizes_running_command() {
+    let _tear_down = TearDown;
+    set_up();
+    composer::set_running_command(Some(BString::from("foo bar\r\nInjected: header"))).unwrap();
+
+    let options = init_options();
+    let user_agent = get_user_agent(&options);
+
+    assert!(!user_agent.contains_str("\r"));
+    assert!(!user_agent.contains_str("\n"));
+    assert!(user_agent.contains_str("; cmd:foobarInjected:header)"));
+}
+
+#[test]
+#[serial_test::serial]
+fn test_user_agent_appends_running_operation() {
+    let _tear_down = TearDown;
+    set_up();
+    composer::set_running_command(Some(BString::from("require"))).unwrap();
+    composer::set_running_operation(Some(BString::from("update"))).unwrap();
+
+    let options = init_options();
+
+    assert!(get_user_agent(&options).contains_str("; cmd:require,update)"));
+}
+
+#[test]
+#[serial_test::serial]
+fn test_user_agent_omits_running_operation_when_same_as_command() {
+    let _tear_down = TearDown;
+    set_up();
+    composer::set_running_command(Some(BString::from("install"))).unwrap();
+    composer::set_running_operation(Some(BString::from("install"))).unwrap();
+
+    let options = init_options();
+
+    assert!(get_user_agent(&options).contains_str("; cmd:install)"));
+    assert!(!get_user_agent(&options).contains_str("install,install"));
+}
+
+#[test]
+#[serial_test::serial]
+fn test_user_agent_uses_running_operation_when_no_command() {
+    let _tear_down = TearDown;
+    set_up();
+    composer::set_running_operation(Some(BString::from("update"))).unwrap();
+
+    let options = init_options();
+
+    assert!(get_user_agent(&options).contains_str("; cmd:update)"));
+}
+
+fn init_options() -> IndexMap<BString, PhpMixed> {
+    StreamContextFactory::init_options(
+        "https://example.org",
+        IndexMap::new().try_into().unwrap(),
+        false,
+    )
+    .unwrap()
+    .unwrap()
+    .into_array()
+}
+
+fn get_user_agent(options: &IndexMap<BString, PhpMixed>) -> BString {
+    let headers = options[B("http")].as_array().unwrap()[B("header")]
+        .as_list()
+        .unwrap();
+    for header in headers {
+        let header = header.as_string().unwrap();
+        if stripos(header, "User-Agent:") == Some(0) {
+            return BString::from(header);
+        }
+    }
+
+    panic!("No User-Agent header was built");
+}
+
+// The requests that PHP code makes in the worker report the command and operation set here.
+#[test]
+#[serial_test::serial]
+fn running_command_and_operation_reach_the_php_worker() {
+    let _worker = lock_php_worker();
+    let _tear_down = TearDown;
+    set_up();
+    let get = |getter: &BStr| php_call_static(r"Composer\Composer", getter, vec![]);
+
+    // whether the runtime is already loaded into the worker depends on the tests that ran before
+    composer::set_running_command(Some(BString::from("require"))).unwrap();
+    composer::set_running_operation(Some(BString::from("update"))).unwrap();
+    load_composer_php_runtime();
+    assert_eq!(
+        RpcValue::string("require"),
+        get(BStr::new("getRunningCommand"))
+    );
+    assert_eq!(
+        RpcValue::string("update"),
+        get(BStr::new("getRunningOperation"))
+    );
+
+    composer::set_running_command(Some(BString::from("install"))).unwrap();
+    assert_eq!(
+        RpcValue::string("install"),
+        get(BStr::new("getRunningCommand"))
+    );
+    assert_eq!(RpcValue::Null, get(BStr::new("getRunningOperation")));
 }

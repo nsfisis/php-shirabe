@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/ProcessExecutorTest.php sha1:d6b094aa21f74a4439808f10bdf1299bba46b704
+//! ref: composer/tests/Composer/Test/Util/ProcessExecutorTest.php sha1:34da5d25374402c399b3db9a33cad5b01d93e604
 
 // These run real subprocesses (capturing output/stderr/timeout) and assert ProcessExecutor's
 // password hiding, line splitting and argument escaping. A few data points remain unportable —
@@ -78,13 +78,21 @@ fn hide_password_provider() -> Vec<(&'static BStr, &'static BStr)> {
         ),
         (
             BStr::new("echo http://abcdef1234567890234578:x-oauth-token@github.com/"),
-            BStr::new("echo http://***:***@github.com/"),
+            BStr::new("echo http://abc***:***@github.com/"),
         ),
         (
             BStr::new(
                 "echo http://github_pat_1234567890abcdefghijkl_1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVW:x-oauth-token@github.com/",
             ),
-            BStr::new("echo http://***:***@github.com/"),
+            BStr::new("echo http://git***:***@github.com/"),
+        ),
+        (
+            BStr::new("echo http://ghp_1234567890abcdefghijklmnopqrstuvwxyzAB@github.com/"),
+            BStr::new("echo http://ghp***@github.com/"),
+        ),
+        (
+            BStr::new("echo http://abcdef1234567890234578@github.com/"),
+            BStr::new("echo http://abc***@github.com/"),
         ),
         (
             BStr::new(

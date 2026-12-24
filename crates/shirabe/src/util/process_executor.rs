@@ -1,9 +1,9 @@
-//! ref: composer/src/Composer/Util/ProcessExecutor.php sha1:53d482cdc79a39e9d6cbfaae44f7838e685338a0
+//! ref: composer/src/Composer/Util/ProcessExecutor.php sha1:bb82e37db007e98c8311c8280403d8b45714b52e
 
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
 use crate::signal::SignalSubscription;
 use crate::util::jobs::{JobOwner, record_internal_job};
-use crate::util::{GitHub, Platform};
+use crate::util::{Platform, Url};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
@@ -13,7 +13,7 @@ use shirabe_php_shim::{
     in_array_strict, intval, is_dir, is_numeric, path_from_bytes, path_to_bytes, php_regex,
     php_str, preg_is_match, preg_match, preg_replace, preg_replace_callback,
     preg_replace_with_limit_and_count, preg_split, rtrim_chars, str_replace, strcspn, strlen,
-    strpbrk, strtolower, strtr_array, substr, substr_replace, trim,
+    strpbrk, strtolower, strtr_array, substr_replace, trim,
 };
 use shirabe_symfony_process::{
     ExecutableFinder, Process, ProcessMock,
@@ -811,26 +811,14 @@ impl ProcessExecutor {
             CommandLine::Args(args) => implode(" ", &array_map(|arg| Self::escape(arg), args)),
         };
         let safe_command = preg_replace_callback(
-            php_regex!(r"{://(?P<user>[^:/\s]+):(?P<password>[^@\s/]+)@}i"),
+            php_regex!(r"{://(?P<user>[^:/\s@]+)(?::(?P<password>[^@\s/]+))?@}i"),
             |m: &PregMatches| -> anyhow::Result<BString> {
-                // if the username looks like a long (12char+) hex string, or a modern github token (e.g. ghp_xxx, github_pat_xxx) we obfuscate that
-                if preg_is_match(
-                    GitHub::GITHUB_TOKEN_REGEX,
-                    m.name("user").unwrap_or_default(),
-                ) {
-                    return Ok("://***:***@".into());
-                }
-                if preg_is_match(r"{^[a-f0-9]{12,}$}", m.name("user").unwrap_or_default()) {
-                    return Ok("://***:***@".into());
-                }
-                if strlen(m.name("user").unwrap_or_default()) >= 12 {
-                    return Ok(bformat!(
-                        "://{}***:***@",
-                        substr(m.name("user").unwrap_or_default(), 0, Some(8))
-                    ));
+                let user = Url::sanitize_username(m.name("user").unwrap_or_default());
+                if !m.name("password").unwrap_or_default().is_empty() {
+                    return Ok(bformat!("://{user}:***@"));
                 }
 
-                Ok(bformat!("://{}:***@", m.name("user").unwrap_or_default()))
+                Ok(bformat!("://{user}@"))
             },
             &command_string,
         )

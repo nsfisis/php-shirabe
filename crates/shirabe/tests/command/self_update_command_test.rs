@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/SelfUpdateCommandTest.php sha1:a46479821bed2d8be7a71eb440b6e1a4dd701312
+//! ref: composer/tests/Composer/Test/Command/SelfUpdateCommandTest.php sha1:0a300cd2e6a0c7ed0f3f7503e4429e574f91c038
 
 use crate::test_case::{RunOptions, TearDown, get_application_tester, init_temp_composer};
 use bstr::{BStr, BString, ByteSlice as _};
@@ -218,7 +218,22 @@ fn test_update_to_different_channel() {
         let (status, output) = run_capturing_output(&mut app_tester);
         assert_eq!(0, status, "{}", output.display_lossy());
 
-        assert!(output.contains_str("Upgrading to version"));
+        if option == "--snapshot" {
+            // the snapshot channel is published as a commit sha, so if getcomposer.org built the
+            // latest snapshot from the exact commit this phar was compiled from (a race when CI runs
+            // right after a push) there is nothing to upgrade to and reporting the latest version is
+            // a valid outcome
+            assert!(
+                output.contains_str("Upgrading to version")
+                    || output.contains_str(
+                        "You are already using the latest available Composer version"
+                    ),
+                "{}",
+                output.display_lossy()
+            );
+        } else {
+            assert!(output.contains_str("Upgrading to version"));
+        }
         assert!(output.contains_str(expected_output));
     }
 }

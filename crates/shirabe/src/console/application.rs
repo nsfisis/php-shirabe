@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Console/Application.php sha1:5c29e9e46d96cff50f12b172891edea949553091
+//! ref: composer/src/Composer/Console/Application.php sha1:a2669279d7fa9f2c088d3c54627f405eb7f51d2f
 //! ref: composer/vendor/symfony/console/Application.php sha1:b1f6f6136fb657791ac69b1a42cdc9926c2f2566
 
 use crate::autoload::ClassLoader;
@@ -937,6 +937,27 @@ impl Application {
     /// Contrary to get, this command tries to find the best match if you give it an
     /// abbreviation of a name or alias.
     ///
+    /// Classifies the running command for telemetry: built-in Composer and Symfony console commands report
+    /// their own name, commands defined as composer.json scripts report "script", and everything else
+    /// (plugin commands, command classes shipped by other namespaces) reports "plugin".
+    fn get_telemetry_command_name(command: &dyn SymfonyCommand) -> BString {
+        let class = command.php_class_name();
+        if class == r"Composer\Command\ScriptAliasCommand" {
+            return "script".into();
+        }
+
+        if class.starts_with(br"Composer\") || class.starts_with(br"Symfony\Component\Console\") {
+            return command.get_name().unwrap_or_default();
+        }
+
+        "plugin".into()
+    }
+
+    /// For testing only. Exposes the private `getTelemetryCommandName`.
+    pub fn __get_telemetry_command_name(command: &dyn SymfonyCommand) -> BString {
+        Self::get_telemetry_command_name(command)
+    }
+
     /// Throws CommandNotFoundException when command name is incorrect or ambiguous.
     pub fn find(
         &mut self,
@@ -2418,6 +2439,21 @@ impl ApplicationHandle {
                         }
                     }
                 }
+            }
+        }
+
+        // record the running command for telemetry purposes (sent via the User-Agent in StreamContextFactory)
+        // this runs once all commands (incl. plugin and script commands) are registered so it sees the final command
+        if let Some(raw) = raw_command_name.as_ref().filter(|raw| !raw.is_empty()) {
+            let find_result = application.borrow_mut().find(raw.as_ref());
+            match find_result {
+                Ok(cmd) => {
+                    let name = Application::get_telemetry_command_name(&*cmd.borrow());
+                    composer::set_running_command(Some(name))?;
+                }
+                // command is unknown or ambiguous, nothing to record
+                Err(e) if e.is_instanceof::<InvalidArgumentException>() => {}
+                Err(e) => return Err(e),
             }
         }
 

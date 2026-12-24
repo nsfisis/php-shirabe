@@ -3,7 +3,7 @@
         "value": {
             "rust-handle": 117,
             "rust-value": 25,
-            "worker": 138,
+            "worker": 139,
             "refused": 0
         },
         "treatment": {
@@ -11,7 +11,7 @@
             "dual": 16,
             "runtime": 4,
             "by-value": 21,
-            "real": 237,
+            "real": 238,
             "guard": 4
         }
     },
@@ -5972,6 +5972,16 @@
                 {
                     "member": "execute",
                     "kind": "static",
+                    "target": "Composer\\SelfUpdate\\Versions::getMaintenanceWarning"
+                },
+                {
+                    "member": "execute",
+                    "kind": "new",
+                    "target": "DateTimeImmutable"
+                },
+                {
+                    "member": "execute",
+                    "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
@@ -7227,6 +7237,10 @@
                 }
             ],
             "attributes": {
+                "mutable-static": {
+                    "runningCommand": "needs-sync",
+                    "runningOperation": "needs-sync"
+                },
                 "plugin-constructible": true
             },
             "methods": [
@@ -7267,6 +7281,22 @@
                     "visibility": "public",
                     "static": false,
                     "purity": "pure",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getRunningCommand",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getRunningOperation",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
                     "byRefParams": [],
                     "callableParams": []
                 },
@@ -7317,6 +7347,22 @@
                     "purity": "mutator",
                     "byRefParams": [],
                     "callableParams": []
+                },
+                {
+                    "name": "setRunningCommand",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "setRunningOperation",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
                 }
             ],
             "forwarded": [
@@ -7359,6 +7405,18 @@
                 {
                     "member": "setPluginManager",
                     "kind": "method"
+                }
+            ],
+            "staticProperties": [
+                {
+                    "name": "runningCommand",
+                    "disposition": "needs-sync",
+                    "sync": "push"
+                },
+                {
+                    "name": "runningOperation",
+                    "disposition": "needs-sync",
+                    "sync": "push"
                 }
             ]
         },
@@ -8030,6 +8088,11 @@
                     "member": "doRun",
                     "kind": "new",
                     "target": "Composer\\Command\\ScriptAliasCommand"
+                },
+                {
+                    "member": "doRun",
+                    "kind": "static",
+                    "target": "Composer\\Composer::setRunningCommand"
                 },
                 {
                     "member": "doRun",
@@ -9096,6 +9159,11 @@
                     "member": null,
                     "kind": "extends",
                     "target": "Composer\\DependencyResolver\\Transaction"
+                },
+                {
+                    "member": "setResultPackages",
+                    "kind": "static",
+                    "target": "Composer\\Package\\Loader\\ValidatingArrayLoader::validatePackage"
                 },
                 {
                     "member": "updateMirrorAndUrls",
@@ -13500,6 +13568,11 @@
                 },
                 {
                     "member": "extract",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::assertPharMetadataSafe"
+                },
+                {
+                    "member": "extract",
                     "kind": "new",
                     "target": "Phar"
                 }
@@ -13783,6 +13856,11 @@
                     "member": null,
                     "kind": "extends",
                     "target": "Composer\\Downloader\\ArchiveDownloader"
+                },
+                {
+                    "member": "extract",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::assertPharMetadataSafe"
                 },
                 {
                     "member": "extract",
@@ -14915,6 +14993,31 @@
             "methods": []
         },
         {
+            "fqcn": "Composer\\Exception\\SecurityException",
+            "kind": "class",
+            "abstract": false,
+            "reachable": true,
+            "direction": "provided",
+            "value": "worker",
+            "treatment": "real",
+            "treatmentSource": "default",
+            "reasons": [
+                "exception class: thrown and caught where it is raised, crossing as a throwable record"
+            ],
+            "hardRefs": [
+                {
+                    "member": null,
+                    "kind": "extends",
+                    "target": "UnexpectedValueException"
+                }
+            ],
+            "attributes": {
+                "throwable": true,
+                "plugin-constructible": true
+            },
+            "methods": []
+        },
+        {
             "fqcn": "Composer\\Factory",
             "kind": "class",
             "abstract": false,
@@ -15737,12 +15840,12 @@
                 {
                     "member": "getMatchingFilterLists",
                     "kind": "new",
-                    "target": "Composer\\Semver\\Constraint\\MultiConstraint"
+                    "target": "Composer\\Semver\\Constraint\\Constraint"
                 },
                 {
                     "member": "getMatchingFilterLists",
-                    "kind": "new",
-                    "target": "Composer\\Semver\\Constraint\\Constraint"
+                    "kind": "static",
+                    "target": "Composer\\Semver\\Constraint\\MultiConstraint::create"
                 }
             ],
             "attributes": {
@@ -17438,6 +17541,11 @@
                     "member": "run",
                     "kind": "new",
                     "target": "RuntimeException"
+                },
+                {
+                    "member": "run",
+                    "kind": "static",
+                    "target": "Composer\\Composer::setRunningOperation"
                 },
                 {
                     "member": "run",
@@ -23231,6 +23339,11 @@
                 },
                 {
                     "member": "load",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
+                    "member": "load",
                     "kind": "new",
                     "target": "DateTime"
                 },
@@ -23248,11 +23361,6 @@
                     "member": "load",
                     "kind": "new",
                     "target": "Composer\\Semver\\Constraint\\Constraint"
-                },
-                {
-                    "member": "load",
-                    "kind": "static",
-                    "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
                     "member": "load",
@@ -23283,6 +23391,16 @@
                     "member": "hasPackageNamingError",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replace"
+                },
+                {
+                    "member": "validatePackage",
+                    "kind": "new",
+                    "target": "Composer\\Exception\\SecurityException"
+                },
+                {
+                    "member": "validatePackage",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
                     "member": "validateRegex",
@@ -23336,6 +23454,14 @@
                     "visibility": "public",
                     "static": false,
                     "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "validatePackage",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
                     "byRefParams": [],
                     "callableParams": []
                 }
@@ -28873,6 +28999,11 @@
                     "target": "LogicException"
                 },
                 {
+                    "member": "loadPackageList",
+                    "kind": "static",
+                    "target": "Composer\\Util\\HttpDownloader::outputWarnings"
+                },
+                {
                     "member": "loadPackages",
                     "kind": "new",
                     "target": "LogicException"
@@ -28881,6 +29012,11 @@
                     "member": "loadPackages",
                     "kind": "new",
                     "target": "Composer\\Semver\\Constraint\\Constraint"
+                },
+                {
+                    "member": "search",
+                    "kind": "static",
+                    "target": "Composer\\Util\\HttpDownloader::outputWarnings"
                 },
                 {
                     "member": "search",
@@ -28918,6 +29054,16 @@
                     "target": "Composer\\Repository\\PlatformRepository::isPlatformPackage"
                 },
                 {
+                    "member": "getSecurityAdvisories",
+                    "kind": "static",
+                    "target": "Composer\\Util\\HttpDownloader::outputWarnings"
+                },
+                {
+                    "member": "getFilter",
+                    "kind": "static",
+                    "target": "Composer\\Util\\HttpDownloader::outputWarnings"
+                },
+                {
                     "member": "getFilter",
                     "kind": "new",
                     "target": "Composer\\Downloader\\TransportException"
@@ -28946,6 +29092,11 @@
                     "member": "loadFilterSummary",
                     "kind": "new",
                     "target": "UnexpectedValueException"
+                },
+                {
+                    "member": "getProviders",
+                    "kind": "static",
+                    "target": "Composer\\Util\\HttpDownloader::outputWarnings"
                 },
                 {
                     "member": "getProviders",
@@ -31231,12 +31382,12 @@
                 {
                     "member": "getMatchingSecurityAdvisories",
                     "kind": "new",
-                    "target": "Composer\\Semver\\Constraint\\MultiConstraint"
+                    "target": "Composer\\Semver\\Constraint\\Constraint"
                 },
                 {
                     "member": "getMatchingSecurityAdvisories",
-                    "kind": "new",
-                    "target": "Composer\\Semver\\Constraint\\Constraint"
+                    "kind": "static",
+                    "target": "Composer\\Semver\\Constraint\\MultiConstraint::create"
                 },
                 {
                     "member": "isPackageAcceptable",
@@ -34436,6 +34587,11 @@
                     "member": "getLatest",
                     "kind": "new",
                     "target": "UnexpectedValueException"
+                },
+                {
+                    "member": "getMaintenanceWarning",
+                    "kind": "static",
+                    "target": "DateTimeImmutable::createFromFormat"
                 }
             ],
             "attributes": {
@@ -34463,6 +34619,22 @@
                 },
                 {
                     "name": "getLatest",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getMaintenanceWarning",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "getNewerPhpBlockedVersion",
                     "visibility": "public",
                     "static": false,
                     "purity": "mutator",
@@ -34594,6 +34766,11 @@
                     "member": "addAuthenticationOptions",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
+                    "member": "addAuthenticationOptions",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitizeUsername"
                 }
             ],
             "attributes": {
@@ -36620,12 +36797,17 @@
                 {
                     "member": "handleRedirect",
                     "kind": "static",
-                    "target": "Composer\\Util\\Url::sanitize"
+                    "target": "Composer\\Util\\Url::isAllowedRedirect"
                 },
                 {
                     "member": "handleRedirect",
                     "kind": "new",
                     "target": "Composer\\Downloader\\TransportException"
+                },
+                {
+                    "member": "handleRedirect",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "isAuthenticatedRetryNeeded",
@@ -37000,6 +37182,16 @@
                     "member": "decodeJson",
                     "kind": "static",
                     "target": "Composer\\Json\\JsonFile::parseJson"
+                },
+                {
+                    "member": "decodeJson",
+                    "kind": "new",
+                    "target": "Seld\\JsonLint\\ParsingException"
+                },
+                {
+                    "member": "decodeJson",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "findHeaderValue",
@@ -37796,6 +37988,11 @@
                     "target": "RuntimeException"
                 },
                 {
+                    "member": "assertPharMetadataSafe",
+                    "kind": "new",
+                    "target": "RuntimeException"
+                },
+                {
                     "member": "expandPath",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
@@ -37840,6 +38037,14 @@
                 "plugin-constructible": true
             },
             "methods": [
+                {
+                    "name": "assertPharMetadataSafe",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
                 {
                     "name": "clearEnv",
                     "visibility": "public",
@@ -38073,7 +38278,7 @@
                 {
                     "member": "outputCommandRun",
                     "kind": "static",
-                    "target": "Composer\\Pcre\\Preg::isMatch"
+                    "target": "Composer\\Util\\Url::sanitizeUsername"
                 },
                 {
                     "member": "outputCommandRun",
@@ -38432,12 +38637,17 @@
                 {
                     "member": "handleRedirect",
                     "kind": "static",
-                    "target": "Composer\\Util\\Url::sanitize"
+                    "target": "Composer\\Util\\Url::isAllowedRedirect"
                 },
                 {
                     "member": "handleRedirect",
                     "kind": "new",
                     "target": "Composer\\Downloader\\TransportException"
+                },
+                {
+                    "member": "handleRedirect",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::sanitize"
                 },
                 {
                     "member": "decodeResult",
@@ -38652,6 +38862,21 @@
                     "member": "initOptions",
                     "kind": "static",
                     "target": "Composer\\Repository\\PlatformRepository::getPlatformPhpVersion"
+                },
+                {
+                    "member": "initOptions",
+                    "kind": "static",
+                    "target": "Composer\\Composer::getRunningCommand"
+                },
+                {
+                    "member": "initOptions",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::replace"
+                },
+                {
+                    "member": "initOptions",
+                    "kind": "static",
+                    "target": "Composer\\Composer::getRunningOperation"
                 },
                 {
                     "member": "initOptions",
@@ -38938,6 +39163,11 @@
             "hardRefs": [
                 {
                     "member": "getComposerJson",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::assertPharMetadataSafe"
+                },
+                {
+                    "member": "getComposerJson",
                     "kind": "new",
                     "target": "PharData"
                 },
@@ -39074,7 +39304,7 @@
                     "target": "Composer\\Pcre\\Preg::replaceCallback"
                 },
                 {
-                    "member": "sanitize",
+                    "member": "sanitizeUsername",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
                 }
@@ -39092,7 +39322,23 @@
                     "callableParams": []
                 },
                 {
+                    "name": "isAllowedRedirect",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
                     "name": "sanitize",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "sanitizeUsername",
                     "visibility": "public",
                     "static": true,
                     "purity": "n/a",

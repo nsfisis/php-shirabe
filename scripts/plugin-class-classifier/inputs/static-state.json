@@ -6,6 +6,10 @@
     "Composer\\Cache": {
         "cacheCollected": "memo-cache"
     },
+    "Composer\\Composer": {
+        "runningCommand": "needs-sync",
+        "runningOperation": "needs-sync"
+    },
     "Composer\\Downloader\\FileDownloader": {
         "downloadMetadata": "needs-sync",
         "responseHeaders": "needs-sync"

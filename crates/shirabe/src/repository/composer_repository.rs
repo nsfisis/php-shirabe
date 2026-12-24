@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:175c57610f54c21f843d77d56a21027cad7789f5
+//! ref: composer/src/Composer/Repository/ComposerRepository.php sha1:cbde6bc4bff675f998187cb9b74b7f48b76165f3
 
 use crate::advisory::{AnySecurityAdvisory, PartialSecurityAdvisory};
 use crate::cache::Cache;
@@ -644,6 +644,10 @@ impl ComposerRepository {
                 .http_downloader
                 .get(&url, self.options.clone())?
                 .decode_json()?;
+
+            if let Some(data) = result.as_array() {
+                HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
+            }
             let package_names: Vec<BString> = result
                 .as_array()
                 .and_then(|a| a.get(B("packageNames")))
@@ -671,6 +675,10 @@ impl ComposerRepository {
             .http_downloader
             .get(&url, self.options.clone())?
             .decode_json()?;
+
+        if let Some(data) = result.as_array() {
+            HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
+        }
         let package_names: Vec<BString> = result
             .as_array()
             .and_then(|a| a.get(B("packageNames")))
@@ -840,6 +848,10 @@ impl ComposerRepository {
                 .get(&url, self.options.clone())?
                 .decode_json()?;
 
+            if let Some(data) = search.as_array() {
+                HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
+            }
+
             let results_arr = search
                 .as_array()
                 .and_then(|a| a.get(B("results")))
@@ -904,6 +916,10 @@ impl ComposerRepository {
                     .http_downloader
                     .get(&url, self.options.clone())?
                     .decode_json()?;
+
+                if let Some(data) = result.as_array() {
+                    HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
+                }
 
                 let mut results: Vec<IndexMap<BString, PhpMixed>> = Vec::new();
                 if let Some(list) = result
@@ -1143,6 +1159,10 @@ impl ComposerRepository {
             let response = self.http_downloader.get(&api_url, options)?;
             let mut warned = false;
             let decoded = response.decode_json()?;
+
+            if let Some(data) = decoded.as_array() {
+                HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
+            }
             let advisories_response = decoded
                 .as_array()
                 .and_then(|a| a.get(B("advisories")))
@@ -1237,6 +1257,10 @@ impl ComposerRepository {
                 configured_lists,
             )?;
             let decoded = response.decode_json()?;
+
+            if let Some(data) = decoded.as_array() {
+                HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
+            }
             let filter = match decoded.get("filter") {
                 Some(filter @ (PhpMixed::List(_) | PhpMixed::Array(_))) => filter,
                 _ => {
@@ -1500,6 +1524,10 @@ impl ComposerRepository {
                     return Err(e);
                 }
             };
+
+            if let Some(data) = api_result.as_array() {
+                HttpDownloader::output_warnings(self.io.clone(), self.url.cloned(), data)?;
+            }
 
             if let Some(providers) = api_result
                 .as_array()

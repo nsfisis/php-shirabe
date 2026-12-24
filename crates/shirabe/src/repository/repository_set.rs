@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/RepositorySet.php sha1:0641d6693a97e40e607be35f8dfad72f57be448e
+//! ref: composer/src/Composer/Repository/RepositorySet.php sha1:7490ced01ccc5798f516c0cb26ee12018ec5e304
 
 use crate::advisory::AnySecurityAdvisory;
 use crate::dependency_resolver::{
@@ -257,7 +257,8 @@ impl RepositorySet {
         allow_partial_advisories: bool,
         ignore_unreachable: bool,
     ) -> anyhow::Result<SecurityAdvisoriesResult> {
-        let mut map: IndexMap<BString, AnyConstraint> = IndexMap::new();
+        let mut constraints_by_name: IndexMap<BString, IndexMap<BString, AnyConstraint>> =
+            IndexMap::new();
         for package in packages {
             // ignore root alias versions as they are not actual package versions and should not matter when it comes to vulnerabilities
             if let Some(alias) = package.as_alias()
@@ -265,32 +266,24 @@ impl RepositorySet {
             {
                 continue;
             }
-            let name = BString::from(&package.get_name()[..]);
-            if map.contains_key(&name) {
-                let existing = map.shift_remove(&name).unwrap();
-                map.insert(
-                    name,
-                    MultiConstraint::new(
-                        vec![
-                            AnyConstraint::Simple(SimpleConstraint::new(
-                                "=",
-                                BString::from(&package.get_version()[..]),
-                                None,
-                            )),
-                            existing,
-                        ],
-                        false,
-                        None,
-                    )
-                    .into(),
+            // key by version so duplicate versions collapse and the resulting OR constraint stays flat
+            // (nesting one MultiConstraint per version produces trees deep enough to blow the stack, see composer/semver#177)
+            let version = BString::from(&package.get_version()[..]);
+            constraints_by_name
+                .entry(BString::from(&package.get_name()[..]))
+                .or_default()
+                .insert(
+                    version.clone(),
+                    SimpleConstraint::new("=", version, None).into(),
                 );
-            } else {
-                map.insert(
-                    name,
-                    SimpleConstraint::new("=", BString::from(&package.get_version()[..]), None)
-                        .into(),
-                );
-            }
+        }
+
+        let mut map: IndexMap<BString, AnyConstraint> = IndexMap::new();
+        for (name, constraints) in constraints_by_name {
+            map.insert(
+                name,
+                MultiConstraint::create(constraints.into_values().collect(), false, None)?,
+            );
         }
 
         let mut unreachable_repos: Vec<BString> = vec![];

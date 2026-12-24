@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/StreamContextFactory.php sha1:a9dd88a37c5f0e86a5f093e6a0e230ae27d69645
+//! ref: composer/src/Composer/Util/StreamContextFactory.php sha1:898df5a61f43ff6f465fd3af47267c07fb1f00cd
 
 use crate::composer;
 use crate::downloader::TransportException;
@@ -10,8 +10,8 @@ use indexmap::IndexMap;
 use shirabe_ca_bundle::CaBundle;
 use shirabe_php_shim::{
     PhpMixed, TypeError, array_replace_recursive, bformat, boolval, explode, extension_loaded,
-    get_debug_type, is_dir, path_from_bytes, path_to_bytes, php_uname, stream_context_create,
-    stripos,
+    get_debug_type, is_dir, path_from_bytes, path_to_bytes, php_regex, php_uname, preg_replace,
+    stream_context_create, stripos,
 };
 
 pub struct StreamContextFactory;
@@ -143,8 +143,19 @@ impl StreamContextFactory {
 
         if !has_user_agent {
             let platform_php_version = PlatformRepository::get_platform_php_version();
+            let mut running_command = composer::get_running_command()
+                .map(|command| preg_replace(php_regex!("{[^a-z0-9:_-]}i"), "", command));
+            let operation = composer::get_running_operation();
+            if let Some(operation) = operation
+                && running_command.as_ref() != Some(&operation)
+            {
+                running_command = Some(match running_command {
+                    Some(running_command) => bformat!("{running_command},{operation}"),
+                    None => operation,
+                });
+            }
             let user_agent = bformat!(
-                "User-Agent: Composer/{} ({}; {}; {php_version}; {http_version}{}{})",
+                "User-Agent: Composer/{} ({}; {}; {php_version}; {http_version}{}{}{})",
                 composer::get_version(),
                 php_uname("s"),
                 php_uname("r"),
@@ -155,7 +166,10 @@ impl StreamContextFactory {
                     "; CI"
                 } else {
                     ""
-                }
+                },
+                running_command
+                    .map(|command| bformat!("; cmd:{command}"))
+                    .unwrap_or_default()
             );
             options
                 .http_mut()

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Advisory/Auditor.php sha1:03538bb671bd50cdfac7ebcf6938b36bb4b98a24
+//! ref: composer/src/Composer/Advisory/Auditor.php sha1:fbbef7fc58d77a93bc03fe929553bc2b4dfaca46
 
 use crate::advisory::{AnySecurityAdvisory, SecurityAdvisory};
 use crate::filter_list::filter_list_provider::FilterListProviderSet;
@@ -292,16 +292,16 @@ impl Auditor {
                     };
                     let pkg_plurality = if pkg_count == 1 { "" } else { "s" };
                     let punctuation = if format == "summary" { "." } else { ":" };
-                    io.write_error(bformat!("<{tag}>Found {total_advisory_count} {ignored}security vulnerability advisor{plurality} affecting {pkg_count} package{pkg_plurality}{punctuation}</{tag}>"));
+                    io.write(bformat!("<{tag}>Found {total_advisory_count} {ignored}security vulnerability advisor{plurality} affecting {pkg_count} package{pkg_plurality}{punctuation}</{tag}>"));
                     self.output_advisories(io, advisories_to_output, format)?;
                 }
             }
 
             if format == Self::FORMAT_SUMMARY {
-                io.write_error("Run \"shirabe audit\" for a full list of advisories.");
+                io.write("Run \"shirabe audit\" for a full list of advisories.");
             }
         } else {
-            io.write_error("<info>No security vulnerability advisories found.</info>");
+            io.write("<info>No security vulnerability advisories found.</info>");
         }
 
         if !unreachable_repos.is_empty() {
@@ -332,7 +332,7 @@ impl Auditor {
                 "warning"
             };
 
-            io.write_error(bformat!(
+            io.write(bformat!(
                 "<{style}>Found {} package{plurality} matching filters{punctuation}</{style}>",
                 filtered_packages.len() as i64
             ));
@@ -649,7 +649,7 @@ impl Auditor {
             }
         }
         for line in &error {
-            io.write_error(line);
+            io.write(line);
         }
 
         Ok(())
@@ -661,7 +661,7 @@ impl Auditor {
         packages: &[CompletePackageInterfaceHandle],
         format: &BStr,
     ) -> anyhow::Result<()> {
-        io.write_error(bformat!(
+        io.write(bformat!(
             "<error>Found {} abandoned package{}:</error>",
             packages.len() as i64,
             if packages.len() > 1 { "s" } else { "" }
@@ -674,7 +674,7 @@ impl Auditor {
                 } else {
                     BString::from("No replacement was suggested")
                 };
-                io.write_error(bformat!(
+                io.write(bformat!(
                     "{} is abandoned. {replacement}.",
                     self.get_package_name_with_link(pkg.clone().into())
                 ));
@@ -795,7 +795,7 @@ impl Auditor {
                     if let Some(url) = &entry.url {
                         parts.push(bformat!("URL: {url}"));
                     }
-                    io.write_error(bformat!("{}.", implode(". ", &parts)));
+                    io.write(bformat!("{}.", implode(". ", &parts)));
                 }
             }
 

@@ -1,5 +1,6 @@
 //! ref: composer/tests/Composer/Test/Repository/ArtifactRepositoryTest.php sha1:2f0f2b004082db7001b8e29d32d177289b1e19dc
 
+use crate::bootstrap::bootstrap;
 use bstr::{BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::io::{IOInterface, NullIO};
@@ -9,6 +10,7 @@ use shirabe_php_shim::{PhpMixed, bformat, extension_loaded, path_to_bytes, str_r
 /// Returns true when the test should be skipped because the zip extension is
 /// unavailable, mirroring PHP's markTestSkipped in setUp.
 fn set_up() -> bool {
+    bootstrap();
     if !extension_loaded("zip") {
         // markTestSkipped('You need the zip extension to run this test.')
         return true;

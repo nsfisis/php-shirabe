@@ -1,4 +1,4 @@
-//! ref: composer/tests/bootstrap.php sha1:703e1adc1686d94fa017350e4cffc8aa9a8a884c
+//! ref: composer/tests/bootstrap.php sha1:b47f69718bc6b55673e28693e4c61f66f06b7c84
 
 use shirabe::util::Platform;
 
@@ -26,6 +26,9 @@ pub fn bootstrap() {
         // the InstalledVersions refresh are PHP autoload mechanics with no Rust counterpart yet).
 
         Platform::put_env("COMPOSER_TESTS_ARE_RUNNING", "1").unwrap();
+
+        // allow the test suite to exercise the tar/phar code paths on PHP < 8.0 (no-op on PHP 8.0+)
+        Platform::put_env("COMPOSER_ALLOW_UNSAFE_PHAR_METADATA", "1").unwrap();
 
         // ensure Windows color support detection does not attempt to use colors
         // as this is dependent on env vars and not actual stream capabilities, see

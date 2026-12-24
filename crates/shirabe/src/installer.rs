@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Installer.php sha1:a1595981e3f8f97dca0095d720d2193367c01b94
+//! ref: composer/src/Composer/Installer.php sha1:ef4317639dac5423bd78aac2b967564fa5ea42e3
 
 mod binary_installer;
 mod binary_presence_interface;
@@ -32,6 +32,7 @@ pub use suggested_packages_reporter::*;
 
 use crate::advisory::{AuditConfig, Auditor};
 use crate::autoload::AutoloadGeneratorInterface;
+use crate::composer;
 use crate::composer::{PartialComposerHandle, composer_full};
 use crate::config::Config;
 use crate::console::GithubActionError;
@@ -234,6 +235,12 @@ impl Installer {
             }
             self.update = true;
         }
+
+        // surface the actual install/update operation in telemetry, even when the outer command is a
+        // plugin/script or a command like require/remove that runs the installer (see StreamContextFactory)
+        composer::set_running_operation(Some(
+            if self.update { "update" } else { "install" }.into(),
+        ))?;
 
         if self.dry_run {
             self.verbose = true;

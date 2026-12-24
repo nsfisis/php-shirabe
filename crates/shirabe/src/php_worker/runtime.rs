@@ -10,7 +10,7 @@
 
 use crate::config::Config;
 use crate::php_worker::call::PhpCall;
-use crate::php_worker::{bundle, context, error_handler, installed_versions};
+use crate::php_worker::{bundle, composer, context, error_handler, installed_versions};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_rpc::{FromRpcValue, PhpEntityHandle, RpcValue};
@@ -157,6 +157,7 @@ fn load_composer_php_runtime(
         .run::<RpcValue>(vec![RpcValue::string(autoload)])?;
     context::with(|context| context.composer_php_runtime_loaded.set(true));
     error_handler::register_pending()?;
+    composer::push_pending()?;
     installed_versions::load_pending()
 }
 

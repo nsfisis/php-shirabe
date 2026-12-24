@@ -5,7 +5,7 @@
 use crate::dependency_resolver::SolverBugException;
 use crate::downloader::{FilesystemException, MaxFileSizeExceededException, TransportException};
 use crate::event_dispatcher::ScriptExecutionException;
-use crate::exception::{IrrecoverableDownloadException, NoSslException};
+use crate::exception::{IrrecoverableDownloadException, NoSslException, SecurityException};
 use crate::json::JsonValidationException;
 use crate::package::loader::InvalidPackageException;
 use crate::plugin::PluginBlockedException;
@@ -126,6 +126,7 @@ fn revive(class: &BStr, throw: &PhpThrow) -> Option<AnyThrowable> {
             IrrecoverableDownloadException::new(message).into()
         }
         br"Composer\Exception\NoSslException" => NoSslException::new(message).into(),
+        br"Composer\Exception\SecurityException" => SecurityException::new(message).into(),
         br"Composer\DependencyResolver\SolverBugException" => {
             SolverBugException::new(message).into()
         }

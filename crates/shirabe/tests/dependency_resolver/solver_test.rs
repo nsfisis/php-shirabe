@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/DependencyResolver/SolverTest.php sha1:3b79d9cf861a1c20cf162a25a40aba162e48cfae
+//! ref: composer/tests/Composer/Test/DependencyResolver/SolverTest.php sha1:c777650758990c8546a1ef6e68f7ef2f69be8a68
 
 use crate::test_case::{get_alias_package, get_package, get_version_constraint};
 use bstr::{BStr, BString, ByteSlice as _};
@@ -258,11 +258,11 @@ fn solve_expecting_problems(
 #[test]
 fn test_solver_install_single() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -279,7 +279,7 @@ fn test_solver_install_single() {
 #[test]
 fn test_solver_remove_if_not_requested() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo_locked.add_package(package_a.clone()).unwrap();
 
     check_solver_result(
@@ -297,12 +297,15 @@ fn test_solver_remove_if_not_requested() {
 #[test]
 fn test_install_non_existing_package_fails() {
     let fixtures = set_up();
-    fixtures.repo.add_package(get_package("A", "1.0")).unwrap();
+    fixtures
+        .repo
+        .add_package(get_package("a/a", "1.0"))
+        .unwrap();
 
     let mut request = fixtures.request;
     request
         .require_name(
-            bstr::BStr::new("B"),
+            bstr::BStr::new("b/b"),
             Some(get_version_constraint("==", "1")),
         )
         .unwrap();
@@ -333,7 +336,7 @@ fn test_install_non_existing_package_fails() {
                 &Vec::new(),
             )
             .unwrap(),
-        "\n    - Root composer.json requires b, it could not be found in any version, there may be a typo in the package name."
+        "\n    - Root composer.json requires b/b, it could not be found in any version, there may be a typo in the package name."
     );
 }
 
@@ -345,8 +348,8 @@ fn test_solver_install_same_package_from_different_repositories() {
     let repo1 = ArrayRepository::new(vec![]).unwrap();
     let repo2 = ArrayRepository::new(vec![]).unwrap();
 
-    let foo1 = get_package("foo", "1");
-    let foo2 = get_package("foo", "1");
+    let foo1 = get_package("foo/foo", "1");
+    let foo2 = get_package("foo/foo", "1");
     repo1.add_package(foo1.clone()).unwrap();
     repo2.add_package(foo2).unwrap();
 
@@ -358,7 +361,9 @@ fn test_solver_install_same_package_from_different_repositories() {
         .unwrap();
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("foo"), None).unwrap();
+    request
+        .require_name(bstr::BStr::new("foo/foo"), None)
+        .unwrap();
 
     // The two repos are already added here; the helper adds the (empty) default repos too.
     check_solver_result(
@@ -376,19 +381,19 @@ fn test_solver_install_same_package_from_different_repositories() {
 #[test]
 fn test_solver_install_with_deps() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b.clone()).unwrap();
-    let new_package_b = get_package("B", "1.1");
+    let new_package_b = get_package("b/b", "1.1");
     fixtures.repo.add_package(new_package_b).unwrap();
 
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint("<", "1.1"),
                 Link::TYPE_REQUIRE,
             ),
@@ -398,7 +403,7 @@ fn test_solver_install_with_deps() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -421,23 +426,23 @@ fn test_solver_install_with_deps() {
 #[test]
 fn test_solver_install_honours_not_equal_operator() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b).unwrap();
-    let new_package_b11 = get_package("B", "1.1");
+    let new_package_b11 = get_package("b/b", "1.1");
     fixtures.repo.add_package(new_package_b11.clone()).unwrap();
-    let new_package_b12 = get_package("B", "1.2");
+    let new_package_b12 = get_package("b/b", "1.2");
     fixtures.repo.add_package(new_package_b12).unwrap();
-    let new_package_b13 = get_package("B", "1.3");
+    let new_package_b13 = get_package("b/b", "1.3");
     fixtures.repo.add_package(new_package_b13).unwrap();
 
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 multi(vec![
                     get_version_constraint("<=", "1.3"),
                     get_version_constraint("<>", "1.3"),
@@ -451,7 +456,7 @@ fn test_solver_install_honours_not_equal_operator() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -474,29 +479,29 @@ fn test_solver_install_honours_not_equal_operator() {
 #[test]
 fn test_solver_install_with_deps_in_order() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b.clone()).unwrap();
-    let package_c = get_package("C", "1.0");
+    let package_c = get_package("c/c", "1.0");
     fixtures.repo.add_package(package_c.clone()).unwrap();
 
     package_b.as_complete_package().unwrap().__set_requires(
         IndexMap::from([
             (
-                BString::from("a"),
+                BString::from("a/a"),
                 link(
-                    BStr::new("B"),
-                    BStr::new("A"),
+                    BStr::new("b/b"),
+                    BStr::new("a/a"),
                     get_version_constraint(">=", "1.0"),
                     Link::TYPE_REQUIRE,
                 ),
             ),
             (
-                BString::from("c"),
+                BString::from("c/c"),
                 link(
-                    BStr::new("B"),
-                    BStr::new("C"),
+                    BStr::new("b/b"),
+                    BStr::new("c/c"),
                     get_version_constraint(">=", "1.0"),
                     Link::TYPE_REQUIRE,
                 ),
@@ -507,10 +512,10 @@ fn test_solver_install_with_deps_in_order() {
     );
     package_c.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("a"),
+            BString::from("a/a"),
             link(
-                BStr::new("C"),
-                BStr::new("A"),
+                BStr::new("c/c"),
+                BStr::new("a/a"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -520,9 +525,9 @@ fn test_solver_install_with_deps_in_order() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
-    request.require_name(bstr::BStr::new("B"), None).unwrap();
-    request.require_name(bstr::BStr::new("C"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
+    request.require_name(bstr::BStr::new("b/b"), None).unwrap();
+    request.require_name(bstr::BStr::new("c/c"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -755,7 +760,7 @@ fn test_solver_multi_package_name_version_resolution_is_independent_of_require_o
 #[test]
 fn test_solver_fix_locked() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo_locked.add_package(package_a.clone()).unwrap();
 
     let mut request = fixtures.request;
@@ -773,8 +778,11 @@ fn test_solver_fix_locked() {
 #[test]
 fn test_solver_fix_locked_with_alternative() {
     let fixtures = set_up();
-    fixtures.repo.add_package(get_package("A", "1.0")).unwrap();
-    let package_a = get_package("A", "1.0");
+    fixtures
+        .repo
+        .add_package(get_package("a/a", "1.0"))
+        .unwrap();
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo_locked.add_package(package_a.clone()).unwrap();
 
     let mut request = fixtures.request;
@@ -792,19 +800,19 @@ fn test_solver_fix_locked_with_alternative() {
 #[test]
 fn test_solver_update_does_only_update() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo_locked.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo_locked.add_package(package_b.clone()).unwrap();
-    let new_package_b = get_package("B", "1.1");
+    let new_package_b = get_package("b/b", "1.1");
     fixtures.repo.add_package(new_package_b.clone()).unwrap();
 
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "1.0.0.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -817,7 +825,7 @@ fn test_solver_update_does_only_update() {
     request.fix_package(package_a);
     request
         .require_name(
-            bstr::BStr::new("B"),
+            bstr::BStr::new("b/b"),
             Some(get_version_constraint("=", "1.1.0.0")),
         )
         .unwrap();
@@ -837,13 +845,13 @@ fn test_solver_update_does_only_update() {
 #[test]
 fn test_solver_update_single() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo_locked.add_package(package_a.clone()).unwrap();
-    let new_package_a = get_package("A", "1.1");
+    let new_package_a = get_package("a/a", "1.1");
     fixtures.repo.add_package(new_package_a.clone()).unwrap();
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -860,21 +868,21 @@ fn test_solver_update_single() {
 #[test]
 fn test_solver_update_all() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo_locked.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo_locked.add_package(package_b.clone()).unwrap();
-    let new_package_a = get_package("A", "1.1");
+    let new_package_a = get_package("a/a", "1.1");
     fixtures.repo.add_package(new_package_a.clone()).unwrap();
-    let new_package_b = get_package("B", "1.1");
+    let new_package_b = get_package("b/b", "1.1");
     fixtures.repo.add_package(new_package_b.clone()).unwrap();
 
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 MatchAllConstraint::new(None).into(),
                 Link::TYPE_REQUIRE,
             ),
@@ -884,10 +892,10 @@ fn test_solver_update_all() {
     );
     new_package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 MatchAllConstraint::new(None).into(),
                 Link::TYPE_REQUIRE,
             ),
@@ -897,7 +905,7 @@ fn test_solver_update_all() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -922,12 +930,15 @@ fn test_solver_update_current() {
     let fixtures = set_up();
     fixtures
         .repo_locked
-        .add_package(get_package("A", "1.0"))
+        .add_package(get_package("a/a", "1.0"))
         .unwrap();
-    fixtures.repo.add_package(get_package("A", "1.0")).unwrap();
+    fixtures
+        .repo
+        .add_package(get_package("a/a", "1.0"))
+        .unwrap();
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -941,17 +952,17 @@ fn test_solver_update_current() {
 #[test]
 fn test_solver_update_only_updates_selected_package() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo_locked.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo_locked.add_package(package_b.clone()).unwrap();
-    let package_a_newer = get_package("A", "1.1");
+    let package_a_newer = get_package("a/a", "1.1");
     fixtures.repo.add_package(package_a_newer.clone()).unwrap();
-    let package_b_newer = get_package("B", "1.1");
+    let package_b_newer = get_package("b/b", "1.1");
     fixtures.repo.add_package(package_b_newer).unwrap();
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
     request.fix_package(package_b);
 
     check_solver_result(
@@ -969,16 +980,19 @@ fn test_solver_update_only_updates_selected_package() {
 #[test]
 fn test_solver_update_constrained() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo_locked.add_package(package_a.clone()).unwrap();
-    let new_package_a = get_package("A", "1.2");
+    let new_package_a = get_package("a/a", "1.2");
     fixtures.repo.add_package(new_package_a.clone()).unwrap();
-    fixtures.repo.add_package(get_package("A", "2.0")).unwrap();
+    fixtures
+        .repo
+        .add_package(get_package("a/a", "2.0"))
+        .unwrap();
 
     let mut request = fixtures.request;
     request
         .require_name(
-            bstr::BStr::new("A"),
+            bstr::BStr::new("a/a"),
             Some(get_version_constraint("<", "2.0.0.0")),
         )
         .unwrap();
@@ -998,16 +1012,19 @@ fn test_solver_update_constrained() {
 #[test]
 fn test_solver_update_fully_constrained() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo_locked.add_package(package_a.clone()).unwrap();
-    let new_package_a = get_package("A", "1.2");
+    let new_package_a = get_package("a/a", "1.2");
     fixtures.repo.add_package(new_package_a.clone()).unwrap();
-    fixtures.repo.add_package(get_package("A", "2.0")).unwrap();
+    fixtures
+        .repo
+        .add_package(get_package("a/a", "2.0"))
+        .unwrap();
 
     let mut request = fixtures.request;
     request
         .require_name(
-            bstr::BStr::new("A"),
+            bstr::BStr::new("a/a"),
             Some(get_version_constraint("<", "2.0.0.0")),
         )
         .unwrap();
@@ -1027,18 +1044,21 @@ fn test_solver_update_fully_constrained() {
 #[test]
 fn test_solver_update_fully_constrained_prunes_installed_packages() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo_locked.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo_locked.add_package(package_b.clone()).unwrap();
-    let new_package_a = get_package("A", "1.2");
+    let new_package_a = get_package("a/a", "1.2");
     fixtures.repo.add_package(new_package_a.clone()).unwrap();
-    fixtures.repo.add_package(get_package("A", "2.0")).unwrap();
+    fixtures
+        .repo
+        .add_package(get_package("a/a", "2.0"))
+        .unwrap();
 
     let mut request = fixtures.request;
     request
         .require_name(
-            bstr::BStr::new("A"),
+            bstr::BStr::new("a/a"),
             Some(get_version_constraint("<", "2.0.0.0")),
         )
         .unwrap();
@@ -1064,29 +1084,32 @@ fn test_solver_update_fully_constrained_prunes_installed_packages() {
 #[test]
 fn test_solver_all_jobs() {
     let fixtures = set_up();
-    let package_d = get_package("D", "1.0");
+    let package_d = get_package("d/d", "1.0");
     fixtures.repo_locked.add_package(package_d.clone()).unwrap();
-    let old_package_c = get_package("C", "1.0");
+    let old_package_c = get_package("c/c", "1.0");
     fixtures
         .repo_locked
         .add_package(old_package_c.clone())
         .unwrap();
 
-    let package_a = get_package("A", "2.0");
+    let package_a = get_package("a/a", "2.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b.clone()).unwrap();
-    let new_package_b = get_package("B", "1.1");
+    let new_package_b = get_package("b/b", "1.1");
     fixtures.repo.add_package(new_package_b).unwrap();
-    let package_c = get_package("C", "1.1");
+    let package_c = get_package("c/c", "1.1");
     fixtures.repo.add_package(package_c.clone()).unwrap();
-    fixtures.repo.add_package(get_package("D", "1.0")).unwrap();
+    fixtures
+        .repo
+        .add_package(get_package("d/d", "1.0"))
+        .unwrap();
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint("<", "1.1"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1096,8 +1119,8 @@ fn test_solver_all_jobs() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
-    request.require_name(bstr::BStr::new("C"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
+    request.require_name(bstr::BStr::new("c/c"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -1128,20 +1151,20 @@ fn test_solver_all_jobs() {
 #[test]
 fn test_solver_three_alternative_require_and_conflict() {
     let fixtures = set_up();
-    let package_a = get_package("A", "2.0");
+    let package_a = get_package("a/a", "2.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let middle_package_b = get_package("B", "1.0");
+    let middle_package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(middle_package_b.clone()).unwrap();
-    let new_package_b = get_package("B", "1.1");
+    let new_package_b = get_package("b/b", "1.1");
     fixtures.repo.add_package(new_package_b).unwrap();
-    let old_package_b = get_package("B", "0.9");
+    let old_package_b = get_package("b/b", "0.9");
     fixtures.repo.add_package(old_package_b).unwrap();
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint("<", "1.1"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1151,10 +1174,10 @@ fn test_solver_three_alternative_require_and_conflict() {
     );
     package_a.as_complete_package().unwrap().__set_conflicts(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint("<", "1.0"),
                 Link::TYPE_CONFLICT,
             ),
@@ -1164,7 +1187,7 @@ fn test_solver_three_alternative_require_and_conflict() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -1187,16 +1210,16 @@ fn test_solver_three_alternative_require_and_conflict() {
 #[test]
 fn test_solver_obsolete() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo_locked.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b.clone()).unwrap();
     package_b.as_complete_package().unwrap().__set_replaces(
         IndexMap::from([(
-            BString::from("a"),
+            BString::from("a/a"),
             link(
-                BStr::new("B"),
-                BStr::new("A"),
+                BStr::new("b/b"),
+                BStr::new("a/a"),
                 MatchAllConstraint::new(None).into(),
                 Link::TYPE_REPLACE,
             ),
@@ -1206,7 +1229,7 @@ fn test_solver_obsolete() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("B"), None).unwrap();
+    request.require_name(bstr::BStr::new("b/b"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -1229,13 +1252,13 @@ fn test_solver_obsolete() {
 #[test]
 fn test_install_one_of_two_alternatives() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("A", "1.0");
+    let package_b = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_b).unwrap();
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -1252,16 +1275,16 @@ fn test_install_one_of_two_alternatives() {
 #[test]
 fn test_install_provider() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_q = get_package("Q", "1.0");
+    let package_q = get_package("q/q", "1.0");
     fixtures.repo.add_package(package_q.clone()).unwrap();
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1271,10 +1294,10 @@ fn test_install_provider() {
     );
     package_q.as_complete_package().unwrap().__set_provides(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("Q"),
-                BStr::new("B"),
+                BStr::new("q/q"),
+                BStr::new("b/b"),
                 get_version_constraint("=", "1.0"),
                 Link::TYPE_PROVIDE,
             ),
@@ -1284,7 +1307,7 @@ fn test_install_provider() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     // must explicitly pick the provider, so error in this case
     solve_expecting_error(
@@ -1298,18 +1321,18 @@ fn test_install_provider() {
 #[test]
 fn test_skip_replacer_of_existing_package() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_q = get_package("Q", "1.0");
+    let package_q = get_package("q/q", "1.0");
     fixtures.repo.add_package(package_q.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b.clone()).unwrap();
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1319,10 +1342,10 @@ fn test_skip_replacer_of_existing_package() {
     );
     package_q.as_complete_package().unwrap().__set_replaces(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("Q"),
-                BStr::new("B"),
+                BStr::new("q/q"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REPLACE,
             ),
@@ -1332,7 +1355,7 @@ fn test_skip_replacer_of_existing_package() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -1355,16 +1378,16 @@ fn test_skip_replacer_of_existing_package() {
 #[test]
 fn test_no_install_replacer_of_missing_package() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_q = get_package("Q", "1.0");
+    let package_q = get_package("q/q", "1.0");
     fixtures.repo.add_package(package_q.clone()).unwrap();
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1374,10 +1397,10 @@ fn test_no_install_replacer_of_missing_package() {
     );
     package_q.as_complete_package().unwrap().__set_replaces(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("Q"),
-                BStr::new("B"),
+                BStr::new("q/q"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REPLACE,
             ),
@@ -1387,7 +1410,7 @@ fn test_no_install_replacer_of_missing_package() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     solve_expecting_error(
         fixtures.repo_set,
@@ -1400,18 +1423,18 @@ fn test_no_install_replacer_of_missing_package() {
 #[test]
 fn test_skip_replaced_package_if_replacer_is_selected() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_q = get_package("Q", "1.0");
+    let package_q = get_package("q/q", "1.0");
     fixtures.repo.add_package(package_q.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b).unwrap();
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1421,10 +1444,10 @@ fn test_skip_replaced_package_if_replacer_is_selected() {
     );
     package_q.as_complete_package().unwrap().__set_replaces(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("Q"),
-                BStr::new("B"),
+                BStr::new("q/q"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REPLACE,
             ),
@@ -1434,8 +1457,8 @@ fn test_skip_replaced_package_if_replacer_is_selected() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
-    request.require_name(bstr::BStr::new("Q"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
+    request.require_name(bstr::BStr::new("q/q"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -1458,24 +1481,24 @@ fn test_skip_replaced_package_if_replacer_is_selected() {
 #[test]
 fn test_pick_older_if_newer_conflicts() {
     let fixtures = set_up();
-    let package_x = get_package("X", "1.0");
+    let package_x = get_package("x/x", "1.0");
     fixtures.repo.add_package(package_x.clone()).unwrap();
     package_x.as_complete_package().unwrap().__set_requires(
         IndexMap::from([
             (
-                BString::from("a"),
+                BString::from("a/a"),
                 link(
-                    BStr::new("X"),
-                    BStr::new("A"),
+                    BStr::new("x/x"),
+                    BStr::new("a/a"),
                     get_version_constraint(">=", "2.0.0.0"),
                     Link::TYPE_REQUIRE,
                 ),
             ),
             (
-                BString::from("b"),
+                BString::from("b/b"),
                 link(
-                    BStr::new("X"),
-                    BStr::new("B"),
+                    BStr::new("x/x"),
+                    BStr::new("b/b"),
                     get_version_constraint(">=", "2.0.0.0"),
                     Link::TYPE_REQUIRE,
                 ),
@@ -1485,19 +1508,19 @@ fn test_pick_older_if_newer_conflicts() {
         .collect::<indexmap::IndexMap<_, _>>(),
     );
 
-    let package_a = get_package("A", "2.0.0");
+    let package_a = get_package("a/a", "2.0.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let new_package_a = get_package("A", "2.1.0");
+    let new_package_a = get_package("a/a", "2.1.0");
     fixtures.repo.add_package(new_package_a.clone()).unwrap();
-    let new_package_b = get_package("B", "2.1.0");
+    let new_package_b = get_package("b/b", "2.1.0");
     fixtures.repo.add_package(new_package_b.clone()).unwrap();
 
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "2.0.0.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1510,10 +1533,10 @@ fn test_pick_older_if_newer_conflicts() {
     // => new package A is not installable
     new_package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "2.2.0.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1525,24 +1548,24 @@ fn test_pick_older_if_newer_conflicts() {
     // add a package S replacing both A and B, so that S and B or S and A cannot be simultaneously installed
     // but an alternative option for A and B both exists
     // this creates a more difficult so solve conflict
-    let package_s = get_package("S", "2.0.0");
+    let package_s = get_package("s/s", "2.0.0");
     fixtures.repo.add_package(package_s.clone()).unwrap();
     package_s.as_complete_package().unwrap().__set_replaces(
         IndexMap::from([
             (
-                BString::from("a"),
+                BString::from("a/a"),
                 link(
-                    BStr::new("S"),
-                    BStr::new("A"),
+                    BStr::new("s/s"),
+                    BStr::new("a/a"),
                     get_version_constraint(">=", "2.0.0.0"),
                     Link::TYPE_REPLACE,
                 ),
             ),
             (
-                BString::from("b"),
+                BString::from("b/b"),
                 link(
-                    BStr::new("S"),
-                    BStr::new("B"),
+                    BStr::new("s/s"),
+                    BStr::new("b/b"),
                     get_version_constraint(">=", "2.0.0.0"),
                     Link::TYPE_REPLACE,
                 ),
@@ -1553,7 +1576,7 @@ fn test_pick_older_if_newer_conflicts() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("X"), None).unwrap();
+    request.require_name(bstr::BStr::new("x/x"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -1580,18 +1603,18 @@ fn test_pick_older_if_newer_conflicts() {
 #[test]
 fn test_install_circular_require() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_b1 = get_package("B", "0.9");
+    let package_b1 = get_package("b/b", "0.9");
     fixtures.repo.add_package(package_b1).unwrap();
-    let package_b2 = get_package("B", "1.1");
+    let package_b2 = get_package("b/b", "1.1");
     fixtures.repo.add_package(package_b2.clone()).unwrap();
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1601,10 +1624,10 @@ fn test_install_circular_require() {
     );
     package_b2.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("a"),
+            BString::from("a/a"),
             link(
-                BStr::new("B"),
-                BStr::new("A"),
+                BStr::new("b/b"),
+                BStr::new("a/a"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1614,7 +1637,7 @@ fn test_install_circular_require() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -1637,20 +1660,20 @@ fn test_install_circular_require() {
 #[test]
 fn test_install_alternative_with_circular_require() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b.clone()).unwrap();
-    let package_c = get_package("C", "1.0");
+    let package_c = get_package("c/c", "1.0");
     fixtures.repo.add_package(package_c.clone()).unwrap();
-    let package_d = get_package("D", "1.0");
+    let package_d = get_package("d/d", "1.0");
     fixtures.repo.add_package(package_d.clone()).unwrap();
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1660,10 +1683,10 @@ fn test_install_alternative_with_circular_require() {
     );
     package_b.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("virtual"),
+            BString::from("virtual/virtual"),
             link(
-                BStr::new("B"),
-                BStr::new("Virtual"),
+                BStr::new("b/b"),
+                BStr::new("virtual/virtual"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1673,10 +1696,10 @@ fn test_install_alternative_with_circular_require() {
     );
     package_c.as_complete_package().unwrap().__set_provides(
         IndexMap::from([(
-            BString::from("virtual"),
+            BString::from("virtual/virtual"),
             link(
-                BStr::new("C"),
-                BStr::new("Virtual"),
+                BStr::new("c/c"),
+                BStr::new("virtual/virtual"),
                 get_version_constraint("==", "1.0"),
                 Link::TYPE_PROVIDE,
             ),
@@ -1686,10 +1709,10 @@ fn test_install_alternative_with_circular_require() {
     );
     package_d.as_complete_package().unwrap().__set_provides(
         IndexMap::from([(
-            BString::from("virtual"),
+            BString::from("virtual/virtual"),
             link(
-                BStr::new("D"),
-                BStr::new("Virtual"),
+                BStr::new("d/d"),
+                BStr::new("virtual/virtual"),
                 get_version_constraint("==", "1.0"),
                 Link::TYPE_PROVIDE,
             ),
@@ -1700,10 +1723,10 @@ fn test_install_alternative_with_circular_require() {
 
     package_c.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("a"),
+            BString::from("a/a"),
             link(
-                BStr::new("C"),
-                BStr::new("A"),
+                BStr::new("c/c"),
+                BStr::new("a/a"),
                 get_version_constraint("==", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1713,10 +1736,10 @@ fn test_install_alternative_with_circular_require() {
     );
     package_d.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("a"),
+            BString::from("a/a"),
             link(
-                BStr::new("D"),
-                BStr::new("A"),
+                BStr::new("d/d"),
+                BStr::new("a/a"),
                 get_version_constraint("==", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1726,8 +1749,8 @@ fn test_install_alternative_with_circular_require() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
-    request.require_name(bstr::BStr::new("C"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
+    request.require_name(bstr::BStr::new("c/c"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -1754,31 +1777,31 @@ fn test_install_alternative_with_circular_require() {
 #[test]
 fn test_use_replacer_if_necessary() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b).unwrap();
-    let package_d = get_package("D", "1.0");
+    let package_d = get_package("d/d", "1.0");
     fixtures.repo.add_package(package_d.clone()).unwrap();
-    let package_d2 = get_package("D", "1.1");
+    let package_d2 = get_package("d/d", "1.1");
     fixtures.repo.add_package(package_d2.clone()).unwrap();
 
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([
             (
-                BString::from("b"),
+                BString::from("b/b"),
                 link(
-                    BStr::new("A"),
-                    BStr::new("B"),
+                    BStr::new("a/a"),
+                    BStr::new("b/b"),
                     get_version_constraint(">=", "1.0"),
                     Link::TYPE_REQUIRE,
                 ),
             ),
             (
-                BString::from("c"),
+                BString::from("c/c"),
                 link(
-                    BStr::new("A"),
-                    BStr::new("C"),
+                    BStr::new("a/a"),
+                    BStr::new("c/c"),
                     get_version_constraint(">=", "1.0"),
                     Link::TYPE_REQUIRE,
                 ),
@@ -1791,19 +1814,19 @@ fn test_use_replacer_if_necessary() {
     package_d.as_complete_package().unwrap().__set_replaces(
         IndexMap::from([
             (
-                BString::from("b"),
+                BString::from("b/b"),
                 link(
-                    BStr::new("D"),
-                    BStr::new("B"),
+                    BStr::new("d/d"),
+                    BStr::new("b/b"),
                     get_version_constraint(">=", "1.0"),
                     Link::TYPE_REPLACE,
                 ),
             ),
             (
-                BString::from("c"),
+                BString::from("c/c"),
                 link(
-                    BStr::new("D"),
-                    BStr::new("C"),
+                    BStr::new("d/d"),
+                    BStr::new("c/c"),
                     get_version_constraint(">=", "1.0"),
                     Link::TYPE_REPLACE,
                 ),
@@ -1816,19 +1839,19 @@ fn test_use_replacer_if_necessary() {
     package_d2.as_complete_package().unwrap().__set_replaces(
         IndexMap::from([
             (
-                BString::from("b"),
+                BString::from("b/b"),
                 link(
-                    BStr::new("D"),
-                    BStr::new("B"),
+                    BStr::new("d/d"),
+                    BStr::new("b/b"),
                     get_version_constraint(">=", "1.0"),
                     Link::TYPE_REPLACE,
                 ),
             ),
             (
-                BString::from("c"),
+                BString::from("c/c"),
                 link(
-                    BStr::new("D"),
-                    BStr::new("C"),
+                    BStr::new("d/d"),
+                    BStr::new("c/c"),
                     get_version_constraint(">=", "1.0"),
                     Link::TYPE_REPLACE,
                 ),
@@ -1839,8 +1862,8 @@ fn test_use_replacer_if_necessary() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
-    request.require_name(bstr::BStr::new("D"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
+    request.require_name(bstr::BStr::new("d/d"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -1863,37 +1886,37 @@ fn test_use_replacer_if_necessary() {
 #[test]
 fn test_issue265() {
     let fixtures = set_up();
-    let package_a1 = get_package("A", "2.0.999999-dev");
+    let package_a1 = get_package("a/a", "2.0.999999-dev");
     fixtures.repo.add_package(package_a1).unwrap();
-    let package_a2 = get_package("A", "2.1-dev");
+    let package_a2 = get_package("a/a", "2.1-dev");
     fixtures.repo.add_package(package_a2).unwrap();
-    let package_a3 = get_package("A", "2.2-dev");
+    let package_a3 = get_package("a/a", "2.2-dev");
     fixtures.repo.add_package(package_a3).unwrap();
-    let package_b1 = get_package("B", "2.0.10");
+    let package_b1 = get_package("b/b", "2.0.10");
     fixtures.repo.add_package(package_b1.clone()).unwrap();
-    let package_b2 = get_package("B", "2.0.9");
+    let package_b2 = get_package("b/b", "2.0.9");
     fixtures.repo.add_package(package_b2.clone()).unwrap();
-    let package_c = get_package("C", "2.0-dev");
+    let package_c = get_package("c/c", "2.0-dev");
     fixtures.repo.add_package(package_c.clone()).unwrap();
-    let package_d = get_package("D", "2.0.9");
+    let package_d = get_package("d/d", "2.0.9");
     fixtures.repo.add_package(package_d.clone()).unwrap();
 
     package_c.as_complete_package().unwrap().__set_requires(
         IndexMap::from([
             (
-                BString::from("a"),
+                BString::from("a/a"),
                 link(
-                    BStr::new("C"),
-                    BStr::new("A"),
+                    BStr::new("c/c"),
+                    BStr::new("a/a"),
                     get_version_constraint(">=", "2.0"),
                     Link::TYPE_REQUIRE,
                 ),
             ),
             (
-                BString::from("d"),
+                BString::from("d/d"),
                 link(
-                    BStr::new("C"),
-                    BStr::new("D"),
+                    BStr::new("c/c"),
+                    BStr::new("d/d"),
                     get_version_constraint(">=", "2.0"),
                     Link::TYPE_REQUIRE,
                 ),
@@ -1906,19 +1929,19 @@ fn test_issue265() {
     package_d.as_complete_package().unwrap().__set_requires(
         IndexMap::from([
             (
-                BString::from("a"),
+                BString::from("a/a"),
                 link(
-                    BStr::new("D"),
-                    BStr::new("A"),
+                    BStr::new("d/d"),
+                    BStr::new("a/a"),
                     get_version_constraint(">=", "2.1"),
                     Link::TYPE_REQUIRE,
                 ),
             ),
             (
-                BString::from("b"),
+                BString::from("b/b"),
                 link(
-                    BStr::new("D"),
-                    BStr::new("B"),
+                    BStr::new("d/d"),
+                    BStr::new("b/b"),
                     get_version_constraint(">=", "2.0-dev"),
                     Link::TYPE_REQUIRE,
                 ),
@@ -1930,10 +1953,10 @@ fn test_issue265() {
 
     package_b1.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("a"),
+            BString::from("a/a"),
             link(
-                BStr::new("B"),
-                BStr::new("A"),
+                BStr::new("b/b"),
+                BStr::new("a/a"),
                 get_version_constraint("==", "2.1.0.0-dev"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1943,10 +1966,10 @@ fn test_issue265() {
     );
     package_b2.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("a"),
+            BString::from("a/a"),
             link(
-                BStr::new("B"),
-                BStr::new("A"),
+                BStr::new("b/b"),
+                BStr::new("a/a"),
                 get_version_constraint("==", "2.1.0.0-dev"),
                 Link::TYPE_REQUIRE,
             ),
@@ -1957,10 +1980,10 @@ fn test_issue265() {
 
     package_b2.as_complete_package().unwrap().__set_replaces(
         IndexMap::from([(
-            BString::from("d"),
+            BString::from("d/d"),
             link(
-                BStr::new("B"),
-                BStr::new("D"),
+                BStr::new("b/b"),
+                BStr::new("d/d"),
                 get_version_constraint("==", "2.0.9.0"),
                 Link::TYPE_REPLACE,
             ),
@@ -1972,7 +1995,7 @@ fn test_issue265() {
     let mut request = fixtures.request;
     request
         .require_name(
-            bstr::BStr::new("C"),
+            bstr::BStr::new("c/c"),
             Some(get_version_constraint("==", "2.0.0.0-dev")),
         )
         .unwrap();
@@ -1988,16 +2011,16 @@ fn test_issue265() {
 #[test]
 fn test_conflict_result_empty() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b).unwrap();
     package_a.as_complete_package().unwrap().__set_conflicts(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_CONFLICT,
             ),
@@ -2009,13 +2032,13 @@ fn test_conflict_result_empty() {
     let mut request = fixtures.request;
     request
         .require_name(
-            bstr::BStr::new("A"),
+            bstr::BStr::new("a/a"),
             Some(MatchAllConstraint::new(Some(BString::from("*"))).into()),
         )
         .unwrap();
     request
         .require_name(
-            bstr::BStr::new("B"),
+            bstr::BStr::new("b/b"),
             Some(MatchAllConstraint::new(Some(BString::from("*"))).into()),
         )
         .unwrap();
@@ -2034,7 +2057,7 @@ fn test_conflict_result_empty() {
 
     assert_eq!(exception.get_problems().len(), 1);
 
-    let msg = "\n  Problem 1\n    - Root composer.json requires a * -> satisfiable by A[1.0].\n    - Root composer.json requires b * -> satisfiable by B[1.0].\n    - A 1.0 conflicts with B 1.0.\n";
+    let msg = "\n  Problem 1\n    - Root composer.json requires a/a * -> satisfiable by a/a[1.0].\n    - Root composer.json requires b/b * -> satisfiable by b/b[1.0].\n    - a/a 1.0 conflicts with b/b 1.0.\n";
     assert_eq!(
         exception
             .get_pretty_string(&repo_set, &request, &mut pool.borrow_mut(), false, false)
@@ -2046,17 +2069,17 @@ fn test_conflict_result_empty() {
 #[test]
 fn test_unsatisfiable_requires() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b).unwrap();
 
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "2.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -2066,7 +2089,7 @@ fn test_unsatisfiable_requires() {
     );
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     let SolveError {
         exception,
@@ -2082,7 +2105,7 @@ fn test_unsatisfiable_requires() {
 
     assert_eq!(exception.get_problems().len(), 1);
 
-    let msg = "\n  Problem 1\n    - Root composer.json requires a * -> satisfiable by A[1.0].\n    - A 1.0 requires b >= 2.0 -> found B[1.0] but it does not match the constraint.\n";
+    let msg = "\n  Problem 1\n    - Root composer.json requires a/a * -> satisfiable by a/a[1.0].\n    - a/a 1.0 requires b/b >= 2.0 -> found b/b[1.0] but it does not match the constraint.\n";
     assert_eq!(
         exception
             .get_pretty_string(&repo_set, &request, &mut pool.borrow_mut(), false, false)
@@ -2094,22 +2117,25 @@ fn test_unsatisfiable_requires() {
 #[test]
 fn test_require_mismatch_exception() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b.clone()).unwrap();
-    fixtures.repo.add_package(get_package("B", "0.9")).unwrap();
-    let package_c = get_package("C", "1.0");
+    fixtures
+        .repo
+        .add_package(get_package("b/b", "0.9"))
+        .unwrap();
+    let package_c = get_package("c/c", "1.0");
     fixtures.repo.add_package(package_c.clone()).unwrap();
-    let package_d = get_package("D", "1.0");
+    let package_d = get_package("d/d", "1.0");
     fixtures.repo.add_package(package_d.clone()).unwrap();
 
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -2119,10 +2145,10 @@ fn test_require_mismatch_exception() {
     );
     package_b.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("c"),
+            BString::from("c/c"),
             link(
-                BStr::new("B"),
-                BStr::new("C"),
+                BStr::new("b/b"),
+                BStr::new("c/c"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -2132,10 +2158,10 @@ fn test_require_mismatch_exception() {
     );
     package_c.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("d"),
+            BString::from("d/d"),
             link(
-                BStr::new("C"),
-                BStr::new("D"),
+                BStr::new("c/c"),
+                BStr::new("d/d"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -2145,10 +2171,10 @@ fn test_require_mismatch_exception() {
     );
     package_d.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link(
-                BStr::new("D"),
-                BStr::new("B"),
+                BStr::new("d/d"),
+                BStr::new("b/b"),
                 get_version_constraint("<", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -2160,7 +2186,7 @@ fn test_require_mismatch_exception() {
     let mut request = fixtures.request;
     request
         .require_name(
-            bstr::BStr::new("A"),
+            bstr::BStr::new("a/a"),
             Some(MatchAllConstraint::new(Some(BString::from("*"))).into()),
         )
         .unwrap();
@@ -2179,7 +2205,7 @@ fn test_require_mismatch_exception() {
 
     assert_eq!(exception.get_problems().len(), 1);
 
-    let msg = "\n  Problem 1\n    - Root composer.json requires a * -> satisfiable by A[1.0].\n    - A 1.0 requires b >= 1.0 -> satisfiable by B[1.0].\n    - B 1.0 requires c >= 1.0 -> satisfiable by C[1.0].\n    - C 1.0 requires d >= 1.0 -> satisfiable by D[1.0].\n    - D 1.0 requires b < 1.0 -> satisfiable by B[0.9].\n    - You can only install one version of a package, so only one of these can be installed: B[0.9, 1.0].\n";
+    let msg = "\n  Problem 1\n    - Root composer.json requires a/a * -> satisfiable by a/a[1.0].\n    - a/a 1.0 requires b/b >= 1.0 -> satisfiable by b/b[1.0].\n    - b/b 1.0 requires c/c >= 1.0 -> satisfiable by c/c[1.0].\n    - c/c 1.0 requires d/d >= 1.0 -> satisfiable by d/d[1.0].\n    - d/d 1.0 requires b/b < 1.0 -> satisfiable by b/b[0.9].\n    - You can only install one version of a package, so only one of these can be installed: b/b[0.9, 1.0].\n";
     assert_eq!(
         exception
             .get_pretty_string(&repo_set, &request, &mut pool.borrow_mut(), false, false)
@@ -2268,19 +2294,19 @@ fn test_learn_literals_with_sorted_rule_literals() {
 #[test]
 fn test_install_recursive_alias_dependencies() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a).unwrap();
-    let package_b = get_package("B", "2.0");
+    let package_b = get_package("b/b", "2.0");
     fixtures.repo.add_package(package_b.clone()).unwrap();
-    let package_a2 = get_package("A", "2.0");
+    let package_a2 = get_package("a/a", "2.0");
     fixtures.repo.add_package(package_a2.clone()).unwrap();
 
     package_a2.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("b"),
+            BString::from("b/b"),
             link_pretty(
-                BStr::new("A"),
-                BStr::new("B"),
+                BStr::new("a/a"),
+                BStr::new("b/b"),
                 get_version_constraint("==", "2.0"),
                 Link::TYPE_REQUIRE,
                 BStr::new("== 2.0"),
@@ -2291,10 +2317,10 @@ fn test_install_recursive_alias_dependencies() {
     );
     package_b.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("a"),
+            BString::from("a/a"),
             link(
-                BStr::new("B"),
-                BStr::new("A"),
+                BStr::new("b/b"),
+                BStr::new("a/a"),
                 get_version_constraint(">=", "2.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -2309,7 +2335,7 @@ fn test_install_recursive_alias_dependencies() {
     let mut request = fixtures.request;
     request
         .require_name(
-            bstr::BStr::new("A"),
+            bstr::BStr::new("a/a"),
             Some(get_version_constraint("==", "1.1.0.0")),
         )
         .unwrap();
@@ -2339,17 +2365,17 @@ fn test_install_recursive_alias_dependencies() {
 #[test]
 fn test_install_dev_alias() {
     let fixtures = set_up();
-    let package_a = get_package("A", "2.0");
+    let package_a = get_package("a/a", "2.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b.clone()).unwrap();
 
     package_b.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("a"),
+            BString::from("a/a"),
             link(
-                BStr::new("B"),
-                BStr::new("A"),
+                BStr::new("b/b"),
+                BStr::new("a/a"),
                 get_version_constraint("<", "2.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -2364,11 +2390,11 @@ fn test_install_dev_alias() {
     let mut request = fixtures.request;
     request
         .require_name(
-            bstr::BStr::new("A"),
+            bstr::BStr::new("a/a"),
             Some(get_version_constraint("==", "2.0")),
         )
         .unwrap();
-    request.require_name(bstr::BStr::new("B"), None).unwrap();
+    request.require_name(bstr::BStr::new("b/b"), None).unwrap();
 
     check_solver_result(
         fixtures.repo_set,
@@ -2397,7 +2423,7 @@ fn test_install_root_aliases_if_alias_of_is_installed() {
     let fixtures = set_up();
 
     // root aliased, required
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
     let package_a_alias = get_alias_package(&package_a, "1.1");
     fixtures.repo.add_package(package_a_alias.clone()).unwrap();
@@ -2406,7 +2432,7 @@ fn test_install_root_aliases_if_alias_of_is_installed() {
         .unwrap()
         .set_root_package_alias(true);
     // root aliased, not required, should still be installed as it is root alias
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b.clone()).unwrap();
     let package_b_alias = get_alias_package(&package_b, "1.1");
     fixtures.repo.add_package(package_b_alias.clone()).unwrap();
@@ -2415,7 +2441,7 @@ fn test_install_root_aliases_if_alias_of_is_installed() {
         .unwrap()
         .set_root_package_alias(true);
     // regular alias, not required, alias should not be installed
-    let package_c = get_package("C", "1.0");
+    let package_c = get_package("c/c", "1.0");
     fixtures.repo.add_package(package_c.clone()).unwrap();
     let package_c_alias = get_alias_package(&package_c, "1.1");
     fixtures.repo.add_package(package_c_alias.clone()).unwrap();
@@ -2423,19 +2449,19 @@ fn test_install_root_aliases_if_alias_of_is_installed() {
     let mut request = fixtures.request;
     request
         .require_name(
-            bstr::BStr::new("A"),
+            bstr::BStr::new("a/a"),
             Some(get_version_constraint("==", "1.1")),
         )
         .unwrap();
     request
         .require_name(
-            bstr::BStr::new("B"),
+            bstr::BStr::new("b/b"),
             Some(get_version_constraint("==", "1.0")),
         )
         .unwrap();
     request
         .require_name(
-            bstr::BStr::new("C"),
+            bstr::BStr::new("c/c"),
             Some(get_version_constraint("==", "1.0")),
         )
         .unwrap();
@@ -2477,54 +2503,54 @@ fn test_install_root_aliases_if_alias_of_is_installed() {
 #[test]
 fn test_learn_positive_literal() {
     let fixtures = set_up();
-    let package_a = get_package("A", "1.0");
+    let package_a = get_package("a/a", "1.0");
     fixtures.repo.add_package(package_a.clone()).unwrap();
-    let package_b = get_package("B", "1.0");
+    let package_b = get_package("b/b", "1.0");
     fixtures.repo.add_package(package_b.clone()).unwrap();
-    let package_c1 = get_package("C", "1.0");
+    let package_c1 = get_package("c/c", "1.0");
     fixtures.repo.add_package(package_c1.clone()).unwrap();
-    let package_c2 = get_package("C", "2.0");
+    let package_c2 = get_package("c/c", "2.0");
     fixtures.repo.add_package(package_c2.clone()).unwrap();
-    let package_d = get_package("D", "1.0");
+    let package_d = get_package("d/d", "1.0");
     fixtures.repo.add_package(package_d.clone()).unwrap();
-    let package_e = get_package("E", "1.0");
+    let package_e = get_package("e/e", "1.0");
     fixtures.repo.add_package(package_e.clone()).unwrap();
-    let package_f1 = get_package("F", "1.0");
+    let package_f1 = get_package("f/f", "1.0");
     fixtures.repo.add_package(package_f1.clone()).unwrap();
-    let package_f2 = get_package("F", "2.0");
+    let package_f2 = get_package("f/f", "2.0");
     fixtures.repo.add_package(package_f2).unwrap();
-    let package_g1 = get_package("G", "1.0");
+    let package_g1 = get_package("g/g", "1.0");
     fixtures.repo.add_package(package_g1).unwrap();
-    let package_g2 = get_package("G", "2.0");
+    let package_g2 = get_package("g/g", "2.0");
     fixtures.repo.add_package(package_g2.clone()).unwrap();
-    let package_g3 = get_package("G", "3.0");
+    let package_g3 = get_package("g/g", "3.0");
     fixtures.repo.add_package(package_g3).unwrap();
 
     package_a.as_complete_package().unwrap().__set_requires(
         IndexMap::from([
             (
-                BString::from("b"),
+                BString::from("b/b"),
                 link(
-                    BStr::new("A"),
-                    BStr::new("B"),
+                    BStr::new("a/a"),
+                    BStr::new("b/b"),
                     get_version_constraint("==", "1.0"),
                     Link::TYPE_REQUIRE,
                 ),
             ),
             (
-                BString::from("c"),
+                BString::from("c/c"),
                 link(
-                    BStr::new("A"),
-                    BStr::new("C"),
+                    BStr::new("a/a"),
+                    BStr::new("c/c"),
                     get_version_constraint(">=", "1.0"),
                     Link::TYPE_REQUIRE,
                 ),
             ),
             (
-                BString::from("d"),
+                BString::from("d/d"),
                 link(
-                    BStr::new("A"),
-                    BStr::new("D"),
+                    BStr::new("a/a"),
+                    BStr::new("d/d"),
                     get_version_constraint("==", "1.0"),
                     Link::TYPE_REQUIRE,
                 ),
@@ -2536,10 +2562,10 @@ fn test_learn_positive_literal() {
 
     package_b.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("e"),
+            BString::from("e/e"),
             link(
-                BStr::new("B"),
-                BStr::new("E"),
+                BStr::new("b/b"),
+                BStr::new("e/e"),
                 get_version_constraint("==", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -2550,10 +2576,10 @@ fn test_learn_positive_literal() {
 
     package_c1.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("f"),
+            BString::from("f/f"),
             link(
-                BStr::new("C"),
-                BStr::new("F"),
+                BStr::new("c/c"),
+                BStr::new("f/f"),
                 get_version_constraint("==", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -2564,19 +2590,19 @@ fn test_learn_positive_literal() {
     package_c2.as_complete_package().unwrap().__set_requires(
         IndexMap::from([
             (
-                BString::from("f"),
+                BString::from("f/f"),
                 link(
-                    BStr::new("C"),
-                    BStr::new("F"),
+                    BStr::new("c/c"),
+                    BStr::new("f/f"),
                     get_version_constraint("==", "1.0"),
                     Link::TYPE_REQUIRE,
                 ),
             ),
             (
-                BString::from("g"),
+                BString::from("g/g"),
                 link(
-                    BStr::new("C"),
-                    BStr::new("G"),
+                    BStr::new("c/c"),
+                    BStr::new("g/g"),
                     get_version_constraint(">=", "1.0"),
                     Link::TYPE_REQUIRE,
                 ),
@@ -2588,10 +2614,10 @@ fn test_learn_positive_literal() {
 
     package_d.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("f"),
+            BString::from("f/f"),
             link(
-                BStr::new("D"),
-                BStr::new("F"),
+                BStr::new("d/d"),
+                BStr::new("f/f"),
                 get_version_constraint(">=", "1.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -2602,10 +2628,10 @@ fn test_learn_positive_literal() {
 
     package_e.as_complete_package().unwrap().__set_requires(
         IndexMap::from([(
-            BString::from("g"),
+            BString::from("g/g"),
             link(
-                BStr::new("E"),
-                BStr::new("G"),
+                BStr::new("e/e"),
+                BStr::new("g/g"),
                 get_version_constraint("<=", "2.0"),
                 Link::TYPE_REQUIRE,
             ),
@@ -2625,7 +2651,7 @@ fn test_learn_positive_literal() {
         .unwrap();
 
     let mut request = fixtures.request;
-    request.require_name(bstr::BStr::new("A"), None).unwrap();
+    request.require_name(bstr::BStr::new("a/a"), None).unwrap();
 
     let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(NullIO::new());
     let pool = repo_set

@@ -1,5 +1,6 @@
-//! ref: composer/src/Composer/Util/Tar.php sha1:2875dd676bae73e0302b3f0608fb65ac257ce2d3
+//! ref: composer/src/Composer/Util/Tar.php sha1:e4b7714086f19a26aa567b0afcede77a7c6f12bf
 
+use crate::util::Platform;
 use bstr::BString;
 use indexmap::IndexMap;
 use shirabe_php_shim::{PharData, RuntimeException, bformat, implode};
@@ -8,6 +9,9 @@ pub struct Tar;
 
 impl Tar {
     pub fn get_composer_json(path_to_archive: &std::path::Path) -> anyhow::Result<Option<BString>> {
+        // Guard against unsafe Phar/PharData metadata handling on PHP < 8.0
+        Platform::assert_phar_metadata_safe()?;
+
         let phar = PharData::new(path_to_archive)?;
 
         if !phar.valid() {

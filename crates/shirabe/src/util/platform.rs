@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Platform.php sha1:81bff4fb7d50e763dbf41df1b2b84648a5bfe8f4
+//! ref: composer/src/Composer/Util/Platform.php sha1:5224b165405163bcf975c9efbc542bec583804a6
 
 use crate::util::ProcessExecutor;
 use bstr::{BStr, BString, ByteSlice as _};
@@ -91,6 +91,27 @@ impl Platform {
         }
 
         Ok(Some(["1", "true", "on"].iter().any(|v| value == *v)))
+    }
+
+    /// Refuses to parse a tar/phar archive on PHP < 8.0, where the \Phar/\PharData
+    /// constructor handles archive metadata in a way that is unsafe with untrusted
+    /// input. PHP 8.0+ is not affected, so this is a no-op there.
+    ///
+    /// The archives are read by `Phar`/`PharData` of the shim, which leave the metadata alone, but
+    /// the archives refused are the same as Composer's.
+    pub fn assert_phar_metadata_safe() -> anyhow::Result<()> {
+        if shirabe_php_rpc::get_php_version()?.version_id >= 80000 {
+            return Ok(());
+        }
+        // TODO remove it from tests/bootstrap.php when removing this code
+        if Self::get_bool_env("COMPOSER_ALLOW_UNSAFE_PHAR_METADATA", Some(false))? == Some(true) {
+            return Ok(());
+        }
+        Err(RuntimeException::new(
+            "Refusing to parse a tar/phar archive on PHP < 8.0 because it is not safe to process untrusted archives on that PHP version. \
+             Upgrade to PHP 8.0+ to remove this risk, or set COMPOSER_ALLOW_UNSAFE_PHAR_METADATA=1 to override (not recommended).",
+        )
+        .into())
     }
 
     /// putenv() equivalent but updates the runtime global variables too
