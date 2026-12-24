@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/InitCommandTest.php sha1:bfb524fae99e00e4a4902efb5867b9c45278db7e
+//! ref: composer/tests/Composer/Test/Command/InitCommandTest.php sha1:0dd449fbc1f32a3b6eee9520b1bc017fb2b615e7
 
 use crate::test_case::{
     RestoreEnv, RunOptions, get_application_tester, get_unique_tmp_directory, init_temp_composer,
@@ -682,7 +682,9 @@ fn test_add_vendor_ignore() {
     let ignore_file = tmp.path().join("ignore");
 
     let command = InitCommand::new();
-    command.__add_vendor_ignore(&ignore_file, BStr::new("/vendor/"));
+    command
+        .__add_vendor_ignore(&ignore_file, BStr::new("/vendor/"))
+        .unwrap();
     assert!(std::path::Path::new(&ignore_file).exists());
     let content = bstr::BString::from(std::fs::read(&ignore_file).unwrap());
     assert!(content.contains_str("/vendor/"));
@@ -697,6 +699,113 @@ fn test_has_vendor_ignore() {
 
     let command = InitCommand::new();
     assert!(!command.__has_vendor_ignore(&ignore_file, BStr::new("vendor")));
-    command.__add_vendor_ignore(&ignore_file, BStr::new("/vendor/"));
+    command
+        .__add_vendor_ignore(&ignore_file, BStr::new("/vendor/"))
+        .unwrap();
     assert!(command.__has_vendor_ignore(&ignore_file, BStr::new("vendor")));
+}
+
+#[test]
+fn test_add_vendor_ignore_keeps_trailing_newline() {
+    set_up();
+
+    let tmp = get_unique_tmp_directory();
+    let ignore_file = tmp.path().join("ignore");
+    std::fs::write(&ignore_file, "foo\n").unwrap();
+
+    let command = InitCommand::new();
+    command
+        .__add_vendor_ignore(&ignore_file, BStr::new("/vendor/"))
+        .unwrap();
+    assert_eq!(
+        "foo\n/vendor/\n",
+        BString::from(std::fs::read(&ignore_file).unwrap())
+    );
+}
+
+/// ref: InitCommandTest::provideExportIgnoreForLockfile
+#[test]
+fn test_export_ignore_for_lockfile() {
+    set_up();
+
+    let cases: Vec<(&BStr, Option<&BStr>, bool, &BStr)> = vec![
+        (
+            BStr::new("missing file"),
+            None,
+            false,
+            BStr::new("composer.lock export-ignore\n"),
+        ),
+        (
+            BStr::new("empty file"),
+            Some(BStr::new("")),
+            false,
+            BStr::new("composer.lock export-ignore\n"),
+        ),
+        (
+            BStr::new("no trailing newline"),
+            Some(BStr::new("*.php diff=php")),
+            false,
+            BStr::new("*.php diff=php\ncomposer.lock export-ignore\n"),
+        ),
+        (
+            BStr::new("already present"),
+            Some(BStr::new("/composer.lock export-ignore\n")),
+            true,
+            BStr::new("/composer.lock export-ignore\n"),
+        ),
+        (
+            BStr::new("present with crlf and trailing space"),
+            Some(BStr::new("composer.lock -diff export-ignore \r\n")),
+            true,
+            BStr::new("composer.lock -diff export-ignore \r\n"),
+        ),
+        (
+            BStr::new("bare lockfile line is left alone"),
+            Some(BStr::new("composer.lock\n")),
+            false,
+            BStr::new("composer.lock\ncomposer.lock export-ignore\n"),
+        ),
+        (
+            BStr::new("unset export-ignore is overridden"),
+            Some(BStr::new("composer.lock -export-ignore\n")),
+            false,
+            BStr::new("composer.lock -export-ignore\ncomposer.lock export-ignore\n"),
+        ),
+        (
+            BStr::new("similar paths are left alone"),
+            Some(BStr::new("composer.lock.dist text\n")),
+            false,
+            BStr::new("composer.lock.dist text\ncomposer.lock export-ignore\n"),
+        ),
+    ];
+
+    let lockfile = BStr::new("composer.lock");
+    for (label, initial, detected, expected) in cases {
+        let command = InitCommand::new();
+        let tmp = get_unique_tmp_directory();
+        let attributes_file = tmp.path().join(".gitattributes");
+        if let Some(initial) = initial {
+            std::fs::write(&attributes_file, initial).unwrap();
+        }
+
+        assert_eq!(
+            detected,
+            command.__has_export_ignore_for_lockfile(&attributes_file, lockfile),
+            "{label:?}"
+        );
+        if !detected {
+            command
+                .__add_export_ignore_for_lockfile(&attributes_file, lockfile)
+                .unwrap();
+            assert!(
+                command.__has_export_ignore_for_lockfile(&attributes_file, lockfile),
+                "{label:?}"
+            );
+        }
+        assert_eq!(
+            expected,
+            BString::from(std::fs::read(&attributes_file).unwrap()),
+            "{label:?}"
+        );
+    }
 }

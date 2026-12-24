@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/InitCommand.php sha1:a93b652d60d0065d28b054d23ed093664106d9cb
+//! ref: composer/src/Composer/Command/InitCommand.php sha1:802fd4a698f5ff3593d8e6db58c2648db4ec70d6
 
 use crate::command::{
     BaseCommand, BaseCommandData, CompletionTrait, PackageDiscoveryTrait, base_command_complete,
@@ -19,8 +19,8 @@ use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, FILE_IGNORE_NEW_LINES, InvalidArgumentException, PHP_EOL, PHP_SERVER, PhpMixed,
-    array_filter_map, array_intersect_key, array_map, basename, bformat, empty, explode, file,
-    file_exists, file_get_contents, file_put_contents, filter_var_email, get_current_user,
+    RuntimeException, array_filter_map, array_intersect_key, array_map, basename, bformat, empty,
+    explode, file, file_exists, file_get_contents, filter_var_email, get_current_user,
     impl_php_class, implode, is_dir, is_string, path_from_bytes, path_to_bytes,
     pcre_check_utf8_subject, php_regex, preg_is_match, preg_match, preg_match_all, preg_quote,
     preg_replace, realpath, str_replace, strpos, strtolower, trim, ucwords, unlink,
@@ -216,18 +216,66 @@ impl InitCommand {
         false
     }
 
-    fn add_vendor_ignore(&self, ignore_file: impl AsRef<std::path::Path>, vendor: &BStr) {
-        let ignore_file = ignore_file.as_ref();
-        let mut contents: Vec<u8> = vec![];
-        if file_exists(ignore_file) {
-            contents = file_get_contents(ignore_file).unwrap_or_default();
+    fn add_vendor_ignore(
+        &self,
+        ignore_file: impl AsRef<std::path::Path>,
+        vendor: &BStr,
+    ) -> anyhow::Result<()> {
+        Self::append_line(ignore_file.as_ref(), vendor)
+    }
 
-            if strpos(&contents, "\n") != Some(0) {
+    fn has_export_ignore_for_lockfile(
+        &self,
+        git_attributes_file: impl AsRef<std::path::Path>,
+        lockfile: &BStr,
+    ) -> bool {
+        let git_attributes_file = git_attributes_file.as_ref();
+        if !file_exists(git_attributes_file) {
+            return false;
+        }
+
+        // The `regex` crate has no look-around, so `\s.*(?<!\S)export-ignore(?!\S)\s*$` is expressed
+        // with the whitespace before and after the attribute matched explicitly.
+        let pattern = bformat!(
+            r"{{^/?{}\s(?:.*\s)?export-ignore\s*$}}",
+            preg_quote(lockfile, None)
+        );
+
+        let lines = file(git_attributes_file, FILE_IGNORE_NEW_LINES).unwrap_or_default();
+        for line in &lines {
+            if preg_is_match(&pattern, line) {
+                return true;
+            }
+        }
+
+        false
+    }
+
+    fn add_export_ignore_for_lockfile(
+        &self,
+        git_attributes_file: impl AsRef<std::path::Path>,
+        lockfile: &BStr,
+    ) -> anyhow::Result<()> {
+        Self::append_line(
+            git_attributes_file.as_ref(),
+            bformat!("{lockfile} export-ignore"),
+        )
+    }
+
+    fn append_line(path: &std::path::Path, line: impl AsRef<[u8]>) -> anyhow::Result<()> {
+        let mut contents: Vec<u8> = vec![];
+        if file_exists(path) {
+            contents = file_get_contents(path)
+                .map_err(|_| RuntimeException::new(bformat!("Could not read {path}")))?;
+
+            if !contents.is_empty() && !contents.ends_with(b"\n") {
                 contents.push(b'\n');
             }
         }
 
-        file_put_contents(ignore_file, bformat!("{contents}{vendor}\n"));
+        Filesystem::safe_file_put_contents(path, bformat!("{contents}{}\n", BStr::new(&line)));
+
+        Ok(())
     }
 
     /// For testing only: invoke the private `parse_author_string`.
@@ -261,8 +309,30 @@ impl InitCommand {
     }
 
     /// For testing only: invoke the crate-private `add_vendor_ignore`.
-    pub fn __add_vendor_ignore(&self, ignore_file: impl AsRef<std::path::Path>, vendor: &BStr) {
+    pub fn __add_vendor_ignore(
+        &self,
+        ignore_file: impl AsRef<std::path::Path>,
+        vendor: &BStr,
+    ) -> anyhow::Result<()> {
         self.add_vendor_ignore(ignore_file, vendor)
+    }
+
+    /// For testing only: invoke the crate-private `has_export_ignore_for_lockfile`.
+    pub fn __has_export_ignore_for_lockfile(
+        &self,
+        git_attributes_file: impl AsRef<std::path::Path>,
+        lockfile: &BStr,
+    ) -> bool {
+        self.has_export_ignore_for_lockfile(git_attributes_file, lockfile)
+    }
+
+    /// For testing only: invoke the crate-private `add_export_ignore_for_lockfile`.
+    pub fn __add_export_ignore_for_lockfile(
+        &self,
+        git_attributes_file: impl AsRef<std::path::Path>,
+        lockfile: &BStr,
+    ) -> anyhow::Result<()> {
+        self.add_export_ignore_for_lockfile(git_attributes_file, lockfile)
     }
 
     fn is_valid_email(&self, email: &BStr) -> bool {
@@ -708,7 +778,35 @@ impl Command for InitCommand {
                 );
 
                 if io.ask_confirmation(question, true)? {
-                    self.add_vendor_ignore(&ignore_file, BStr::new("/vendor/"));
+                    self.add_vendor_ignore(&ignore_file, BStr::new("/vendor/"))?;
+                }
+            }
+        }
+
+        if input.borrow().is_interactive()
+            && is_dir(".git")
+            && input
+                .borrow()
+                .get_option("type")?
+                .as_string()
+                .is_none_or(|r#type| r#type == "library")
+        {
+            let attributes_file = realpath(".gitattributes").unwrap_or_else(|| {
+                path_from_bytes(&bformat!(
+                    "{}/.gitattributes",
+                    realpath(".").unwrap_or_default()
+                ))
+                .to_path_buf()
+            });
+
+            let lockfile = BStr::new("composer.lock");
+            if !self.has_export_ignore_for_lockfile(&attributes_file, lockfile) {
+                let question = BString::from(
+                    "Would you like <info>composer.lock</info> marked as export-ignore in your <info>.gitattributes</info> [<comment>yes</comment>]? ",
+                );
+
+                if io.ask_confirmation(question, true)? {
+                    self.add_export_ignore_for_lockfile(&attributes_file, lockfile)?;
                 }
             }
         }
