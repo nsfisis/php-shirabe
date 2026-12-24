@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/VcsRepository.php sha1:f2c4c9c0f5bd31f195bfd827b02138dfab1aaf4b
+//! ref: composer/src/Composer/Repository/VcsRepository.php sha1:67b8248dad74f26228f6343a3f6096ec3fb16ebe
 
 use crate::config::Config;
 use crate::downloader::TransportException;
@@ -54,6 +54,7 @@ pub struct VcsRepository {
     version_transport_exceptions:
         PhpProp<std::rc::Rc<IndexMap<BString, IndexMap<BString, TransportException>>>>,
     only_branches_regex: Option<BString>,
+    exclude_branches_regex: Option<BString>,
     _dispatcher: Option<std::rc::Rc<EventDispatcher>>,
 }
 
@@ -110,31 +111,13 @@ impl VcsRepository {
         let process_executor =
             process.unwrap_or_else(|| std::rc::Rc::new(ProcessExecutor::new(Some(io.clone()))));
 
-        let only_branches_regex = match repo_config.get(B("only-branches")) {
-            None | Some(PhpMixed::Null) => None,
-            Some(only_branches) => {
-                let patterns: Option<Vec<BString>> = match only_branches {
-                    PhpMixed::List(items) => items
-                        .iter()
-                        .map(|item| item.as_string().map(BString::from))
-                        .collect(),
-                    PhpMixed::Array(items) => items
-                        .values()
-                        .map(|item| item.as_string().map(BString::from))
-                        .collect(),
-                    _ => None,
-                };
-                let Some(patterns) = patterns else {
-                    return Err(InvalidArgumentException::new(bformat!(
-                        "\"only-branches\" key for repository {} should be an array of strings",
-                        Url::sanitize(&url)
-                    ))
-                    .into());
-                };
-                // branch names are case-sensitive, unlike package names
-                Some(package_names_to_regexp(&patterns, "{^(?:%s)$}D"))
-            }
-        };
+        let only_branches_regex =
+            Self::create_branch_filter_regex(&repo_config, url.as_bstr(), "only-branches".into())?;
+        let exclude_branches_regex = Self::create_branch_filter_regex(
+            &repo_config,
+            url.as_bstr(),
+            "exclude-branches".into(),
+        )?;
 
         Ok(Self {
             inner,
@@ -158,6 +141,7 @@ impl VcsRepository {
             empty_references: PhpProp::new(std::rc::Rc::new(vec![])),
             version_transport_exceptions: PhpProp::new(std::rc::Rc::new(IndexMap::new())),
             only_branches_regex,
+            exclude_branches_regex,
             _dispatcher: dispatcher,
         })
     }
@@ -885,32 +869,74 @@ impl VcsRepository {
         Ok(data)
     }
 
-    /// Restricts the branches to the ones matching the "only-branches" repo config patterns, the
-    /// default branch is always kept
+    /// Restricts the branches to the ones matching "only-branches" and not matching
+    /// "exclude-branches", the default branch is always kept
     fn filter_branches(
         &self,
         mut branches: IndexMap<BString, BString>,
         root_identifier: &BStr,
     ) -> IndexMap<BString, BString> {
-        let Some(only_branches_regex) = &self.only_branches_regex else {
+        if self.only_branches_regex.is_none() && self.exclude_branches_regex.is_none() {
             return branches;
-        };
+        }
 
         branches.retain(|branch, identifier| {
             // svn's root identifier is the trunk identifier (e.g. /trunk/@123) and not a branch name
             if branch == root_identifier || identifier == root_identifier {
                 return true;
             }
-            let matches = preg_is_match(only_branches_regex, branch);
-            if !matches && self.is_very_verbose {
+            let reason = if let Some(only_branches_regex) = &self.only_branches_regex
+                && !preg_is_match(only_branches_regex, branch)
+            {
+                "not matching the only-branches filter"
+            } else if let Some(exclude_branches_regex) = &self.exclude_branches_regex
+                && preg_is_match(exclude_branches_regex, branch)
+            {
+                "matching the exclude-branches filter"
+            } else {
+                return true;
+            };
+            if self.is_very_verbose {
                 self.io.write_error(bformat!(
-                    "<warning>Skipped branch {branch}, not matching the only-branches filter</warning>"
+                    "<warning>Skipped branch {branch}, {reason}</warning>"
                 ));
             }
-            matches
+            false
         });
 
         branches
+    }
+
+    fn create_branch_filter_regex(
+        repo_config: &IndexMap<BString, PhpMixed>,
+        url: &BStr,
+        key: &BStr,
+    ) -> anyhow::Result<Option<BString>> {
+        let Some(filter) = repo_config.get(key).filter(|v| !v.is_null()) else {
+            return Ok(None);
+        };
+        let patterns: Option<Vec<BString>> = match filter {
+            PhpMixed::List(_) | PhpMixed::Array(_) => filter
+                .values()
+                .into_iter()
+                .map(|item| item.as_string().map(BString::from))
+                .collect(),
+            _ => None,
+        };
+        let Some(patterns) = patterns else {
+            return Err(InvalidArgumentException::new(bformat!(
+                "\"{key}\" key for repository {} should be an array of strings",
+                Url::sanitize(url)
+            ))
+            .into());
+        };
+        // excluding nothing needs no filtering, whereas an empty only-branches list keeps only the default branch
+        if key == "exclude-branches" && patterns.is_empty() {
+            return Ok(None);
+        }
+
+        // branch names are case-sensitive, unlike package names
+        Ok(Some(package_names_to_regexp(&patterns, "{^(?:%s)$}D")))
     }
 
     fn validate_branch(&self, branch: &BStr) -> Option<BString> {
