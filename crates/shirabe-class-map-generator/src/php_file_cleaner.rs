@@ -1,4 +1,4 @@
-//! ref: composer/vendor/composer/class-map-generator/src/PhpFileCleaner.php sha1:5352e6c8fbf4853b99dfae37cd97eb8307494a18
+//! ref: composer/vendor/composer/class-map-generator/src/PhpFileCleaner.php sha1:4c87fd4b00e9797a225bb0246f618e66c835a7a1
 
 use bstr::{BStr, BString, ByteSlice as _, ByteVec as _};
 use indexmap::IndexMap;
@@ -20,6 +20,11 @@ pub struct PhpFileCleaner {
     len: usize,
     max_matches: usize,
     index: usize,
+    /// Whether contents are the original source rather than php_strip_whitespace() output,
+    /// in which case # and // comments are still present and must be skipped here
+    raw_contents: bool,
+    /// Whether `#[` starts an attribute rather than a comment, which it does from PHP 8.0 on
+    has_attributes: bool,
 }
 
 impl PhpFileCleaner {
@@ -48,21 +53,29 @@ impl PhpFileCleaner {
         }
 
         let keys: BString = type_config.keys().map(|&key| key as char).collect();
-        let reject_chars = bformat!("?\"'</{keys}");
+        let reject_chars = bformat!("?\"'`</#{keys}");
 
         REJECT_CHARS.get_or_init(|| reject_chars);
         TYPE_CONFIG.get_or_init(|| type_config);
     }
 
-    pub fn new(contents: impl Into<BString>, max_matches: usize) -> Self {
+    /// `raw_contents` is true if `contents` is unprocessed source, false if it went through
+    /// php_strip_whitespace()
+    pub fn new(
+        contents: impl Into<BString>,
+        max_matches: usize,
+        raw_contents: bool,
+    ) -> anyhow::Result<Self> {
         let contents = contents.into();
         let len = contents.len();
-        PhpFileCleaner {
+        Ok(PhpFileCleaner {
             contents,
             len,
             max_matches,
             index: 0,
-        }
+            raw_contents,
+            has_attributes: shirabe_php_rpc::get_php_version()?.version_id >= 80000,
+        })
     }
 
     pub fn clean(&mut self) -> BString {
@@ -87,14 +100,8 @@ impl PhpFileCleaner {
                     continue 'outer;
                 }
 
-                if char == b'"' {
-                    self.skip_string(b'"');
-                    clean.push_str("null");
-                    continue;
-                }
-
-                if char == b'\'' {
-                    self.skip_string(b'\'');
+                if matches!(char, b'"' | b'\'' | b'`') {
+                    self.skip_string(char);
                     clean.push_str("null");
                     continue;
                 }
@@ -125,9 +132,14 @@ impl PhpFileCleaner {
                     }
                 }
 
+                if char == b'#' && self.raw_contents && (!self.has_attributes || !self.peek(b'[')) {
+                    self.skip_to_newline(true);
+                    continue;
+                }
+
                 if char == b'/' {
                     if self.peek(b'/') {
-                        self.skip_to_newline();
+                        self.skip_to_newline(self.raw_contents);
                         continue;
                     }
 
@@ -215,8 +227,22 @@ impl PhpFileCleaner {
         }
     }
 
-    fn skip_to_newline(&mut self) {
-        self.index += strcspn(&self.contents[self.index..], "\r\n");
+    /// `php_comment` is true when skipping a # or // comment, which PHP also ends at a ?> close tag
+    fn skip_to_newline(&mut self, php_comment: bool) {
+        loop {
+            self.index += strcspn(
+                &self.contents[self.index..],
+                if php_comment { "\r\n?" } else { "\r\n" },
+            );
+            if !php_comment
+                || self.index >= self.len
+                || self.contents[self.index] != b'?'
+                || self.peek(b'>')
+            {
+                return;
+            }
+            self.index += 1;
+        }
     }
 
     fn skip_heredoc(&mut self, delimiter: &BStr) {
@@ -255,7 +281,7 @@ impl PhpFileCleaner {
             }
 
             // skip the rest of the line
-            self.skip_to_newline();
+            self.skip_to_newline(false);
 
             // skip newlines
             self.index += strspn(&self.contents[self.index..], "\r\n");
