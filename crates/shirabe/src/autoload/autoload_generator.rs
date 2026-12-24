@@ -1,6 +1,6 @@
 //! `composerRequire()` is ported to `__shirabe_composer_require()` in shirabe-php-rpc, not here.
 //!
-//! ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:e6ebba4824a521a1e2825b6969bbd336644d91cc
+//! ref: composer/src/Composer/Autoload/AutoloadGenerator.php sha1:aff1fe7e837c9ba34b4d06d815453e2d1e9cd0b6
 
 use crate::autoload::ClassLoader;
 use crate::config::{Config, PlatformCheck};
@@ -24,11 +24,11 @@ use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
     Catch as _, InvalidArgumentException, PHP_SERVER, PhpMixed, PhpProp, PregMatches,
     RuntimeException, ToPhpString, array_keys, array_map, array_merge_map, array_merge_recursive,
-    array_shift, array_slice_strs, array_unique, bformat, bin2hex, bwrite, empty, explode,
+    array_shift, array_slice_strs, array_unique, bformat, bin2hex, bwrite, count, empty, explode,
     file_exists, file_get_contents, hash, implode, intval, is_array, is_dir, ksort, ltrim,
     ltrim_chars, path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_match, preg_quote,
-    preg_replace, preg_replace_callback, random_bytes, realpath, rtrim_chars, str_replace, strlen,
-    strpos, strtr, strtr_array, substr, substr_count, trim_chars, unlink, utf8_text, var_export,
+    preg_replace, preg_replace_callback, random_bytes, realpath, str_replace, strlen, strpos,
+    strtr, strtr_array, substr, substr_count, trim_chars, unlink, utf8_text, var_export,
 };
 use shirabe_semver::constraint::Bound;
 use shirabe_symfony_console::formatter::OutputFormatter;
@@ -1539,10 +1539,11 @@ if (PHP_INT_SIZE !== 8) {
         let filesystem = Filesystem::new(None);
 
         let real_target_dir = realpath(target_dir).unwrap_or_default();
-        let vendor_path_code = bformat!(
-            " => {} . '/",
+        let vendor_dir_code = bformat!(
+            " => {}",
             filesystem.find_shortest_path_code(&real_target_dir, vendor_path, true, true, false)?
         );
+        let vendor_path_code = bformat!("{vendor_dir_code} . '/");
         let vendor_phar_path_code = bformat!(
             " => 'phar://' . {} . '/",
             filesystem.find_shortest_path_code(&real_target_dir, vendor_path, true, true, false)?
@@ -1556,20 +1557,23 @@ if (PHP_INT_SIZE !== 8) {
             filesystem.find_shortest_path_code(&real_target_dir, base_path, true, true, false)?
         );
 
-        // PHP: ' => ' . substr(var_export(rtrim($vendorDir, '\\/') . '/', true), 0, -1)
+        // paths are built as $vendorDir . '/path' (or $vendorDir . '' for the vendor dir itself), so match them as such,
+        // without trimming: $vendorDir and $baseDir end with a separator when they are a filesystem root like W:\\
+        // PHP: ' => ' . substr(var_export($vendorDir . '/', true), 0, -1)
         let export_dir_prefix = |dir: BString| {
             bformat!(
                 " => {}",
                 substr(
-                    var_export(
-                        &PhpMixed::string(bformat!("{}/", rtrim_chars(dir, "\\/"))),
-                        true
-                    ),
+                    var_export(&PhpMixed::string(bformat!("{dir}/")), true),
                     0,
                     Some(-1),
                 )
             )
         };
+        let absolute_vendor_dir_code = bformat!(
+            " => {}",
+            var_export(&PhpMixed::string(path_to_bytes(vendor_path)), true)
+        );
         let absolute_vendor_path_code =
             export_dir_prefix(BString::from(path_to_bytes(vendor_path)));
         let absolute_vendor_phar_path_code = export_dir_prefix(bformat!("phar://{vendor_path}"));
@@ -1594,16 +1598,14 @@ if (PHP_INT_SIZE !== 8) {
 
         // PHP: foreach ((array) $loader as $prop => $value) — iterate over the loader's properties
         for (prop, value) in loader.as_array_iter() {
-            if !is_array(&value)
-                || value.as_array().map_or(0, |a| a.len()) == 0
-                || !prop.starts_with(prefix.as_bytes())
-            {
+            if !is_array(&value) || count(&value) == 0 || !prop.starts_with(prefix.as_bytes()) {
                 continue;
             }
             maps.insert(substr(&prop, prefix_len, None), value);
         }
 
         let replacements: IndexMap<BString, BString> = [
+            (absolute_vendor_dir_code, vendor_dir_code),
             (absolute_vendor_path_code, vendor_path_code),
             (absolute_vendor_phar_path_code, vendor_phar_path_code),
             (absolute_app_base_dir_code, app_base_dir_code),
