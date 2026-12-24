@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Installer/BinaryInstallerTest.php sha1:d7895f44cd080bd7f8b6faa332f2a81cbe827305
+//! ref: composer/tests/Composer/Test/Installer/BinaryInstallerTest.php sha1:b3063a6077f7ce010f1fb37c160d80f77eaf9c1c
 
 use crate::test_case::{get_package, get_unique_tmp_directory};
 use base64::Engine;
@@ -6,7 +6,8 @@ use bstr::{BStr, BString};
 use shirabe::installer::BinaryInstaller;
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::util::{Filesystem, ProcessExecutor};
-use shirabe_php_shim::bformat;
+use shirabe_php_shim::{bformat, chmod};
+use std::os::unix::fs::PermissionsExt as _;
 
 /// Mirror of setUp(): builds temp root/vendor/bin dirs plus a mocked IO. PHP uses a
 /// PHPUnit IOInterface mock with no expectations; a NullIO is the closest analogue.
@@ -124,4 +125,90 @@ fn test_install_and_exec_binary_with_full_compat_phar_file() {
 #[test]
 fn test_install_and_exec_binary_with_full_compat_shebang_with_strict_types_declare() {
     run_install_and_exec_binary_with_full_compat(&executable_binary_provider()[3].1);
+}
+
+/// ref: BinaryInstallerTest::testInstallBinaryRejectsSymlinkEscapingPackageDir
+#[test]
+fn test_install_binary_rejects_symlink_escaping_package_dir() {
+    let mut setup = set_up();
+
+    let package = get_package("foo/bar", "1.0.0");
+    package.__set_binaries(vec![BString::from("bin/pwn")]);
+
+    // A file outside the package install directory that must not be touched.
+    let victim = setup.root.path().join("victim.sh");
+    std::fs::write(&victim, "#!/bin/sh\necho pwned\n").unwrap();
+    chmod(&victim, 0o644);
+    let mode_before = std::fs::metadata(&victim).unwrap().permissions().mode();
+
+    let install_path = setup.vendor_dir.join("attacker/pkg");
+    std::fs::create_dir_all(install_path.join("bin")).unwrap();
+    // bin/pwn is a symlink escaping the package to the victim file (GHSA-96h3-5x6v-m776).
+    std::os::unix::fs::symlink("../../../../victim.sh", install_path.join("bin/pwn")).unwrap();
+
+    let mut installer = BinaryInstaller::new(
+        setup.io.clone(),
+        setup.bin_dir.to_path_buf(),
+        BString::from("full"),
+        Some(std::rc::Rc::new(Filesystem::new(None))),
+        None,
+    );
+    installer
+        .install_binaries(package, &install_path, true)
+        .unwrap();
+
+    assert!(
+        !setup.bin_dir.join("pwn").exists(),
+        "No vendor/bin proxy must be created for an escaping symlink bin"
+    );
+    assert_eq!(
+        mode_before,
+        std::fs::metadata(&victim).unwrap().permissions().mode(),
+        "A bin symlink escaping the package dir must not be chmod'd"
+    );
+
+    tear_down(&mut setup);
+}
+
+/// ref: BinaryInstallerTest::testInstallBinaryRejectsTraversingBinPath
+#[test]
+fn test_install_binary_rejects_traversing_bin_path() {
+    let mut setup = set_up();
+
+    // ".." bin metadata can reach BinaryInstaller without passing through the solver-time
+    // ValidatingArrayLoader::validate_package() check, e.g. via the ensure_binaries_presence()
+    // re-generation loop which reads packages straight from installed.json.
+    let package = get_package("foo/bar", "1.0.0");
+    package.__set_binaries(vec![BString::from("../../../victim.sh")]);
+
+    let victim = setup.root.path().join("victim.sh");
+    std::fs::write(&victim, "#!/bin/sh\necho pwned\n").unwrap();
+    chmod(&victim, 0o600);
+    let mode_before = std::fs::metadata(&victim).unwrap().permissions().mode();
+
+    let install_path = setup.vendor_dir.join("attacker/pkg");
+    std::fs::create_dir_all(&install_path).unwrap();
+
+    let mut installer = BinaryInstaller::new(
+        setup.io.clone(),
+        setup.bin_dir.to_path_buf(),
+        BString::from("full"),
+        Some(std::rc::Rc::new(Filesystem::new(None))),
+        None,
+    );
+    installer
+        .install_binaries(package, &install_path, true)
+        .unwrap();
+
+    assert!(
+        !setup.bin_dir.join("victim.sh").exists(),
+        "No vendor/bin proxy must be created for a traversing bin"
+    );
+    assert_eq!(
+        mode_before,
+        std::fs::metadata(&victim).unwrap().permissions().mode(),
+        "A bin escaping the package dir via \"..\" must not be chmod'd"
+    );
+
+    tear_down(&mut setup);
 }

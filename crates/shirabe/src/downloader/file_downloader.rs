@@ -10,6 +10,7 @@ use crate::downloader::{
 };
 use crate::event_dispatcher::EventDispatcher;
 use crate::exception::IrrecoverableDownloadException;
+use crate::installer::BinaryInstaller;
 use crate::io::{IOInterface, IOInterfaceWrite, NullIO, VERY_VERBOSE, io_interface};
 use crate::package::comparer::Comparer;
 use crate::package::{DisplayMode, PackageInterfaceHandle};
@@ -726,9 +727,15 @@ impl DownloaderInterface for FileDownloader {
         // so we make sure if the file is a binary that it is executable
         for bin in package.get_binaries().iter() {
             let bin_path = std::path::PathBuf::from(path_from_bytes(&bformat!("{path}/{bin}")));
-            if file_exists(&bin_path) && !is_executable(&bin_path) {
-                chmod(&bin_path, 0o777 & !umask());
+            if !file_exists(&bin_path) || is_executable(&bin_path) {
+                continue;
             }
+            // a bin resolving outside of the package would let it chmod an arbitrary host file, this
+            // is reported by BinaryInstaller later in the same install (GHSA-96h3-5x6v-m776)
+            if !BinaryInstaller::is_bin_path_inside_package(path, &bin_path) {
+                continue;
+            }
+            chmod(&bin_path, 0o777 & !umask());
         }
 
         Ok(Some(PhpMixed::Null))

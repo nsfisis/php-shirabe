@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Downloader/FileDownloaderTest.php sha1:09f792b7ead57d2b7a5fa9dc5d80e0335e34b7fb
+//! ref: composer/tests/Composer/Test/Downloader/FileDownloaderTest.php sha1:8e02dbb54b97ae4fff829261d2db292d19758422
 
 use crate::async_runtime::run;
 use crate::http_downloader_mock::{HttpDownloaderMockGuard, get_http_downloader_mock};
@@ -15,9 +15,10 @@ use shirabe::util::r#loop::Loop;
 use shirabe::util::{Filesystem, FilesystemMock, HttpDownloader, HttpDownloaderMockHandler};
 use shirabe_php_shim::{
     Catch as _, InvalidArgumentException, PhpMixed, RuntimeException, ToPhpString,
-    UnexpectedValueException, error_message, path_to_bytes,
+    UnexpectedValueException, chmod, error_message, path_to_bytes,
 };
 use shirabe_semver::VersionParser;
+use std::os::unix::fs::PermissionsExt as _;
 
 /// ref: TestCase::getPackage (default class CompletePackage)
 fn get_package(name: &BStr, version: &BStr) -> PackageInterfaceHandle {
@@ -108,6 +109,48 @@ fn test_download_to_existing_file() {
     assert!(
         error_message(&e).contains_str("exists and is not a directory"),
         "unexpected message: {e}"
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_install_does_not_chmod_bin_outside_of_package() {
+    let tmp_dir = get_unique_tmp_directory();
+    let root_dir = tmp_dir.path().to_path_buf();
+    let vendor_dir = root_dir.join("vendor");
+    let path = vendor_dir.join("attacker/pkg");
+
+    let package = get_package(BStr::new("dummy/pkg"), BStr::new("1.0.0"));
+    package.set_dist_url(Some(BString::from("http://example.com/script.js")));
+    // a ".." bin which never went through ValidatingArrayLoader::validate_package(), as is the
+    // case for composer reinstall which builds its operations straight from installed.json
+    package.__set_binaries(vec![BString::from("../../../victim.sh")]);
+
+    let victim = root_dir.join("victim.sh");
+    std::fs::write(&victim, "#!/bin/sh\necho pwned\n").unwrap();
+    chmod(&victim, 0o600);
+    let mode_before = std::fs::metadata(&victim).unwrap().permissions().mode();
+
+    let mut config_options: IndexMap<BString, PhpMixed> = IndexMap::new();
+    config_options.insert(
+        "vendor-dir".into(),
+        PhpMixed::string(path_to_bytes(&vendor_dir)),
+    );
+    let (downloader, _http_downloader, _guard) =
+        get_downloader(None, Some(get_config(config_options)));
+
+    // seed the downloaded file where install() expects to find it
+    let tmp_file = downloader.__get_file_name(package.clone(), &path).unwrap();
+    std::fs::create_dir_all(tmp_file.parent().unwrap()).unwrap();
+    std::fs::write(&tmp_file, "downloaded").unwrap();
+
+    run(downloader.install_with_output(package, &path, false)).unwrap();
+
+    assert!(path.join("script.js").exists());
+    assert_eq!(
+        mode_before,
+        std::fs::metadata(&victim).unwrap().permissions().mode(),
+        "A bin escaping the package dir must not be chmod'd"
     );
 }
 
