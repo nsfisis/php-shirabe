@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:8dd4690f3a61cfdd35161c7c82cb6f20c7fc24be
+//! ref: composer/src/Composer/Util/Http/CurlDownloader.php sha1:b8decb35878c0eff0a9da1fa7592ec684bfbf317
 //!
 //! The downloader `HttpDownloader` hands http(s) requests to, in the place of Composer's
 //! `CurlDownloader`. It performs the requests in-process over reqwest instead of libcurl, so it
@@ -503,6 +503,7 @@ impl NativeHttpDownloader {
         self.io
             .write_error_with_verbosity(bformat!("[{status_code}] {}", Url::sanitize(url)), DEBUG);
 
+        let mut warnings_output = false;
         // Output JSON warnings (PHP HttpDownloader::outputWarnings) for >= 300 JSON bodies.
         if native_response.inner.get_status_code() >= 300
             && native_response
@@ -513,7 +514,7 @@ impl NativeHttpDownloader {
         {
             let decoded = json_decode_assoc(body)?;
             if let PhpMixed::Array(a) = decoded {
-                HttpDownloader::output_warnings(self.io.clone(), origin, &a)?;
+                warnings_output = HttpDownloader::output_warnings(self.io.clone(), origin, &a)?;
             }
         }
 
@@ -615,7 +616,13 @@ impl NativeHttpDownloader {
                 .unwrap_or_default();
             // Enrich with the response headers/status/body, mirroring PHP's catch block that
             // calls setHeaders/setStatusCode/setResponse before reject().
-            let mut e = self.fail_response(url, filename, &native_response, &status_msg);
+            let mut e = self.fail_response(
+                url,
+                filename,
+                &native_response,
+                &status_msg,
+                warnings_output,
+            );
             e.set_headers(native_response.inner.get_headers().clone());
             e.set_status_code(Some(native_response.inner.get_status_code()));
             e.set_response(native_response.inner.get_body().map(<[u8]>::to_vec));
@@ -976,6 +983,7 @@ impl NativeHttpDownloader {
                 filename,
                 response,
                 msg.as_bytes(),
+                false,
             )));
         }
 
@@ -1004,22 +1012,26 @@ impl NativeHttpDownloader {
         filename: Option<&std::path::Path>,
         response: &NativeHttpResponse,
         error_message: &[u8],
+        warnings_output: bool,
     ) -> Box<TransportException> {
         if let Some(filename) = filename {
             let _ = unlink(Self::temp_file(filename));
         }
 
         let mut details = BString::default();
-        if matches!(
-            strtolower(
-                response
-                    .inner
-                    .get_header(BStr::new("content-type"))
-                    .unwrap_or_default()
+        // skip dumping the raw JSON body when output_warnings already presented it cleanly, to avoid duplicate/messy output
+        if !warnings_output
+            && matches!(
+                strtolower(
+                    response
+                        .inner
+                        .get_header(BStr::new("content-type"))
+                        .unwrap_or_default()
+                )
+                .as_slice(),
+                b"application/json" | b"application/json; charset=utf-8"
             )
-            .as_slice(),
-            b"application/json" | b"application/json; charset=utf-8"
-        ) {
+        {
             let body = response.inner.get_body().unwrap_or_default();
             details = bformat!(
                 ":{PHP_EOL}{}{}",
