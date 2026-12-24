@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:dea845f764fcdef047ff3b4d83b9de8d2cf6252c
+//! ref: composer/tests/Composer/Test/Util/AuthHelperTest.php sha1:132c93f1825655c250e95f6b0877e37af328cbe3
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::io_mock::{Expectation, IOMock, IOMockGuard, get_io_mock};
@@ -8,7 +8,7 @@ use shirabe::config::ConfigSourceInterface;
 use shirabe::io::{IOInterface, io_interface};
 use shirabe::util::{AuthHelper, Bitbucket, StoreAuth};
 use shirabe_php_shim::{
-    Catch as _, PhpMixed, ToPhpString, base64_encode, bformat, json_encode, time,
+    Catch as _, PhpMixed, ToPhpString, base64_encode, bformat, error_message, json_encode, time,
 };
 use shirabe_symfony_console::input::InputValue;
 
@@ -171,45 +171,6 @@ fn test_add_authentication_header_with_github_token() {
 }
 
 #[test]
-fn test_add_authentication_header_with_gitlab_oath_token() {
-    let config = ConfigStubBuilder::new()
-        .with(
-            "gitlab-domains",
-            PhpMixed::List(vec![PhpMixed::string(BString::from("gitlab.com"))]),
-        )
-        .build_shared();
-    let mut f = set_up_with_config(config);
-    f.io.expects(
-        vec![Expectation::text("Using GitLab OAuth token authentication")],
-        false,
-    )
-    .unwrap();
-    let options = http_options_with_headers();
-    let origin = BStr::new("gitlab.com");
-    let url = "https://api.gitlab.com/";
-    expects_authentication(&f.io, origin, BStr::new("my_username"), BStr::new("oauth2"));
-
-    let options = f
-        .auth_helper
-        .add_authentication_options(
-            options.try_into().unwrap(),
-            BStr::new(origin),
-            BStr::new(url),
-        )
-        .unwrap()
-        .into_array();
-
-    assert_eq!(
-        header_strings(&options),
-        vec![
-            "Accept-Encoding: gzip",
-            "Connection: close",
-            "Authorization: Bearer my_username",
-        ]
-    );
-}
-
-#[test]
 fn test_add_authentication_options_for_client_certificate() {
     let mut f = set_up();
     let options = IndexMap::new();
@@ -253,7 +214,44 @@ fn test_add_authentication_options_for_client_certificate() {
     );
 }
 
-fn add_authentication_header_with_gitlab_private_token(password: &BStr) {
+/// ref: AuthHelperTest::gitlabAuthenticationProvider
+fn gitlab_authentication_provider()
+-> Vec<(&'static BStr, &'static BStr, &'static BStr, &'static BStr)> {
+    vec![
+        (
+            BStr::new("my_token"),
+            BStr::new("oauth2"),
+            BStr::new("Using GitLab OAuth token authentication"),
+            BStr::new("Authorization: Bearer my_token"),
+        ),
+        (
+            BStr::new("my_token"),
+            BStr::new("private-token"),
+            BStr::new("Using GitLab private token authentication"),
+            BStr::new("PRIVATE-TOKEN: my_token"),
+        ),
+        (
+            BStr::new("gitlab-ci-token"),
+            BStr::new("my_token"),
+            BStr::new("Using GitLab CI job token authentication"),
+            BStr::new("JOB-TOKEN: my_token"),
+        ),
+        // GitLab::authorize_oauth swaps the slots, so both orderings must work
+        (
+            BStr::new("my_token"),
+            BStr::new("gitlab-ci-token"),
+            BStr::new("Using GitLab CI job token authentication"),
+            BStr::new("JOB-TOKEN: my_token"),
+        ),
+    ]
+}
+
+fn add_authentication_header_with_gitlab_token(
+    username: &BStr,
+    password: &BStr,
+    expected_message: &BStr,
+    expected_header: &BStr,
+) {
     let config = ConfigStubBuilder::new()
         .with(
             "gitlab-domains",
@@ -261,17 +259,12 @@ fn add_authentication_header_with_gitlab_private_token(password: &BStr) {
         )
         .build_shared();
     let mut f = set_up_with_config(config);
-    f.io.expects(
-        vec![Expectation::text(
-            "Using GitLab private token authentication",
-        )],
-        false,
-    )
-    .unwrap();
+    f.io.expects(vec![Expectation::text(expected_message)], false)
+        .unwrap();
     let options = http_options_with_headers();
     let origin = BStr::new("gitlab.com");
     let url = "https://api.gitlab.com/";
-    expects_authentication(&f.io, origin, BStr::new("my_username"), password);
+    expects_authentication(&f.io, origin, username, password);
 
     let options = f
         .auth_helper
@@ -286,17 +279,24 @@ fn add_authentication_header_with_gitlab_private_token(password: &BStr) {
     assert_eq!(
         header_strings(&options),
         vec![
-            "Accept-Encoding: gzip",
-            "Connection: close",
-            "PRIVATE-TOKEN: my_username",
+            BStr::new("Accept-Encoding: gzip"),
+            BStr::new("Connection: close"),
+            expected_header,
         ]
     );
 }
 
 #[test]
-fn test_add_authentication_header_with_gitlab_private_token() {
-    add_authentication_header_with_gitlab_private_token(BStr::new("private-token"));
-    add_authentication_header_with_gitlab_private_token(BStr::new("gitlab-ci-token"));
+fn test_add_authentication_header_with_gitlab_token() {
+    for (username, password, expected_message, expected_header) in gitlab_authentication_provider()
+    {
+        add_authentication_header_with_gitlab_token(
+            username,
+            password,
+            expected_message,
+            expected_header,
+        );
+    }
 }
 
 #[test]
@@ -766,6 +766,75 @@ fn test_prompt_auth_if_needed_git_lab_no_auth_change() {
         )],
         io.set_authentication_calls()
     );
+}
+
+#[test]
+fn test_prompt_auth_if_needed_git_lab_ci_job_token_aborts_immediately() {
+    use crate::io_stub::IOStub;
+    use shirabe::downloader::TransportException;
+
+    let origin = "gitlab.com";
+
+    let mut auth = IndexMap::new();
+    auth.insert(
+        BString::from("username"),
+        Some(BString::from("gitlab-ci-token")),
+    );
+    auth.insert(
+        BString::from("password"),
+        Some(BString::from("expired-job-token")),
+    );
+    let io = std::rc::Rc::new(
+        IOStub::new()
+            .with_has_authentication(true)
+            .with_get_authentication(auth),
+    );
+
+    let mut token_entry = IndexMap::new();
+    token_entry.insert(
+        "username".into(),
+        PhpMixed::string(BString::from("gitlab-ci-token")),
+    );
+    token_entry.insert(
+        "token".into(),
+        PhpMixed::string(BString::from("expired-job-token")),
+    );
+    let mut gitlab_token = IndexMap::new();
+    gitlab_token.insert("gitlab.com".into(), PhpMixed::Array(token_entry));
+
+    let config = ConfigStubBuilder::new()
+        .with("github-domains", PhpMixed::List(vec![]))
+        .with(
+            "gitlab-domains",
+            PhpMixed::List(vec![PhpMixed::string(BString::from("gitlab.com"))]),
+        )
+        .with("gitlab-token", PhpMixed::Array(gitlab_token))
+        .build_shared();
+
+    let mut auth_helper = AuthHelper::new(io.clone() as std::rc::Rc<dyn IOInterface>, config);
+
+    let err = auth_helper
+        .prompt_auth_if_needed(
+            BStr::new("https://gitlab.com/acme/archive.zip"),
+            BStr::new(origin),
+            404,
+            Some(BStr::new(
+                "GitLab requires authentication and it was not provided",
+            )),
+            vec![],
+            0,
+            None,
+        )
+        .expect_err("expected a TransportException");
+    assert!(err.is_instanceof::<TransportException>());
+    assert!(
+        error_message(&err).contains_str(
+            "Invalid credentials for 'https://gitlab.com/acme/archive.zip', aborting."
+        )
+    );
+
+    // a job token cannot be renewed, so we must abort before GitLab::authorize_oauth swaps the slots
+    assert!(io.set_authentication_calls().is_empty());
 }
 
 // Mirrors AuthHelperTest::testPromptAuthIfNeededMultipleBitbucketDownloads. The pre-seeded

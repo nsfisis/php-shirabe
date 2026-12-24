@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Url.php sha1:489ab0bead97639bc2dbab2a97044814cbc228eb
+//! ref: composer/src/Composer/Util/Url.php sha1:41ede36bbb32517efe999ed68613fcc70c352c46
 
 use crate::config::Config;
 use crate::util::GitHub;
@@ -221,7 +221,7 @@ impl Url {
         // message, plus a scheme-less one at the very start for URLs passed in on their own
         preg_replace_callback(
             php_regex!(
-                r"{(?:(?P<prefix>[a-z0-9][a-z0-9+.-]*://)|\A)(?P<user>[^:/\s?#]*)(?::(?P<password>[^\s/?#]+))?@}i"
+                r"{(?:(?P<prefix>[a-z0-9][a-z0-9+.-]*://)|\A)(?P<user>[^:/\s?#]*)(?::(?P<password>[^\s/?#]*))?@}i"
             ),
             |m| {
                 let user = Self::sanitize_username(m.name("user").unwrap_or_default());
@@ -241,7 +241,23 @@ impl Url {
     ///
     /// Unlike sanitize() this also drops the username, as a bare token in the user slot is a credential too.
     pub fn strip_credentials(url: impl AsRef<[u8]>) -> BString {
-        preg_replace(php_regex!(r"{://[^/\s?#]+@}"), "://", url)
+        preg_replace_callback(
+            php_regex!(
+                r"{(?P<prefix>[a-z0-9][a-z0-9+.-]*://)(?P<user>[^:/\s?#]*)(?::(?P<password>[^\s/?#]*))?@}i"
+            ),
+            |m| {
+                let prefix = m.name("prefix").unwrap_or_default();
+                if m.name("password").unwrap_or_default().is_empty()
+                    && !preg_is_match(php_regex!("{^https?://$}i"), prefix)
+                {
+                    return Ok(bformat!("{prefix}{}@", m.name("user").unwrap_or_default()));
+                }
+
+                Ok(BString::from(prefix))
+            },
+            url.as_ref(),
+        )
+        .expect("the replacement callback cannot fail")
     }
 
     /// Returns a display-safe version of the user/token part of a URL's userinfo.

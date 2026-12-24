@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/FossilDriver.php sha1:7989538cd798fb4380490c325a3b76e20513fcb0
+//! ref: composer/src/Composer/Repository/Vcs/FossilDriver.php sha1:5521549562b78df2ea57106bd49ab9abd2655aac
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -71,7 +71,11 @@ impl FossilDriver {
                 .into());
             }
 
-            let local_name = preg_replace(php_regex!(r"{[^a-z0-9]}i"), "-", &self.inner.url);
+            let local_name = preg_replace(
+                php_regex!(r"{[^a-z0-9]}i"),
+                "-",
+                Url::sanitize(&self.inner.url),
+            );
             self.repo_file = Some(bformat!("{cache_repo_dir}/{local_name}.fossil"));
             self.checkout_dir = bformat!("{cache_vcs_dir}/{local_name}/");
 
@@ -129,7 +133,7 @@ impl FossilDriver {
                 Some(path_from_bytes(&self.checkout_dir)),
             )? != 0
             {
-                self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated ({})</error>", Url::sanitize(&self.inner.url), self.inner.process.get_error_output()));
+                self.inner.io.write_error(bformat!("<error>Failed to update {}, package information from this repository may be outdated ({})</error>", Url::sanitize(&self.inner.url), Url::sanitize(self.inner.process.get_error_output())));
             }
         } else {
             // clean up directory and do a fresh clone into it
@@ -150,7 +154,7 @@ impl FossilDriver {
                 None,
             )? != 0
             {
-                let output = BString::from(&self.inner.process.get_error_output()[..]);
+                let output = Url::sanitize(self.inner.process.get_error_output());
                 return Err(RuntimeException::new(bformat!(
                     "Failed to clone {} to repository {repo_file}\n\n{output}",
                     Url::sanitize(&self.inner.url)
@@ -170,7 +174,7 @@ impl FossilDriver {
                 Some(path_from_bytes(&self.checkout_dir)),
             )? != 0
             {
-                let output = BString::from(&self.inner.process.get_error_output()[..]);
+                let output = Url::sanitize(self.inner.process.get_error_output());
                 return Err(RuntimeException::new(bformat!(
                     "Failed to open repository {repo_file} in {}\n\n{output}",
                     self.checkout_dir

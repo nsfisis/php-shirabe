@@ -807,9 +807,20 @@ impl ProcessExecutor {
 
         let command_string = match command {
             CommandLine::Shell(command) => command.clone(),
-            CommandLine::Args(args) => implode(" ", &array_map(|arg| Self::escape(arg), args)),
+            CommandLine::Args(args) => {
+                let mut args = args.clone();
+                for index in 0..args.len() {
+                    if args[index] == "--password" && index + 1 < args.len() {
+                        args[index + 1] = "***".into();
+                    } else if args[index].starts_with(b"--password=") {
+                        args[index] = "--password=***".into();
+                    }
+                }
+                implode(" ", &array_map(|arg| Self::escape(arg), &args))
+            }
         };
         let safe_command = Url::sanitize(command_string);
+        // array commands are redacted above, this covers string commands e.g. from plugins
         let safe_command = preg_replace(
             php_regex!(r"{--password (.*[^\\]') }"),
             "--password '***' ",

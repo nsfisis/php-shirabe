@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/Vcs/GitHubDriverTest.php sha1:fcf4538d8e3d441d59ffdaa860390599e71c77a0
+//! ref: composer/tests/Composer/Test/Repository/Vcs/GitHubDriverTest.php sha1:c4d70cd35be8e335ec0032d59ba250f6053a17c1
 
 use crate::http_downloader_mock::{HttpDownloaderMockGuard, expect_full, get_http_downloader_mock};
 use crate::io_stub::IOStub;
@@ -14,7 +14,9 @@ use shirabe::repository::vcs::GitHubDriver;
 use shirabe::util::{
     Filesystem, Git as GitUtil, HttpDownloaderMockHandler, MockHandler, ProcessExecutor,
 };
-use shirabe_php_shim::{PhpMixed, ToPhpString, base64_encode, bformat, path_to_bytes};
+use shirabe_php_shim::{
+    Catch as _, PhpMixed, RuntimeException, ToPhpString, base64_encode, bformat, path_to_bytes,
+};
 
 struct SetUp {
     home: tempfile::TempDir,
@@ -913,6 +915,83 @@ fn test_private_repository_no_interaction() {
     assert_eq!(
         Some(sha.into()),
         source.get(B("reference")).and_then(|v| v.as_string())
+    );
+}
+
+#[test]
+#[serial_test::serial]
+fn test_rate_limit_is_reported_when_the_clone_fallback_fails() {
+    let SetUp { home, config } = set_up();
+    let _tear_down = TearDown::new(home.path().to_path_buf());
+
+    let repo_url = "https://github.com/composer/packagist";
+    let repo_api_url = BStr::new("https://api.github.com/repos/composer/packagist");
+
+    let config = std::rc::Rc::new(config);
+    let io = std::rc::Rc::new(IOStub::new().with_is_interactive(false));
+
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![expect_full(
+            repo_api_url,
+            None,
+            403,
+            BString::default(),
+            vec![
+                BString::from("x-ratelimit-limit: 60"),
+                BString::from("x-ratelimit-remaining: 0"),
+                BString::from("x-ratelimit-reset: 1788500000"),
+            ],
+        )],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+
+    let fs = Filesystem::new(None);
+    let _ = fs.remove_directory(std::env::temp_dir().join("composer-test"));
+    let mut config_section: IndexMap<BString, PhpMixed> = IndexMap::new();
+    config_section.insert(
+        "cache-vcs-dir".into(),
+        PhpMixed::string(path_to_bytes(
+            &std::env::temp_dir().join("composer-test/cache"),
+        )),
+    );
+    let mut top: IndexMap<BString, PhpMixed> = IndexMap::new();
+    top.insert("config".into(), PhpMixed::Array(config_section));
+    config.merge(&top, Config::SOURCE_UNKNOWN);
+
+    // no token to be found, and the clone the driver falls back to fails as it would
+    // without an SSH key registered on GitHub
+    let (process, _process_guard): (_, ProcessExecutorMockGuard) = get_process_executor_mock(
+        vec![],
+        false,
+        MockHandler {
+            r#return: 1,
+            ..Default::default()
+        },
+    );
+
+    let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
+    repo_config.insert("url".into(), PhpMixed::string(BString::from(repo_url)));
+    let mut git_hub_driver = GitHubDriver::new(
+        repo_config,
+        io.clone() as std::rc::Rc<dyn IOInterface>,
+        config,
+        http_downloader,
+        process,
+    );
+
+    let e = git_hub_driver
+        .initialize()
+        .expect_err("The failing clone fallback should have thrown.");
+    assert!(e.is_instanceof::<RuntimeException>());
+
+    let expected = bformat!(
+        "<error>GitHub API limit exhausted. Failed to get metadata for the {repo_url} repository, try running in interactive mode so that you can enter your GitHub credentials to increase the API limit</error>"
+    );
+    let messages = io.write_error_calls();
+    assert!(
+        messages.iter().any(|(message, _)| *message == expected),
+        "got: {messages:?}"
     );
 }
 

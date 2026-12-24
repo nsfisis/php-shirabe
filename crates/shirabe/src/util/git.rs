@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Git.php sha1:2d7263aa67a777779b3d774107a98fb5b5afee25
+//! ref: composer/src/Composer/Util/Git.php sha1:a02682ada12f0c29a0f157fd568639414b3932b0
 
 use crate::config::Config;
 use crate::io::{IOInterface, IOInterfaceWrite, io_interface};
@@ -344,8 +344,18 @@ impl Git {
                 php_regex!(r"{^(https?)://(bitbucket\.org)/(.*?)(?:\.git)?$}i"),
                 url,
             )
-            .or_else(|| preg_match(php_regex!(r"{^(git)@(bitbucket\.org):(.+?\.git)$}i"), url))
-            {
+            .or_else(|| {
+                preg_match(
+                    php_regex!(r"{^(git)@(?:ssh\.)?(bitbucket\.org):(.+?\.git)$}i"),
+                    url,
+                )
+            })
+            .or_else(|| {
+                preg_match(
+                    php_regex!(r"{^(ssh)://git@(?:ssh\.)?(bitbucket\.org)/(.*?)(?:\.git)?$}i"),
+                    url,
+                )
+            }) {
                 // bitbucket either through oauth or app password, with fallback to ssh.
                 let mut bitbucket_util = Bitbucket::new(
                     self.io.clone(),
@@ -465,22 +475,24 @@ impl Git {
 
                     credentials = vec![rawurlencode(&username), rawurlencode(&password)];
                 }
-                // Falling back to ssh
-                let ssh_url = bformat!("git@bitbucket.org:{repo_with_git_part}");
-                self.io.write_error(
-                    "    No bitbucket authentication configured. Falling back to ssh.",
-                );
-                if run_commands_inline(
-                    ssh_url.as_bstr(),
-                    &self.process,
-                    &mut last_command,
-                    &mut command_output,
-                ) == 0
-                {
-                    return Ok(());
-                }
+                // Falling back to ssh, unless that is the URL which already failed above
+                let ssh_url = bformat!("git@ssh.bitbucket.org:{repo_with_git_part}");
+                if ssh_url != url {
+                    self.io.write_error(
+                        "    No bitbucket authentication configured. Falling back to ssh.",
+                    );
+                    if run_commands_inline(
+                        ssh_url.as_bstr(),
+                        &self.process,
+                        &mut last_command,
+                        &mut command_output,
+                    ) == 0
+                    {
+                        return Ok(());
+                    }
 
-                error_msg = self.process.get_error_output();
+                    error_msg = self.process.get_error_output();
+                }
             } else if let Some(m) = match preg_match(
                 bformat!(
                     "{{^(git)@{}:(.+?\\.git)$}}i",

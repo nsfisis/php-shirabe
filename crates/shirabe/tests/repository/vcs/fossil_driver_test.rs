@@ -1,13 +1,19 @@
-//! ref: composer/tests/Composer/Test/Repository/Vcs/FossilDriverTest.php sha1:34866db75424df152980619fff8ccb23c4fce503
+//! ref: composer/tests/Composer/Test/Repository/Vcs/FossilDriverTest.php sha1:9caf3d5035cea6f5030300e95dce4d6991f82fb5
 
+use crate::http_downloader_mock::{HttpDownloaderMockGuard, get_http_downloader_mock};
+use crate::process_executor_mock::{
+    ProcessExecutorMockGuard, cmd, cmd_full, get_process_executor_mock,
+};
 use crate::test_case::get_unique_tmp_directory;
-use bstr::{BStr, BString};
+use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::Config;
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::repository::vcs::FossilDriver;
-use shirabe::util::Filesystem;
-use shirabe_php_shim::{PhpMixed, path_to_bytes};
+use shirabe::util::{Filesystem, HttpDownloaderMockHandler, MockHandler};
+use shirabe_php_shim::{
+    Catch as _, PhpMixed, RuntimeException, bformat, error_message, path_to_bytes,
+};
 
 struct SetUp {
     home: tempfile::TempDir,
@@ -66,4 +72,58 @@ fn test_support() {
         let result = FossilDriver::supports(io, config, bstr::BStr::new(url), false).unwrap();
         assert_eq!(assertion, result);
     }
+}
+
+#[test]
+fn test_clone_failure_output_is_sanitized() {
+    let SetUp { home, config } = set_up();
+    let _tear_down = TearDown::new(home.path().to_path_buf());
+
+    let url = BStr::new("https://user:secret@example.org/acme");
+    let repo_file = bformat!(
+        "{}/https---user-----example-org-acme.fossil",
+        config.get_path("cache-repo-dir").unwrap()
+    );
+
+    let (http_downloader, _http_guard): (_, HttpDownloaderMockGuard) =
+        get_http_downloader_mock(vec![], false, HttpDownloaderMockHandler::default());
+
+    let (process, _process_guard): (_, ProcessExecutorMockGuard) = get_process_executor_mock(
+        vec![
+            cmd(["fossil", "version"]),
+            cmd_full(
+                [
+                    BStr::new("fossil"),
+                    BStr::new("clone"),
+                    BStr::new("--"),
+                    url,
+                    repo_file.as_bstr(),
+                ],
+                1,
+                "",
+                bformat!("Error: unable to connect to \"{url}\""),
+            ),
+        ],
+        true,
+        MockHandler::default(),
+    );
+
+    let mut repo_config: IndexMap<BString, PhpMixed> = IndexMap::new();
+    repo_config.insert("url".into(), PhpMixed::string(url.to_owned()));
+    let mut driver = FossilDriver::new(
+        repo_config,
+        std::rc::Rc::new(NullIO::new()),
+        std::rc::Rc::new(config),
+        http_downloader,
+        process,
+    );
+
+    let e = driver.initialize().expect_err("Expected an exception");
+    assert!(e.is_instanceof::<RuntimeException>());
+    let message = error_message(&e);
+    assert!(
+        message.contains_str("unable to connect to \"https://user:***@example.org/acme\""),
+        "got: {message:?}"
+    );
+    assert!(!message.contains_str("secret"));
 }

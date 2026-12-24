@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/GitBitbucketDriver.php sha1:e646625c1f809d70c89a25fba12e31c4fb4a5daa
+//! ref: composer/src/Composer/Repository/Vcs/GitBitbucketDriver.php sha1:ee8cd8744b995643e55a420eee0bf14a9a7930ef
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -652,7 +652,7 @@ impl GitBitbucketDriver {
     /// Generate an SSH URL
     fn generate_ssh_url(&self) -> BString {
         bformat!(
-            "git@{}:{}/{}.git",
+            "git@ssh.{}:{}/{}.git",
             self.inner.origin_url,
             self.owner,
             self.repository

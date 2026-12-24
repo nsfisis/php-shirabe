@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/GitHubDriver.php sha1:245c7408e7201b9d591184d380092fd3b0bfbb5f
+//! ref: composer/src/Composer/Repository/Vcs/GitHubDriver.php sha1:f3227235d234e97ffc4a3b31b5f4e67359564384
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -1014,8 +1014,24 @@ impl GitHubDriver {
                             return self.inner.get_contents(url);
                         }
 
+                        let headers: Vec<BString> = e.get_headers().cloned().unwrap_or_default();
+                        let rate_limited = git_hub_util.is_rate_limited(&headers);
+
                         if !self.inner.io.is_interactive() && fetching_repo_data {
-                            self.attempt_clone_fallback(Some(std::sync::Arc::new((*e).into())))?;
+                            if let Err(clone_exception) =
+                                self.attempt_clone_fallback(Some(std::sync::Arc::new((*e).into())))
+                            {
+                                // The clone was the last way to get the metadata, so the rate limit is
+                                // the reason nothing could be fetched at all and has to be reported.
+                                // Otherwise it stays hidden behind whatever made the clone fail.
+                                if rate_limited
+                                    && clone_exception.is_instanceof::<RuntimeException>()
+                                {
+                                    self.write_rate_limit_error(&git_hub_util, &headers);
+                                }
+
+                                return Err(clone_exception);
+                            }
 
                             return Ok(Ok(Response::new(
                                 "dummy".into(),
@@ -1025,16 +1041,13 @@ impl GitHubDriver {
                             )));
                         }
 
-                        let headers: Vec<BString> = e.get_headers().cloned().unwrap_or_default();
-                        let rate_limited = git_hub_util.is_rate_limited(&headers);
-
                         if !self
                             .inner
                             .io
                             .has_authentication(self.inner.origin_url.as_bstr())
                         {
                             if !self.inner.io.is_interactive() {
-                                self.inner.io.write_error(bformat!("<error>GitHub API limit exhausted. Failed to get metadata for the {} repository, try running in interactive mode so that you can enter your GitHub credentials to increase the API limit</error>", Url::sanitize(&self.inner.url)));
+                                self.write_rate_limit_error(&git_hub_util, &headers);
                                 return Ok(Err(e));
                             }
 
@@ -1047,8 +1060,7 @@ impl GitHubDriver {
                         }
 
                         if rate_limited {
-                            let rate_limit = git_hub_util.get_rate_limit(&headers);
-                            self.inner.io.write_error(bformat!("<error>GitHub API limit ({} calls/hr) is exhausted. You are already authorized so you have to wait until {} before doing more requests</error>", rate_limit.get(B("limit")).map(ToPhpString::to_php_string).unwrap_or_default(), rate_limit.get(B("reset")).map(ToPhpString::to_php_string).unwrap_or_default()));
+                            self.write_rate_limit_error(&git_hub_util, &headers);
                         }
 
                         Ok(Err(e))
@@ -1057,6 +1069,22 @@ impl GitHubDriver {
                 }
             }
         }
+    }
+
+    /// Tells the user that the GitHub API limit is what stopped the request.
+    fn write_rate_limit_error(&self, git_hub_util: &GitHub, headers: &[BString]) {
+        if !self
+            .inner
+            .io
+            .has_authentication(self.inner.origin_url.as_bstr())
+        {
+            self.inner.io.write_error(bformat!("<error>GitHub API limit exhausted. Failed to get metadata for the {} repository, try running in interactive mode so that you can enter your GitHub credentials to increase the API limit</error>", Url::sanitize(&self.inner.url)));
+
+            return;
+        }
+
+        let rate_limit = git_hub_util.get_rate_limit(headers);
+        self.inner.io.write_error(bformat!("<error>GitHub API limit ({} calls/hr) is exhausted. You are already authorized so you have to wait until {} before doing more requests</error>", rate_limit.get(B("limit")).map(ToPhpString::to_php_string).unwrap_or_default(), rate_limit.get(B("reset")).map(ToPhpString::to_php_string).unwrap_or_default()));
     }
 
     /// Fetch root identifier from GitHub

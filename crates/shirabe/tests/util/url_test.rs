@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/UrlTest.php sha1:bb8913160e8b329deaa3c4d2de507cc1090d28ea
+//! ref: composer/tests/Composer/Test/Util/UrlTest.php sha1:aa00c586a0199398aed4451b3eb88a5e1943df08
 
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
@@ -412,6 +412,11 @@ fn sanitize_provider() -> Vec<(&'static BStr, &'static BStr)> {
             BStr::new("https://:***@example.org/"),
             BStr::new("https://:realtoken@example.org/"),
         ),
+        // empty password slot, e.g. https://TOKEN:@host
+        (
+            BStr::new("https://ghp***@github.com/acme/repo"),
+            BStr::new("https://ghp_1234567890abcdefghijklmnopqrstuvwxyzAB:@github.com/acme/repo"),
+        ),
         // schemes containing + . -
         (
             BStr::new("git+ssh://foo:***@example.org/repo.git"),
@@ -469,6 +474,17 @@ fn strip_credentials_provider() -> Vec<(&'static BStr, &'static BStr)> {
             BStr::new("https://example.org/repo.git?ref=a@b"),
             BStr::new("https://user:pass@example.org/repo.git?ref=a@b"),
         ),
+        // token in the user slot with an empty password, as Git::run_commands() builds for token-only http-basic auth
+        (
+            BStr::new("https://github.com/acme/repo.git"),
+            BStr::new(
+                "https://ghp_1234567890abcdefghijklmnopqrstuvwxyzAB:@github.com/acme/repo.git",
+            ),
+        ),
+        (
+            BStr::new("https://example.org/repo.git"),
+            BStr::new("https://:@example.org/repo.git"),
+        ),
         // nothing to strip
         (
             BStr::new("https://example.org/repo.git"),
@@ -481,6 +497,31 @@ fn strip_credentials_provider() -> Vec<(&'static BStr, &'static BStr)> {
         (
             BStr::new("git@example.org:acme/repo.git"),
             BStr::new("git@example.org:acme/repo.git"),
+        ),
+        // ssh login name is not a credential and must be preserved
+        (
+            BStr::new("ssh://git@example.org/repo.git"),
+            BStr::new("ssh://git@example.org/repo.git"),
+        ),
+        (
+            BStr::new("ssh://gogs@git.int.example/group/pkg.git"),
+            BStr::new("ssh://gogs@git.int.example/group/pkg.git"),
+        ),
+        (
+            BStr::new("ssh://git.int.example/group/pkg.git"),
+            BStr::new("ssh://gogs:secret@git.int.example/group/pkg.git"),
+        ),
+        (
+            BStr::new("ssh://gogs@git.int.example/group/pkg.git"),
+            BStr::new("ssh://gogs:@git.int.example/group/pkg.git"),
+        ),
+        (
+            BStr::new("git+ssh://gogs@git.int.example/group/pkg.git"),
+            BStr::new("git+ssh://gogs@git.int.example/group/pkg.git"),
+        ),
+        (
+            BStr::new("git+ssh://git.int.example/group/pkg.git"),
+            BStr::new("git+ssh://gogs:secret@git.int.example/group/pkg.git"),
         ),
     ]
 }

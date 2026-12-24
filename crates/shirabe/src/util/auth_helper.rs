@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/AuthHelper.php sha1:3e5b54386d4c0b2b0365c6a9b162f38fbf414242
+//! ref: composer/src/Composer/Util/AuthHelper.php sha1:0df619235bc6d64136e6e87dc2e8dd795b93590e
 
 use crate::config::Config;
 use crate::downloader::TransportException;
@@ -246,7 +246,12 @@ impl AuthHelper {
                 if matches!(
                     password.as_slice(),
                     b"gitlab-ci-token" | b"private-token" | b"oauth2"
-                ) {
+                ) || auth
+                    .as_ref()
+                    .and_then(|a| a.get(bstr::B("username")))
+                    .and_then(|v| v.as_ref())
+                    .is_some_and(|username| username == "gitlab-ci-token")
+                {
                     return Err(TransportException::new(
                         bformat!(
                             "Invalid credentials for '{}', aborting.",
@@ -506,13 +511,29 @@ impl AuthHelper {
                     authentication_display_message =
                         Some(BString::from("Using GitHub token authentication"));
                 }
-            } else if matches!(
-                password.as_slice(),
-                b"oauth2" | b"private-token" | b"gitlab-ci-token"
-            ) && in_array_strict(
-                PhpMixed::string(origin),
-                &self.config.get_list("gitlab-domains")?,
-            ) {
+            } else if (username == "gitlab-ci-token" || password == "gitlab-ci-token")
+                && in_array_strict(
+                    PhpMixed::string(origin),
+                    &self.config.get_list("gitlab-domains")?,
+                )
+            {
+                // the marker ends up in either slot depending on whether GitLab::authorizeOAuth normalized the credentials
+                options.http_mut().push_header(PhpMixed::string(bformat!(
+                    "JOB-TOKEN: {}",
+                    if password == "gitlab-ci-token" {
+                        &username
+                    } else {
+                        &password
+                    }
+                )))?;
+                authentication_display_message =
+                    Some(BString::from("Using GitLab CI job token authentication"));
+            } else if matches!(password.as_slice(), b"oauth2" | b"private-token")
+                && in_array_strict(
+                    PhpMixed::string(origin),
+                    &self.config.get_list("gitlab-domains")?,
+                )
+            {
                 if password == "oauth2" {
                     options.http_mut().push_header(PhpMixed::string(bformat!(
                         "Authorization: Bearer {username}"
