@@ -776,6 +776,25 @@ impl PharData {
         self.flush()
     }
 
+    pub fn add_from_string(
+        &self,
+        local_name: impl AsRef<[u8]>,
+        contents: impl AsRef<[u8]>,
+    ) -> anyhow::Result<()> {
+        let localname = BString::from(local_name.as_ref());
+        {
+            let mut entries = self.entries.borrow_mut();
+            entries.retain(|e| e.localname != localname);
+            entries.push(PharEntry {
+                localname,
+                data: PharEntryData::Memory(contents.as_ref().to_vec()),
+                mode: None,
+                mtime: None,
+            });
+        }
+        self.flush()
+    }
+
     pub fn build_from_iterator(
         &self,
         iter: &mut dyn Iterator<Item = std::path::PathBuf>,

@@ -72,18 +72,9 @@ impl BaseExcludeFilterBase {
 
         (bformat!("{{{pattern}{rule_regex}}}"), negate, false)
     }
-}
 
-pub trait BaseExcludeFilter {
-    fn source_path(&self) -> &std::path::Path;
-    fn exclude_patterns(&self) -> &[(BString, bool, bool)];
-    fn exclude_patterns_mut(&mut self) -> &mut Vec<(BString, bool, bool)>;
-
-    /// Checks the given path against all exclude patterns in this filter
-    ///
-    /// Negated patterns overwrite exclude decisions of previous filters.
-    fn filter(&self, relative_path: &BStr, mut exclude: bool) -> bool {
-        for (pattern, negate, strip_leading_slash) in self.exclude_patterns() {
+    pub fn filter(&self, relative_path: &BStr, mut exclude: bool) -> bool {
+        for (pattern, negate, strip_leading_slash) in &self.exclude_patterns {
             let path = if *strip_leading_slash {
                 &relative_path[1..]
             } else {
@@ -97,4 +88,11 @@ pub trait BaseExcludeFilter {
 
         exclude
     }
+}
+
+pub trait BaseExcludeFilter {
+    /// Checks the given path against all exclude patterns in this filter
+    ///
+    /// Negated patterns overwrite exclude decisions of previous filters.
+    fn filter(&self, relative_path: &BStr, exclude: bool) -> bool;
 }

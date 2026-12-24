@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Package/Archiver/ArchivableFilesFinderTest.php sha1:9d96f4e20720a26a3662e8c5d191999cc82eda1d
+//! ref: composer/tests/Composer/Test/Package/Archiver/ArchivableFilesFinderTest.php sha1:e54a8d21ea3bb2a9d828a64f6c1c98f8145938be
 
 use crate::test_case::get_unique_tmp_directory;
 use bstr::{BStr, BString};
@@ -244,6 +244,26 @@ fn test_git_excludes() {
 
     let set_up = set_up();
 
+    for relative_path in [
+        "quotedA.foo",
+        "L/keep.foo",
+        "L/drop.foo",
+        "M/sub/keep.foo",
+        "M/other.foo",
+        "N/test.foo",
+        "macroA.foo",
+        "macroB.foo",
+        "macroC.foo",
+        "macroD.foo",
+    ] {
+        let path = set_up.sources.join(relative_path);
+        set_up
+            .fs
+            .ensure_directory_exists(path.parent().unwrap())
+            .unwrap();
+        file_put_contents(&path, b"");
+    }
+
     file_put_contents(
         std::path::Path::new(&set_up.sources).join(".gitattributes"),
         [
@@ -273,6 +293,20 @@ fn test_git_excludes() {
             "parameters.yml export-ignore",
             "\\!important!.txt export-ignore",
             "\\#* export-ignore",
+            "\"quotedA.foo\"export-ignore",
+            "/L export-ignore",
+            "/L/keep.foo -export-ignore",
+            "M export-ignore",
+            "M/sub -export-ignore",
+            "M/sub/keep.foo !export-ignore",
+            "macroA.foo dist-ignore",
+            "[attr]dist-ignore export-ignore",
+            "[attr]nested dist-ignore text",
+            "[attr]keep -export-ignore",
+            "macroB.foo nested",
+            "macroC.foo export-ignore keep",
+            "macroD.foo export-ignore -dist-ignore",
+            "/N dist-ignore",
         ]
         .join("\n")
         .as_bytes(),
@@ -355,4 +389,37 @@ fn test_skip_excludes() {
             "/toplevelB.foo",
         ],
     );
+}
+
+#[test]
+fn test_symlinks_leading_out_of_the_sources_are_skipped() {
+    let set_up = set_up();
+    let sources = &set_up.sources;
+
+    // a sibling directory whose name starts with the sources' name
+    let sibling = path_from_bytes(&bformat!("{sources}-sibling")).to_path_buf();
+    std::fs::create_dir(&sibling).unwrap();
+    file_put_contents(sibling.join("secret"), b"");
+    std::fs::create_dir(sources.join(".git")).unwrap();
+    file_put_contents(sources.join(".git/config"), b"");
+
+    let symlink = |target: std::path::PathBuf, link: &std::path::Path| {
+        std::os::unix::fs::symlink(target, sources.join(link)).unwrap();
+    };
+    symlink(sibling.join("secret"), "A/link-to-sibling".as_ref());
+    symlink(sources.join(".git/config"), "A/link-to-git-config".as_ref());
+    symlink(sources.join("B/sub/prefixA.foo"), "A/link-inside".as_ref());
+
+    let names: anyhow::Result<Vec<std::path::PathBuf>> =
+        ArchivableFilesFinder::new(sources, vec![], true).map(|finder| {
+            finder
+                .map(|file| file.strip_prefix(sources).unwrap().to_path_buf())
+                .collect()
+        });
+    set_up.fs.remove_directory(&sibling).unwrap();
+    let names = names.unwrap();
+
+    assert!(names.contains(&"A/link-inside".into()));
+    assert!(!names.contains(&"A/link-to-sibling".into()));
+    assert!(!names.contains(&"A/link-to-git-config".into()));
 }

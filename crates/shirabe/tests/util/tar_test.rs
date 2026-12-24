@@ -1,8 +1,9 @@
-//! ref: composer/tests/Composer/Test/Util/TarTest.php sha1:83f12a7ac9d2c275b9c2626fee9cdb122a04fafb
+//! ref: composer/tests/Composer/Test/Util/TarTest.php sha1:ded1a89a04967587c5aeee7953823c3ebfc0ee16
 
+use crate::test_case::get_unique_tmp_directory;
 use bstr::ByteSlice as _;
 use shirabe::util::{Platform, Tar};
-use shirabe_php_shim::{Catch as _, RuntimeException, error_message};
+use shirabe_php_shim::{Catch as _, PharData, RuntimeException, error_message};
 
 /// Reuses the PHP fixtures under composer/tests/Composer/Test/Util/Fixtures/Tar.
 fn fixture(name: impl AsRef<std::path::Path>) -> std::path::PathBuf {
@@ -58,6 +59,45 @@ fn test_returns_composer_json_ignoring_os_metadata_entries() {
 #[test]
 fn test_multiple_top_level_dirs_is_invalid() {
     assert!(Tar::get_composer_json(&fixture("multiple.tar.gz")).is_err());
+}
+
+#[test]
+fn test_top_level_dir_with_top_level_file_is_invalid() {
+    // What `main` registers before anything can spawn the PHP worker.
+    shirabe::php_worker::install();
+
+    let test_dir = get_unique_tmp_directory();
+    let tar_path = test_dir.path().join("mixed.tar");
+    let phar = PharData::new(&tar_path).unwrap();
+    phar.add_empty_dir("folder").unwrap();
+    phar.add_from_string("folder/composer.json", r#"{"name": "foo/bar"}"#)
+        .unwrap();
+    phar.add_from_string("README.md", "# Hello").unwrap();
+    drop(phar);
+
+    let error = Tar::get_composer_json(&tar_path).unwrap_err();
+    assert!(error.is_instanceof::<RuntimeException>());
+    assert!(error_message(&error).contains_str("Archive has more than one top level entry, and no composer.json was found on the top level, so it's an invalid archive. Top level paths found were: README.md,folder"));
+}
+
+#[test]
+fn test_throws_if_root_composer_json_is_directory() {
+    // What `main` registers before anything can spawn the PHP worker.
+    shirabe::php_worker::install();
+
+    let test_dir = get_unique_tmp_directory();
+    let tar_path = test_dir.path().join("dir_as_composer_json.tar");
+    let phar = PharData::new(&tar_path).unwrap();
+    phar.add_empty_dir("composer.json").unwrap();
+    phar.add_from_string("composer.json/foo.txt", "bar")
+        .unwrap();
+    drop(phar);
+
+    let error = Tar::get_composer_json(&tar_path).unwrap_err();
+    assert!(error.is_instanceof::<RuntimeException>());
+    assert!(error_message(&error).contains_str(
+        "No composer.json found either at the top level or within the topmost directory"
+    ));
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Tar.php sha1:82509019883bdd91a4cafb4b6fc5201220ca96e8
+//! ref: composer/src/Composer/Util/Tar.php sha1:f99f311cdc3faaf8b5615938571425dfcdaa66c4
 
 use crate::util::Platform;
 use bstr::BString;
@@ -22,7 +22,9 @@ impl Tar {
     }
 
     fn extract_composer_json_from_folder(phar: &PharData) -> anyhow::Result<BString> {
-        if let Some(file) = phar.get("composer.json") {
+        if let Some(file) = phar.get("composer.json")
+            && !file.is_dir()
+        {
             return Ok(file.get_content()?.into());
         }
 
@@ -34,11 +36,9 @@ impl Tar {
                 continue;
             }
 
-            if folder_file.is_dir() {
-                top_level_paths.insert(name, true);
-                if top_level_paths.len() > 1 {
-                    return Err(RuntimeException::new(bformat!("Archive has more than one top level directories, and no composer.json was found on the top level, so it's an invalid archive. Top level paths found were: {}", implode(",", &top_level_paths.keys().collect::<Vec<_>>()))).into());
-                }
+            top_level_paths.insert(name, true);
+            if top_level_paths.len() > 1 {
+                return Err(RuntimeException::new(bformat!("Archive has more than one top level entry, and no composer.json was found on the top level, so it's an invalid archive. Top level paths found were: {}", implode(",", &top_level_paths.keys().collect::<Vec<_>>()))).into());
             }
         }
 
@@ -48,6 +48,7 @@ impl Tar {
         );
         if !top_level_paths.is_empty()
             && let Some(file) = phar.get(&composer_json_path)
+            && !file.is_dir()
         {
             return Ok(file.get_content()?.into());
         }

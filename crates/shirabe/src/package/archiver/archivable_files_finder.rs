@@ -1,10 +1,11 @@
-//! ref: composer/src/Composer/Package/Archiver/ArchivableFilesFinder.php sha1:e0f225e306d276e8426e18aef66ddb66479bb391
+//! ref: composer/src/Composer/Package/Archiver/ArchivableFilesFinder.php sha1:3be240fb1f84af4be28bbe15608b4eab97d7f861
 
 use crate::package::archiver::{BaseExcludeFilter, ComposerExcludeFilter, GitExcludeFilter};
 use crate::util::Filesystem;
 use bstr::{BStr, BString};
 use shirabe_php_shim::{
-    RuntimeException, bformat, path_to_bytes, preg_quote, preg_replace, realpath,
+    RuntimeException, bformat, path_to_bytes, php_regex, preg_is_match, preg_quote, preg_replace,
+    realpath,
 };
 use shirabe_symfony_finder::Finder;
 
@@ -43,7 +44,7 @@ impl ArchivableFilesFinder {
             vec![]
         } else {
             vec![
-                Box::new(GitExcludeFilter::new(sources.clone())),
+                Box::new(GitExcludeFilter::new(sources.clone())?),
                 Box::new(ComposerExcludeFilter::new(sources.clone(), excludes)),
             ]
         };
@@ -55,8 +56,10 @@ impl ArchivableFilesFinder {
             let Some(realpath) = realpath(file) else {
                 return false;
             };
+            let realpath = fs.normalize_path(&realpath);
+            // with the separator, so that a link into /path/to/sources-other is not taken for one into /path/to/sources
             if file.is_symlink()
-                && !path_to_bytes(&realpath).starts_with(path_to_bytes(&sources_clone))
+                && !bformat!("{realpath}/").starts_with(&bformat!("{sources_clone}/"))
             {
                 return false;
             }
@@ -67,8 +70,20 @@ impl ArchivableFilesFinder {
                     preg_quote(path_to_bytes(&sources_clone), Some(b'#'))
                 ),
                 "",
-                path_to_bytes(&fs.normalize_path(&realpath)),
+                path_to_bytes(&realpath),
             );
+
+            // the finder never enters VCS directories, a link must not bring their files (.git/config) in either
+            if file.is_symlink()
+                && preg_is_match(
+                    php_regex!(
+                        r"#/(?:\.svn|_svn|CVS|_darcs|\.arch-params|\.monotone|\.bzr|\.git|\.hg)(?:/|$)#"
+                    ),
+                    &relative_path,
+                )
+            {
+                return false;
+            }
 
             let mut exclude = false;
             for f in &filters {

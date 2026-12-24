@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Installer/BinaryInstaller.php sha1:525958fa9b8788246da49b1e5ad1a622c5e33783
+//! ref: composer/src/Composer/Installer/BinaryInstaller.php sha1:c7e832a9a09ba42e8556e3b6b4e0833e0e19f427
 
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::package::PackageInterfaceHandle;
@@ -6,9 +6,9 @@ use crate::util::{Filesystem, Platform};
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
     basename, basename_with_suffix, bformat, bwrite, chmod, dirname, fclose, fgets, file_exists,
-    file_get_contents_with_max_length, fopen, is_dir, is_file, is_link, path_from_bytes,
-    path_to_bytes, php_regex, preg_is_match, preg_match, preg_replace, realpath, rmdir,
-    rtrim_chars, str_replace, substr, trim, umask,
+    file_get_contents_with_max_length, fopen, is_dir, is_executable, is_file, is_link,
+    path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_match, preg_replace, realpath,
+    rmdir, rtrim_chars, str_replace, substr, trim, umask,
 };
 
 /// Seam over the BinaryInstaller methods reached through LibraryInstaller, so tests can inject a
@@ -162,6 +162,22 @@ impl BinaryInstaller {
                 self.install_full_binaries(&bin_path, &link, bin.as_bstr(), package.clone())?;
             } else {
                 self.install_unixy_proxy_binaries(&bin_path, &link)?;
+            }
+            // a symlinked install dir (path repositories) points at files Composer does not own, so leave their mode alone
+            if is_link(path_from_bytes(&rtrim_chars(
+                path_to_bytes(install_path),
+                "/\\",
+            ))) {
+                // php bins are included by their proxy, so only other bins need to be executable
+                if !is_executable(&bin_path)
+                    && !preg_is_match(
+                        php_regex!(r"{^(#!.*\r?\n)?[\r\n\t ]*<\?php}"),
+                        file_get_contents_with_max_length(&bin_path, 500).unwrap_or_default(),
+                    )
+                {
+                    self.io.write_error(bformat!("    <warning>Bin {bin} for package {} is not executable, and Composer does not change the permissions of a symlinked package's files. Make it executable in its source directory.</warning>", package.get_name()));
+                }
+                continue;
             }
             chmod(&bin_path, 0o777 & !umask());
         }

@@ -196,6 +196,22 @@ pub fn preg_split_delim_capture(
     preg_split_impl(pattern, subject.as_ref(), true)
 }
 
+/// `preg_split` with a positive `$limit`.
+pub fn preg_split_with_limit(
+    pattern: impl PregPattern,
+    subject: impl AsRef<[u8]>,
+    limit: usize,
+) -> Vec<BString> {
+    let resolved = pattern.resolve();
+    let pattern = resolved.pattern();
+    let subject = rewritable(pattern, subject.as_ref());
+    pattern
+        .regex
+        .splitn(subject, limit)
+        .map(BString::from)
+        .collect()
+}
+
 fn preg_split_impl(pattern: impl PregPattern, subject: &[u8], delim_capture: bool) -> Vec<BString> {
     let resolved = pattern.resolve();
     let pattern = resolved.pattern();

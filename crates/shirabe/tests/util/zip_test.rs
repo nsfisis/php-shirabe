@@ -1,6 +1,8 @@
-//! ref: composer/tests/Composer/Test/Util/ZipTest.php sha1:2fd4f8c10be841a0ccdaabc84e73f02ab7c9ce40
+//! ref: composer/tests/Composer/Test/Util/ZipTest.php sha1:cc9411f23fbc54279254a691cb7847579a4be25b
 
+use bstr::ByteSlice as _;
 use shirabe::util::Zip;
+use shirabe_php_shim::{Catch as _, RuntimeException, error_message};
 
 /// Reuses the PHP fixtures under composer/tests/Composer/Test/Util/Fixtures/Zip.
 fn fixture(name: impl AsRef<std::path::Path>) -> std::path::PathBuf {
@@ -59,7 +61,9 @@ fn test_returns_composer_json_in_first_folder() {
 
 #[test]
 fn test_multiple_top_level_dirs_is_invalid() {
-    assert!(Zip::get_composer_json(&fixture("multiple.zip")).is_err());
+    let error = Zip::get_composer_json(&fixture("multiple.zip")).unwrap_err();
+    assert!(error.is_instanceof::<RuntimeException>());
+    assert!(error_message(&error).contains_str("Archive has more than one top level entry, and no composer.json was found on the top level, so it's an invalid archive. Top level paths found were: folder1/,folder2/"));
 }
 
 #[test]
