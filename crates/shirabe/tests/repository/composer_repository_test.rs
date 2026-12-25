@@ -2274,3 +2274,56 @@ fn test_require_published_time_option() {
     .unwrap();
     assert!(!repository.requires_published_time());
 }
+
+// Not in Composer's test suite.
+#[test]
+fn test_load_packages_puts_an_alias_before_the_package_it_aliases() {
+    let (config, _home) = create_config();
+    let (http_downloader, _http_guard) = get_http_downloader_mock(
+        vec![
+            http_body(
+                BStr::new("https://example.org/packages.json"),
+                r#"{"packages": [], "metadata-url": "/p2/%package%.json"}"#,
+            ),
+            http_body(
+                BStr::new("https://example.org/p2/foo/bar.json"),
+                r#"{"packages": {"foo/bar": []}}"#,
+            ),
+            http_body(
+                BStr::new("https://example.org/p2/foo/bar~dev.json"),
+                r#"{"packages": {"foo/bar": [{
+                    "name": "foo/bar",
+                    "version": "dev-main",
+                    "extra": {"branch-alias": {"dev-main": "1.x-dev"}}
+                }]}}"#,
+            ),
+        ],
+        true,
+        HttpDownloaderMockHandler::default(),
+    );
+    let repository = ComposerRepository::new(
+        config_from_json(serde_json::json!({ "url": "https://example.org" })),
+        null_io(),
+        &config,
+        http_downloader,
+        None,
+    )
+    .unwrap();
+
+    let result = repository
+        .load_packages(
+            IndexMap::from([(BString::from("foo/bar"), None)]),
+            IndexMap::from([(BString::from("dev"), 20), (BString::from("stable"), 0)]),
+            IndexMap::new(),
+            IndexMap::new(),
+        )
+        .unwrap();
+    assert_eq!(
+        result
+            .packages
+            .values()
+            .map(|package| package.get_pretty_version())
+            .collect::<Vec<_>>(),
+        ["1.x-dev", "dev-main"]
+    );
+}

@@ -2405,19 +2405,19 @@ impl ComposerRepository {
                 if let Some(h) = self_handle.as_ref() {
                     package.set_repository(h.clone())?;
                 }
-                let hash_c = package.ptr_id().to_php_string();
+                packages.insert(package.ptr_id().to_php_string(), package.clone());
+
                 if let Some(alias) = package.as_alias() {
                     let aliased = alias.get_alias_of();
-                    if let Some(h) = self_handle.as_ref() {
-                        let aliased_pkg: PackageInterfaceHandle = aliased.clone().into();
-                        aliased_pkg.set_repository(h.clone())?;
-                    }
                     let aliased_hash = aliased.ptr_id().to_php_string();
                     if !packages.contains_key(&aliased_hash) {
+                        if let Some(h) = self_handle.as_ref() {
+                            let aliased_pkg: PackageInterfaceHandle = aliased.clone().into();
+                            aliased_pkg.set_repository(h.clone())?;
+                        }
                         packages.insert(aliased_hash, aliased.into());
                     }
                 }
-                packages.insert(hash_c, package);
             }
         }
 
