@@ -343,19 +343,22 @@ impl ValidatingArrayLoader {
         }
 
         let mut pass = true;
-        let entries: Vec<(BString, PhpMixed)> = self.config.borrow()[B(property)]
-            .as_array()
-            .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
-            .unwrap_or_default();
-        for (key, value) in entries {
+        let mut remaining: IndexMap<BString, PhpMixed> = match &self.config.borrow()[B(property)] {
+            PhpMixed::Array(map) => map.clone(),
+            PhpMixed::List(list) => list
+                .iter()
+                .enumerate()
+                .map(|(key, value)| (key.to_php_string(), value.clone()))
+                .collect(),
+            _ => unreachable!("validate_array() only accepts arrays"),
+        };
+        for (key, value) in remaining.clone() {
             if !is_string(&value) && !is_numeric(&value) {
                 self.errors.borrow_mut().push(bformat!(
                     "{property}.{key} : must be a string or int, {} given",
                     get_debug_type(&value)
                 ));
-                if let Some(PhpMixed::Array(arr)) = self.config.borrow_mut().get_mut(B(property)) {
-                    arr.shift_remove(B(&key));
-                }
+                remaining.shift_remove(&key);
                 pass = false;
 
                 continue;
@@ -369,14 +372,15 @@ impl ValidatingArrayLoader {
                     self.warnings.borrow_mut().push(bformat!(
                         "{property}.{key} : invalid value ({value_str}), must match {regex_str}"
                     ));
-                    if let Some(PhpMixed::Array(arr)) =
-                        self.config.borrow_mut().get_mut(B(property))
-                    {
-                        arr.shift_remove(B(&key));
-                    }
+                    remaining.shift_remove(&key);
                     pass = false;
                 }
             }
+        }
+        if !pass {
+            self.config
+                .borrow_mut()
+                .insert(property.to_owned(), PhpMixed::Array(remaining));
         }
 
         Ok(pass)

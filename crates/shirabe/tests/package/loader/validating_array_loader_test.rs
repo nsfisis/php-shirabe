@@ -1473,3 +1473,65 @@ fn test_validate_package_rejects_malicious_metadata() {
         );
     }
 }
+
+// `load()` gets the lists of a decoded JSON file as `PhpMixed::List`, which `list()` above does not
+// build.
+#[test]
+fn test_load_validates_the_items_of_decoded_lists() {
+    let loader = ValidatingArrayLoader::new(
+        Box::new(mock_loader()),
+        true,
+        None,
+        ValidatingArrayLoader::CHECK_ALL,
+    );
+    let error = loader
+        .load(
+            config(vec![
+                (BStr::new("name"), s(BStr::new("foo/bar"))),
+                (
+                    BStr::new("bin"),
+                    PhpMixed::List(vec![b(true), s(BStr::new("bin/foo"))]),
+                ),
+            ]),
+            None,
+        )
+        .unwrap_err();
+    assert_eq!(
+        error
+            .catch::<InvalidPackageException>()
+            .unwrap()
+            .get_errors(),
+        ["bin.0 : must be a string or int, bool given"]
+    );
+
+    let mut internal_loader = MockLoader::new();
+    internal_loader
+        .expect_load()
+        .times(1)
+        .withf(|config, _| {
+            config[BStr::new("keywords")] == arr(vec![(BStr::new("1"), s(BStr::new("ok")))])
+        })
+        .returning(|_, _| Ok(test_case::get_package("mock/mock", "1.0.0")));
+    let loader = ValidatingArrayLoader::new(
+        Box::new(internal_loader),
+        true,
+        None,
+        ValidatingArrayLoader::CHECK_ALL,
+    );
+    loader
+        .load(
+            config(vec![
+                (BStr::new("name"), s(BStr::new("foo/bar"))),
+                (
+                    BStr::new("keywords"),
+                    PhpMixed::List(vec![s(BStr::new("not/ok")), s(BStr::new("ok"))]),
+                ),
+            ]),
+            None,
+        )
+        .unwrap();
+    assert_eq!(
+        loader.get_warnings(),
+        ["keywords.0 : invalid value (not/ok), must match [\\p{N}\\p{L} ._-]+"]
+    );
+}
