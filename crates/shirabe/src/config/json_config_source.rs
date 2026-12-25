@@ -251,7 +251,7 @@ impl JsonConfigSource {
     }
 
     /// Takes the entries of an array, with the keys PHP has for them.
-    fn take_entries(array: &mut PhpMixed) -> IndexMap<BString, PhpMixed> {
+    pub(crate) fn take_entries(array: &mut PhpMixed) -> IndexMap<BString, PhpMixed> {
         match std::mem::replace(array, PhpMixed::Null) {
             PhpMixed::Array(map) => map,
             PhpMixed::List(list) => list

@@ -507,7 +507,7 @@ impl RequireCommand {
 
         if !dry_run {
             let json = self.json.borrow().as_ref().unwrap().clone();
-            self.update_file(&json, &requirements, require_key, remove_key, sort_packages);
+            self.update_file(&json, &requirements, require_key, remove_key, sort_packages)?;
             if locker_is_locked && composer.get_config().get_bool("lock") {
                 let stability_flags = RootPackageLoader::extract_stability_flags(
                     &(requirements),
@@ -544,23 +544,20 @@ impl RequireCommand {
         require_key: &BStr,
         remove_key: &BStr,
         sort_packages: bool,
-    ) {
-        if self.update_file_cleanly(json, new, require_key, remove_key, sort_packages) {
-            return;
+    ) -> anyhow::Result<()> {
+        if self.update_file_cleanly(json, new, require_key, remove_key, sort_packages)? {
+            return Ok(());
         }
 
-        let composer_definition_mixed = json.read().unwrap_or_default();
-        let mut composer_definition = composer_definition_mixed
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
+        let mut composer_definition = json.read()?;
+        let mut composer_definition = JsonConfigSource::take_entries(&mut composer_definition);
         for (package, version) in new {
             let section = composer_definition
                 .entry(require_key.to_owned())
                 .or_insert_with(|| PhpMixed::Array(IndexMap::new()));
-            if let Some(section) = section.as_array_mut() {
-                section.insert(package.clone(), PhpMixed::string(version.clone()));
-            }
+            let mut packages = JsonConfigSource::take_entries(section);
+            packages.insert(package.clone(), PhpMixed::string(version.clone()));
+            *section = PhpMixed::Array(packages);
             if let Some(section) = composer_definition
                 .get_mut(B(remove_key))
                 .and_then(|v| v.as_array_mut())
@@ -574,7 +571,7 @@ impl RequireCommand {
         }
         let mut composer_definition = PhpMixed::Array(composer_definition);
         JsonConfigSource::restore_empty_objects(&mut composer_definition);
-        let _ = json.write(composer_definition);
+        json.write(composer_definition)
     }
 
     fn update_file_cleanly(
@@ -584,32 +581,23 @@ impl RequireCommand {
         require_key: &BStr,
         remove_key: &BStr,
         sort_packages: bool,
-    ) -> bool {
+    ) -> anyhow::Result<bool> {
         let contents = file_get_contents(json.get_path()).unwrap_or_default();
 
-        let mut manipulator = match JsonManipulator::new(contents) {
-            Ok(m) => m,
-            Err(_) => return false,
-        };
+        let mut manipulator = JsonManipulator::new(contents)?;
 
         for (package, constraint) in new {
-            if !manipulator
-                .add_link(require_key, package, constraint, sort_packages)
-                .unwrap_or(false)
-            {
-                return false;
+            if !manipulator.add_link(require_key, package, constraint, sort_packages)? {
+                return Ok(false);
             }
-            if !manipulator
-                .remove_link(remove_key, package)
-                .unwrap_or(false)
-            {
-                return false;
+            if !manipulator.remove_link(remove_key, package)? {
+                return Ok(false);
             }
         }
 
         Filesystem::safe_file_put_contents(json.get_path(), manipulator.get_contents());
 
-        true
+        Ok(true)
     }
 
     fn revert_composer_file(&self) {
@@ -1075,7 +1063,7 @@ impl Command for RequireCommand {
             .as_bool()
             .unwrap_or(false)
         {
-            self.update_file(&json, &requirements, require_key, remove_key, sort_packages);
+            self.update_file(&json, &requirements, require_key, remove_key, sort_packages)?;
         }
 
         if signals.is_triggered() {
