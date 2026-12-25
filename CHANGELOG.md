@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+
+
 ## v0.3.0 (based on Composer 2.11.4)
 
 * Follows Composer 2.11.4
