@@ -23,7 +23,7 @@
 
 ## Tag
 
-1. Pass the same checks locally as the build job of the Release workflow.
+1. Pass the same checks locally as the Release workflow. Do not need to reproduce the build environment of the workflow.
 2. Create the tag.
     - `git tag -a X.Y.Z -m "Release X.Y.Z (based on Composer A.B.C)"`
 3. `git push origin X.Y.Z`
