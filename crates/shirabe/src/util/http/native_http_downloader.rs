@@ -345,6 +345,25 @@ fn error_chain(error: &dyn std::error::Error) -> BString {
     message
 }
 
+/// Whether curl would report the error as CURLE_COULDNT_CONNECT: the TCP connection was not
+/// established. `reqwest::Error::is_connect()` also covers failed host name lookups, TLS handshakes
+/// and timeouts, which curl tells apart.
+fn could_not_connect(error: &reqwest::Error) -> bool {
+    if !error.is_connect() || error.is_timeout() {
+        return false;
+    }
+    let mut source = std::error::Error::source(error);
+    while let Some(e) = source {
+        if let Some(e) = e.downcast_ref::<std::io::Error>()
+            && e.raw_os_error().is_some()
+        {
+            return e.kind() != std::io::ErrorKind::ConnectionReset;
+        }
+        source = e.source();
+    }
+    false
+}
+
 impl NativeHttpDownloader {
     /// Longest Retry-After interval which is waited out, in seconds
     ///
@@ -683,7 +702,9 @@ impl NativeHttpDownloader {
                 {
                     attributes.insert("retries".into(), PhpMixed::Int(retries + 1));
                     // CURLE_COULDNT_CONNECT analogue: force IPv4 if no IP stack chosen.
-                    if transport_err.is_connect && !attributes.contains_key(B("ipResolve")) {
+                    if transport_err.could_not_connect
+                        && attributes.get(B("ipResolve")).is_none_or(PhpMixed::is_null)
+                    {
                         attributes.insert("ipResolve".into(), PhpMixed::Int(4));
                     }
                     self.io.write_error_with_verbosity(
@@ -1000,7 +1021,7 @@ impl NativeHttpDownloader {
             .await?
             .map_err(|e| TransportError {
                 retryable: e.is_timeout() || e.is_connect() || e.is_request(),
-                is_connect: e.is_connect(),
+                could_not_connect: could_not_connect(&e),
                 ..TransportError::new(display_to_bytes(&e))
             })?;
 
@@ -1983,7 +2004,8 @@ struct TransportError {
     /// The curl errno, `None` for the failures of reqwest, which does not expose one.
     errno: Option<i64>,
     retryable: bool,
-    is_connect: bool,
+    /// The analogue of CURLE_COULDNT_CONNECT, see `could_not_connect()`.
+    could_not_connect: bool,
     /// The transfer was given up on after the stall timeout.
     is_stalled: bool,
     /// The failure is a max_file_size violation (PHP MaxFileSizeExceededException), not a curl error.
@@ -1996,7 +2018,7 @@ impl TransportError {
             message: message.into(),
             errno: None,
             retryable: false,
-            is_connect: false,
+            could_not_connect: false,
             is_stalled: false,
             is_max_file_size: false,
         }
@@ -2225,6 +2247,71 @@ mod tests {
             ..connection()
         };
         assert_eq!(get(&ipv4, url.as_bstr()).unwrap(), b"ok");
+    }
+
+    #[tokio::test]
+    async fn only_a_failure_to_connect_is_retried_over_ipv4() {
+        let url = |scheme: &BStr, addr: std::net::SocketAddr| {
+            let url = bformat!("{scheme}://{}/", display_to_bytes(addr));
+            utf8_text(&url).unwrap().to_owned()
+        };
+        let client = build_client(&connection()).unwrap();
+
+        let unused = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = unused.local_addr().unwrap();
+        drop(unused);
+        let refused = client.get(url("http".into(), addr)).send().await;
+        assert!(could_not_connect(&refused.unwrap_err()));
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.write_all(b"not a TLS server").unwrap();
+        });
+        let error = client.get(url("https".into(), addr)).send().await;
+        let error = error.unwrap_err();
+        assert!(error.is_connect(), "{error:?}");
+        assert!(!could_not_connect(&error), "{error:?}");
+    }
+
+    #[tokio::test]
+    async fn a_retry_after_a_failure_to_connect_forces_ipv4_unless_an_ip_stack_is_chosen() {
+        let downloader = NativeHttpDownloader::new(
+            std::rc::Rc::new(NullIO::new()),
+            std::rc::Rc::new(Config::new(false, None)),
+            StreamContextOptions::new(),
+            false,
+        );
+        for (could_not_connect, ip_resolve, expected) in [
+            (true, PhpMixed::Null, PhpMixed::Int(4)),
+            (true, PhpMixed::Int(6), PhpMixed::Int(6)),
+            (false, PhpMixed::Null, PhpMixed::Null),
+        ] {
+            let mut attributes = IndexMap::from([
+                (BString::from("retries"), PhpMixed::Int(0)),
+                (BString::from("ipResolve"), ip_resolve),
+            ]);
+            let decision = downloader
+                .decide(
+                    Err(TransportError {
+                        retryable: true,
+                        could_not_connect,
+                        ..TransportError::new("failed")
+                    }),
+                    &mut NativeHttpDownloader::job_for_testing(
+                        BStr::new("https://example.org/"),
+                        BStr::new("example.org"),
+                        None,
+                    ),
+                    None,
+                    &mut attributes,
+                )
+                .await
+                .unwrap();
+            assert!(matches!(decision, Decision::Retry { .. }));
+            assert_eq!(attributes[B("ipResolve")], expected);
+        }
     }
 
     #[test]
