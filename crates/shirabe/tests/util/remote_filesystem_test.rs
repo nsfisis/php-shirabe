@@ -1,41 +1,168 @@
 //! ref: composer/tests/Composer/Test/Util/RemoteFilesystemTest.php sha1:630624757f745ec3ff1f459a2889d649511cebf2
+//!
+//! `RemoteFilesystem` lives in the PHP worker, so the mocks of the upstream tests are built there as
+//! subclasses, and the bodies of the tests run there too.
 
-use crate::config_stub::ConfigStubBuilder;
-use crate::io_stub::IOStub;
 use crate::php_worker::{load_composer_php_runtime, lock_php_worker, php_eval};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe::io::IOInterface;
-use shirabe::util::{GetResult, RemoteFilesystem};
-use shirabe_php_rpc::RpcValue;
+use shirabe_php_rpc::{FromRpcValue as _, RpcValue};
 use shirabe_php_shim::{
     PhpMixed, STREAM_NOTIFY_FAILURE, STREAM_NOTIFY_FILE_SIZE_IS, STREAM_NOTIFY_PROGRESS, bformat,
-    error_message, parse_url, php_str, strpos,
+    parse_url, path_to_bytes, php_str, strpos, var_export, var_export_str,
 };
 
-// Mirrors RemoteFilesystemTest::getConfigMock: get('github-domains') and
-// get('gitlab-domains') return [], everything else returns null. add_authentication_options
-// reads gitlab-domains, so seed it as an empty list.
-fn config_mock() -> std::rc::Rc<shirabe::config::Config> {
-    ConfigStubBuilder::new()
-        .with("github-domains", PhpMixed::List(vec![]))
-        .with("gitlab-domains", PhpMixed::List(vec![]))
-        .build_shared()
+/// PHP code which sets `$io` and `$config` to the mocks of `getRemoteFilesystemWithMockedMethods`.
+const MOCK_IO_AND_CONFIG: &BStr = php_str(
+    br#"
+$io = new class implements \Composer\IO\IOInterface {
+    use \Psr\Log\LoggerTrait;
+    public $calls = [];
+    public $returns = [];
+    private function call($method) {
+        $this->calls[$method] = ($this->calls[$method] ?? 0) + 1;
+
+        return $this->returns[$method] ?? null;
+    }
+    public function log($level, $message, array $context = array()) {}
+    public function isInteractive() {}
+    public function isVerbose() {}
+    public function isVeryVerbose() {}
+    public function isDebug() {}
+    public function isDecorated() {}
+    public function write($messages, bool $newline = true, int $verbosity = self::NORMAL) {}
+    public function writeError($messages, bool $newline = true, int $verbosity = self::NORMAL) {}
+    public function writeRaw($messages, bool $newline = true, int $verbosity = self::NORMAL) {}
+    public function writeErrorRaw($messages, bool $newline = true, int $verbosity = self::NORMAL) {}
+    public function overwrite($messages, bool $newline = true, ?int $size = null, int $verbosity = self::NORMAL) {}
+    public function overwriteError($messages, bool $newline = true, ?int $size = null, int $verbosity = self::NORMAL) { $this->call(__FUNCTION__); }
+    public function ask(string $question, $default = null) {}
+    public function askConfirmation(string $question, bool $default = true) {}
+    public function askAndValidate(string $question, callable $validator, ?int $attempts = null, $default = null) {}
+    public function askAndHideAnswer(string $question) {}
+    public function select(string $question, array $choices, $default, $attempts = false, string $errorMessage = 'Value "%s" is invalid', bool $multiselect = false) {}
+    public function getAuthentications() {}
+    public function hasAuthentication(string $repositoryName) { return $this->call(__FUNCTION__); }
+    public function getAuthentication(string $repositoryName) { return $this->call(__FUNCTION__); }
+    public function setAuthentication(string $repositoryName, string $username, ?string $password = null) {}
+    public function loadConfiguration(\Composer\Config $config) {}
+};
+$config = new class extends \Composer\Config {
+    public function __construct() {}
+    public function get(string $key, int $flags = 0) {
+        return $key === 'github-domains' || $key === 'gitlab-domains' ? [] : null;
+    }
+    public function getAuthConfigSource(): \Composer\Config\ConfigSourceInterface {
+        return new class implements \Composer\Config\ConfigSourceInterface {
+            public function addRepository(string $name, $config, bool $append = true): void {}
+            public function insertRepository(string $name, $config, string $referenceName, int $offset = 0): void {}
+            public function setRepositoryUrl(string $name, string $url): void {}
+            public function removeRepository(string $name): void {}
+            public function addConfigSetting(string $name, $value): void {}
+            public function removeConfigSetting(string $name): void {}
+            public function addProperty(string $name, $value): void {}
+            public function removeProperty(string $name): void {}
+            public function addLink(string $type, string $name, string $value): void {}
+            public function removeLink(string $type, string $name): void {}
+            public function getName(): string { return ''; }
+        };
+    }
+    public function prohibitUrlByConfig(string $url, ?\Composer\IO\IOInterface $io = null, array $repoOptions = []): void {}
+};
+"#,
+);
+
+/// Runs PHP code after `MOCK_IO_AND_CONFIG`, and returns its `return` value.
+fn eval(code: impl AsRef<[u8]>) -> RpcValue {
+    let _worker = lock_php_worker();
+    load_composer_php_runtime();
+    php_eval(bformat!("{MOCK_IO_AND_CONFIG}{}", BStr::new(&code)))
 }
 
-// Mirrors RemoteFilesystemTest::callGetOptionsForUrl: build a RemoteFilesystem, set the
-// private file_url, then invoke the private get_options_for_url with the given args.
+/// Like `eval()`, for code which is expected to throw a TransportException. Returns its message and
+/// the value of `$calls`.
+fn eval_transport_exception(code: impl AsRef<[u8]>) -> (BString, i64) {
+    let result = eval(bformat!(
+        r#"
+        $calls = 0;
+        try {{
+            {}
+        }} catch (\Composer\Downloader\TransportException $e) {{
+            return [$e->getMessage(), $calls];
+        }}
+
+        return null;
+        "#,
+        BStr::new(&code)
+    ));
+    match result {
+        RpcValue::List(result) => match &result[..] {
+            [RpcValue::String(message), RpcValue::Int(calls)] => (message.clone(), *calls),
+            _ => panic!("unexpected result {result:?}"),
+        },
+        _ => panic!("expected a TransportException, got {result:?}"),
+    }
+}
+
+/// The path of the upstream test, which the tests read as `__FILE__`.
+fn upstream_test_file() -> BString {
+    BString::from(path_to_bytes(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../composer/tests/Composer/Test/Util/RemoteFilesystemTest.php")
+            .canonicalize()
+            .unwrap(),
+    ))
+}
+
+/// ref: RemoteFilesystemTest::callGetOptionsForUrl
+///
+/// `io_returns` holds the return value of every method of the IO mock which has to be called exactly
+/// once.
 fn call_get_options_for_url(
-    io: std::rc::Rc<dyn IOInterface>,
+    io_returns: IndexMap<BString, PhpMixed>,
     origin_url: &BStr,
     additional_options: IndexMap<BString, PhpMixed>,
     options: IndexMap<BString, PhpMixed>,
     file_url: &BStr,
 ) -> IndexMap<BString, PhpMixed> {
-    let fs = RemoteFilesystem::new(io, config_mock(), options.try_into().unwrap(), false);
-    fs.__set_file_url(file_url).unwrap();
-    fs.__get_options_for_url(origin_url, additional_options.try_into().unwrap())
-        .unwrap()
+    let result = eval(bformat!(
+        r#"
+        $io->returns = {};
+        $fs = new \Composer\Util\RemoteFilesystem($io, $config, {});
+        (new ReflectionProperty($fs, 'fileUrl'))->setValue($fs, {});
+        $options = (new ReflectionMethod($fs, 'getOptionsForUrl'))->invokeArgs($fs, [{}, {}]);
+        foreach ($io->returns as $method => $_) {{
+            if (($io->calls[$method] ?? 0) !== 1) {{
+                throw new \LogicException($method.' was not called exactly once');
+            }}
+        }}
+
+        return $options;
+        "#,
+        var_export(&PhpMixed::Array(io_returns), true),
+        var_export(&PhpMixed::Array(options), true),
+        var_export_str(file_url, true),
+        var_export_str(origin_url, true),
+        var_export(&PhpMixed::Array(additional_options), true),
+    ));
+    match PhpMixed::from_rpc_value(&result).unwrap() {
+        PhpMixed::Array(options) => options,
+        options => panic!("unexpected options {options:?}"),
+    }
+}
+
+/// The return values of an IO mock which has the given credentials.
+fn authentication(username: PhpMixed, password: PhpMixed) -> IndexMap<BString, PhpMixed> {
+    IndexMap::from([
+        ("hasAuthentication".into(), PhpMixed::Bool(true)),
+        (
+            "getAuthentication".into(),
+            PhpMixed::Array(IndexMap::from([
+                ("username".into(), username),
+                ("password".into(), password),
+            ])),
+        ),
+    ])
 }
 
 fn http_header_list(res: &IndexMap<BString, PhpMixed>) -> Option<Vec<BString>> {
@@ -51,13 +178,8 @@ fn http_header_list(res: &IndexMap<BString, PhpMixed>) -> Option<Vec<BString>> {
 }
 
 #[test]
-#[ignore = "the PHP RemoteFilesystem instance cannot be built in the worker: the IOStub mock has no proxy stub, construction calls IOInterface::debug, which is not served over RPC, and the AuthHelper it builds is guarded"]
 fn test_get_options_for_url() {
-    // TODO(plugin): the PHP RemoteFilesystem instance cannot be built in the worker yet: the
-    // IOStub mock has no proxy stub, IOInterface::debug is not served over RPC, and the
-    // AuthHelper the constructor builds is guarded there.
-    let io: std::rc::Rc<dyn IOInterface> =
-        std::rc::Rc::new(IOStub::new().with_has_authentication(false));
+    let io = IndexMap::from([("hasAuthentication".into(), PhpMixed::Bool(false))]);
 
     let res = call_get_options_for_url(
         io,
@@ -74,25 +196,8 @@ fn test_get_options_for_url() {
 }
 
 #[test]
-#[ignore = "the PHP RemoteFilesystem instance cannot be built in the worker: the IOStub mock has no proxy stub, construction calls IOInterface::debug, which is not served over RPC, and the AuthHelper it builds is guarded"]
 fn test_get_options_for_url_with_authorization() {
-    // TODO(plugin): the PHP RemoteFilesystem instance cannot be built in the worker yet: the
-    // IOStub mock has no proxy stub, IOInterface::debug is not served over RPC, and the
-    // AuthHelper the constructor builds is guarded there.
-    let mut auth: IndexMap<bstr::BString, Option<bstr::BString>> = IndexMap::new();
-    auth.insert(
-        BString::from("username"),
-        Some(bstr::BString::from("login")),
-    );
-    auth.insert(
-        BString::from("password"),
-        Some(bstr::BString::from("password")),
-    );
-    let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(
-        IOStub::new()
-            .with_has_authentication(true)
-            .with_get_authentication(auth),
-    );
+    let io = authentication(PhpMixed::string("login"), PhpMixed::string("password"));
 
     let options = call_get_options_for_url(
         io,
@@ -112,19 +217,8 @@ fn test_get_options_for_url_with_authorization() {
 }
 
 #[test]
-#[ignore = "the PHP RemoteFilesystem instance cannot be built in the worker: the IOStub mock has no proxy stub, construction calls IOInterface::debug, which is not served over RPC, and the AuthHelper it builds is guarded"]
 fn test_get_options_for_url_with_stream_options() {
-    // TODO(plugin): the PHP RemoteFilesystem instance cannot be built in the worker yet: the
-    // IOStub mock has no proxy stub, IOInterface::debug is not served over RPC, and the
-    // AuthHelper the constructor builds is guarded there.
-    let mut auth: IndexMap<bstr::BString, Option<bstr::BString>> = IndexMap::new();
-    auth.insert(BString::from("username"), None);
-    auth.insert(BString::from("password"), None);
-    let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(
-        IOStub::new()
-            .with_has_authentication(true)
-            .with_get_authentication(auth),
-    );
+    let io = authentication(PhpMixed::Null, PhpMixed::Null);
 
     let mut ssl: IndexMap<BString, PhpMixed> = IndexMap::new();
     ssl.insert("allow_self_signed".into(), PhpMixed::Bool(true));
@@ -152,19 +246,8 @@ fn test_get_options_for_url_with_stream_options() {
 }
 
 #[test]
-#[ignore = "the PHP RemoteFilesystem instance cannot be built in the worker: the IOStub mock has no proxy stub, construction calls IOInterface::debug, which is not served over RPC, and the AuthHelper it builds is guarded"]
 fn test_get_options_for_url_with_call_options_keeps_header() {
-    // TODO(plugin): the PHP RemoteFilesystem instance cannot be built in the worker yet: the
-    // IOStub mock has no proxy stub, IOInterface::debug is not served over RPC, and the
-    // AuthHelper the constructor builds is guarded there.
-    let mut auth: IndexMap<bstr::BString, Option<bstr::BString>> = IndexMap::new();
-    auth.insert(BString::from("username"), None);
-    auth.insert(BString::from("password"), None);
-    let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(
-        IOStub::new()
-            .with_has_authentication(true)
-            .with_get_authentication(auth),
-    );
+    let io = authentication(PhpMixed::Null, PhpMixed::Null);
 
     let mut http: IndexMap<BString, PhpMixed> = IndexMap::new();
     http.insert("header".into(), PhpMixed::string(BString::from("Foo: bar")));
@@ -191,178 +274,258 @@ fn test_get_options_for_url_with_call_options_keeps_header() {
     assert!(headers.len() > 1);
 }
 
+/// ref: RemoteFilesystemTest::callCallbackGet, on `$fs`.
+fn call_callback_get(
+    notification_code: i64,
+    message: &BStr,
+    message_code: i64,
+    bytes_transferred: i64,
+    bytes_max: i64,
+) -> BString {
+    bformat!(
+        "(new ReflectionMethod($fs, 'callbackGet'))->invoke($fs, {notification_code}, 0, {}, {message_code}, {bytes_transferred}, {bytes_max});",
+        var_export_str(message, true)
+    )
+}
+
 #[test]
-#[ignore = "the PHP RemoteFilesystem instance cannot be built in the worker: the IOStub mock has no proxy stub, construction calls IOInterface::debug, which is not served over RPC, and the AuthHelper it builds is guarded"]
 fn test_callback_get_file_size() {
-    // TODO(plugin): the PHP RemoteFilesystem instance cannot be built in the worker yet: the
-    // IOStub mock has no proxy stub, IOInterface::debug is not served over RPC, and the
-    // AuthHelper the constructor builds is guarded there.
-    let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(IOStub::new());
-    let fs = RemoteFilesystem::new(
-        io,
-        config_mock(),
-        shirabe::util::StreamContextOptions::new(),
-        false,
-    );
-    fs.__callback_get(
-        STREAM_NOTIFY_FILE_SIZE_IS,
-        0,
-        Some(BString::default()),
-        0,
-        0,
-        20,
-    )
-    .unwrap();
-    assert_eq!(20, fs.__bytes_max().unwrap());
+    let result = eval(bformat!(
+        r#"
+        $fs = new \Composer\Util\RemoteFilesystem($io, $config);
+        {}
+
+        return (new ReflectionProperty($fs, 'bytesMax'))->getValue($fs);
+        "#,
+        call_callback_get(STREAM_NOTIFY_FILE_SIZE_IS, BStr::new(""), 0, 0, 20)
+    ));
+    assert_eq!(RpcValue::Int(20), result);
 }
 
 #[test]
-#[ignore = "the PHP RemoteFilesystem instance cannot be built in the worker: the IOStub mock has no proxy stub, construction calls IOInterface::debug, which is not served over RPC, and the AuthHelper it builds is guarded"]
 fn test_callback_get_notify_progress() {
-    // TODO(plugin): the PHP RemoteFilesystem instance cannot be built in the worker yet: the
-    // IOStub mock has no proxy stub, IOInterface::debug is not served over RPC, and the
-    // AuthHelper the constructor builds is guarded there.
-    let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(IOStub::new());
-    let fs = RemoteFilesystem::new(
-        io,
-        config_mock(),
-        shirabe::util::StreamContextOptions::new(),
-        false,
-    );
-    fs.__set_bytes_max(20).unwrap();
-    fs.__set_progress(true).unwrap();
+    let result = eval(bformat!(
+        r#"
+        $fs = new \Composer\Util\RemoteFilesystem($io, $config);
+        (new ReflectionProperty($fs, 'bytesMax'))->setValue($fs, 20);
+        (new ReflectionProperty($fs, 'progress'))->setValue($fs, true);
+        {}
 
-    fs.__callback_get(
-        STREAM_NOTIFY_PROGRESS,
-        0,
-        Some(BString::default()),
-        0,
-        10,
-        20,
-    )
-    .unwrap();
-    assert_eq!(Some(50), fs.__last_progress().unwrap());
+        return [
+            (new ReflectionProperty($fs, 'lastProgress'))->getValue($fs),
+            $io->calls['overwriteError'] ?? 0,
+        ];
+        "#,
+        call_callback_get(STREAM_NOTIFY_PROGRESS, BStr::new(""), 0, 10, 20)
+    ));
+    assert_eq!(
+        RpcValue::List(vec![RpcValue::Int(50), RpcValue::Int(1)]),
+        result
+    );
 }
 
 #[test]
-#[ignore = "the PHP RemoteFilesystem instance cannot be built in the worker: the IOStub mock has no proxy stub, construction calls IOInterface::debug, which is not served over RPC, and the AuthHelper it builds is guarded"]
 fn test_callback_get_passes_through404() {
-    // TODO(plugin): the PHP RemoteFilesystem instance cannot be built in the worker yet: the
-    // IOStub mock has no proxy stub, IOInterface::debug is not served over RPC, and the
-    // AuthHelper the constructor builds is guarded there.
-    let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(IOStub::new());
-    let fs = RemoteFilesystem::new(
-        io,
-        config_mock(),
-        shirabe::util::StreamContextOptions::new(),
-        false,
-    );
-
-    fs.__callback_get(
-        STREAM_NOTIFY_FAILURE,
-        0,
-        Some(BString::from("HTTP/1.1 404 Not Found")),
-        404,
-        0,
-        0,
-    )
-    .unwrap();
-}
-
-// Mirrors PHP's `(string)` cast of getContents()'s string|true|false result.
-fn get_result_to_string(res: &GetResult) -> bstr::BString {
-    match res {
-        GetResult::Content(s) => s.clone().into(),
-        GetResult::True => "1".into(),
-        GetResult::False => bstr::BString::default(),
-    }
+    eval(bformat!(
+        r#"
+        $fs = new \Composer\Util\RemoteFilesystem($io, $config);
+        {}
+        "#,
+        call_callback_get(
+            STREAM_NOTIFY_FAILURE,
+            BStr::new("HTTP/1.1 404 Not Found"),
+            404,
+            0,
+            0
+        )
+    ));
 }
 
 #[test]
-#[ignore = "requires a PHPUnit mock of RemoteFilesystem overriding getRemoteContents; the instance lives in the PHP worker, which has no mock-building seam"]
+fn test_get_contents() {
+    let result = eval(bformat!(
+        r#"
+        $fs = new \Composer\Util\RemoteFilesystem($io, $config);
+
+        return (string) $fs->getContents('http://example.org', 'file://'.{});
+        "#,
+        var_export_str(upstream_test_file(), true)
+    ));
+    let RpcValue::String(contents) = result else {
+        panic!("unexpected contents {result:?}");
+    };
+    assert!(contents.contains_str("testGetContents"));
+}
+
+#[test]
+fn test_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("file");
+    let result = eval(bformat!(
+        r#"
+        $fs = new \Composer\Util\RemoteFilesystem($io, $config);
+
+        return $fs->copy('http://example.org', 'file://'.{}, {});
+        "#,
+        var_export_str(upstream_test_file(), true),
+        var_export_str(path_to_bytes(&file), true)
+    ));
+    assert_eq!(RpcValue::Bool(true), result);
+    assert!(std::fs::read(&file).unwrap().contains_str("testCopy"));
+}
+
+#[test]
 fn test_copy_with_no_retry_on_failure() {
-    // TODO(mock): the test replaces the protected getRemoteContents of RemoteFilesystem with a
-    // PHPUnit mock. The instance lives in the PHP worker, which offers no seam to build one.
-    todo!()
+    let dir = tempfile::tempdir().unwrap();
+    let (_message, calls) = eval_transport_exception(bformat!(
+        r#"
+        $fs = new class($io, $config) extends \Composer\Util\RemoteFilesystem {{
+            protected function getRemoteContents(string $originUrl, string $fileUrl, $context, ?array &$responseHeaders = null, ?int $maxFileSize = null) {{
+                $GLOBALS['calls']++;
+                $responseHeaders = ['http/1.1 401 unauthorized'];
+
+                return '';
+            }}
+        }};
+        $GLOBALS['calls'] = &$calls;
+        $fs->copy('http://example.org', 'file://'.{}, {}, true, ['retry-auth-failure' => false]);
+        "#,
+        var_export_str(upstream_test_file(), true),
+        var_export_str(path_to_bytes(&dir.path().join("file")), true)
+    ));
+    assert_eq!(1, calls);
 }
 
 #[test]
-#[ignore = "requires PHPUnit mocks of RemoteFilesystem::getRemoteContents and AuthHelper::promptAuthIfNeeded; the instances live in the PHP worker, which has no mock-building seam"]
 fn test_copy_with_success_on_retry() {
-    // TODO(mock): the test replaces the protected getRemoteContents of RemoteFilesystem and
-    // AuthHelper::promptAuthIfNeeded with PHPUnit mocks. The instances live in the PHP worker,
-    // which offers no seam to build them.
-    todo!()
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("file");
+    std::fs::write(&file, "").unwrap();
+    let result = eval(bformat!(
+        r#"
+        $authHelper = new class($io, $config) extends \Composer\Util\AuthHelper {{
+            public $calls = 0;
+            public function promptAuthIfNeeded(string $url, string $origin, int $statusCode, ?string $reason = null, array $headers = [], int $retryCount = 0, ?string $responseBody = null): array {{
+                $this->calls++;
+
+                return ['storeAuth' => true, 'retry' => true];
+            }}
+        }};
+        $fs = new class($io, $config, [], false, $authHelper) extends \Composer\Util\RemoteFilesystem {{
+            public $calls = 0;
+            protected function getRemoteContents(string $originUrl, string $fileUrl, $context, ?array &$responseHeaders = null, ?int $maxFileSize = null) {{
+                if ($this->calls++ === 0) {{
+                    $responseHeaders = ['http/1.1 401 unauthorized'];
+
+                    return '';
+                }}
+                $responseHeaders = ['http/1.1 200 OK'];
+
+                return '<?php $copied = "Copied"; ';
+            }}
+        }};
+        $copyResult = $fs->copy('http://example.org', 'file://'.{}, {}, true, ['retry-auth-failure' => true]);
+
+        return [$copyResult, $authHelper->calls, $fs->calls];
+        "#,
+        var_export_str(upstream_test_file(), true),
+        var_export_str(path_to_bytes(&file), true)
+    ));
+    assert_eq!(
+        RpcValue::List(vec![
+            RpcValue::Bool(true),
+            RpcValue::Int(1),
+            RpcValue::Int(2)
+        ]),
+        result
+    );
+    assert!(std::fs::read(&file).unwrap().contains_str("Copied"));
 }
 
 #[test]
-#[ignore = "requires a PHPUnit mock of RemoteFilesystem overriding getRemoteContents; the instance lives in the PHP worker, which has no mock-building seam"]
 fn test_redirect_to_disallowed_scheme_is_rejected() {
-    // TODO(mock): the test replaces the protected getRemoteContents of RemoteFilesystem with a
-    // PHPUnit mock. The instance lives in the PHP worker, which offers no seam to build one.
-    todo!()
+    // provideDisallowedRedirectSchemes
+    for location in [
+        "file://localhost/etc/passwd",
+        "phar://archive.phar/file",
+        "data://text/plain;base64,Zm9v",
+    ] {
+        let (message, calls) = eval_transport_exception(bformat!(
+            r#"
+            $fs = new class($io, $config) extends \Composer\Util\RemoteFilesystem {{
+                protected function getRemoteContents(string $originUrl, string $fileUrl, $context, ?array &$responseHeaders = null, ?int $maxFileSize = null) {{
+                    $GLOBALS['calls']++;
+                    $responseHeaders = ['HTTP/1.1 302 Found', 'Location: {location}'];
+
+                    return '';
+                }}
+            }};
+            $GLOBALS['calls'] = &$calls;
+            $fs->getContents('http://example.org', 'http://example.org/packages.json', false);
+            "#
+        ));
+        assert!(
+            message.contains_str("only http and https redirects are supported"),
+            "{location}: {message:?}"
+        );
+        assert_eq!(1, calls, "{location}");
+    }
 }
 
 #[test]
-#[ignore = "requires a PHPUnit mock of RemoteFilesystem overriding getRemoteContents; the instance lives in the PHP worker, which has no mock-building seam"]
 fn test_credential_headers_are_only_kept_on_same_origin_redirects() {
-    // TODO(mock): the test replaces the protected getRemoteContents of RemoteFilesystem with a
-    // PHPUnit mock. The instance lives in the PHP worker, which offers no seam to build one.
-    todo!()
+    // provideRedirectHeaderCases
+    for (name, location, expect_auth_header) in [
+        ("same origin, absolute path", "/other.json", true),
+        (
+            "same origin, absolute url",
+            "https://example.org:443/other.json",
+            true,
+        ),
+        ("other host", "https://example.net/other.json", false),
+        ("other scheme", "http://example.org/other.json", false),
+        ("other port", "https://example.org:8443/other.json", false),
+    ] {
+        let result = eval(bformat!(
+            r#"
+            $fs = new class($io, $config) extends \Composer\Util\RemoteFilesystem {{
+                public $sentHeaders = [];
+                protected function getRemoteContents(string $originUrl, string $fileUrl, $context, ?array &$responseHeaders = null, ?int $maxFileSize = null) {{
+                    $this->sentHeaders[] = implode("\n", (array) stream_context_get_options($context)['http']['header']);
+                    $responseHeaders = count($this->sentHeaders) === 1 ? ['HTTP/1.1 302 Found', 'Location: {location}'] : ['HTTP/1.1 200 OK'];
+
+                    return 'ok';
+                }}
+            }};
+            $fs->getContents('example.org', 'https://example.org/packages.json', false, ['http' => ['header' => ['Authorization: Bearer abc', 'X-Custom: 1']]]);
+
+            return $fs->sentHeaders;
+            "#
+        ));
+        let RpcValue::List(sent_headers) = result else {
+            panic!("{name}: unexpected result {result:?}");
+        };
+        let [RpcValue::String(first), RpcValue::String(second)] = &sent_headers[..] else {
+            panic!("{name}: unexpected headers {sent_headers:?}");
+        };
+        assert!(first.contains_str("Authorization: Bearer abc"), "{name}");
+        assert_eq!(
+            expect_auth_header,
+            second.contains_str("Authorization: Bearer abc"),
+            "{name}"
+        );
+        assert!(second.contains_str("X-Custom: 1"), "{name}");
+    }
 }
 
-/// PHP code which sets `$io` and `$config` to the mocks of `getRemoteFilesystemWithMockedMethods`.
-const MOCK_IO_AND_CONFIG: &BStr = php_str(
-    br#"
-$io = new class implements \Composer\IO\IOInterface {
-    use \Psr\Log\LoggerTrait;
-    public function log($level, $message, array $context = array()) {}
-    public function isInteractive() {}
-    public function isVerbose() {}
-    public function isVeryVerbose() {}
-    public function isDebug() {}
-    public function isDecorated() {}
-    public function write($messages, bool $newline = true, int $verbosity = self::NORMAL) {}
-    public function writeError($messages, bool $newline = true, int $verbosity = self::NORMAL) {}
-    public function writeRaw($messages, bool $newline = true, int $verbosity = self::NORMAL) {}
-    public function writeErrorRaw($messages, bool $newline = true, int $verbosity = self::NORMAL) {}
-    public function overwrite($messages, bool $newline = true, ?int $size = null, int $verbosity = self::NORMAL) {}
-    public function overwriteError($messages, bool $newline = true, ?int $size = null, int $verbosity = self::NORMAL) {}
-    public function ask(string $question, $default = null) {}
-    public function askConfirmation(string $question, bool $default = true) {}
-    public function askAndValidate(string $question, callable $validator, ?int $attempts = null, $default = null) {}
-    public function askAndHideAnswer(string $question) {}
-    public function select(string $question, array $choices, $default, $attempts = false, string $errorMessage = 'Value "%s" is invalid', bool $multiselect = false) {}
-    public function getAuthentications() {}
-    public function hasAuthentication(string $repositoryName) {}
-    public function getAuthentication(string $repositoryName) {}
-    public function setAuthentication(string $repositoryName, string $username, ?string $password = null) {}
-    public function loadConfiguration(\Composer\Config $config) {}
-};
-$config = new class extends \Composer\Config {
-    public function __construct() {}
-    public function get(string $key, int $flags = 0) {
-        return $key === 'github-domains' || $key === 'gitlab-domains' ? [] : null;
-    }
-    public function prohibitUrlByConfig(string $url, ?\Composer\IO\IOInterface $io = null, array $repoOptions = []): void {}
-};
-"#,
-);
-
-/// The instance lives in the PHP worker, so the mocks of `getRemoteFilesystemWithMockedMethods` are
-/// built there as subclasses, and the body of the upstream test runs there too.
 #[test]
 fn test_error_messages_do_not_contain_url_credentials() {
-    let _worker = lock_php_worker();
-    load_composer_php_runtime();
-
     for (name, response_header) in [
         ("not found", "HTTP/1.1 404 Not Found"),
         ("redirect without location", "HTTP/1.1 302 Found"),
     ] {
-        let result = php_eval(bformat!(
+        let result = eval(bformat!(
             r#"
-            {MOCK_IO_AND_CONFIG}
             $fs = new class($io, $config) extends \Composer\Util\RemoteFilesystem {{
                 public $calls = 0;
                 protected function getRemoteContents(string $originUrl, string $fileUrl, $context, ?array &$responseHeaders = null, ?int $maxFileSize = null) {{
@@ -397,12 +560,8 @@ fn test_error_messages_do_not_contain_url_credentials() {
     }
 }
 
-/// Runs in the PHP worker, like `test_error_messages_do_not_contain_url_credentials`.
 #[test]
 fn test_redirect_target_origin_includes_port() {
-    let _worker = lock_php_worker();
-    load_composer_php_runtime();
-
     // provideRedirectOrigins
     for (name, location, expected_origin) in [
         ("same origin", "/other.json", "example.org:8443"),
@@ -422,9 +581,8 @@ fn test_redirect_target_origin_includes_port() {
             "example.net:8443",
         ),
     ] {
-        let result = php_eval(bformat!(
+        let result = eval(bformat!(
             r#"
-            {MOCK_IO_AND_CONFIG}
             $fs = new class($io, $config) extends \Composer\Util\RemoteFilesystem {{
                 public $origins = [];
                 protected function getRemoteContents(string $originUrl, string $fileUrl, $context, ?array &$responseHeaders = null, ?int $maxFileSize = null) {{
@@ -455,13 +613,7 @@ fn test_redirect_target_origin_includes_port() {
 }
 
 #[test]
-#[ignore = "the PHP RemoteFilesystem instance cannot be built in the worker: the IOStub mock has no proxy stub, construction calls IOInterface::debug, which is not served over RPC, and the AuthHelper it builds is guarded"]
 fn test_get_options_for_url_creates_secure_tls_defaults() {
-    // TODO(plugin): the PHP RemoteFilesystem instance cannot be built in the worker yet: the
-    // IOStub mock has no proxy stub, IOInterface::debug is not served over RPC, and the
-    // AuthHelper the constructor builds is guarded there.
-    let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(IOStub::new());
-
     let mut ssl: IndexMap<BString, PhpMixed> = IndexMap::new();
     ssl.insert(
         "cafile".into(),
@@ -471,7 +623,7 @@ fn test_get_options_for_url_creates_secure_tls_defaults() {
     additional_options.insert("ssl".into(), PhpMixed::Array(ssl));
 
     let res = call_get_options_for_url(
-        io,
+        IndexMap::new(),
         BStr::new("example.org"),
         additional_options,
         IndexMap::new(),
@@ -521,37 +673,31 @@ fn provide_bitbucket_public_download_urls() -> Vec<(&'static BStr, &'static BStr
 }
 
 #[test]
-#[ignore = "performs a real network download; the PHP RemoteFilesystem instance cannot be built in the worker: the IOStub mock has no proxy stub, construction calls IOInterface::debug, which is not served over RPC, and the AuthHelper it builds is guarded"]
+#[ignore = "performs a real network download"]
 fn test_bit_bucket_public_download() {
-    // TODO(plugin): the PHP RemoteFilesystem instance cannot be built in the worker yet: the
-    // IOStub mock has no proxy stub, IOInterface::debug is not served over RPC, and the
-    // AuthHelper the constructor builds is guarded there.
     for (url, contents) in provide_bitbucket_public_download_urls() {
-        let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(IOStub::new());
-        let rfs = RemoteFilesystem::new(
-            io,
-            config_mock(),
-            shirabe::util::StreamContextOptions::new(),
-            false,
-        );
-        let hostname = parse_url(url)
-            .and_then(|parsed| parsed.host)
-            .unwrap_or_default();
+        let hostname = parse_url(url).and_then(|parsed| parsed.host).unwrap();
+        let result = eval(bformat!(
+            r#"
+            $rfs = new \Composer\Util\RemoteFilesystem($io, $config);
+            try {{
+                return $rfs->getContents({}, {}, false);
+            }} catch (\Exception $e) {{
+                if (str_contains($e->getMessage(), 'Connection timed out')) {{
+                    return null;
+                }}
 
-        let result = match rfs.get_contents(
-            &hostname,
-            url,
-            false,
-            shirabe::util::StreamContextOptions::new(),
-        ) {
-            Ok(result) => result,
-            Err(e) if error_message(&e).contains_str("Connection timed out") => {
-                eprintln!("skipping: Bitbucket unreliability skip");
-                continue;
-            }
-            Err(e) => panic!("{e:?}"),
-        };
+                throw $e;
+            }}
+            "#,
+            var_export_str(hostname, true),
+            var_export_str(url, true)
+        ));
+        if result == RpcValue::Null {
+            eprintln!("skipping: Bitbucket unreliability skip");
+            continue;
+        }
 
-        assert_eq!(contents, get_result_to_string(&result));
+        assert_eq!(RpcValue::string(contents), result);
     }
 }

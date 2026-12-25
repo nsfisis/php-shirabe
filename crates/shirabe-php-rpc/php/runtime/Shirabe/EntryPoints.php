@@ -35,28 +35,6 @@ final class EntryPoints
                 }
                 return $obj->{$args[1]};
             },
-            // For testing: invokes a non-public method of a PHP entity through ReflectionMethod.
-            '__shirabe_reflection_invoke' => static function ($args) {
-                [$obj, $method, $methodArgs] = $args;
-                $reflMethod = new \ReflectionMethod($obj, $method);
-                \PHP_VERSION_ID < 80100 and $reflMethod->setAccessible(true);
-                return $reflMethod->invokeArgs($obj, $methodArgs);
-            },
-            // For testing: reads a non-public property of a PHP entity through ReflectionProperty.
-            '__shirabe_reflection_get_property' => static function ($args) {
-                [$obj, $name] = $args;
-                $reflProp = new \ReflectionProperty($obj, $name);
-                \PHP_VERSION_ID < 80100 and $reflProp->setAccessible(true);
-                return $reflProp->getValue($obj);
-            },
-            // For testing: writes a non-public property of a PHP entity through ReflectionProperty.
-            '__shirabe_reflection_set_property' => static function ($args) {
-                [$obj, $name, $value] = $args;
-                $reflProp = new \ReflectionProperty($obj, $name);
-                \PHP_VERSION_ID < 80100 and $reflProp->setAccessible(true);
-                $reflProp->setValue($obj, $value);
-                return null;
-            },
         ];
     }
 }

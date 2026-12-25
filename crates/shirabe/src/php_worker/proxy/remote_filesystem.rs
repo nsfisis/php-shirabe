@@ -14,10 +14,9 @@ use crate::php_worker::runtime::PhpRuntime;
 use crate::php_worker::throwable::throw_into_error;
 use crate::util::StreamContextOptions;
 use bstr::{BStr, BString};
-use indexmap::IndexMap;
 use shirabe_php_rpc::codec::DecodeError;
 use shirabe_php_rpc::{FromRpcValue, PhpEntityHandle, RpcValue, ToRpcValue, codec};
-use shirabe_php_shim::{PhpMixed, path_to_bytes, php_regex, php_str, preg_match, utf8_text};
+use shirabe_php_shim::{path_to_bytes, php_regex, php_str, preg_match, utf8_text};
 
 const CLASS: &BStr = php_str(b"Composer\\Util\\RemoteFilesystem");
 
@@ -157,105 +156,6 @@ impl RemoteFilesystem {
     /// class, so a caller catching `TransportException` catches it as it would under Composer.
     fn call<R: FromRpcValue>(&self, method: &BStr, args: Vec<RpcValue>) -> anyhow::Result<R> {
         PhpCall::Method(self.entity()?, method).run(args)
-    }
-
-    /// For testing only. Invokes the protected `getOptionsForUrl` of the PHP instance, mirroring
-    /// the `ReflectionMethod` access in `RemoteFilesystemTest::callGetOptionsForUrl`.
-    pub fn __get_options_for_url(
-        &self,
-        origin_url: impl AsRef<[u8]>,
-        additional_options: StreamContextOptions,
-    ) -> anyhow::Result<IndexMap<BString, PhpMixed>> {
-        self.reflection_invoke(
-            BStr::new("getOptionsForUrl"),
-            vec![
-                RpcValue::string(origin_url.as_ref()),
-                additional_options.to_rpc_value(),
-            ],
-        )
-    }
-
-    /// For testing only. Sets the private `fileUrl` of the PHP instance, mirroring the
-    /// `ReflectionProperty` access in `RemoteFilesystemTest::callGetOptionsForUrl`.
-    pub fn __set_file_url(&self, file_url: impl AsRef<[u8]>) -> anyhow::Result<()> {
-        self.reflection_set_property(BStr::new("fileUrl"), RpcValue::string(file_url.as_ref()))
-    }
-
-    /// For testing only. Invokes the protected `callbackGet` of the PHP instance, mirroring the
-    /// `ReflectionMethod` access in `RemoteFilesystemTest::callCallbackGet`.
-    pub fn __callback_get(
-        &self,
-        notification_code: i64,
-        severity: i64,
-        message: Option<BString>,
-        message_code: i64,
-        bytes_transferred: i64,
-        bytes_max: i64,
-    ) -> anyhow::Result<()> {
-        self.reflection_invoke::<RpcValue>(
-            BStr::new("callbackGet"),
-            vec![
-                RpcValue::Int(notification_code),
-                RpcValue::Int(severity),
-                match message {
-                    Some(message) => RpcValue::string(message),
-                    None => RpcValue::Null,
-                },
-                RpcValue::Int(message_code),
-                RpcValue::Int(bytes_transferred),
-                RpcValue::Int(bytes_max),
-            ],
-        )?;
-        Ok(())
-    }
-
-    /// For testing only. Reads the private `bytesMax` of the PHP instance.
-    pub fn __bytes_max(&self) -> anyhow::Result<i64> {
-        self.reflection_get_property(BStr::new("bytesMax"))
-    }
-
-    /// For testing only. Sets the private `bytesMax` of the PHP instance.
-    pub fn __set_bytes_max(&self, bytes_max: i64) -> anyhow::Result<()> {
-        self.reflection_set_property(BStr::new("bytesMax"), RpcValue::Int(bytes_max))
-    }
-
-    /// For testing only. Sets the private `progress` of the PHP instance.
-    pub fn __set_progress(&self, progress: bool) -> anyhow::Result<()> {
-        self.reflection_set_property(BStr::new("progress"), RpcValue::Bool(progress))
-    }
-
-    /// For testing only. Reads the private `lastProgress` of the PHP instance.
-    pub fn __last_progress(&self) -> anyhow::Result<Option<i64>> {
-        self.reflection_get_property(BStr::new("lastProgress"))
-    }
-
-    fn reflection_invoke<R: FromRpcValue>(
-        &self,
-        method: &BStr,
-        args: Vec<RpcValue>,
-    ) -> anyhow::Result<R> {
-        let entity = RpcValue::PhpEntityHandle(self.entity()?.clone());
-        PhpCall::Function(BStr::new("__shirabe_reflection_invoke")).run(vec![
-            entity,
-            RpcValue::string(method),
-            RpcValue::List(args),
-        ])
-    }
-
-    fn reflection_get_property<R: FromRpcValue>(&self, name: &BStr) -> anyhow::Result<R> {
-        let entity = RpcValue::PhpEntityHandle(self.entity()?.clone());
-        PhpCall::Function(BStr::new("__shirabe_reflection_get_property"))
-            .run(vec![entity, RpcValue::string(name)])
-    }
-
-    fn reflection_set_property(&self, name: &BStr, value: RpcValue) -> anyhow::Result<()> {
-        let entity = RpcValue::PhpEntityHandle(self.entity()?.clone());
-        PhpCall::Function(BStr::new("__shirabe_reflection_set_property")).run::<RpcValue>(vec![
-            entity,
-            RpcValue::string(name),
-            value,
-        ])?;
-        Ok(())
     }
 }
 
