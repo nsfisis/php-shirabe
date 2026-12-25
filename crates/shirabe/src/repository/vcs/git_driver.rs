@@ -74,7 +74,7 @@ impl GitDriver {
                 preg_replace(r"{[^a-z0-9.]}i", "-", Url::sanitize(&self.inner.url))
             );
 
-            GitUtil::clean_env(&self.inner.process);
+            GitUtil::clean_env(&self.inner.process)?;
 
             let fs = Filesystem::new(None);
             fs.ensure_directory_exists(path_from_bytes(&dirname(&self.repo_dir)))?;
@@ -382,7 +382,7 @@ impl GitDriver {
             process.clone(),
             std::rc::Rc::new(Filesystem::new(None)),
         );
-        GitUtil::clean_env(&process);
+        GitUtil::clean_env(&process)?;
 
         match git_util.run_commands(
             vec![vec![

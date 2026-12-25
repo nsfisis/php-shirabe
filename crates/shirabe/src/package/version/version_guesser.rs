@@ -201,7 +201,7 @@ impl VersionGuesser {
         package_config: &IndexMap<BString, PhpMixed>,
         path: &std::path::Path,
     ) -> anyhow::Result<VersionData> {
-        GitUtil::clean_env(&self.process);
+        GitUtil::clean_env(&self.process)?;
 
         // guessing only reads local data, so a partial clone must not fetch missing objects from its promisor remote
         let lazy_fetch = GitUtil::disable_lazy_fetch()?;

@@ -58,7 +58,7 @@ impl GitDownloader {
         _package: PackageInterfaceHandle,
         path: &std::path::Path,
     ) -> anyhow::Result<Option<BString>> {
-        GitUtil::clean_env(&self.inner.process);
+        GitUtil::clean_env(&self.inner.process)?;
         let path = self.normalize_path(path);
         if !self.has_metadata_repository(&path) {
             return Ok(None);
@@ -689,7 +689,7 @@ impl ChangeReportInterface for GitDownloader {
         _package: PackageInterfaceHandle,
         path: &std::path::Path,
     ) -> anyhow::Result<Option<bstr::BString>> {
-        GitUtil::clean_env(&self.inner.process);
+        GitUtil::clean_env(&self.inner.process)?;
         if !self.has_metadata_repository(path) {
             return Ok(None);
         }
@@ -768,7 +768,7 @@ impl VcsDownloader for GitDownloader {
             return Ok(None);
         }
 
-        GitUtil::clean_env(&self.inner.process);
+        GitUtil::clean_env(&self.inner.process)?;
 
         let cache_path = std::path::PathBuf::from(path_from_bytes(&bformat!(
             "{}/{}/",
@@ -829,7 +829,7 @@ impl VcsDownloader for GitDownloader {
         path: &std::path::Path,
         url: &bstr::BStr,
     ) -> anyhow::Result<Option<PhpMixed>> {
-        GitUtil::clean_env(&self.inner.process);
+        GitUtil::clean_env(&self.inner.process)?;
         let path = self.normalize_path(path);
         let cache_path = bformat!(
             "{}/{}/",
@@ -973,7 +973,7 @@ impl VcsDownloader for GitDownloader {
         path: &std::path::Path,
         url: &bstr::BStr,
     ) -> anyhow::Result<Option<PhpMixed>> {
-        GitUtil::clean_env(&self.inner.process);
+        GitUtil::clean_env(&self.inner.process)?;
         let path = self.normalize_path(path);
         if !self.has_metadata_repository(&path) {
             return Err(RuntimeException::new(bformat!("The .git directory is missing from {path}, see https://getcomposer.org/commit-deps for more information"))
@@ -1105,7 +1105,7 @@ impl VcsDownloader for GitDownloader {
         path: &std::path::Path,
         update: bool,
     ) -> anyhow::Result<Option<PhpMixed>> {
-        GitUtil::clean_env(&self.inner.process);
+        GitUtil::clean_env(&self.inner.process)?;
         let path = self.normalize_path(path);
 
         let unpushed = self.get_unpushed_changes(package.clone(), &path)?;
