@@ -2367,6 +2367,7 @@ dependencies = [
  "anyhow",
  "bstr",
  "indexmap",
+ "rayon",
  "shirabe-php-rpc",
  "shirabe-php-shim",
  "shirabe-symfony-finder",

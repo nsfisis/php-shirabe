@@ -66,6 +66,7 @@ mockall = "0.15.0"
 nix = { version = "0.31.3", features = ["feature", "fs", "poll", "process", "sched", "signal", "user"] }
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
+rayon = "1.12.0"
 regex = "1.13.1"
 reqwest = { version = "0.13.5", features = ["blocking", "brotli", "deflate", "gzip", "zstd"] }
 serde = { version = "1.0.229", features = ["derive", "rc"] }
