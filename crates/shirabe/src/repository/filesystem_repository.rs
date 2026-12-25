@@ -331,8 +331,7 @@ impl FilesystemRepository {
             });
         }
 
-        self.file
-            .write(PhpMixed::Array(data.clone().into_iter().collect()))?;
+        self.file.write(PhpMixed::Array(data))?;
 
         if self.dump_versions {
             let versions = self.generate_installed_versions(
