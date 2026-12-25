@@ -85,7 +85,11 @@ pub fn json_decode_obj(s: impl AsRef<[u8]>) -> anyhow::Result<PhpMixed> {
 }
 
 fn json_decode(s: &[u8], assoc: bool) -> anyhow::Result<PhpMixed> {
-    let mut deserializer = serde_json::Deserializer::from_slice(s);
+    // Checking the whole input once is cheaper than having serde_json check every string in it.
+    let Some(text) = utf8_text(s) else {
+        return Ok(PhpMixed::Null);
+    };
+    let mut deserializer = serde_json::Deserializer::from_str(text);
     let Ok(value) = PhpMixedSeed { assoc }.deserialize(&mut deserializer) else {
         return Ok(PhpMixed::Null);
     };
@@ -211,6 +215,10 @@ mod tests {
         ));
         assert!(matches!(
             json_decode_obj(b"{\"a\": \"\xc3\"}").unwrap(),
+            PhpMixed::Null
+        ));
+        assert!(matches!(
+            json_decode_assoc(b"[]\xff").unwrap(),
             PhpMixed::Null
         ));
         assert!(matches!(
