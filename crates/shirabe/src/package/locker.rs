@@ -847,6 +847,7 @@ impl Locker {
         {
             let source_ref = package
                 .get_source_reference()
+                .filter(|reference| !reference.is_empty() && reference != "0")
                 .or_else(|| package.get_dist_reference())
                 .unwrap_or_default();
             // a reference starting with a dash could be parsed as an option by the commands below

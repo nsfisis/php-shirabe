@@ -1,11 +1,12 @@
 //! ref: composer/tests/Composer/Test/Package/LockerTest.php sha1:c5b43fbbae5d7c92777c3e3b206b5e3185465721
 
 use crate::config_stub::ConfigStubBuilder;
-use crate::process_executor_mock::get_process_executor_mock;
+use crate::process_executor_mock::{cmd_full, get_process_executor_mock};
 use crate::test_case::{get_package, installation_manager};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe::installer::InstallerInterface;
+use shirabe::config::Config;
+use shirabe::installer::{InstallationManager, InstallerInterface};
 use shirabe::io::{BufferIO, IOInterface, NullIO};
 use shirabe::json::{JsonEncodeOptions, JsonFile};
 use shirabe::package::{CompletePackageHandle, Locker, PackageHandle, PackageInterfaceHandle};
@@ -14,6 +15,7 @@ use shirabe::repository::{
     ComposerRepository, FilterRepository, FindPackageConstraint,
     InstalledRepositoryInterfaceHandle, RepositoryInterfaceHandle, RepositoryManager,
 };
+use shirabe::util::r#loop::Loop;
 use shirabe::util::{HttpDownloader, MockHandler, ProcessExecutor};
 use shirabe_php_shim::{
     Catch as _, LogicException, PhpMixed, ToPhpString, bformat, date_create, filemtime, hash,
@@ -606,15 +608,26 @@ impl InstallerInterface for FixedPathInstaller {
     }
 }
 
+/// `installation_manager()` is the counterpart of PHP's InstallationManagerMock, which does not ask
+/// the installers for the path.
+fn fixed_path_installation_manager(
+    io: &std::rc::Rc<dyn IOInterface>,
+    path: &std::path::Path,
+) -> std::rc::Rc<InstallationManager> {
+    let config = std::rc::Rc::new(Config::new(false, None));
+    let http_downloader = std::rc::Rc::new(HttpDownloader::__new_mock(io.clone(), config));
+    let r#loop = std::rc::Rc::new(Loop::new(http_downloader, None));
+    let manager = InstallationManager::new(r#loop, io.clone(), None);
+    manager.add_installer(std::rc::Rc::new(FixedPathInstaller(path.to_path_buf())));
+    std::rc::Rc::new(manager)
+}
+
 #[test]
 fn test_set_lock_data_does_not_look_up_time_for_reference_starting_with_dash() {
     let temp_dir = tempfile::TempDir::new().unwrap();
     let lock_path = temp_dir.path().join("composer.lock");
     let io = null_io();
-    let installation_manager = installation_manager(&io);
-    installation_manager.add_installer(std::rc::Rc::new(FixedPathInstaller(
-        temp_dir.path().to_path_buf(),
-    )));
+    let installation_manager = fixed_path_installation_manager(&io, temp_dir.path());
     let (process, _guard) = get_process_executor_mock(vec![], true, MockHandler::default());
     let locker = Locker::new(
         io,
@@ -651,6 +664,64 @@ fn test_set_lock_data_does_not_look_up_time_for_reference_starting_with_dash() {
         .as_list()
         .unwrap()[0];
     assert!(!package.as_array().unwrap().contains_key(B("time")));
+}
+
+// Not in Composer's test suite.
+#[test]
+fn test_set_lock_data_looks_up_time_for_dist_reference_if_source_reference_is_empty() {
+    let temp_dir = tempfile::TempDir::new().unwrap();
+    let lock_path = temp_dir.path().join("composer.lock");
+    let io = null_io();
+    let installation_manager = fixed_path_installation_manager(&io, temp_dir.path());
+    let (process, _guard) = get_process_executor_mock(
+        vec![cmd_full(
+            ["hg", "log", "--template", "{date|hgdate}", "-r", "distref"],
+            0,
+            "1700000000 0",
+            "",
+        )],
+        true,
+        MockHandler::default(),
+    );
+    let locker = Locker::new(
+        io,
+        JsonFile::new(&lock_path, None, None).unwrap(),
+        installation_manager,
+        get_json_content(&[]).as_bstr(),
+        process,
+    );
+
+    let package = get_package("pkg1", "dev-main");
+    package.__set_source_type(Some("hg".into()));
+    package.set_source_url(Some("https://example.com/vendor/package".into()));
+    package.set_source_reference(Some("".into()));
+    package.set_dist_reference(Some("distref".into()));
+    package.set_installation_source(Some("source".into()));
+
+    locker
+        .set_lock_data(
+            vec![package],
+            Some(vec![]),
+            IndexMap::new(),
+            IndexMap::new(),
+            vec![],
+            BStr::new("dev"),
+            IndexMap::new(),
+            false,
+            false,
+            IndexMap::new(),
+            true,
+        )
+        .unwrap();
+
+    let written = JsonFile::parse_json(Some(&std::fs::read(&lock_path).unwrap()), None).unwrap();
+    let package = &written.as_array().unwrap()[B("packages")]
+        .as_list()
+        .unwrap()[0];
+    assert_eq!(
+        package.as_array().unwrap()[B("time")].as_string(),
+        Some("2023-11-14T22:13:20+00:00".into())
+    );
 }
 
 #[test]
