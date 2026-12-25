@@ -8,7 +8,8 @@ use bstr::{BStr, BString, ByteSlice as _};
 use shirabe::util::{Filesystem, Platform};
 use shirabe_php_shim::{
     chgrp, chmod, error_message, file_exists, file_get_contents, file_put_contents, is_dir,
-    is_link, mkdir, path_from_bytes, path_to_bytes, stat, symlink, touch,
+    is_link, mkdir, path_from_bytes, path_to_bytes, posix_getegid, posix_getgroups, stat, symlink,
+    touch,
 };
 
 // PHP's setUp/tearDown build workingDir/testFile under TestCase::getUniqueTmpDirectory; the
@@ -1129,13 +1130,13 @@ fn test_safe_file_put_contents_preserves_group() {
         return;
     }
 
-    let egid = nix::unistd::getegid();
-    let groups = nix::unistd::getgroups().unwrap_or_default();
+    let egid = posix_getegid();
+    let groups = posix_getgroups().unwrap_or_default();
     let Some(group) = groups.into_iter().find(|group| *group != egid) else {
         eprintln!("Requires the current user to be in a secondary group");
         return;
     };
-    let group = i64::from(group.as_raw());
+    let group = i64::from(group);
 
     let working_dir = get_unique_tmp_directory();
     let file = working_dir.path().join("file");

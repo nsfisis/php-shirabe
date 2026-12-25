@@ -414,6 +414,21 @@ pub fn posix_geteuid() -> u32 {
     nix::unistd::geteuid().as_raw()
 }
 
+pub fn posix_getegid() -> u32 {
+    nix::unistd::getegid().as_raw()
+}
+
+/// Returns `None` where PHP returns `false`.
+pub fn posix_getgroups() -> Option<Vec<u32>> {
+    // SAFETY: with a size of 0, getgroups only returns the number of groups and writes nothing.
+    let count = unsafe { nix::libc::getgroups(0, std::ptr::null_mut()) };
+    let mut groups: Vec<nix::libc::gid_t> = vec![0; usize::try_from(count).ok()?];
+    // SAFETY: `groups` has room for `count` elements, which is the size passed.
+    let count = unsafe { nix::libc::getgroups(count, groups.as_mut_ptr()) };
+    groups.truncate(usize::try_from(count).ok()?);
+    Some(groups)
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PasswdEntry {
     pub name: BString,
