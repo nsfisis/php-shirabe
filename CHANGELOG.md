@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## v0.3.0 (based on Composer 2.11.4)
 
 * Follows Composer 2.11.4
+* The `ergebnis/composer-normalize` plugin newly works.
 * PHP warnings and notices raised by plugins and scripts are turned into exceptions, and deprecation notices are reported, as in Composer.
 * HTTP downloads honor the proxy settings, the TLS options, and `COMPOSER_IPRESOLVE`.
 * Environment variables and the working directory that plugins and scripts set are synchronized with Shirabe as well.

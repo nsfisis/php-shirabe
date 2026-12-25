@@ -53,7 +53,7 @@ Prebuilt binaries are available on the [releases page](https://github.com/nsfisi
 Download the archive for your platform, verify its build provenance attestation with the [GitHub CLI](https://cli.github.com/), and put the `shirabe` executable on your `PATH`:
 
 ```
-$ VERSION=0.2.0
+$ VERSION=0.3.0
 $ TARGET=x86_64-unknown-linux-musl
 $ curl -LO "https://github.com/nsfisis/php-shirabe/releases/download/$VERSION/shirabe-$VERSION-$TARGET.tar.gz"
 $ gh attestation verify "shirabe-$VERSION-$TARGET.tar.gz" --repo nsfisis/php-shirabe
