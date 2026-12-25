@@ -265,3 +265,21 @@ fn test_get_commit_logs_rejects_reference_starting_with_dash() {
     assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
     assert!(error_message(&e).contains_str("Reference must not start with a -"));
 }
+
+// Not in Composer's test suite.
+#[test]
+fn test_do_install_fails_if_login_fails() {
+    let test_path = get_unique_tmp_directory();
+    let package = make_package(Some(BStr::new("SOURCE_REF@123")));
+    let mut perforce = MockPerforce::new();
+    perforce.expect_initialize_path().returning(|_| ());
+    perforce.expect_set_stream().returning(|_| ());
+    perforce
+        .expect_p4_login()
+        .times(1)
+        .returning(|| Err(RuntimeException::new("login failed").into()));
+    let (downloader, _guard) = make_downloader(test_path.path(), perforce);
+
+    let e = run(downloader.do_install(package, test_path.path(), "url".into())).unwrap_err();
+    assert!(error_message(&e).contains_str("login failed"));
+}

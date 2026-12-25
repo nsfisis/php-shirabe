@@ -136,9 +136,9 @@ impl VcsDownloader for PerforceDownloader {
             let mut perforce = self.perforce.borrow_mut();
             let perforce = perforce.as_mut().unwrap();
             perforce.set_stream(source_ref.unwrap_or_default().as_bstr());
-            perforce.p4_login();
-            perforce.write_p4_client_spec();
-            perforce.connect_client();
+            perforce.p4_login()?;
+            perforce.write_p4_client_spec()?;
+            perforce.connect_client()?;
             let result = perforce.sync_code_base(label);
             perforce.cleanup_client_spec();
             result?;
