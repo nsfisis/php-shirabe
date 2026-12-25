@@ -13,7 +13,7 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, InvalidArgumentException, PhpMixed, RuntimeException, ToPhpString, array_diff,
     array_map, array_search_mixed, base64_decode, basename, bformat, date_create, empty, explode,
-    extension_loaded, in_array_loose, parse_url, path_from_bytes, php_regex, preg_is_match,
+    extension_loaded, in_array_loose, intval, parse_url, path_from_bytes, php_regex, preg_is_match,
     preg_match, preg_replace, preg_split, strpos, strtolower, substr, trim, trim_chars, urlencode,
 };
 
@@ -1059,7 +1059,7 @@ impl GitHubDriver {
         }
 
         let rate_limit = git_hub_util.get_rate_limit(headers);
-        self.inner.io.write_error(bformat!("<error>GitHub API limit ({} calls/hr) is exhausted. You are already authorized so you have to wait until {} before doing more requests</error>", rate_limit.get(B("limit")).map(ToPhpString::to_php_string).unwrap_or_default(), rate_limit.get(B("reset")).map(ToPhpString::to_php_string).unwrap_or_default()));
+        self.inner.io.write_error(bformat!("<error>GitHub API limit ({} calls/hr) is exhausted. You are already authorized so you have to wait until {} before doing more requests</error>", intval(&rate_limit[B("limit")]), rate_limit[B("reset")].to_php_string()));
     }
 
     /// Fetch root identifier from GitHub

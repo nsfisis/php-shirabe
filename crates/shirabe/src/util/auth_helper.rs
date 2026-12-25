@@ -9,8 +9,8 @@ use indexmap::{IndexMap, IndexSet};
 use shirabe_php_shim::{
     E_USER_DEPRECATED, PhpMixed, RuntimeException, ToPhpString, TypeError, array_merge,
     base64_encode, bformat, bwrite, explode, get_debug_type, in_array_loose, in_array_strict,
-    is_array, is_string, json_decode_assoc, parse_url, php_regex, preg_is_match, preg_split,
-    str_replace, strpos, strtolower, substr, trigger_error, trim,
+    intval, is_array, is_string, json_decode_assoc, parse_url, php_regex, preg_is_match,
+    preg_split, str_replace, strpos, strtolower, substr, trigger_error, trim,
 };
 use shirabe_symfony_console::input::InputValue;
 
@@ -170,15 +170,9 @@ impl AuthHelper {
 
                 message = bformat!(
                     "GitHub API limit ({} calls/hr) is exhausted, could not fetch {}. {message} You can also wait until {} for the rate limit to reset.\n",
+                    intval(&rate_limit[B("limit")]),
                     Url::sanitize(url),
-                    rate_limit
-                        .get(B("limit"))
-                        .map(ToPhpString::to_php_string)
-                        .unwrap_or_default(),
-                    rate_limit
-                        .get(B("reset"))
-                        .map(ToPhpString::to_php_string)
-                        .unwrap_or_default()
+                    rate_limit[B("reset")].to_php_string()
                 );
             } else {
                 // Try to extract a more specific error message from GitHub's API response

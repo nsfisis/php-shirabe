@@ -1277,6 +1277,47 @@ fn test_prompt_auth_if_needed_reports_why_github_refused_the_token_when_not_inte
     assert!(e.catch::<shirabe::downloader::TransportException>().unwrap().get_message().contains_str("Could not authenticate against github.com: Could not fetch https://api.github.com/repos/acme/sdk/zipball/abc: `acme` forbids access via a personal access token (classic)."));
 }
 
+// Not in Composer's test suite.
+#[test]
+fn test_prompt_auth_if_needed_reports_the_exhausted_github_rate_limit() {
+    use crate::io_stub::IOStub;
+
+    let url = "https://api.github.com/repos/acme/sdk/zipball/abc";
+    for (headers, expected) in [
+        (
+            vec!["X-RateLimit-Limit: 60", "X-RateLimit-Remaining: 0"],
+            "GitHub API limit (60 calls/hr) is exhausted, could not fetch https://api.github.com/repos/acme/sdk/zipball/abc. Create a GitHub OAuth token to go over the API rate limit. You can also wait until ? for the rate limit to reset.",
+        ),
+        (
+            vec!["X-RateLimit-Remaining: 0"],
+            "GitHub API limit (0 calls/hr) is exhausted",
+        ),
+    ] {
+        let config = ConfigStubBuilder::new()
+            .with(
+                "github-domains",
+                PhpMixed::List(vec![PhpMixed::string("github.com")]),
+            )
+            .with("gitlab-domains", PhpMixed::List(vec![]))
+            .build_shared();
+        let io = std::rc::Rc::new(IOStub::new().with_is_interactive(false));
+        let mut auth_helper = AuthHelper::new(io as std::rc::Rc<dyn IOInterface>, config);
+
+        let e = auth_helper
+            .prompt_auth_if_needed(
+                BStr::new(url),
+                BStr::new("github.com"),
+                403,
+                Some(BStr::new("HTTP/2 403 ")),
+                headers.into_iter().map(BString::from).collect(),
+                1,
+                None,
+            )
+            .unwrap_err();
+        assert!(error_message(&e).contains_str(expected), "{e:?}");
+    }
+}
+
 fn find_auth_origin_provider() -> Vec<(
     &'static BStr,
     bool,
