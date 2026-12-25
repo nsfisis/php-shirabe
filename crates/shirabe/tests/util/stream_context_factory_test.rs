@@ -482,6 +482,7 @@ fn test_ssl_proxy() {
 #[test]
 #[serial_test::serial]
 fn test_init_options_does_include_proxy_auth_headers() {
+    shirabe::php_worker::install();
     let _tear_down = TearDown::new();
     set_up();
     Platform::put_env(
@@ -516,6 +517,7 @@ fn test_init_options_does_include_proxy_auth_headers() {
 #[test]
 #[serial_test::serial]
 fn test_init_options_for_curl_does_not_include_proxy_auth_headers() {
+    shirabe::php_worker::install();
     let _tear_down = TearDown::new();
     set_up();
     Platform::put_env(
