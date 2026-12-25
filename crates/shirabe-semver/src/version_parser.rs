@@ -632,8 +632,7 @@ impl VersionParser {
                     && Self::parse_stability(&version) == "stable"
                 {
                     version = bformat!("{version}-{stab_mod}");
-                }
-                if op == b"<" || op == b">=" {
+                } else if op == b"<" || op == b">=" {
                     let modifier_pattern = bformat!("{{-{MODIFIER_REGEX}$}}i");
                     if !preg_is_match(&modifier_pattern, version_str)
                         && !version_str.starts_with(b"dev-")
@@ -811,6 +810,26 @@ mod tests {
             error_message(&error),
             BStr::new(b"Invalid version string \"foo\xff\"")
         );
+    }
+
+    #[test]
+    fn a_stability_flag_replaces_the_dev_suffix_of_a_range_operator() {
+        for (constraint, expected) in [
+            (">=1.0@dev", ">= 1.0.0.0-dev"),
+            ("<1.0@beta", "< 1.0.0.0-beta"),
+            (">=1.0", ">= 1.0.0.0-dev"),
+            (">=1.0@stable", ">= 1.0.0.0-dev"),
+            (">=1.0-RC1@beta", ">= 1.0.0.0-RC1"),
+            (">1.0@dev", "> 1.0.0.0-dev"),
+        ] {
+            let parsed = VersionParser
+                .parse_constraint(constraint.as_bytes())
+                .unwrap();
+            let [AnyConstraint::Simple(parsed)] = parsed.as_slice() else {
+                panic!("{constraint}: {parsed:?}");
+            };
+            assert_eq!(parsed.get_pretty_string(), expected, "{constraint}");
+        }
     }
 
     fn split(s: impl AsRef<[u8]>) -> Vec<bstr::BString> {
