@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/AuthHelper.php sha1:71e9318a8b17204ba28ff4cbc7737113457d9db3
+//! ref: composer/src/Composer/Util/AuthHelper.php sha1:661086e7e4da901aacb2839c7e871f05ee4af70d
 
 use crate::config::Config;
 use crate::downloader::TransportException;
@@ -212,16 +212,23 @@ impl AuthHelper {
                 }
             }
 
-            if !git_hub_util.authorize_oauth(origin)?
-                && (!self.io.is_interactive()
-                    || !git_hub_util
-                        .authorize_oauth_interactively(origin, Some(BStr::new(&message)))?)
-            {
-                return Err(TransportException::new(
-                    bformat!("Could not authenticate against {origin}"),
-                    401,
-                )
-                .into());
+            if !git_hub_util.authorize_oauth(origin)? {
+                // the message is displayed only when prompting for a token
+                if !self.io.is_interactive() {
+                    return Err(TransportException::new(
+                        bformat!("Could not authenticate against {origin}: {}", trim(message)),
+                        401,
+                    )
+                    .into());
+                }
+
+                if !git_hub_util.authorize_oauth_interactively(origin, Some(BStr::new(&message)))? {
+                    return Err(TransportException::new(
+                        bformat!("Could not authenticate against {origin}"),
+                        401,
+                    )
+                    .into());
+                }
             }
         } else if in_array_strict(
             PhpMixed::string(origin),

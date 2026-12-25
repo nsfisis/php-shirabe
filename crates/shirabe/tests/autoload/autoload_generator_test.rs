@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Autoload/AutoloadGeneratorTest.php sha1:744056d64cbd4ee3b88e229a2392163f5641188c
+//! ref: composer/tests/Composer/Test/Autoload/AutoloadGeneratorTest.php sha1:0f361834b66c86c830cdf3a49780ae48ae3707d9
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::test_case::get_unique_tmp_directory;
@@ -606,6 +606,29 @@ fn test_vendor_dir_same_as_working_dir() {
     assert_autoload_files(BStr::new("main3"), &composer_out, BStr::new("namespaces"));
     assert_autoload_files(BStr::new("psr4_3"), &composer_out, BStr::new("psr4"));
     assert_autoload_files(BStr::new("classmap3"), &composer_out, BStr::new("classmap"));
+}
+
+#[test]
+#[serial_test::serial]
+fn test_root_package_autoloading_from_vendor_dir() {
+    let mut s = set_up();
+    let package = new_root_pkg(BStr::new("root/a"));
+    package.set_autoload(autoload(vec![(
+        BStr::new("psr-4"),
+        str_map(&[(BStr::new(""), pstr(BStr::new("composer-test-autoload/")))]),
+    )]));
+
+    s.ensure_dir(s.vendor_dir.join("composer"));
+
+    dump(&mut s, package.into(), false, BStr::new("VendorDirPsr4")).unwrap();
+    let autoload_static = std::fs::read(s.vendor_dir.join("composer/autoload_static.php")).unwrap();
+    assert!(
+        autoload_static.contains_str(
+            "public static $fallbackDirsPsr4 = array (\n        0 => __DIR__ . '/..',\n    );"
+        ),
+        "{:?}",
+        BStr::new(&autoload_static)
+    );
 }
 
 #[test]

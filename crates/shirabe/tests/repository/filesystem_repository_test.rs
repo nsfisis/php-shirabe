@@ -1,7 +1,7 @@
-//! ref: composer/tests/Composer/Test/Repository/FilesystemRepositoryTest.php sha1:3aac22b7a5e8df81092249adaedf2111bdb05d0b
+//! ref: composer/tests/Composer/Test/Repository/FilesystemRepositoryTest.php sha1:6c0ba55bcac8b6637e54619cc26df711d92187c0
 
 use crate::config_stub::ConfigStubBuilder;
-use crate::php_worker::{load_composer_php_runtime, php_call_static};
+use crate::php_worker::{load_composer_php_runtime, php_call_static, php_eval};
 use crate::test_case::{get_alias_package, get_package, get_unique_tmp_directory};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -20,7 +20,7 @@ use shirabe::repository::{
 use shirabe::util::HttpDownloader;
 use shirabe_php_rpc::{RpcValue, ToRpcValue};
 use shirabe_php_shim::{
-    Catch as _, PhpMixed, ToPhpString, bformat, path_from_bytes, path_to_bytes,
+    Catch as _, PhpMixed, ToPhpString, bformat, path_from_bytes, path_to_bytes, var_export,
 };
 use shirabe_semver::VersionParser;
 
@@ -480,6 +480,131 @@ fn test_safely_load_installed_versions_with_backslash_and_dollar_in_path() {
         ("versions".into(), PhpMixed::List(vec![])),
     ]));
     assert_eq!(Some(&expected.to_rpc_value()), datasets.last());
+}
+
+/// Runs in the PHP worker for the reason given at [`test_safely_load_installed_versions`]. Each data
+/// set runs on a thread of its own, and so in a worker of its own.
+#[test]
+#[serial_test::serial]
+fn test_prime_installed_versions_for_vendor_dir() {
+    // providePrimeInstalledVersionsCases
+    for (name, prefix, expected_version) in [
+        (
+            "valid file is used",
+            BStr::new("<?php "),
+            Some(BStr::new("1.2.3")),
+        ),
+        (
+            "file with code is not included",
+            BStr::new("<?php $GLOBALS['installed_php_included'] = true; "),
+            None,
+        ),
+    ] {
+        std::thread::scope(|scope| {
+            scope
+                .spawn(|| prime_installed_versions_for_vendor_dir(prefix, expected_version))
+                .join()
+        })
+        .unwrap_or_else(|_| panic!("{name}: panicked"));
+    }
+}
+
+fn prime_installed_versions_for_vendor_dir(prefix: &BStr, expected_version: Option<&BStr>) {
+    load_composer_php_runtime();
+
+    let dir = get_unique_tmp_directory();
+    let vendor_dir = dir.path().join("vendor");
+    std::fs::create_dir_all(vendor_dir.join("composer")).unwrap();
+    let installed = concat!(
+        "return array('root' => array('name' => 'acme/root', 'pretty_version' => '1.0.0', 'version' => '1.0.0.0', 'reference' => null, 'type' => 'library', 'install_path' => __DIR__ . '/../../', 'aliases' => array(), 'dev' => true,",
+        "), 'versions' => array('acme/foo' => array('pretty_version' => '1.2.3', 'version' => '1.2.3.0', 'reference' => null, 'type' => 'library', 'install_path' => __DIR__ . '/../acme/foo', 'aliases' => array(), 'dev_requirement' => false,",
+        "),",
+        "),",
+        ");\n"
+    );
+    std::fs::write(
+        vendor_dir.join("composer/installed.php"),
+        bformat!("{prefix}{installed}"),
+    )
+    .unwrap();
+
+    let vendor_dir = var_export(&PhpMixed::string(path_to_bytes(&vendor_dir)), true);
+    let result = php_eval(bformat!(
+        r#"
+        $vendorDir = {vendor_dir};
+        \Composer\Repository\FilesystemRepository::primeInstalledVersionsForVendorDir($vendorDir);
+        $loader = new \Composer\Autoload\ClassLoader($vendorDir);
+        $loader->register();
+
+        try {{
+            $installed = \Composer\InstalledVersions::isInstalled('acme/foo');
+            return [
+                $installed,
+                $installed ? \Composer\InstalledVersions::getPrettyVersion('acme/foo') : null,
+                array_key_exists('installed_php_included', $GLOBALS),
+            ];
+        }} finally {{
+            $loader->unregister();
+        }}
+        "#
+    ));
+
+    assert_eq!(
+        RpcValue::List(vec![
+            RpcValue::Bool(expected_version.is_some()),
+            expected_version.map_or(RpcValue::Null, RpcValue::string),
+            RpcValue::Bool(false),
+        ]),
+        result
+    );
+}
+
+/// Runs in the PHP worker for the reason given at [`test_safely_load_installed_versions`].
+#[test]
+#[serial_test::serial]
+fn test_safely_load_installed_versions_accepts_var_export_format() {
+    load_composer_php_runtime();
+
+    let dir = get_unique_tmp_directory();
+    let data = PhpMixed::Array(IndexMap::from([
+        (
+            "root".into(),
+            PhpMixed::Array(IndexMap::from([
+                ("name".into(), PhpMixed::string("acme/root")),
+                ("aliases".into(), PhpMixed::List(vec![])),
+                ("reference".into(), PhpMixed::Null),
+            ])),
+        ),
+        (
+            "versions".into(),
+            PhpMixed::Array(IndexMap::from([(
+                "acme/foo".into(),
+                PhpMixed::Array(IndexMap::from([
+                    ("pretty_version".into(), PhpMixed::string("1.2.3")),
+                    ("dev_requirement".into(), PhpMixed::Bool(false)),
+                ])),
+            )])),
+        ),
+    ]));
+    let installed_php = dir.path().join("installed.php");
+    std::fs::write(
+        &installed_php,
+        bformat!("<?php return {};\n", var_export(&data, true)),
+    )
+    .unwrap();
+
+    let result = php_call_static(
+        "Composer\\Repository\\FilesystemRepository",
+        "safelyLoadInstalledVersions",
+        vec![RpcValue::string(path_to_bytes(&installed_php))],
+    );
+    let raw_data = php_call_static("Composer\\InstalledVersions", "getAllRawData", vec![]);
+
+    assert_eq!(RpcValue::Bool(true), result);
+    let RpcValue::List(datasets) = raw_data else {
+        panic!("getAllRawData must return a list, got {raw_data:?}")
+    };
+    assert_eq!(Some(&data.to_rpc_value()), datasets.last());
 }
 
 /// The Rust `FilesystemRepository::safely_load_installed_versions` only defers the call to the PHP

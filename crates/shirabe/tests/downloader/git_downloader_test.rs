@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Downloader/GitDownloaderTest.php sha1:a9bcb3ee839fdf412f8d8c9842be34da113389ef
+//! ref: composer/tests/Composer/Test/Downloader/GitDownloaderTest.php sha1:9c2b5ab58444a42281ea929c3a7dce3f17d592db
 
 use crate::async_runtime::run;
 use crate::config_stub::ConfigStubBuilder;
@@ -14,7 +14,8 @@ use shirabe::io::{IOInterface, io_interface};
 use shirabe::package::{CompletePackageHandle, Mirror, PackageInterfaceHandle};
 use shirabe::util::{Filesystem, FilesystemMock, Git as GitUtil, ProcessExecutor};
 use shirabe_php_shim::{
-    PhpMixed, ToPhpString, bformat, error_message, path_from_bytes, path_to_bytes,
+    Catch as _, PhpMixed, RuntimeException, ToPhpString, bformat, error_message, path_from_bytes,
+    path_to_bytes,
 };
 use shirabe_semver::VersionParser;
 
@@ -399,6 +400,112 @@ fn test_download_with_cache() {
 
     let fs = Filesystem::new(None);
     fs.remove_directory(path_from_bytes(&cache_path)).ok();
+}
+
+fn dash_package(version: &BStr, source_reference: &BStr) -> PackageInterfaceHandle {
+    get_package(
+        BStr::new("vendor/package"),
+        version,
+        Some(source_reference),
+        Some(BStr::new("https://example.com/composer/composer")),
+    )
+}
+
+#[serial_test::serial]
+#[test]
+fn test_install_rejects_reference_starting_with_dash() {
+    let working_dir = set_up();
+    let _tear_down = TearDown::new(working_dir.path().to_path_buf());
+
+    let package = dash_package(BStr::new("1.0.0"), BStr::new("--foo=bar"));
+
+    let (process, _guard) = get_process_executor_mock(vec![], true, Default::default());
+
+    let downloader = get_downloader_mock(None, None, process, None);
+    let e = run(downloader.install(package, std::path::Path::new("composerPath"))).unwrap_err();
+    assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
+    assert!(error_message(&e).contains_str(
+        "Invalid source reference detected. Reference must not start with a -, given: --foo=bar"
+    ));
+}
+
+#[serial_test::serial]
+#[test]
+fn test_update_rejects_reference_starting_with_dash() {
+    let working_dir = set_up();
+    let _tear_down = TearDown::new(working_dir.path().to_path_buf());
+
+    let initial = dash_package(
+        BStr::new("1.0.0"),
+        BStr::new("1234567890123456789012345678901234567890"),
+    );
+    let target = dash_package(BStr::new("1.0.1"), BStr::new("--foo=bar"));
+
+    let tmp_dir = get_unique_tmp_directory();
+    Filesystem::new(None)
+        .ensure_directory_exists(tmp_dir.path().join(".git"))
+        .unwrap();
+
+    let (process, _guard) = get_process_executor_mock(vec![], true, Default::default());
+
+    let downloader = get_downloader_mock(None, None, process, None);
+    let e = run(downloader.update(initial, target, tmp_dir.path())).unwrap_err();
+    assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
+    assert!(error_message(&e).contains_str(
+        "Invalid source reference detected. Reference must not start with a -, given: --foo=bar"
+    ));
+}
+
+#[serial_test::serial]
+#[test]
+fn test_get_commit_logs_rejects_reference_starting_with_dash() {
+    let working_dir = set_up();
+    let _tear_down = TearDown::new(working_dir.path().to_path_buf());
+
+    let (process, _guard) = get_process_executor_mock(vec![], true, Default::default());
+
+    let downloader = get_downloader_mock(None, None, process, None);
+
+    let e = downloader
+        .get_commit_logs(
+            BStr::new("--output=/tmp/foo"),
+            BStr::new("1234567890123456789012345678901234567890"),
+            std::path::Path::new("composerPath"),
+        )
+        .unwrap_err();
+    assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
+    assert!(error_message(&e).contains_str("Reference must not start with a -"));
+}
+
+#[serial_test::serial]
+#[test]
+fn test_update_to_commit_rejects_branch_starting_with_dash() {
+    let working_dir = set_up();
+    let _tear_down = TearDown::new(working_dir.path().to_path_buf());
+
+    let package = dash_package(
+        BStr::new("dev--foo"),
+        BStr::new("1234567890123456789012345678901234567890"),
+    );
+
+    let (process, _guard) = get_process_executor_mock(vec![], true, Default::default());
+
+    let downloader = get_downloader_mock(None, None, process, None);
+
+    let e = downloader
+        .__update_to_commit(
+            package.clone(),
+            std::path::Path::new("composerPath"),
+            BStr::new("1234567890123456789012345678901234567890"),
+            package.get_pretty_version().as_bstr(),
+        )
+        .unwrap_err();
+    assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
+    assert!(
+        error_message(&e).contains_str(
+            "Invalid branch name detected. Branch must not start with a -, given: -foo"
+        )
+    );
 }
 
 #[serial_test::serial]

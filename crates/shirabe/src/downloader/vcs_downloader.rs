@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/VcsDownloader.php sha1:0a461edec5b5c8fbff8b2fb858dd1bf33598df7f
+//! ref: composer/src/Composer/Downloader/VcsDownloader.php sha1:7a788c52354bc25f451cd6643835335d2524f897
 
 use crate::config::Config;
 use crate::dependency_resolver::operation::{
@@ -116,6 +116,21 @@ pub trait VcsDownloader:
     /// Checks if VCS metadata repository has been initialized
     /// repository example: .git|.svn|.hg
     fn has_metadata_repository(&self, path: &std::path::Path) -> bool;
+
+    /// References usually end up as arguments of VCS commands, so one starting
+    /// with a dash could be parsed as an option
+    fn assert_valid_reference(&self, reference: Option<&BStr>) -> anyhow::Result<()> {
+        if let Some(reference) = reference
+            && reference.starts_with(b"-")
+        {
+            return Err(RuntimeException::new(bformat!(
+                "Invalid source reference detected. Reference must not start with a -, given: {reference}"
+            ))
+            .into());
+        }
+
+        Ok(())
+    }
 
     fn get_installation_source(&self) -> BString {
         BString::from("source")

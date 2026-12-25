@@ -115,6 +115,21 @@ impl PhpRuntime {
         Ok(())
     }
 
+    /// `FilesystemRepository::primeInstalledVersionsForVendorDir($vendorDir)`.
+    pub(crate) fn prime_installed_versions_for_vendor_dir(
+        &self,
+        vendor_dir: &BStr,
+    ) -> anyhow::Result<()> {
+        self.run::<RpcValue>(
+            PhpCall::StaticMethod(
+                BStr::new("Composer\\Repository\\FilesystemRepository"),
+                BStr::new("primeInstalledVersionsForVendorDir"),
+            ),
+            vec![RpcValue::string(vendor_dir)],
+        )?;
+        Ok(())
+    }
+
     /// `\Composer\Autoload\composerRequire($fileIdentifier, $file)`.
     pub(crate) fn composer_require(
         &self,

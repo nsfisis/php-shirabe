@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/BaseDependencyCommand.php sha1:b457d7e058eb7787327ee2571c72636c58fe09ac
+//! ref: composer/src/Composer/Command/BaseDependencyCommand.php sha1:3aaed6d761d453d006fce66ae694d24f4c0679d9
 
 use crate::command::BaseCommand;
 use crate::composer::composer_full;
@@ -268,7 +268,9 @@ pub trait BaseDependencyCommand: BaseCommand {
                 BString::default()
             };
             self.get_io().write_error(bformat!(
-                "<info>There is no installed package depending on \"{needle}\"{extra}"
+                "<info>There is no installed package depending on \"{}\"{}</info>",
+                OutputFormatter::escape(&needle)?,
+                OutputFormatter::escape(&extra)?
             ));
             r#return = if inverted { 0 } else { 1 };
         } else if render_tree {
@@ -279,9 +281,10 @@ pub trait BaseDependencyCommand: BaseCommand {
                 .and_then(|c| c.get_description())
                 .unwrap_or_default();
             self.get_io().write(bformat!(
-                "<info>{}</info> {} {description}",
-                root.get_pretty_name(),
-                root.get_pretty_version()
+                "<info>{}</info> {} {}",
+                OutputFormatter::escape(root.get_pretty_name())?,
+                OutputFormatter::escape(root.get_pretty_version())?,
+                OutputFormatter::escape(description)?
             ));
             self.print_tree(&results, BStr::new(""), 1)?;
         } else {
@@ -338,22 +341,25 @@ pub trait BaseDependencyCommand: BaseCommand {
                 {
                     BString::from("-")
                 } else {
-                    package.get_pretty_version()
+                    OutputFormatter::escape(package.get_pretty_version())?
                 };
                 let package_url = PackageInfo::get_view_source_or_homepage_url(package.clone());
+                let pretty_name = OutputFormatter::escape(package.get_pretty_name())?;
                 let name_with_link = match &package_url {
-                    Some(url) => bformat!(
-                        "<href={}>{}</>",
-                        OutputFormatter::escape(url).expect("OutputFormatter::escape never fails"),
-                        package.get_pretty_name()
-                    ),
-                    None => package.get_pretty_name(),
+                    Some(url) => {
+                        bformat!("<href={}>{pretty_name}</>", OutputFormatter::escape(url)?)
+                    }
+                    None => pretty_name,
                 };
                 rows.push(vec![
                     name_with_link,
                     version,
                     BString::from(link.get_description()),
-                    bformat!("{} ({})", link.get_target(), link.get_pretty_constraint()?),
+                    OutputFormatter::escape(bformat!(
+                        "{} ({})",
+                        link.get_target(),
+                        link.get_pretty_constraint()?
+                    ))?,
                 ]);
                 if let Some(children_vec) = children {
                     queue.extend(children_vec);
@@ -405,16 +411,13 @@ pub trait BaseDependencyCommand: BaseCommand {
                 if package.get_pretty_version() == RootPackage::DEFAULT_PRETTY_VERSION {
                     BString::default()
                 } else {
-                    package.get_pretty_version()
+                    OutputFormatter::escape(package.get_pretty_version())?
                 };
             let package_url = PackageInfo::get_view_source_or_homepage_url(package.clone());
+            let pretty_name = OutputFormatter::escape(package.get_pretty_name())?;
             let name_with_link = match &package_url {
-                Some(url) => bformat!(
-                    "<href={}>{}</>",
-                    OutputFormatter::escape(url).expect("OutputFormatter::escape never fails"),
-                    package.get_pretty_name()
-                ),
-                None => package.get_pretty_name(),
+                Some(url) => bformat!("<href={}>{pretty_name}</>", OutputFormatter::escape(url)?),
+                None => pretty_name,
             };
             let package_text = rtrim(bformat!(
                 "<{color}>{name_with_link}</{color}> {version_text}"
@@ -422,8 +425,8 @@ pub trait BaseDependencyCommand: BaseCommand {
             let link_text = bformat!(
                 "{} <{prev_color}>{}</{prev_color}> {}",
                 link.get_description(),
-                link.get_target(),
-                link.get_pretty_constraint()?
+                OutputFormatter::escape(link.get_target())?,
+                OutputFormatter::escape(link.get_pretty_constraint()?)?
             );
             let circular_warn = if children.is_none() {
                 "(circular dependency aborted here)"

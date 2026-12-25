@@ -1,12 +1,14 @@
-//! ref: composer/tests/Composer/Test/Repository/RepositoryFactoryTest.php sha1:a4ea64d39e67e55bf64855a2a813c5165b284173
+//! ref: composer/tests/Composer/Test/Repository/RepositoryFactoryTest.php sha1:8547661eddfe742634b3c1f0e5e217adf0b769fa
 
-use bstr::{BStr, BString};
+use crate::io_mock::get_io_mock;
+use crate::test_case::get_unique_tmp_directory;
+use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::Config;
-use shirabe::io::{IOInterface, NullIO};
+use shirabe::io::{IOInterface, NullIO, io_interface};
 use shirabe::repository::RepositoryFactory;
 use shirabe::util::HttpDownloader;
-use shirabe_php_shim::{PhpMixed, ToPhpString};
+use shirabe_php_shim::{PhpMixed, ToPhpString, bformat, path_to_bytes, realpath};
 
 #[test]
 fn test_manager_with_all_repository_types() {
@@ -118,6 +120,34 @@ fn test_generate_repository_name() {
         assert_eq!(
             expected,
             RepositoryFactory::generate_repository_name(&index, &repo, &existing_repos)
+        );
+    }
+}
+
+#[test]
+fn test_config_from_string_with_packages_json_path_or_file_url() {
+    let dir = get_unique_tmp_directory();
+    let file = dir.path().join("packages.json");
+    std::fs::write(
+        &file,
+        r#"{"packages": {"foo/bar": {"1.0.0": {"name": "foo/bar", "version": "1.0.0"}}}}"#,
+    )
+    .unwrap();
+    let url = bformat!("file://{}", realpath(&file).unwrap());
+
+    let (io_mock, _io_mock_guard) = get_io_mock(io_interface::DEBUG).unwrap();
+    let io: std::rc::Rc<dyn IOInterface> = io_mock;
+    let config = std::rc::Rc::new(Config::new(false, None));
+
+    let expected: IndexMap<BString, PhpMixed> = IndexMap::from([
+        ("type".into(), PhpMixed::string("composer")),
+        ("url".into(), PhpMixed::string(url.clone())),
+    ]);
+    for repository in [BStr::new(path_to_bytes(&file)), url.as_bstr()] {
+        assert_eq!(
+            expected,
+            RepositoryFactory::config_from_string(io.clone(), &config, repository, false).unwrap(),
+            "{repository:?}"
         );
     }
 }

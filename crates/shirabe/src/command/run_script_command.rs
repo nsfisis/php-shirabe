@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/RunScriptCommand.php sha1:9803e0d5e87bd194444e28008a2570119c8bf56b
+//! ref: composer/src/Composer/Command/RunScriptCommand.php sha1:e6d566e0e55a15fcc43ef94646fbab20008e0a9c
 
 use crate::command::{
     BaseCommand, BaseCommandData, base_command_complete, base_command_initialize,
@@ -17,6 +17,7 @@ use shirabe_php_shim::{
 };
 use shirabe_symfony_console::command::Command;
 use shirabe_symfony_console::exception::{CommandNotFoundException, NamespaceNotFoundException};
+use shirabe_symfony_console::formatter::OutputFormatter;
 use shirabe_symfony_console::input::{InputInterface, InputInterfaceByName, InputValue};
 use shirabe_symfony_console::output::OutputInterface;
 
@@ -73,8 +74,13 @@ impl RunScriptCommand {
         io.write_error("<info>scripts:</info>");
         let table: Vec<Vec<BString>> = scripts
             .iter()
-            .map(|(name, desc)| vec![bformat!("  {name}"), desc.clone()])
-            .collect();
+            .map(|(name, desc)| {
+                Ok(vec![
+                    bformat!("  {}", OutputFormatter::escape(name)?),
+                    OutputFormatter::escape(desc)?,
+                ])
+            })
+            .collect::<anyhow::Result<_>>()?;
 
         self.render_table(table, output)?;
 

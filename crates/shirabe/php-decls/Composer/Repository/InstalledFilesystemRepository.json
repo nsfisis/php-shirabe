@@ -261,6 +261,27 @@
             "forwarded": true
         },
         {
+            "name": "primeInstalledVersionsForVendorDir",
+            "rust": "prime_installed_versions_for_vendor_dir",
+            "declaredIn": "Composer\\Repository\\FilesystemRepository",
+            "static": true,
+            "params": [
+                {
+                    "name": "vendorDir",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "string",
+                    "docType": null
+                }
+            ],
+            "returnType": "void",
+            "docReturnType": null,
+            "funcNumArgs": false,
+            "forwarded": false
+        },
+        {
             "name": "reload",
             "rust": "reload",
             "declaredIn": "Composer\\Repository\\WritableRepositoryInterface",

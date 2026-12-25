@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/PerforceTest.php sha1:5ec360f92b6cd5339560f239ea1f1054ef1c79e7
+//! ref: composer/tests/Composer/Test/Util/PerforceTest.php sha1:c520eb2325e3ac31e8540f9272abf742eb501249
 
 use crate::io_stub::IOStub;
 use crate::process_executor_mock::{cmd, cmd_full, get_process_executor_mock};
@@ -8,8 +8,8 @@ use shirabe::exception::SecurityException;
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::util::{Filesystem, MockHandler, Perforce, ProcessExecutor};
 use shirabe_php_shim::{
-    Catch as _, PHP_EOL, PhpMixed, ToPhpString, bformat, error_message, path_from_bytes,
-    path_to_bytes, php_str,
+    Catch as _, PHP_EOL, PhpMixed, RuntimeException, ToPhpString, bformat, error_message,
+    path_from_bytes, path_to_bytes, php_str,
 };
 use shirabe_symfony_console::input::InputValue;
 
@@ -731,18 +731,33 @@ fn test_get_composer_information_with_label_with_stream() {
 #[serial_test::serial]
 fn test_sync_code_base_without_stream() {
     let (process, _guard) = get_process_executor_mock(
-        vec![cmd(vec![
-            "p4",
-            "-u",
-            "user",
-            "-c",
-            "composer_perforce_TEST_depot",
-            "-p",
-            "port",
-            "sync",
-            "-f",
-            "@label",
-        ])],
+        vec![
+            cmd(vec![
+                "p4",
+                "-u",
+                "user",
+                "-c",
+                "composer_perforce_TEST_depot",
+                "-p",
+                "port",
+                "fstat",
+                "-T",
+                "clientFile,headType,headAction",
+                "//composer_perforce_TEST_depot/...@label",
+            ]),
+            cmd(vec![
+                "p4",
+                "-u",
+                "user",
+                "-c",
+                "composer_perforce_TEST_depot",
+                "-p",
+                "port",
+                "sync",
+                "-f",
+                "@label",
+            ]),
+        ],
         true,
         MockHandler::default(),
     );
@@ -756,18 +771,33 @@ fn test_sync_code_base_without_stream() {
 #[serial_test::serial]
 fn test_sync_code_base_with_stream() {
     let (process, _guard) = get_process_executor_mock(
-        vec![cmd(vec![
-            "p4",
-            "-u",
-            "user",
-            "-c",
-            "composer_perforce_TEST_depot_branch",
-            "-p",
-            "port",
-            "sync",
-            "-f",
-            "@label",
-        ])],
+        vec![
+            cmd(vec![
+                "p4",
+                "-u",
+                "user",
+                "-c",
+                "composer_perforce_TEST_depot_branch",
+                "-p",
+                "port",
+                "fstat",
+                "-T",
+                "clientFile,headType,headAction",
+                "//composer_perforce_TEST_depot_branch/...@label",
+            ]),
+            cmd(vec![
+                "p4",
+                "-u",
+                "user",
+                "-c",
+                "composer_perforce_TEST_depot_branch",
+                "-p",
+                "port",
+                "sync",
+                "-f",
+                "@label",
+            ]),
+        ],
         true,
         MockHandler::default(),
     );
@@ -776,6 +806,210 @@ fn test_sync_code_base_with_stream() {
     perforce.set_stream("//depot/branch".into());
 
     perforce.sync_code_base(Some("label".into())).unwrap();
+}
+
+#[test]
+#[serial_test::serial]
+fn test_sync_code_base_allows_symlinks_and_deleted_files_below_them() {
+    let fstat = concat!(
+        "... clientFile /path/src/Foo.php\n... headType text\n... headAction add\n\n",
+        "... clientFile /path/docs/latest\n... headType symlink\n... headAction edit\n\n",
+        "... clientFile /path/docs/latest/old.md\n... headType text\n... headAction delete\n\n",
+        "... clientFile /path/docs/latest-notes.md\n... headType text\n... headAction add\n\n",
+    );
+
+    let (process, _guard) = get_process_executor_mock(
+        vec![
+            cmd_full(
+                vec![
+                    "p4",
+                    "-u",
+                    "user",
+                    "-c",
+                    "composer_perforce_TEST_depot",
+                    "-p",
+                    "port",
+                    "fstat",
+                    "-T",
+                    "clientFile,headType,headAction",
+                    "//composer_perforce_TEST_depot/...@label",
+                ],
+                0,
+                fstat,
+                "",
+            ),
+            cmd(vec![
+                "p4",
+                "-u",
+                "user",
+                "-c",
+                "composer_perforce_TEST_depot",
+                "-p",
+                "port",
+                "sync",
+                "-f",
+                "@label",
+            ]),
+        ],
+        true,
+        MockHandler::default(),
+    );
+    let mut perforce = create_perforce(true, process, std::rc::Rc::new(NullIO::new()));
+
+    perforce.sync_code_base(Some("label".into())).unwrap();
+}
+
+#[test]
+#[serial_test::serial]
+fn test_sync_code_base_allows_backslash_in_file_names_outside_windows() {
+    let fstat = concat!(
+        "... clientFile /path/docs/latest\n... headType symlink\n... headAction add\n\n",
+        "... clientFile /path/docs/latest\\\\notes.md\n... headType text\n... headAction add\n\n",
+    );
+
+    let (process, _guard) = get_process_executor_mock(
+        vec![
+            cmd_full(
+                vec![
+                    "p4",
+                    "-u",
+                    "user",
+                    "-c",
+                    "composer_perforce_TEST_depot",
+                    "-p",
+                    "port",
+                    "fstat",
+                    "-T",
+                    "clientFile,headType,headAction",
+                    "//composer_perforce_TEST_depot/...@label",
+                ],
+                0,
+                fstat,
+                "",
+            ),
+            cmd(vec![
+                "p4",
+                "-u",
+                "user",
+                "-c",
+                "composer_perforce_TEST_depot",
+                "-p",
+                "port",
+                "sync",
+                "-f",
+                "@label",
+            ]),
+        ],
+        true,
+        MockHandler::default(),
+    );
+    let mut perforce = create_perforce(false, process, std::rc::Rc::new(NullIO::new()));
+
+    perforce.sync_code_base(Some("label".into())).unwrap();
+}
+
+#[test]
+#[serial_test::serial]
+fn test_sync_code_base_does_not_sync_if_files_cannot_be_listed() {
+    let (process, _guard) = get_process_executor_mock(
+        vec![cmd_full(
+            vec![
+                "p4",
+                "-u",
+                "user",
+                "-c",
+                "composer_perforce_TEST_depot",
+                "-p",
+                "port",
+                "fstat",
+                "-T",
+                "clientFile,headType,headAction",
+                "//composer_perforce_TEST_depot/...@label",
+            ],
+            1,
+            "",
+            "Request too large",
+        )],
+        true,
+        MockHandler::default(),
+    );
+    let mut perforce = create_perforce(true, process, std::rc::Rc::new(NullIO::new()));
+
+    let e = perforce.sync_code_base(Some("label".into())).unwrap_err();
+    assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
+    assert!(error_message(&e).contains_str(
+        "Failed to list the files of the Perforce source //depot: Request too large"
+    ));
+}
+
+#[test]
+#[serial_test::serial]
+fn test_sync_code_base_rejects_files_below_symlinks() {
+    for (name, fstat) in provide_files_below_symlinks() {
+        let (process, _guard) = get_process_executor_mock(
+            vec![cmd_full(
+                vec![
+                    "p4",
+                    "-u",
+                    "user",
+                    "-c",
+                    "composer_perforce_TEST_depot",
+                    "-p",
+                    "port",
+                    "fstat",
+                    "-T",
+                    "clientFile,headType,headAction",
+                    "//composer_perforce_TEST_depot/...@label",
+                ],
+                0,
+                fstat,
+                "",
+            )],
+            true,
+            MockHandler::default(),
+        );
+        let mut perforce = create_perforce(true, process, std::rc::Rc::new(NullIO::new()));
+
+        let e = perforce.sync_code_base(Some("label".into())).unwrap_err();
+        assert!(e.is_instanceof::<RuntimeException>(), "{name:?}: {e:?}");
+        assert!(
+            error_message(&e).contains_str("contains the symbolic link"),
+            "{name:?}: {e:?}"
+        );
+    }
+}
+
+fn provide_files_below_symlinks() -> Vec<(&'static BStr, &'static BStr)> {
+    vec![
+        (
+            BStr::new("direct child"),
+            BStr::new(concat!(
+                "... clientFile /path/docs/latest\n... headType symlink\n... headAction add\n\n",
+                "... clientFile /path/docs/latest/file.md\n... headType text\n... headAction add\n\n",
+            )),
+        ),
+        (
+            BStr::new("nested, listed before the link, modified type"),
+            BStr::new(concat!(
+                "... clientFile /path/docs/latest/a/b/file.md\n... headType text\n... headAction edit\n\n",
+                "... clientFile /path/docs/latest\n... headType symlink+w\n... headAction add\n\n",
+            )),
+        ),
+        (
+            BStr::new("link and directory differing in case"),
+            BStr::new(concat!(
+                "... clientFile /path/docs/Latest\n... headType symlink\n... headAction add\n\n",
+                "... clientFile /path/docs/latest/file.md\n... headType text\n... headAction add\n\n",
+            )),
+        ),
+        (
+            BStr::new("windows paths and line endings"),
+            BStr::new(concat!(
+                "... clientFile C:\\path\\docs\\latest\r\n... headType symlink\r\n... headAction add\r\n\r\n",
+                "... clientFile C:\\path\\docs\\latest\\file.md\r\n... headType text\r\n... headAction add\r\n\r\n",
+            )),
+        ),
+    ]
 }
 
 #[test]

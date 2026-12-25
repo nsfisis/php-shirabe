@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/HomeCommand.php sha1:d0777944399805949403ef58b297288c3e615301
+//! ref: composer/src/Composer/Command/HomeCommand.php sha1:697e078e9d73b2d2892b9ce060221658b3c9972a
 
 use crate::command::{
     BaseCommand, BaseCommandData, CompletionTrait, base_command_complete, base_command_initialize,
@@ -11,7 +11,7 @@ use crate::package::{CompletePackageInterfaceHandle, RootPackageInterfaceHandle}
 use crate::repository::{RepositoryFactory, RepositoryInterfaceHandle, RootPackageRepository};
 use crate::util::{Platform, ProcessExecutor};
 use bstr::{BStr, BString};
-use shirabe_php_shim::{bformat, filter_var_url, impl_php_class};
+use shirabe_php_shim::{bformat, filter_var_url, impl_php_class, php_regex, preg_is_match};
 use shirabe_symfony_console::command::Command;
 use shirabe_symfony_console::input::{InputInterface, InputInterfaceByName};
 use shirabe_symfony_console::output::OutputInterface;
@@ -61,7 +61,8 @@ impl HomeCommand {
             Some(u) => u,
         };
 
-        if !filter_var_url(&url) {
+        // only web URLs are handed to the system, as it may execute other kinds
+        if !filter_var_url(&url) || !preg_is_match(php_regex!("{^https?://}i"), &url) {
             return false;
         }
 

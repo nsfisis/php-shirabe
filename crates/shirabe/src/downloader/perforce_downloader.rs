@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/PerforceDownloader.php sha1:995b512db7959e657420460cfd911b43dd6baa21
+//! ref: composer/src/Composer/Downloader/PerforceDownloader.php sha1:f6cac0546ff9cca8abf41370dc998854482f70f2
 
 use crate::config::Config;
 use crate::downloader::{
@@ -123,6 +123,7 @@ impl VcsDownloader for PerforceDownloader {
         url: &bstr::BStr,
     ) -> anyhow::Result<Option<PhpMixed>> {
         let source_ref = package.get_source_reference();
+        self.assert_valid_reference(source_ref.as_ref().map(|r| r.as_bstr()))?;
         let label =
             self.get_label_from_source_reference(source_ref.clone().unwrap_or_default().as_bstr());
 
@@ -138,8 +139,9 @@ impl VcsDownloader for PerforceDownloader {
             perforce.p4_login();
             perforce.write_p4_client_spec();
             perforce.connect_client();
-            perforce.sync_code_base(label);
+            let result = perforce.sync_code_base(label);
             perforce.cleanup_client_spec();
+            result?;
         }
 
         Ok(None)
@@ -161,6 +163,9 @@ impl VcsDownloader for PerforceDownloader {
         to_reference: &bstr::BStr,
         _path: &std::path::Path,
     ) -> anyhow::Result<bstr::BString> {
+        self.assert_valid_reference(Some(from_reference))?;
+        self.assert_valid_reference(Some(to_reference))?;
+
         Ok(self
             .perforce
             .borrow_mut()

@@ -1,18 +1,20 @@
-//! ref: composer/tests/Composer/Test/Downloader/PerforceDownloaderTest.php sha1:01fb7aeda65456a7ec14e2519586ab01c3ddc94a
+//! ref: composer/tests/Composer/Test/Downloader/PerforceDownloaderTest.php sha1:7fd2705672773763781d9f9e311fcb34d96a2583
 
 use crate::async_runtime::run;
 use crate::io_mock::{Expectation, get_io_mock};
 use crate::io_stub::IOStub;
-use crate::process_executor_mock::get_process_executor_mock;
+use crate::process_executor_mock::{ProcessExecutorMockGuard, get_process_executor_mock};
 use crate::test_case::get_unique_tmp_directory;
-use bstr::{BStr, BString};
+use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::Config;
 use shirabe::downloader::{PerforceDownloader, VcsDownloader};
 use shirabe::io::{IOInterface, NORMAL};
 use shirabe::package::{CompletePackageHandle, PackageInterfaceHandle};
 use shirabe::util::{Filesystem, MockHandler};
-use shirabe_php_shim::{PhpMixed, ToPhpString, bformat, path_to_bytes};
+use shirabe_php_shim::{
+    Catch as _, PhpMixed, RuntimeException, ToPhpString, bformat, error_message, path_to_bytes,
+};
 use shirabe_semver::VersionParser;
 
 // A getMockBuilder('Composer\Util\Perforce') stand-in: the seam trait extracted from the
@@ -184,4 +186,82 @@ fn do_install_workflow(source_ref: &'static BStr, expected_label: Option<BString
     let package = make_package(Some(source_ref));
     run(downloader.do_install(package, std::path::Path::new(&test_path_str), "url".into()))
         .unwrap();
+}
+
+fn make_downloader(
+    test_path: &std::path::Path,
+    perforce: MockPerforce,
+) -> (PerforceDownloader, ProcessExecutorMockGuard) {
+    let io: std::rc::Rc<dyn IOInterface> = std::rc::Rc::new(IOStub::new());
+    let config = std::rc::Rc::new(get_config(test_path));
+    let (process, guard) = get_process_executor_mock(vec![], false, MockHandler::default());
+    let fs = std::rc::Rc::new(Filesystem::new(None));
+    let downloader = PerforceDownloader::new(io, config, process, fs);
+    downloader.set_perforce(Box::new(perforce));
+    (downloader, guard)
+}
+
+// A PHPUnit mock answers the calls without an expectation too.
+fn stub_other_calls(perforce: &mut MockPerforce) {
+    perforce.expect_initialize_path().returning(|_| ());
+    perforce.expect_p4_login().returning(|| Ok(()));
+    perforce.expect_write_p4_client_spec().returning(|| Ok(()));
+    perforce.expect_connect_client().returning(|| Ok(()));
+}
+
+#[test]
+fn test_do_install_cleans_up_client_if_sync_fails() {
+    let test_path = get_unique_tmp_directory();
+    let package = make_package(Some(BStr::new("SOURCE_REF@123")));
+    let mut perforce = MockPerforce::new();
+    stub_other_calls(&mut perforce);
+    perforce.expect_set_stream().returning(|_| ());
+    perforce
+        .expect_sync_code_base()
+        .times(1)
+        .returning(|_| Err(RuntimeException::new("sync failed").into()));
+    perforce
+        .expect_cleanup_client_spec()
+        .times(1)
+        .returning(|| ());
+    let (downloader, _guard) = make_downloader(test_path.path(), perforce);
+
+    let e = run(downloader.do_install(package, test_path.path(), "url".into())).unwrap_err();
+    assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
+    assert!(error_message(&e).contains_str("sync failed"));
+}
+
+#[test]
+fn test_do_install_rejects_reference_starting_with_dash() {
+    let test_path = get_unique_tmp_directory();
+    let package = make_package(Some(BStr::new("-m1@123")));
+    let mut perforce = MockPerforce::new();
+    stub_other_calls(&mut perforce);
+    perforce.expect_set_stream().never();
+    perforce.expect_sync_code_base().never();
+    let (downloader, _guard) = make_downloader(test_path.path(), perforce);
+
+    let e = run(downloader.do_install(package, test_path.path(), "url".into())).unwrap_err();
+    assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
+    assert!(error_message(&e).contains_str(
+        "Invalid source reference detected. Reference must not start with a -, given: -m1@123"
+    ));
+}
+
+#[test]
+fn test_get_commit_logs_rejects_reference_starting_with_dash() {
+    let test_path = get_unique_tmp_directory();
+    let mut perforce = MockPerforce::new();
+    perforce.expect_get_commit_logs().never();
+    let (downloader, _guard) = make_downloader(test_path.path(), perforce);
+
+    let e = downloader
+        .get_commit_logs(
+            BStr::new("-m1@123"),
+            BStr::new("//depot/branch@456"),
+            test_path.path(),
+        )
+        .unwrap_err();
+    assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
+    assert!(error_message(&e).contains_str("Reference must not start with a -"));
 }

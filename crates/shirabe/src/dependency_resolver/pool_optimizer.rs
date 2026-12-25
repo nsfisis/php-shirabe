@@ -1,10 +1,10 @@
-//! ref: composer/src/Composer/DependencyResolver/PoolOptimizer.php sha1:c3ce6752c62013940824c6f073031ae565678677
+//! ref: composer/src/Composer/DependencyResolver/PoolOptimizer.php sha1:e6e222e20a0ca1f1894a82e5b59c57af112298d8
 
 use crate::dependency_resolver::{PolicyInterface, Pool, Request};
 use crate::package::version::VersionParser;
 use crate::package::{BasePackageHandle, Link};
 use bstr::{BStr, BString, ByteSlice as _};
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use shirabe_php_shim::{CmpOp, ToPhpString, bformat, bwrite, implode, ksort};
 use shirabe_semver::constraint::{AnyConstraint, MultiConstraint, SimpleConstraint};
 use shirabe_semver::{CompilingMatcher, Intervals};
@@ -488,15 +488,14 @@ impl PoolOptimizer {
                 .insert(package.id(), package.clone());
         }
 
+        let required_package_names = self.get_required_package_names(request);
+
         for package in request.get_locked_packages() {
-            // If this locked package is no longer required by root or anything in the pool, it may get uninstalled so do not apply its requirements
-            // In a case where a requirement WERE to appear in the pool by a package that would not be used, it would've been unlocked and so not filtered still
+            // Only a locked package required by root, directly or through other such locked packages, is sure to remain installed,
+            // others may get uninstalled by the update so do not apply their requirements
             let mut is_unused_package = true;
             for package_name in package.get_names(false) {
-                if self
-                    .require_constraints_per_package
-                    .contains_key(&package_name)
-                {
+                if required_package_names.contains(&package_name) {
                     is_unused_package = false;
                     break;
                 }
@@ -533,6 +532,39 @@ impl PoolOptimizer {
                 }
             }
         }
+    }
+
+    /// Returns the names required by root, directly or through the requirements of the locked packages it requires
+    ///
+    /// Packages being updated are not followed, as the update may pick a version which does not have the same requirements.
+    fn get_required_package_names(&self, request: &Request) -> IndexSet<BString> {
+        let mut locked_packages_per_name: IndexMap<BString, Vec<BasePackageHandle>> =
+            IndexMap::new();
+        for package in request.get_locked_packages() {
+            for name in package.get_names(false) {
+                locked_packages_per_name
+                    .entry(name)
+                    .or_default()
+                    .push(package.clone());
+            }
+        }
+
+        let mut required_names: IndexSet<BString> = IndexSet::new();
+        let mut names: Vec<BString> = request.get_requires().keys().cloned().collect();
+        while let Some(name) = names.pop() {
+            if required_names.contains(&name) {
+                continue;
+            }
+
+            for package in locked_packages_per_name.get(&name).into_iter().flatten() {
+                for link in package.get_requires().values() {
+                    names.push(link.get_target().to_owned());
+                }
+            }
+            required_names.insert(name);
+        }
+
+        required_names
     }
 
     /// Disjunctive require constraints need to be considered in their own group. E.g. "^2.14 || ^3.3" needs to generate

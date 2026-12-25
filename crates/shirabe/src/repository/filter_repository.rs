@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/FilterRepository.php sha1:80d9a94763b229ebb5da15f6dae3dd16d63489e3
+//! ref: composer/src/Composer/Repository/FilterRepository.php sha1:38a2155df4e33274cce4ce5bf023710314c7dba3
 
 use crate::filter_list::FilterListEntry;
 use crate::package::{BasePackageHandle, PackageInterfaceHandle, base_package};
@@ -153,6 +153,10 @@ impl RepositoryInterface for FilterRepository {
     }
 
     fn has_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<bool> {
+        if !self.is_allowed(package.get_name().as_bstr()) {
+            return Ok(false);
+        }
+
         self.repo.has_package(package)
     }
 

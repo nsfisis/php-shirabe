@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Version/VersionParser.php sha1:8efacea5e04fc1097a89257f2bf85fce8393a160
+//! ref: composer/src/Composer/Package/Version/VersionParser.php sha1:f7a8da051e1669150ac980e59df8aed492c68efe
 
 use crate::repository::PlatformRepository;
 use bstr::{BStr, BString, ByteSlice as _};
@@ -120,25 +120,18 @@ impl VersionParser {
         normalized_from: impl AsRef<[u8]>,
         normalized_to: impl AsRef<[u8]>,
     ) -> anyhow::Result<bool> {
-        let mut normalized_from = BString::from(normalized_from.as_ref());
-        let mut normalized_to = BString::from(normalized_to.as_ref());
+        let normalized_from = BString::from(normalized_from.as_ref());
+        let normalized_to = BString::from(normalized_to.as_ref());
         if normalized_from == normalized_to {
             return Ok(true);
         }
 
-        if [b"dev-master".as_slice(), b"dev-trunk", b"dev-default"]
-            .contains(&normalized_from.as_slice())
-        {
-            normalized_from = VersionParser::DEFAULT_BRANCH_ALIAS.into();
-        }
-        if [b"dev-master".as_slice(), b"dev-trunk", b"dev-default"]
-            .contains(&normalized_to.as_slice())
-        {
-            normalized_to = VersionParser::DEFAULT_BRANCH_ALIAS.into();
-        }
-
-        if normalized_from.starts_with(b"dev-") || normalized_to.starts_with(b"dev-") {
+        // dev branches cannot be ordered, so moving onto one is an upgrade and off one a downgrade
+        if normalized_to.starts_with(b"dev-") {
             return Ok(true);
+        }
+        if normalized_from.starts_with(b"dev-") {
+            return Ok(false);
         }
 
         let sorted = Semver::sort(vec![normalized_to, normalized_from.clone()])?;

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/Solver.php sha1:26ab23df3d39edb371b1a51859d35e2abce545bc
+//! ref: composer/src/Composer/DependencyResolver/Solver.php sha1:1e6de7baf302f3909ea6f6128bf17aed9545f111
 
 use crate::dependency_resolver::{
     Decisions, GenericRule, LockTransaction, PolicyInterface, PolicyRemovalReason, Pool, Problem,
@@ -728,7 +728,7 @@ impl Solver {
             // handle root require/fixed package rules
             if level < system_level {
                 let mut iterator = self.rules.get_iterator_for(vec![RuleSet::TYPE_REQUEST]);
-                let mut broke_inner = false;
+                let mut backjumped = false;
                 while iterator.valid() {
                     let rule = iterator.current();
                     if rule.borrow().is_enabled() {
@@ -766,20 +766,18 @@ impl Solver {
                                 return Ok(());
                             }
                             if level <= o_level {
-                                broke_inner = true;
+                                backjumped = true;
                                 break;
                             }
                         }
                     }
                     iterator.next();
                 }
-                let _ = broke_inner;
 
                 system_level = level + 1;
 
-                // root requires/fixed packages left
-                iterator.next();
-                if iterator.valid() {
+                // the backjump may have undone earlier root decisions, so go over all of them again
+                if backjumped {
                     continue;
                 }
             }
@@ -868,6 +866,11 @@ impl Solver {
 
                 if 0 == level {
                     return Ok(());
+                }
+
+                // backjumped below the root requirements, redo those first
+                if level < system_level {
+                    break;
                 }
 
                 // something changed, so look at all rules again

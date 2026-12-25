@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/DependencyResolver/SecurityAdvisoryPoolFilterTest.php sha1:e5488fdd3054e8fd8db92b66851a97893b42d8ee
+//! ref: composer/tests/Composer/Test/DependencyResolver/SecurityAdvisoryPoolFilterTest.php sha1:165d1f53be0978adc6921ba22a4da15fadb30c9f
 
 // The filter parses each advisory's affectedVersions (e.g. ">=1.0.0,<1.1.0") into a
 // constraint, which goes through the version parser's look-around regex that the regex
@@ -7,7 +7,7 @@
 
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe::advisory::Auditor;
+use shirabe::advisory::{AnySecurityAdvisory, Auditor, PartialSecurityAdvisory};
 use shirabe::dependency_resolver::{
     PolicyRemovalReason, Pool, Request, SecurityAdvisoryPoolFilter,
 };
@@ -21,7 +21,7 @@ use shirabe::package::{
 use shirabe::policy::list_policy_config::AUDIT_FAIL;
 use shirabe::policy::{
     AbandonedPolicyConfig, AdvisoriesPolicyConfig, CooldownPolicyConfig, IgnoreIdRule,
-    IgnorePackageRule, IgnoreUnreachable, MalwarePolicyConfig, PolicyConfig,
+    IgnorePackageRule, IgnoreSeverityRule, IgnoreUnreachable, MalwarePolicyConfig, PolicyConfig,
 };
 use shirabe::repository::{
     AdvisoryProviderInterface, FilterListProviderInterface, FindPackageConstraint,
@@ -228,6 +228,86 @@ fn test_dont_filter_packages_by_ignored_advisories() {
         get_removals(&filtered_pool, PolicyRemovalReason::ABANDONED).len(),
         0
     );
+    assert_eq!(
+        get_removals(&filtered_pool, PolicyRemovalReason::ADVISORIES).len(),
+        0
+    );
+}
+
+#[test]
+fn test_dont_filter_packages_by_ignored_severity_with_partial_advisories() {
+    let policy_config = PolicyConfig::new(
+        true,
+        AdvisoriesPolicyConfig::new(
+            true,
+            AUDIT_FAIL.to_owned(),
+            IndexMap::new(),
+            IndexMap::new(),
+            IndexMap::from([(
+                BString::from("high"),
+                IgnoreSeverityRule::new(BString::from("high"), None, true, true),
+            )]),
+        ),
+        MalwarePolicyConfig::disabled(),
+        AbandonedPolicyConfig::new(true, AUDIT_FAIL.to_owned(), IndexMap::new()),
+        CooldownPolicyConfig::disabled(),
+        IndexMap::new(),
+        IgnoreUnreachable::default(),
+    );
+    let filter = SecurityAdvisoryPoolFilter::new(
+        Auditor::new(None),
+        policy_config,
+        std::rc::Rc::new(NullIO::new()),
+    );
+
+    let mut security_advisories: IndexMap<BString, PhpMixed> = IndexMap::new();
+    security_advisories.insert(
+        "acme/package".into(),
+        PhpMixed::List(vec![PhpMixed::Array(generate_security_advisory(
+            BStr::new("acme/package"),
+            Some(BStr::new("CVE-2024-1234")),
+            BStr::new(">=1.0.0,<1.1.0"),
+        ))]),
+    );
+    let mut config: IndexMap<BString, PhpMixed> = IndexMap::new();
+    config.insert("package".into(), PhpMixed::List(vec![]));
+    config.insert(
+        "security-advisories".into(),
+        PhpMixed::Array(security_advisories),
+    );
+    let repository = RepositoryInterfaceHandle::new(AdvisoryRepository {
+        inner: PackageRepository::new(config),
+        on_get: AdvisoryBehavior::Partial,
+    });
+
+    let expected_package1: PackageInterfaceHandle = PackageHandle::new(
+        BString::from("acme/package"),
+        BString::from("1.0.0.0"),
+        BString::from("1.0"),
+    )
+    .into();
+    let expected_package2: PackageInterfaceHandle = PackageHandle::new(
+        BString::from("acme/package"),
+        BString::from("1.1.0.0"),
+        BString::from("1.1"),
+    )
+    .into();
+
+    let pool = Pool::new(
+        vec![expected_package1.clone(), expected_package2.clone()],
+        vec![],
+        IndexMap::new(),
+        IndexMap::new(),
+        IndexMap::new(),
+    );
+    let filtered_pool = filter
+        .filter(pool, vec![repository], &Request::new(None))
+        .unwrap();
+
+    let packages = filtered_pool.get_packages();
+    assert_eq!(packages.len(), 2);
+    assert!(packages[0].ptr_eq(&expected_package1));
+    assert!(packages[1].ptr_eq(&expected_package2));
     assert_eq!(
         get_removals(&filtered_pool, PolicyRemovalReason::ADVISORIES).len(),
         0
@@ -821,6 +901,8 @@ enum AdvisoryBehavior {
     Unreachable { message: BString, code: i64 },
     /// Remembers the requested names
     Record(std::rc::Rc<std::cell::RefCell<Vec<BString>>>),
+    /// Turns the advisories into partial ones when those are allowed
+    Partial,
 }
 
 impl_php_class!(
@@ -849,6 +931,24 @@ impl AdvisoryProviderInterface for AdvisoryRepository {
 
                 self.inner
                     .get_security_advisories(package_constraint_map, allow_partial_advisories)
+            }
+            AdvisoryBehavior::Partial => {
+                let mut result = self
+                    .inner
+                    .get_security_advisories(package_constraint_map, allow_partial_advisories)?;
+                if allow_partial_advisories {
+                    for advisory in result.advisories.values_mut().flatten() {
+                        *advisory = std::rc::Rc::new(AnySecurityAdvisory::Partial(
+                            PartialSecurityAdvisory::new(
+                                advisory.package_name().to_owned(),
+                                advisory.advisory_id().to_owned(),
+                                advisory.affected_versions().clone(),
+                            ),
+                        ));
+                    }
+                }
+
+                Ok(result)
             }
         }
     }
@@ -918,7 +1018,7 @@ impl RepositoryInterface for AdvisoryRepository {
     fn get_repo_name(&self) -> anyhow::Result<BString> {
         match &self.on_get {
             AdvisoryBehavior::Unreachable { .. } => Ok(BString::from("unreachable advisory repo")),
-            AdvisoryBehavior::Record(_) => self.inner.get_repo_name(),
+            AdvisoryBehavior::Record(_) | AdvisoryBehavior::Partial => self.inner.get_repo_name(),
         }
     }
 

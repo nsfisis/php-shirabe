@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/Vcs/PerforceDriver.php sha1:473ac3d0c3979d689706fd8d138091101937395f
+//! ref: composer/src/Composer/Repository/Vcs/PerforceDriver.php sha1:f5a9cb675029281114628f2c5f6eb3315665dc48
 
 use crate::cache::Cache;
 use crate::config::Config;
@@ -99,6 +99,13 @@ impl PerforceDriver {
         file: &BStr,
         identifier: &BStr,
     ) -> anyhow::Result<Option<BString>> {
+        if identifier.starts_with(b"-") {
+            return Err(RuntimeException::new(bformat!(
+                "Invalid perforce identifier detected. Identifier must not start with a -, given: {identifier}"
+            ))
+            .into());
+        }
+
         Ok(self
             .perforce
             .as_mut()

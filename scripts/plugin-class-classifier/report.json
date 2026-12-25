@@ -1665,6 +1665,11 @@
                 },
                 {
                     "member": "execute",
+                    "kind": "static",
+                    "target": "Composer\\Repository\\PlatformRepository::isPlatformPackage"
+                },
+                {
+                    "member": "execute",
                     "kind": "new",
                     "target": "Composer\\Advisory\\Auditor"
                 },
@@ -1813,6 +1818,11 @@
                     "member": "normalizeRequirements",
                     "kind": "new",
                     "target": "Composer\\Package\\Version\\VersionParser"
+                },
+                {
+                    "member": "renderTable",
+                    "kind": "static",
+                    "target": "Composer\\IO\\ConsoleIO::sanitize"
                 },
                 {
                     "member": "renderTable",
@@ -2210,14 +2220,19 @@
                     "target": "Composer\\Package\\Package"
                 },
                 {
-                    "member": "printTable",
+                    "member": "doExecute",
                     "kind": "static",
-                    "target": "Composer\\Util\\PackageInfo::getViewSourceOrHomepageUrl"
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
                 },
                 {
                     "member": "printTable",
                     "kind": "static",
                     "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                },
+                {
+                    "member": "printTable",
+                    "kind": "static",
+                    "target": "Composer\\Util\\PackageInfo::getViewSourceOrHomepageUrl"
                 },
                 {
                     "member": "initStyles",
@@ -2227,12 +2242,12 @@
                 {
                     "member": "printTree",
                     "kind": "static",
-                    "target": "Composer\\Util\\PackageInfo::getViewSourceOrHomepageUrl"
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
                 },
                 {
                     "member": "printTree",
                     "kind": "static",
-                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                    "target": "Composer\\Util\\PackageInfo::getViewSourceOrHomepageUrl"
                 }
             ],
             "attributes": {
@@ -2497,6 +2512,16 @@
                     "member": "execute",
                     "kind": "new",
                     "target": "Composer\\Semver\\Constraint\\Constraint"
+                },
+                {
+                    "member": "execute",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                },
+                {
+                    "member": "printTable",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
                 },
                 {
                     "member": "printTable",
@@ -3849,6 +3874,11 @@
                     "member": "configure",
                     "kind": "new",
                     "target": "Composer\\Console\\Input\\InputOption"
+                },
+                {
+                    "member": "handlePackage",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
                     "member": "openBrowser",
@@ -5926,6 +5956,11 @@
                     "member": "execute",
                     "kind": "static",
                     "target": "Composer\\Util\\Platform::putEnv"
+                },
+                {
+                    "member": "listScripts",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
                 }
             ],
             "attributes": {
@@ -6290,6 +6325,11 @@
                     "target": "Symfony\\Component\\Finder\\Finder::create"
                 },
                 {
+                    "member": "downloadBrotliCopy",
+                    "kind": "static",
+                    "target": "Composer\\Util\\HttpDownloader::isCurlEnabled"
+                },
+                {
                     "member": "validatePhar",
                     "kind": "new",
                     "target": "Phar"
@@ -6566,6 +6606,11 @@
                     "member": "printPackageInfo",
                     "kind": "static",
                     "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                },
+                {
+                    "member": "getInstalledPath",
+                    "kind": "static",
+                    "target": "Composer\\Factory::getComposerFile"
                 },
                 {
                     "member": "printMeta",
@@ -7210,6 +7255,16 @@
                     "member": "getPackagesInteractively",
                     "kind": "new",
                     "target": "Symfony\\Component\\Console\\Helper\\Table"
+                },
+                {
+                    "member": "getPackagesInteractively",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                },
+                {
+                    "member": "getPackagesInteractively",
+                    "kind": "static",
+                    "target": "Composer\\IO\\ConsoleIO::sanitize"
                 },
                 {
                     "member": "createVersionSelector",
@@ -10048,14 +10103,24 @@
                     "target": "Composer\\DependencyResolver\\Transaction"
                 },
                 {
-                    "member": "updateMirrorAndUrls",
+                    "member": "validateLocalPaths",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
+                    "member": "validateLocalPaths",
+                    "kind": "new",
+                    "target": "Composer\\Exception\\SecurityException"
+                },
+                {
+                    "member": "validateLocalPaths",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Filesystem::isLocalPath"
+                },
+                {
                     "member": "updateMirrorAndUrls",
                     "kind": "static",
-                    "target": "Composer\\Pcre\\Preg::replace"
+                    "target": "Composer\\Package\\Package::replaceDistUrlReference"
                 }
             ],
             "attributes": {
@@ -10099,6 +10164,14 @@
                     "visibility": "public",
                     "static": false,
                     "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "validateLocalPaths",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
                     "byRefParams": [],
                     "callableParams": []
                 }
@@ -13903,13 +13976,13 @@
                 },
                 {
                     "member": "updateToCommit",
-                    "kind": "static",
-                    "target": "Composer\\Pcre\\Preg::isMatch"
+                    "kind": "new",
+                    "target": "RuntimeException"
                 },
                 {
                     "member": "updateToCommit",
-                    "kind": "new",
-                    "target": "RuntimeException"
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
                     "member": "updateToCommit",
@@ -15134,6 +15207,11 @@
                     "target": "RuntimeException"
                 },
                 {
+                    "member": "assertValidReference",
+                    "kind": "new",
+                    "target": "RuntimeException"
+                },
+                {
                     "member": "prepareUrls",
                     "kind": "static",
                     "target": "Composer\\Util\\Filesystem::isLocalPath"
@@ -15148,6 +15226,14 @@
                     "visibility": "public",
                     "static": false,
                     "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "assertValidReference",
+                    "visibility": "protected",
+                    "static": false,
+                    "purity": "pure",
                     "byRefParams": [],
                     "callableParams": []
                 },
@@ -18700,52 +18786,52 @@
                     "target": "Composer\\Filter\\PlatformRequirementFilter\\PlatformRequirementFilterFactory::ignoreNothing"
                 },
                 {
-                    "member": "run",
+                    "member": "doRun",
                     "kind": "new",
                     "target": "RuntimeException"
                 },
                 {
-                    "member": "run",
+                    "member": "doRun",
                     "kind": "static",
                     "target": "Composer\\Composer::setRunningOperation"
                 },
                 {
-                    "member": "run",
+                    "member": "doRun",
                     "kind": "static",
                     "target": "Composer\\Util\\Platform::putEnv"
                 },
                 {
-                    "member": "run",
+                    "member": "doRun",
                     "kind": "new",
                     "target": "Composer\\Repository\\InstalledRepository"
                 },
                 {
-                    "member": "run",
+                    "member": "doRun",
                     "kind": "new",
                     "target": "Composer\\Repository\\RootPackageRepository"
                 },
                 {
-                    "member": "run",
+                    "member": "doRun",
                     "kind": "static",
                     "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
                 },
                 {
-                    "member": "run",
+                    "member": "doRun",
                     "kind": "static",
                     "target": "Composer\\Util\\Platform::getEnv"
                 },
                 {
-                    "member": "run",
+                    "member": "doRun",
                     "kind": "new",
                     "target": "Composer\\Advisory\\Auditor"
                 },
                 {
-                    "member": "run",
+                    "member": "doRun",
                     "kind": "new",
                     "target": "Composer\\Repository\\RepositorySet"
                 },
                 {
-                    "member": "run",
+                    "member": "doRun",
                     "kind": "static",
                     "target": "Composer\\FilterList\\FilterListProvider\\FilterListProviderSet::create"
                 },
@@ -19327,6 +19413,11 @@
                     "member": "installBinaries",
                     "kind": "static",
                     "target": "Composer\\Util\\Platform::isWindowsSubsystemForLinux"
+                },
+                {
+                    "member": "installBinaries",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
                     "member": "installBinaries",
@@ -22196,6 +22287,11 @@
                     "target": "Composer\\Pcre\\Preg::replace"
                 },
                 {
+                    "member": "__construct",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
                     "member": "accept",
                     "kind": "new",
                     "target": "FilesystemIterator"
@@ -22492,9 +22588,24 @@
                     "target": "Composer\\Package\\Archiver\\BaseExcludeFilter"
                 },
                 {
-                    "member": "parseGitAttributesLine",
+                    "member": "__construct",
+                    "kind": "new",
+                    "target": "RuntimeException"
+                },
+                {
+                    "member": "parseLine",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
+                    "member": "parseLine",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::split"
+                },
+                {
+                    "member": "getMacroName",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
                 }
             ],
             "attributes": {
@@ -22503,6 +22614,14 @@
             "methods": [
                 {
                     "name": "__construct",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "filter",
                     "visibility": "public",
                     "static": false,
                     "purity": "mutator",
@@ -24488,6 +24607,26 @@
                     "target": "Composer\\Package\\Version\\VersionParser::parseStability"
                 },
                 {
+                    "member": "extractRequiredBranches",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::replace"
+                },
+                {
+                    "member": "extractRequiredBranches",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::split"
+                },
+                {
+                    "member": "extractRequiredBranches",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
+                    "member": "extractRequiredBranches",
+                    "kind": "static",
+                    "target": "Composer\\Package\\Version\\VersionParser::parseStability"
+                },
+                {
                     "member": "extractReferences",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replace"
@@ -25136,12 +25275,12 @@
                     "target": "DateTimeZone"
                 },
                 {
-                    "member": "setSourceDistReferences",
+                    "member": "replaceDistUrlReference",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
-                    "member": "setSourceDistReferences",
+                    "member": "replaceDistUrlReference",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replace"
                 },
@@ -25467,6 +25606,16 @@
                     "static": false,
                     "purity": "pure",
                     "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "replaceDistUrlReference",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [
+                        2
+                    ],
                     "callableParams": []
                 },
                 {
@@ -27057,6 +27206,11 @@
                     "member": "bumpRequirement",
                     "kind": "static",
                     "target": "Composer\\Semver\\Intervals::isSubsetOf"
+                },
+                {
+                    "member": "bumpRequirement",
+                    "kind": "new",
+                    "target": "Composer\\Semver\\Constraint\\MultiConstraint"
                 }
             ],
             "attributes": {
@@ -27110,27 +27264,47 @@
                 {
                     "member": "guessGitVersion",
                     "kind": "static",
-                    "target": "Composer\\Pcre\\Preg::isMatchStrictGroups"
+                    "target": "Composer\\Util\\Git::disableLazyFetch"
                 },
                 {
                     "member": "guessGitVersion",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Git::restoreLazyFetch"
+                },
+                {
+                    "member": "doGuessGitVersion",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatchStrictGroups"
+                },
+                {
+                    "member": "doGuessGitVersion",
                     "kind": "static",
                     "target": "Composer\\Util\\Git::checkForRepoOwnershipError"
                 },
                 {
-                    "member": "guessGitVersion",
+                    "member": "doGuessGitVersion",
                     "kind": "static",
                     "target": "Composer\\Util\\Git::buildRevListCommand"
                 },
                 {
-                    "member": "guessGitVersion",
+                    "member": "doGuessGitVersion",
                     "kind": "static",
                     "target": "Composer\\Util\\Git::getNoShowSignatureFlags"
                 },
                 {
-                    "member": "guessGitVersion",
+                    "member": "doGuessGitVersion",
                     "kind": "static",
                     "target": "Composer\\Util\\Git::parseRevListOutput"
+                },
+                {
+                    "member": "guessHgVersion",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::getEnv"
+                },
+                {
+                    "member": "guessHgVersion",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::putEnv"
                 },
                 {
                     "member": "guessHgVersion",
@@ -27146,6 +27320,11 @@
                     "member": "guessHgVersion",
                     "kind": "new",
                     "target": "Composer\\Util\\HttpDownloader"
+                },
+                {
+                    "member": "guessHgVersion",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::clearEnv"
                 },
                 {
                     "member": "guessFeatureVersion",
@@ -28162,6 +28341,11 @@
                     "member": "registerPackage",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replace"
+                },
+                {
+                    "member": "registerAutoloads",
+                    "kind": "static",
+                    "target": "Composer\\Repository\\FilesystemRepository::primeInstalledVersionsForVendorDir"
                 },
                 {
                     "member": "loadRepository",
@@ -31362,17 +31546,22 @@
                 {
                     "member": "safelyLoadInstalledVersions",
                     "kind": "static",
+                    "target": "Composer\\InstalledVersions::reload"
+                },
+                {
+                    "member": "primeInstalledVersionsForVendorDir",
+                    "kind": "new",
+                    "target": "ReflectionProperty"
+                },
+                {
+                    "member": "safelyReadInstalledVersions",
+                    "kind": "static",
                     "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
-                    "member": "safelyLoadInstalledVersions",
+                    "member": "safelyReadInstalledVersions",
                     "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replaceCallback"
-                },
-                {
-                    "member": "safelyLoadInstalledVersions",
-                    "kind": "static",
-                    "target": "Composer\\InstalledVersions::reload"
                 },
                 {
                     "member": "appendPhpCode",
@@ -31420,6 +31609,14 @@
                     "visibility": "protected",
                     "static": false,
                     "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "primeInstalledVersionsForVendorDir",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
                     "byRefParams": [],
                     "callableParams": []
                 },
@@ -32210,6 +32407,16 @@
                     "member": "initialize",
                     "kind": "static",
                     "target": "Composer\\Util\\Git::getNoShowSignatureFlags"
+                },
+                {
+                    "member": "initialize",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Git::disableLazyFetch"
+                },
+                {
+                    "member": "initialize",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Git::restoreLazyFetch"
                 },
                 {
                     "member": "initialize",
@@ -33367,6 +33574,11 @@
                 {
                     "member": "initialize",
                     "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                },
+                {
+                    "member": "initialize",
+                    "kind": "static",
                     "target": "Composer\\Pcre\\Preg::replace"
                 },
                 {
@@ -33390,6 +33602,11 @@
                     "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
+                    "member": "filterBranches",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
+                },
+                {
                     "member": "createBranchFilterRegex",
                     "kind": "new",
                     "target": "InvalidArgumentException"
@@ -33403,6 +33620,11 @@
                     "member": "createBranchFilterRegex",
                     "kind": "static",
                     "target": "Composer\\Package\\BasePackage::packageNamesToRegexp"
+                },
+                {
+                    "member": "getCachedPackageVersion",
+                    "kind": "static",
+                    "target": "Symfony\\Component\\Console\\Formatter\\OutputFormatter::escape"
                 },
                 {
                     "member": "getCachedPackageVersion",
@@ -33493,6 +33715,14 @@
                 },
                 {
                     "name": "setLoader",
+                    "visibility": "public",
+                    "static": false,
+                    "purity": "mutator",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "setRootRequiredBranches",
                     "visibility": "public",
                     "static": false,
                     "purity": "mutator",
@@ -35292,6 +35522,11 @@
                     "member": "initPerforce",
                     "kind": "static",
                     "target": "Composer\\Util\\Perforce::create"
+                },
+                {
+                    "member": "getFileContent",
+                    "kind": "new",
+                    "target": "RuntimeException"
                 },
                 {
                     "member": "getContents",
@@ -37686,6 +37921,26 @@
                     "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
+                    "member": "disableLazyFetch",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::getEnv"
+                },
+                {
+                    "member": "disableLazyFetch",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::putEnv"
+                },
+                {
+                    "member": "restoreLazyFetch",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::clearEnv"
+                },
+                {
+                    "member": "restoreLazyFetch",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Platform::putEnv"
+                },
+                {
                     "member": "cleanEnv",
                     "kind": "new",
                     "target": "Composer\\Util\\ProcessExecutor"
@@ -37761,6 +38016,14 @@
                     "callableParams": []
                 },
                 {
+                    "name": "disableLazyFetch",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
                     "name": "fetchRefOrSyncMirror",
                     "visibility": "public",
                     "static": false,
@@ -37826,6 +38089,14 @@
                 },
                 {
                     "name": "parseRevListOutput",
+                    "visibility": "public",
+                    "static": true,
+                    "purity": "n/a",
+                    "byRefParams": [],
+                    "callableParams": []
+                },
+                {
+                    "name": "restoreLazyFetch",
                     "visibility": "public",
                     "static": true,
                     "purity": "n/a",
@@ -38587,6 +38858,16 @@
                     "member": "handleRedirect",
                     "kind": "static",
                     "target": "Composer\\Util\\Url::sanitize"
+                },
+                {
+                    "member": "isRetryWithoutAuthNeeded",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
+                },
+                {
+                    "member": "getRepositoryKey",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatchStrictGroups"
                 },
                 {
                     "member": "isAuthenticatedRetryNeeded",
@@ -39550,6 +39831,21 @@
                     "member": "syncCodeBase",
                     "kind": "static",
                     "target": "Composer\\Util\\Platform::getCwd"
+                },
+                {
+                    "member": "assertNoFilesBelowSymlinks",
+                    "kind": "new",
+                    "target": "RuntimeException"
+                },
+                {
+                    "member": "assertNoFilesBelowSymlinks",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::split"
+                },
+                {
+                    "member": "assertNoFilesBelowSymlinks",
+                    "kind": "static",
+                    "target": "Composer\\Pcre\\Preg::isMatch"
                 },
                 {
                     "member": "windowsLogin",
@@ -40696,6 +40992,11 @@
                     "member": "handleRedirect",
                     "kind": "static",
                     "target": "Composer\\Util\\AuthHelper::stripCredentialHeadersOnRedirect"
+                },
+                {
+                    "member": "handleRedirect",
+                    "kind": "static",
+                    "target": "Composer\\Util\\Url::getOrigin"
                 },
                 {
                     "member": "decodeResult",

@@ -1,11 +1,16 @@
-//! ref: composer/src/Composer/DependencyResolver/LockTransaction.php sha1:9ac75f71f10ff03cc54be911d71f0dcd1d3b0ebf
+//! ref: composer/src/Composer/DependencyResolver/LockTransaction.php sha1:27a7553094be78805fad0132e411529924294419
 
 use crate::dependency_resolver::operation::AnyOperation;
 use crate::dependency_resolver::{Decisions, Pool, Transaction};
-use crate::package::PackageInterfaceHandle;
-use bstr::{BString, ByteSlice as _};
+use crate::exception::SecurityException;
+use crate::package::{Package, PackageInterfaceHandle};
+use crate::repository::ComposerRepository;
+use crate::util::Filesystem;
+use bstr::{B, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe_php_shim::{PregMatches, bformat, php_regex, preg_is_match, preg_replace_callback};
+use shirabe_php_shim::{
+    ToPhpString as _, bformat, php_regex, preg_is_match, stripos, strtolower, trim,
+};
 
 #[derive(Debug)]
 pub struct LockTransaction {
@@ -38,9 +43,68 @@ impl LockTransaction {
             .get(b"all".as_slice())
             .map(|v| v.to_vec())
             .unwrap_or_default();
+        for package in &all {
+            Self::validate_local_paths(package)?;
+        }
         let present: Vec<PackageInterfaceHandle> = this.present_map.values().cloned().collect();
         this.inner = Transaction::new(present, all)?;
         Ok(this)
+    }
+
+    /// Local paths are only meant for packages from local repositories, and once in the lock file
+    /// the package's origin is lost, so remote ones are refused before they are locked.
+    pub fn validate_local_paths(package: &PackageInterfaceHandle) -> anyhow::Result<()> {
+        if package.as_alias().is_some() {
+            return Ok(());
+        }
+        let Some(repo) = package.get_repository() else {
+            return Ok(());
+        };
+        let Some(repo) = repo.as_any().downcast_ref::<ComposerRepository>() else {
+            return Ok(());
+        };
+        if !preg_is_match(
+            php_regex!("{^https?://}i"),
+            repo.get_repo_config_pub()[B("url")].to_php_string(),
+        ) {
+            return Ok(());
+        }
+
+        if strtolower(trim(package.get_dist_type().unwrap_or_default())) == "path" {
+            return Err(SecurityException::new(bformat!(
+                "{} from {} has a path dist, which is only allowed in local repositories.",
+                package.get_pretty_name(),
+                repo.get_repo_name()
+            ))
+            .into());
+        }
+
+        let mut urls: IndexMap<BString, Option<BString>> = IndexMap::new();
+        urls.insert("source.url".into(), package.get_source_url());
+        urls.insert("dist.url".into(), package.get_dist_url());
+        for (field, mirrors) in [
+            ("source mirror", package.get_source_mirrors()),
+            ("dist mirror", package.get_dist_mirrors()),
+        ] {
+            for mirror in mirrors.iter().flat_map(|mirrors| mirrors.iter()) {
+                urls.insert(field.into(), Some(mirror.url.clone()));
+            }
+        }
+        for (field, url) in urls {
+            if let Some(url) = url
+                && (stripos(trim(&url), "file:") == Some(0)
+                    || Filesystem::is_local_path(trim(&url)))
+            {
+                return Err(SecurityException::new(bformat!(
+                    "{} from {} has a {field} pointing to a local path, which is only allowed in local repositories: {url}",
+                    package.get_pretty_name(),
+                    repo.get_repo_name()
+                ))
+                .into());
+            }
+        }
+
+        Ok(())
     }
 
     pub fn set_result_packages(
@@ -150,14 +214,16 @@ impl LockTransaction {
             }
 
             if present_package.get_source_reference().is_none() {
+                // dist-only packages keep their locked dist reference, except path repos whose metadata is local and always refreshed
+                if present_package.get_dist_reference().is_none()
+                    || present_package.get_dist_type().is_some_and(|t| t == "path")
+                    || package.get_dist_type().is_some_and(|t| t == "path")
+                {
+                    continue;
+                }
+            } else if present_package.get_source_type() != package.get_source_type() {
                 continue;
-            }
-
-            if present_package.get_source_type() != package.get_source_type() {
-                continue;
-            }
-
-            if present_package.as_package().is_some() {
+            } else if present_package.as_package().is_some() {
                 present_package.set_source_url(package.get_source_url());
                 present_package.set_source_mirrors(
                     package
@@ -170,37 +236,30 @@ impl LockTransaction {
                 return present_package.clone();
             }
 
-            if package.get_dist_url().is_some()
-                && present_package.get_dist_reference().is_some()
-                && preg_is_match(
-                    php_regex!(
-                        r"{^https?://(?:(?:www\.)?bitbucket\.org|(api\.)?github\.com|(?:www\.)?gitlab\.com)/}i"
-                    ),
-                    package.get_dist_url().unwrap(),
-                )
+            if let Some(dist_url) = package.get_dist_url()
+                && let Some(dist_reference) = present_package.get_dist_reference()
             {
-                // Regex pattern compatibility:
-                // The `regex` crate has no look-around, so `(?<=/|sha=)[a-f0-9]{40}(?=/|$)` is
-                // rewritten to capture the boundary delimiters instead of asserting them, and the
-                // callback re-emits them around the replaced reference. Unlike the zero-width
-                // lookaround, the capturing version consumes its boundary delimiter, so two
-                // 40-hex SHAs sharing a single `/` between them would not both match; harmless
-                // here since a dist URL never carries more than one SHA reference.
-                let dist_reference = present_package.get_dist_reference().unwrap();
-                let new_dist_url = BString::from(
-                    &preg_replace_callback(
-                        php_regex!(r"{(/|sha=)[a-f0-9]{40}(/|$)}i"),
-                        |m: &PregMatches| -> anyhow::Result<BString> {
-                            let get = |i: usize| -> BString {
-                                bstr::BString::from(m.get(i).unwrap_or_default())
-                            };
-                            Ok(bformat!("{}{dist_reference}{}", get(1), get(2)))
-                        },
-                        &package.get_dist_url().unwrap(),
-                    )
-                    .expect("the replacement callback cannot fail")[..],
-                );
-                present_package.set_dist_url(Some(new_dist_url));
+                if Some(&dist_reference) == package.get_dist_reference().as_ref() {
+                    // same archive, so the new url (and checksum) can be used as is
+                    present_package.set_dist_url(Some(dist_url));
+                    if let Some(present_package) = present_package.as_rc().as_package() {
+                        present_package.set_dist_sha1_checksum(package.get_dist_sha1_checksum());
+                    }
+                } else {
+                    // update dist url if it is in a known format, if the reference can't be swapped the new url points at the new archive so the locked one is kept
+                    if let Some((new_url, count)) = Package::replace_dist_url_reference(
+                        dist_url.as_bstr(),
+                        dist_reference.as_bstr(),
+                    ) && count > 0
+                        && Some(&new_url) != present_package.get_dist_url().as_ref()
+                    {
+                        present_package.set_dist_url(Some(new_url));
+                        if let Some(present_package) = present_package.as_rc().as_package() {
+                            // the checksum belonged to the archive at the old url
+                            present_package.set_dist_sha1_checksum(None);
+                        }
+                    }
+                }
             }
             present_package
                 .set_dist_mirrors(package.get_dist_mirrors().map(std::rc::Rc::unwrap_or_clone));

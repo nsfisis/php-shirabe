@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Installer/BinaryInstallerTest.php sha1:dc0723471c2e9a194ab08e02d37d216764c718ed
+//! ref: composer/tests/Composer/Test/Installer/BinaryInstallerTest.php sha1:26e6aa3f9d117f2d5dbaaae5a0f4a1acae925f24
 
 use crate::test_case::{get_package, get_unique_tmp_directory};
 use base64::Engine;
@@ -671,4 +671,74 @@ fn test_determine_binary_caller_for_bat_files() {
     }
 
     tear_down(&mut setup);
+}
+
+/// ref: BinaryInstallerTest::testInstallBinaryDoesNotChmodFilesOfSymlinkedPackage
+#[test]
+fn test_install_binary_does_not_chmod_files_of_symlinked_package() {
+    for (data_set, bin, contents, expect_warning) in provide_symlinked_package_bins() {
+        let mut setup = set_up();
+        let bin_name = bin.to_owned();
+        let bin = path_from_bytes(bin);
+
+        let package = get_package("foo/bar", "1.0.0");
+        package.__set_binaries(vec![bin_name]);
+
+        let source_dir = setup.root.path().join("source");
+        std::fs::create_dir_all(&source_dir).unwrap();
+        std::fs::write(source_dir.join(bin), contents).unwrap();
+        chmod(source_dir.join(bin), 0o600);
+        let mode = || {
+            std::fs::metadata(source_dir.join(bin))
+                .unwrap()
+                .permissions()
+                .mode()
+        };
+        let mode_before = mode();
+
+        std::fs::create_dir_all(setup.vendor_dir.join("foo")).unwrap();
+        let install_path = setup.vendor_dir.join("foo/bar");
+        std::os::unix::fs::symlink(&source_dir, &install_path).unwrap();
+
+        let io =
+            std::rc::Rc::new(BufferIO::new("", output_interface::VERBOSITY_NORMAL, None).unwrap());
+        let mut installer = BinaryInstaller::new(
+            io.clone(),
+            setup.bin_dir.to_path_buf(),
+            BString::from("auto"),
+            Some(std::rc::Rc::new(Filesystem::new(None))),
+            None,
+        );
+        installer
+            .install_binaries(package, &install_path, true)
+            .unwrap();
+
+        assert!(setup.bin_dir.join(bin).exists(), "{data_set:?}");
+        assert_eq!(mode_before, mode(), "{data_set:?}");
+        assert_eq!(
+            expect_warning,
+            io.get_output().contains_str("is not executable"),
+            "{data_set:?}"
+        );
+
+        tear_down(&mut setup);
+    }
+}
+
+/// ref: BinaryInstallerTest::provideSymlinkedPackageBins
+fn provide_symlinked_package_bins() -> Vec<(&'static BStr, &'static BStr, &'static BStr, bool)> {
+    vec![
+        (
+            BStr::new("shell script"),
+            BStr::new("script.sh"),
+            BStr::new("#!/bin/sh\necho foo\n"),
+            true,
+        ),
+        (
+            BStr::new("php script"),
+            BStr::new("script.php"),
+            BStr::new("#!/usr/bin/env php\n<?php echo 'foo';\n"),
+            false,
+        ),
+    ]
 }

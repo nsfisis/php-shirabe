@@ -1,19 +1,21 @@
-//! ref: composer/tests/Composer/Test/Util/GitTest.php sha1:760594803354a6bcbb59b95dc272374faf9ef372
+//! ref: composer/tests/Composer/Test/Util/GitTest.php sha1:28acd409e7f49666c973ccf7b13f56d92b7382a3
 
 use crate::config_stub::ConfigStubBuilder;
 use crate::http_downloader_mock::{expect_full, get_http_downloader_mock};
 use crate::io_stub::IOStub;
 use crate::process_executor_mock::{cmd, cmd_full, get_process_executor_mock};
+use crate::test_case::get_unique_tmp_directory;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::{Config, ConfigSourceInterface};
 use shirabe::io::IOInterface;
 use shirabe::util::{
     CommandLine, Filesystem, Git, HttpDownloaderMockHandler, MockExpectation, MockHandler,
-    ProcessExecutor,
+    Platform, ProcessExecutor,
 };
 use shirabe_php_shim::{
-    Catch as _, PhpMixed, RuntimeException, ToPhpString, bformat, display_to_bytes, path_from_bytes,
+    Catch as _, CmpOp, InvalidArgumentException, PhpMixed, RuntimeException, ToPhpString, bformat,
+    display_to_bytes, error_message, path_from_bytes, version_compare,
 };
 
 // No-op ConfigSourceInterface, equivalent to PHPUnit's
@@ -794,6 +796,148 @@ fn test_sync_mirror_sanitizes_url_even_after_failed_update() {
         .unwrap();
 
     assert!(!result);
+}
+
+#[test]
+fn test_run_command_accepts_valid_ssh_urls() {
+    for url in valid_ssh_url_provider() {
+        let command_callable: Box<dyn Fn(&bstr::BStr) -> CommandLine> =
+            Box::new(move |cmd_url: &bstr::BStr| {
+                assert_eq!(url, cmd_url);
+
+                CommandLine::Shell(BString::from("git command"))
+            });
+
+        let (process, _guard) =
+            get_process_executor_mock(vec![cmd("git command")], true, MockHandler::default());
+        let mut git = build_git(IOStub::new(), mock_config(BStr::new("ssh")), process);
+
+        git.__run_command(vec![command_callable], url, None, true, ())
+            .unwrap_or_else(|e| panic!("{url:?}: {e:?}"));
+    }
+}
+
+fn valid_ssh_url_provider() -> Vec<&'static BStr> {
+    vec![
+        BStr::new("ssh://git@example.com:2222/acme/repo.git"),
+        BStr::new("ssh://git@example.com/acme/repo.git"),
+        BStr::new("ssh://git@[::1]:2222/acme/repo.git"),
+        BStr::new("ssh://git@[2001:db8::1]/acme/repo.git"),
+        BStr::new("ssh://git@example.com/acme/re:po.git"),
+        BStr::new("ssh://example.com/acme/repo@v1:x.git"),
+    ]
+}
+
+#[test]
+fn test_run_command_rejects_ssh_urls_without_port_number() {
+    for url in invalid_ssh_url_provider() {
+        let command_callable: Box<dyn Fn(&bstr::BStr) -> CommandLine> =
+            Box::new(|_: &bstr::BStr| CommandLine::Shell(BString::from("git command")));
+
+        let (process, _guard) = get_process_executor_mock(vec![], false, MockHandler::default());
+        let mut git = build_git(IOStub::new(), mock_config(BStr::new("ssh")), process);
+
+        let e = git
+            .__run_command(vec![command_callable], url, None, true, ())
+            .unwrap_err();
+        assert!(
+            e.is_instanceof::<InvalidArgumentException>(),
+            "{url:?}: {e:?}"
+        );
+        assert!(
+            error_message(&e).contains_str("ssh URLs should have a port number after \":\""),
+            "{url:?}: {e:?}"
+        );
+    }
+}
+
+fn invalid_ssh_url_provider() -> Vec<&'static BStr> {
+    vec![
+        BStr::new("ssh://git@example.com:acme/repo.git"),
+        BStr::new("ssh://git@[::1]:acme/repo.git"),
+        BStr::new("ssh://git@example.com:22abc/acme/repo.git"),
+    ]
+}
+
+#[test]
+#[serial_test::serial]
+fn test_clean_env_disables_repository_fsmonitor() {
+    struct Restore {
+        version: Option<Option<BString>>,
+        env: Vec<(&'static BStr, Option<BString>)>,
+    }
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            for (var, value) in &self.env {
+                match value {
+                    None => Platform::clear_env(var).unwrap(),
+                    Some(value) => Platform::put_env(var, value).unwrap(),
+                }
+            }
+            Git::__restore_version(self.version.clone());
+        }
+    }
+
+    let process = std::rc::Rc::new(ProcessExecutor::new(None));
+    let mut restore = Restore {
+        version: Git::__cached_version(),
+        env: vec![],
+    };
+    Git::__reset_version();
+    let version = Git::get_version(&process).unwrap();
+    if version.is_none_or(|version| version_compare(&version, "2.31.0", CmpOp::Lt)) {
+        eprintln!("skipped: git 2.31+ is required");
+        return;
+    }
+
+    for var in [
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_KEY_0",
+        "GIT_CONFIG_VALUE_0",
+        "GIT_TERMINAL_PROMPT",
+        "GIT_ASKPASS",
+        "LANGUAGE",
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+    ] {
+        restore.env.push((BStr::new(var), Platform::get_env(var)));
+    }
+    Platform::clear_env("GIT_CONFIG_COUNT").unwrap();
+
+    let dir = get_unique_tmp_directory();
+    let marker = dir.path().join("marker");
+    let repo = dir.path().join("repo");
+    std::fs::create_dir(&repo).unwrap();
+    std::fs::write(repo.join("file"), "a").unwrap();
+    let execute = |command: &[BString]| {
+        let mut output = BString::default();
+        process
+            .execute(command, &mut output, Some(repo.as_path()))
+            .unwrap()
+    };
+    assert_eq!(0, execute(&["git".into(), "init".into(), "-q".into()]));
+    assert_eq!(0, execute(&["git".into(), "add".into(), "file".into()]));
+    assert_eq!(
+        0,
+        execute(&[
+            "git".into(),
+            "config".into(),
+            "core.fsmonitor".into(),
+            bformat!("touch {marker}"),
+        ])
+    );
+
+    Git::clean_env(&process).unwrap();
+    Git::clean_env(&process).unwrap();
+    assert_eq!(
+        Some(BString::from("1")),
+        Platform::get_env("GIT_CONFIG_COUNT")
+    );
+    assert_eq!(
+        0,
+        execute(&["git".into(), "status".into(), "--porcelain".into()])
+    );
+    assert!(!marker.exists());
 }
 
 fn rand_hex() -> BString {

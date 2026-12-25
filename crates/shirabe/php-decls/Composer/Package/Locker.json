@@ -390,6 +390,15 @@
                     "nullable": true,
                     "type": "?callable",
                     "docType": "(callable(array<string, mixed>): array<string, mixed>)|null"
+                },
+                {
+                    "name": "vendorDir",
+                    "position": 2,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": true,
+                    "type": "?string",
+                    "docType": null
                 }
             ],
             "returnType": "void",

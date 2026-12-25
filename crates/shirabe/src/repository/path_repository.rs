@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/PathRepository.php sha1:ce15a7cad814330bca17acf8fe49705b5392ff6c
+//! ref: composer/src/Composer/Repository/PathRepository.php sha1:ba5a9749c2983ae0f1858e3d47507a219edeead2
 
 use crate::config::Config;
 use crate::event_dispatcher::EventDispatcher;
@@ -273,18 +273,22 @@ impl PathRepository {
                     "{}/.git",
                     rtrim_chars(&path, "/")
                 )))
-                && self
+            {
+                // reading the local HEAD must not fetch missing objects from a promisor remote
+                let lazy_fetch = GitUtil::disable_lazy_fetch()?;
+                let exit_code = self
                     .process
                     .execute(command, &mut output, Some(path_from_bytes(&path)))
-                    .unwrap_or(1)
-                    == 0
-            {
-                let ref_val = trim(GitUtil::parse_rev_list_output(
-                    output.as_string().unwrap_or_default(),
-                    &self.process,
-                )?);
-                if let Some(PhpMixed::Array(dist)) = package.get_mut(B("dist")) {
-                    dist.insert("reference".into(), PhpMixed::string(ref_val));
+                    .unwrap_or(1);
+                GitUtil::restore_lazy_fetch(lazy_fetch)?;
+                if 0 == exit_code {
+                    let ref_val = trim(GitUtil::parse_rev_list_output(
+                        output.as_string().unwrap_or_default(),
+                        &self.process,
+                    )?);
+                    if let Some(PhpMixed::Array(dist)) = package.get_mut(B("dist")) {
+                        dist.insert("reference".into(), PhpMixed::string(ref_val));
+                    }
                 }
             }
 

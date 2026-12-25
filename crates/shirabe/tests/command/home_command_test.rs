@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/HomeCommandTest.php sha1:4145ff15b54d8d5408ab88173ec6047a353416d6
+//! ref: composer/tests/Composer/Test/Command/HomeCommandTest.php sha1:80ff8bcb3520b171ee43ac3c8bda95a11d8fb26e
 
 use crate::test_case::{
     RunOptions, create_installed_json, get_application_tester, get_complete_package,
@@ -138,6 +138,24 @@ fn test_home_command_with_show_flag_a_valid_dev_package_url() {
         &[(
             BStr::new("vendor/devpackage"),
             BStr::new("https://example.org/dev"),
+        )],
+    );
+}
+
+/// ref: useCaseProvider 'A URL which is not a web URL'
+#[test]
+#[serial_test::serial]
+fn test_home_command_with_show_flag_a_url_which_is_not_a_web_url() {
+    run_use_case(
+        serde_json::json!({ "repositories": [] }),
+        vec![(
+            ParameterName::of("packages"),
+            InputValue::Array(vec!["vendor/package".into()]),
+        )],
+        BStr::new("<warning>Invalid or missing repository URL for vendor/package</warning>"),
+        &[(
+            BStr::new("vendor/package"),
+            BStr::new("file:///srv/example"),
         )],
     );
 }

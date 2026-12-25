@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/CheckPlatformReqsCommand.php sha1:818b09865c5e1c263025439129da49da0cfde714
+//! ref: composer/src/Composer/Command/CheckPlatformReqsCommand.php sha1:c2b0b74072c5dcdce88b79b0e867d5a65f3ef6c6
 
 use crate::command::{
     BaseCommand, BaseCommandData, base_command_complete, base_command_initialize,
@@ -20,6 +20,7 @@ use shirabe_php_shim::{
 };
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
 use shirabe_symfony_console::command::Command;
+use shirabe_symfony_console::formatter::OutputFormatter;
 use shirabe_symfony_console::input::{InputInterface, InputInterfaceByName, InputValue};
 use shirabe_symfony_console::output::OutputInterface;
 
@@ -127,20 +128,20 @@ impl CheckPlatformReqsCommand {
                 .iter()
                 .map(|result| {
                     Ok(vec![
-                        result.platform_package.clone(),
-                        result.version.clone(),
+                        OutputFormatter::escape(&result.platform_package)?,
+                        OutputFormatter::escape(&result.version)?,
                         match &result.link {
-                            Some(link) => link.to_php_string(),
+                            Some(link) => OutputFormatter::escape(link.to_php_string())?,
                             None => BString::default(),
                         },
                         if let Some(link) = &result.link {
-                            bformat!(
+                            OutputFormatter::escape(bformat!(
                                 "{} {} {} ({})",
                                 link.get_source(),
                                 link.get_description(),
                                 link.get_target(),
                                 link.get_pretty_constraint()?
-                            )
+                            ))?
                         } else {
                             BString::default()
                         },
@@ -339,7 +340,7 @@ impl Command for CheckPlatformReqsCommand {
                                     } else {
                                         bformat!(
                                             "<comment>provided by {}</comment>",
-                                            candidate.get_pretty_name()
+                                            OutputFormatter::escape(candidate.get_pretty_name())?
                                         )
                                     },
                                 });
@@ -361,7 +362,7 @@ impl Command for CheckPlatformReqsCommand {
                             } else {
                                 bformat!(
                                     "<comment>provided by {}</comment>",
-                                    candidate.get_pretty_name()
+                                    OutputFormatter::escape(candidate.get_pretty_name())?
                                 )
                             },
                         });

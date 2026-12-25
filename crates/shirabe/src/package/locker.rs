@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Locker.php sha1:80390ee5dd90e63ef0b6ee544e6153d99683e96b
+//! ref: composer/src/Composer/Package/Locker.php sha1:29cfdb469a809d0573b21e8bb4f03f4861d784ec
 
 use crate::installer::InstallationManager;
 use crate::io::{IOInterface, IOInterfaceWrite as _};
@@ -23,8 +23,8 @@ use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
     Catch as _, DATE_RFC3339, LogicException, PhpMixed, PhpProp, RuntimeException, ToPhpString,
     array_map, array_merge, bformat, display_to_bytes, empty, file_get_contents, filemtime, hash,
-    implode, in_array_loose, intval, is_int, ksort, php_regex, preg_is_match, preg_match, realpath,
-    strcmp, strtolower, touch_with_mtime, trim, usort,
+    implode, in_array_loose, intval, ksort, php_regex, preg_is_match, preg_match, realpath, strcmp,
+    strtolower, touch, trim, usort,
 };
 use shirabe_seld_json_lint::ParsingException;
 
@@ -641,12 +641,16 @@ impl Locker {
     }
 
     /// Updates the lock file's hash in-place from a given composer.json's JsonFile
+    ///
+    /// This does not reload or require any packages. If `vendor_dir` was up to date with the lock file,
+    /// it is touched afterwards so it does not look older than the rewritten lock file.
     pub fn update_hash(
         &self,
         composer_json: &JsonFile,
         data_processor: Option<
             Box<dyn FnOnce(IndexMap<BString, PhpMixed>) -> IndexMap<BString, PhpMixed>>,
         >,
+        vendor_dir: Option<&std::path::Path>,
     ) -> anyhow::Result<()> {
         let contents = match file_get_contents(composer_json.get_path()) {
             Ok(s) => s,
@@ -659,7 +663,11 @@ impl Locker {
             }
         };
 
+        // a vendor dir older than the lock still needs an install, so leave it looking outdated
+        let vendor_mtime = vendor_dir.filter(|dir| dir.is_dir()).and_then(filemtime);
         let lock_mtime = filemtime(self.lock_file.get_path());
+        let vendor_up_to_date = matches!((vendor_mtime, lock_mtime), (Some(vendor_mtime), Some(lock_mtime)) if vendor_mtime >= lock_mtime);
+
         let lock_data_php = self.lock_file.read()?;
         let mut lock_data: IndexMap<BString, PhpMixed> = match lock_data_php {
             PhpMixed::Array(m) => m.into_iter().collect(),
@@ -678,10 +686,10 @@ impl Locker {
         ))?;
         self.lock_data_cache.set(None);
         self.virtual_file_written.set(false);
-        if let Some(mtime) = lock_mtime
-            && is_int(&PhpMixed::Int(mtime))
-        {
-            let _ = touch_with_mtime(self.lock_file.get_path(), mtime);
+
+        // keeps make-style "vendor: composer.lock" rules from reinstalling, see #11405
+        if vendor_up_to_date && let Some(vendor_dir) = vendor_dir {
+            touch(vendor_dir);
         }
         Ok(())
     }
@@ -841,6 +849,10 @@ impl Locker {
                 .get_source_reference()
                 .or_else(|| package.get_dist_reference())
                 .unwrap_or_default();
+            // a reference starting with a dash could be parsed as an option by the commands below
+            if source_ref.starts_with(b"-") {
+                return Ok(None);
+            }
             match source_type.unwrap_or_default().as_slice() {
                 b"git" => {
                     GitUtil::clean_env(&self.process)?;
@@ -1043,6 +1055,7 @@ pub trait LockerInterface: std::fmt::Debug {
         data_processor: Option<
             Box<dyn FnOnce(IndexMap<BString, PhpMixed>) -> IndexMap<BString, PhpMixed>>,
         >,
+        vendor_dir: Option<&std::path::Path>,
     ) -> anyhow::Result<()>;
     fn get_missing_requirement_info(
         &self,
@@ -1150,8 +1163,9 @@ impl LockerInterface for Locker {
         data_processor: Option<
             Box<dyn FnOnce(IndexMap<BString, PhpMixed>) -> IndexMap<BString, PhpMixed>>,
         >,
+        vendor_dir: Option<&std::path::Path>,
     ) -> anyhow::Result<()> {
-        self.update_hash(composer_json, data_processor)
+        self.update_hash(composer_json, data_processor, vendor_dir)
     }
 
     fn get_missing_requirement_info(

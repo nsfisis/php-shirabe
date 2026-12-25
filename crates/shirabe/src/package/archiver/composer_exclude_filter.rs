@@ -1,7 +1,7 @@
 //! ref: composer/src/Composer/Package/Archiver/ComposerExcludeFilter.php sha1:43fdb55ca6e70b15f416c66fc0ca8db8e893c8d8
 
 use crate::package::archiver::{BaseExcludeFilter, BaseExcludeFilterBase};
-use bstr::BString;
+use bstr::{BStr, BString};
 
 #[derive(Debug)]
 pub struct ComposerExcludeFilter {
@@ -17,15 +17,7 @@ impl ComposerExcludeFilter {
 }
 
 impl BaseExcludeFilter for ComposerExcludeFilter {
-    fn source_path(&self) -> &std::path::Path {
-        &self.inner.source_path
-    }
-
-    fn exclude_patterns(&self) -> &[(BString, bool, bool)] {
-        &self.inner.exclude_patterns
-    }
-
-    fn exclude_patterns_mut(&mut self) -> &mut Vec<(BString, bool, bool)> {
-        &mut self.inner.exclude_patterns
+    fn filter(&self, relative_path: &BStr, exclude: bool) -> bool {
+        self.inner.filter(relative_path, exclude)
     }
 }

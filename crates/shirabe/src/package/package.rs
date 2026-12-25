@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Package.php sha1:f7762fde28bfe29280fdcbbee101bdcc908eb5cd
+//! ref: composer/src/Composer/Package/Package.php sha1:6df75479371cb7ee94aa58a4588633f793eeeaf9
 
 use crate::package::version::VersionParser;
 use crate::package::{BasePackage, DisplayMode, Link, PackageInterface};
@@ -469,42 +469,59 @@ impl Package {
     pub fn set_source_dist_references(&self, reference: BString) {
         self.set_source_reference(Some(reference.clone()));
 
-        // only bitbucket, codeberg, github and gitlab have auto generated dist URLs that easily allow replacing the reference in the dist URL
-        // TODO generalize this a bit for self-managed/on-prem versions? Some kind of replace token in dist urls which allow this?
-        if self.get_dist_url().is_some()
-            && preg_is_match(
-                php_regex!(
-                    "{^https?://(?:(?:www\\.)?bitbucket\\.org|(api\\.)?github\\.com|(?:www\\.)?gitlab\\.com|codeberg\\.org)/}i"
-                ),
-                self.get_dist_url().unwrap_or_default(),
-            )
+        if let Some((dist_url, _)) = self
+            .get_dist_url()
+            .and_then(|url| Self::replace_dist_url_reference(url.as_bstr(), reference.as_bstr()))
         {
-            self.set_dist_reference(Some(reference.clone()));
-            // Regex pattern compatibility:
-            // The `regex` crate has no look-around, so
-            // `(?<=/|sha=)[a-f0-9]{40}(?=/|(?:\.zip)?(?:$|\?))` is rewritten to capture the boundary delimiters instead of asserting them, and the
-            // callback re-emits them around the replaced reference. Unlike the zero-width
-            // lookaround, the capturing version consumes its boundary delimiter, so two 40-hex
-            // SHAs sharing a single `/` between them would not both match; harmless here since a
-            // dist URL never carries more than one SHA reference.
-            self.set_dist_url(Some(
-                preg_replace_callback(
-                    php_regex!("{(/|sha=)[a-f0-9]{40}(/|(?:\\.zip)?(?:$|\\?))}i"),
-                    |m: &PregMatches| -> anyhow::Result<BString> {
-                        Ok(bformat!(
-                            "{}{reference}{}",
-                            m.get(1).unwrap_or_default(),
-                            m.get(2).unwrap_or_default()
-                        ))
-                    },
-                    &self.get_dist_url().unwrap_or_default(),
-                )
-                .expect("the replacement callback cannot fail"),
-            ));
+            self.set_dist_reference(Some(reference));
+            self.set_dist_url(Some(dist_url));
         } else if self.get_dist_reference().is_some() {
             // update the dist reference if there was one, but if none was provided ignore it
             self.set_dist_reference(Some(reference));
         }
+    }
+
+    /// Replaces the commit hash in a dist URL by the given reference
+    ///
+    /// Returns the new URL and the number of replacements done, or None if the URL is not in a format
+    /// which allows replacing the reference
+    pub(crate) fn replace_dist_url_reference(
+        dist_url: &BStr,
+        reference: &BStr,
+    ) -> Option<(BString, usize)> {
+        // only bitbucket, codeberg, github and gitlab have auto generated dist URLs that easily allow replacing the reference in the dist URL
+        // TODO generalize this a bit for self-managed/on-prem versions? Some kind of replace token in dist urls which allow this?
+        if !preg_is_match(
+            php_regex!(
+                "{^https?://(?:(?:www\\.)?bitbucket\\.org|(api\\.)?github\\.com|(?:www\\.)?gitlab\\.com|codeberg\\.org)/}i"
+            ),
+            dist_url,
+        ) {
+            return None;
+        }
+
+        // Regex pattern compatibility:
+        // The `regex` crate has no look-around, so
+        // `(?<=/|sha=)[a-f0-9]{40}(?=/|(?:\.zip)?(?:$|\?))` is rewritten to capture the boundary delimiters instead of asserting them, and the
+        // callback re-emits them around the replaced reference. Unlike the zero-width
+        // lookaround, the capturing version consumes its boundary delimiter, so two 40-hex
+        // SHAs sharing a single `/` between them would not both match; harmless here since a
+        // dist URL never carries more than one SHA reference.
+        let mut count = 0;
+        let dist_url = preg_replace_callback(
+            php_regex!("{(/|sha=)[a-f0-9]{40}(/|(?:\\.zip)?(?:$|\\?))}i"),
+            |m: &PregMatches| -> anyhow::Result<BString> {
+                count += 1;
+                Ok(bformat!(
+                    "{}{reference}{}",
+                    m.get(1).unwrap_or_default(),
+                    m.get(2).unwrap_or_default()
+                ))
+            },
+            dist_url,
+        )
+        .expect("the replacement callback cannot fail");
+        Some((dist_url, count))
     }
 
     /// Replaces current version and pretty version with passed values.

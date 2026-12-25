@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Version/VersionBumper.php sha1:3154d306ac33ac2fee135ad74fe7a51b9dbd6377
+//! ref: composer/src/Composer/Package/Version/VersionBumper.php sha1:ae48db96bcacb2c31ea9a2bd16f569f48f6c2aec
 
 use crate::package::PackageInterfaceHandle;
 use crate::package::dumper::ArrayDumper;
@@ -11,7 +11,7 @@ use shirabe_php_shim::{
     substr_count, substr_replace, trim,
 };
 use shirabe_semver::Intervals;
-use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
+use shirabe_semver::constraint::{AnyConstraint, MultiConstraint, SimpleConstraint};
 
 #[derive(Debug)]
 pub struct VersionBumper;
@@ -133,6 +133,18 @@ impl VersionBumper {
             if Intervals::is_subset_of(&new_constraint, constraint)?
                 && Intervals::is_subset_of(constraint, &new_constraint)?
             {
+                return Ok(pretty_constraint);
+            }
+
+            let installed_or_newer = MultiConstraint::new(
+                vec![
+                    constraint.clone(),
+                    SimpleConstraint::new(">=", version, None).into(),
+                ],
+                true,
+                None,
+            );
+            if !Intervals::is_subset_of(&installed_or_newer.into(), &new_constraint)? {
                 return Ok(pretty_constraint);
             }
 

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/SelfUpdateCommand.php sha1:cdde11c272a9342eef61118cf1849bccb2c2e1a7
+//! ref: composer/src/Composer/Command/SelfUpdateCommand.php sha1:4fd949cd0a66c5727e0db928ee54d7fee441d210
 
 use crate::command::{
     BaseCommand, BaseCommandData, base_command_complete, base_command_initialize,

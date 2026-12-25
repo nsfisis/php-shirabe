@@ -1,16 +1,16 @@
-//! ref: composer/tests/Composer/Test/Repository/PathRepositoryTest.php sha1:74c4cda9c36d70f6aa319eedfe47f06627cbb53d
+//! ref: composer/tests/Composer/Test/Repository/PathRepositoryTest.php sha1:2dbdd9c86a6222257a829f33d5c61edb8a86b266
 
-use crate::test_case::get_package;
+use crate::test_case::{get_package, get_unique_tmp_directory};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::{IndexMap, IndexSet};
 use shirabe::config::Config;
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::repository::PathRepository;
 use shirabe::util::r#loop::Loop;
-use shirabe::util::{HttpDownloader, Platform, ProcessExecutor};
+use shirabe::util::{Git as GitUtil, HttpDownloader, Platform, ProcessExecutor};
 use shirabe_php_shim::{
-    PhpMixed, ToPhpString, file_get_contents, hash, path_from_bytes, path_to_bytes, realpath,
-    serialize, str_replace,
+    CmpOp, PhpMixed, ToPhpString, bformat, file_get_contents, hash, path_from_bytes, path_to_bytes,
+    realpath, serialize, str_replace, version_compare,
 };
 
 fn fixtures_dir() -> std::path::PathBuf {
@@ -50,6 +50,7 @@ fn coordinates(pairs: Vec<(&BStr, PhpMixed)>) -> IndexMap<BString, PhpMixed> {
 }
 
 #[test]
+#[serial_test::serial]
 fn test_load_package_from_file_system_with_incorrect_path() {
     let repository_url = std::path::Path::new(&fixtures_dir())
         .join("path")
@@ -62,6 +63,7 @@ fn test_load_package_from_file_system_with_incorrect_path() {
 }
 
 #[test]
+#[serial_test::serial]
 fn test_load_package_from_file_system_with_version() {
     let repository_url = std::path::Path::new(&fixtures_dir())
         .join("path")
@@ -81,6 +83,7 @@ fn test_load_package_from_file_system_with_version() {
 }
 
 #[test]
+#[serial_test::serial]
 fn test_load_package_from_file_system_ignores_published_time() {
     let repository_url = std::path::Path::new(&fixtures_dir())
         .join("path")
@@ -98,6 +101,7 @@ fn test_load_package_from_file_system_ignores_published_time() {
 }
 
 #[test]
+#[serial_test::serial]
 fn test_load_package_from_file_system_without_version() {
     let repository_url = std::path::Path::new(&fixtures_dir())
         .join("path")
@@ -118,6 +122,7 @@ fn test_load_package_from_file_system_without_version() {
 }
 
 #[test]
+#[serial_test::serial]
 fn test_load_package_from_file_system_with_wildcard() {
     let repository_url = std::path::Path::new(&fixtures_dir()).join("path").join("*");
     let repository = create_path_repo(coordinates(vec![(
@@ -142,6 +147,7 @@ fn test_load_package_from_file_system_with_wildcard() {
 }
 
 #[test]
+#[serial_test::serial]
 fn test_load_package_with_explicit_versions() {
     let mut versions: IndexMap<BString, PhpMixed> = IndexMap::new();
     versions.insert(
@@ -264,6 +270,7 @@ fn test_url_remains_relative() {
 }
 
 #[test]
+#[serial_test::serial]
 fn test_reference_none() {
     let options = coordinates(vec![(
         BStr::new("reference"),
@@ -287,6 +294,7 @@ fn test_reference_none() {
 }
 
 #[test]
+#[serial_test::serial]
 fn test_reference_config() {
     let options = coordinates(vec![
         (
@@ -322,4 +330,59 @@ fn test_reference_config() {
             ))
         );
     }
+}
+
+#[test]
+#[serial_test::serial]
+fn test_reference_lookup_does_not_fetch_from_promisor_remote() {
+    let process = std::rc::Rc::new(ProcessExecutor::new(None));
+    let git_version = GitUtil::get_version(&process).unwrap();
+    if git_version.is_none_or(|version| version_compare(&version, "2.45.0", CmpOp::Lt)) {
+        eprintln!("skipped: git 2.45+ is required");
+        return;
+    }
+
+    struct Restore(Option<BString>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            GitUtil::restore_lazy_fetch(self.0.take()).unwrap();
+        }
+    }
+    let _restore = Restore(Platform::get_env("GIT_NO_LAZY_FETCH"));
+    Platform::clear_env("GIT_NO_LAZY_FETCH").unwrap();
+
+    let dir = get_unique_tmp_directory();
+    let marker = dir.path().join("marker");
+    let repo = dir.path().join("repo");
+    std::fs::create_dir_all(repo.join(".git/objects")).unwrap();
+    std::fs::create_dir_all(repo.join(".git/refs/heads")).unwrap();
+    std::fs::write(
+        repo.join("composer.json"),
+        r#"{"name": "test/path-partial", "version": "1.0.0"}"#,
+    )
+    .unwrap();
+    std::fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    // branch pointing to an object that is missing locally
+    std::fs::write(
+        repo.join(".git/refs/heads/main"),
+        [&[b'1'; 40][..], b"\n"].concat(),
+    )
+    .unwrap();
+    std::fs::write(
+        repo.join(".git/config"),
+        bformat!(
+            "[core]\n\trepositoryformatversion = 1\n[extensions]\n\tpartialClone = origin\n[remote \"origin\"]\n\turl = {}/missing\n\tpromisor = true\n\tuploadpack = touch {marker}\n",
+            dir.path()
+        ),
+    )
+    .unwrap();
+
+    let repository = create_path_repo(coordinates(vec![(
+        BStr::new("url"),
+        PhpMixed::string(path_to_bytes(&repo)),
+    )]));
+
+    assert_eq!(1, repository.__get_packages().unwrap().len());
+    assert!(!marker.exists());
+    assert_eq!(None, Platform::get_env("GIT_NO_LAZY_FETCH"));
 }

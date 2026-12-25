@@ -1,10 +1,11 @@
-//! ref: composer/tests/Composer/Test/Command/BaseDependencyCommandTest.php sha1:8d9e0363c72a0724240b7c7a7f39ed37944adee5
+//! ref: composer/tests/Composer/Test/Command/BaseDependencyCommandTest.php sha1:ccd800f82150905d2e2670239470a12f11874452
 
 use crate::test_case::{
-    RunOptions, create_composer_lock, create_installed_json, get_application_tester, get_package,
-    get_version_constraint, init_temp_composer,
+    RunOptions, create_composer_lock, create_installed_json, get_application_tester,
+    get_complete_package, get_package, get_version_constraint, init_temp_composer,
 };
 use bstr::{BStr, BString, ByteSlice as _};
+use indexmap::IndexMap;
 use shirabe::package::{Link, PackageInterfaceHandle};
 use shirabe_php_shim::{bformat, error_message, trim};
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint, MultiConstraint};
@@ -452,6 +453,67 @@ fn test_why_command_outputs() {
 
         assert_eq!(expected_status_code, app_tester.get_status_code());
         assert_eq!(trim(expected_output), trim_lines(&app_tester.get_display()));
+
+        drop(tear_down);
+    }
+}
+
+/// ref: BaseDependencyCommandTest::testPackageDataIsEscapedAndSanitized (provideTreeFlag rolled in).
+#[test]
+#[serial_test::serial]
+fn test_package_data_is_escaped_and_sanitized() {
+    for tree in [false, true] {
+        let tear_down = init_temp_composer(
+            Some(&serde_json::json!({
+                "require": { "vendor1/package1": "*" },
+            })),
+            None,
+            None,
+            true,
+        );
+
+        let package = get_complete_package("vendor1/package1", "dev-\x1B[31m<fg=foo>x");
+        package.__set_requires(IndexMap::from([(
+            BString::from("vendor1/package2"),
+            Link::new(
+                "vendor1/package1".into(),
+                "vendor1/package2".into(),
+                match_all(),
+                Some(BString::from(Link::TYPE_REQUIRE)),
+                Some(BString::from("^2 || dev-\x1B[31m<fg=foo>y")),
+            ),
+        )]));
+        let package: PackageInterfaceHandle = package.into();
+        let dependency = get_package("vendor1/package2", "2.3.0");
+        create_composer_lock(&[package.clone(), dependency.clone()], &[]);
+        create_installed_json(&[package, dependency], &[], true);
+
+        let mut app_tester = get_application_tester();
+        app_tester
+            .run(
+                vec![
+                    (ParameterName::of("command"), InputValue::from("why")),
+                    (
+                        ParameterName::of("package"),
+                        InputValue::from("vendor1/package2"),
+                    ),
+                    (ParameterName::of("--tree"), InputValue::from(tree)),
+                ],
+                RunOptions::default(),
+            )
+            .unwrap();
+
+        assert_eq!(0, app_tester.get_status_code(), "tree: {tree}");
+        let output = app_tester.get_display();
+        assert!(!output.contains(&0x1B), "tree: {tree}: {output:?}");
+        assert!(
+            output.contains_str("vendor1/package1 dev-<fg=foo>x"),
+            "tree: {tree}: {output:?}"
+        );
+        assert!(
+            output.contains_str("^2 || dev-<fg=foo>y"),
+            "tree: {tree}: {output:?}"
+        );
 
         drop(tear_down);
     }

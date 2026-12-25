@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Util/Zip.php sha1:41a4e8547c3f87cadac6b8308ee6f380b07163c6
+//! ref: composer/src/Composer/Util/Zip.php sha1:6e4b5e346f640033ca1a45fb2871eceaf139e6eb
 
 use crate::util::Platform;
 use bstr::{BStr, BString, ByteSlice as _};
@@ -69,7 +69,7 @@ impl Zip {
             if dir_name == "." {
                 top_level_paths.insert(name, true);
                 if top_level_paths.len() > 1 {
-                    return Err(RuntimeException::new(bformat!("Archive has more than one top level directories, and no composer.json was found on the top level, so it's an invalid archive. Top level paths found were: {}", implode(",", &top_level_paths.keys().cloned().collect::<Vec<_>>())))
+                    return Err(RuntimeException::new(bformat!("Archive has more than one top level entry, and no composer.json was found on the top level, so it's an invalid archive. Top level paths found were: {}", implode(",", &top_level_paths.keys().cloned().collect::<Vec<_>>())))
                     .into());
                 }
                 continue;
@@ -79,7 +79,7 @@ impl Zip {
             if !dir_name.contains_str("\\") && !dir_name.contains_str("/") {
                 top_level_paths.insert(bformat!("{dir_name}/"), true);
                 if top_level_paths.len() > 1 {
-                    return Err(RuntimeException::new(bformat!("Archive has more than one top level directories, and no composer.json was found on the top level, so it's an invalid archive. Top level paths found were: {}", implode(",", &top_level_paths.keys().cloned().collect::<Vec<_>>())))
+                    return Err(RuntimeException::new(bformat!("Archive has more than one top level entry, and no composer.json was found on the top level, so it's an invalid archive. Top level paths found were: {}", implode(",", &top_level_paths.keys().cloned().collect::<Vec<_>>())))
                     .into());
                 }
             }

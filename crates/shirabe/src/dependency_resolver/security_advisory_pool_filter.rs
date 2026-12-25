@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/SecurityAdvisoryPoolFilter.php sha1:d2916fe57e690d5a70e1981ca3065be47df3879e
+//! ref: composer/src/Composer/DependencyResolver/SecurityAdvisoryPoolFilter.php sha1:7fa29d0b678854a26392718872149ef85f9ebaf9
 
 use crate::advisory::{AnySecurityAdvisory, Auditor};
 use crate::dependency_resolver::{PolicyRemovalReason, Pool, Request};
@@ -69,6 +69,8 @@ impl SecurityAdvisoryPoolFilter {
         }
 
         let ignore_list_for_blocking = advisories.get_ignore_list_for_operation(BStr::new("block"));
+        let ignore_severity_for_blocking =
+            advisories.get_ignore_severity_for_operation(BStr::new("block"));
         let ignore_unreachable_update = self.policy_config.ignore_unreachable.update;
 
         let mut all_advisories = repo_set.get_matching_security_advisories(
@@ -76,10 +78,11 @@ impl SecurityAdvisoryPoolFilter {
             true,
             ignore_unreachable_update,
         )?;
-        if self
-            .auditor
-            .needs_complete_advisory_load(&all_advisories.advisories, &ignore_list_for_blocking)
-        {
+        if self.auditor.needs_complete_advisory_load(
+            &all_advisories.advisories,
+            &ignore_list_for_blocking,
+            &ignore_severity_for_blocking,
+        ) {
             all_advisories = repo_set.get_matching_security_advisories(
                 packages_for_advisories.clone(),
                 false,
@@ -99,7 +102,7 @@ impl SecurityAdvisoryPoolFilter {
             .process_advisories(
                 all_advisories.advisories,
                 &ignore_list_for_blocking,
-                &advisories.get_ignore_severity_for_operation(BStr::new("block")),
+                &ignore_severity_for_blocking,
             )
             .advisories;
 

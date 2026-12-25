@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Repository/VcsRepositoryTest.php sha1:6fa79f22e02e235b7b682e5aec887d00ee6437a7
+//! ref: composer/tests/Composer/Test/Repository/VcsRepositoryTest.php sha1:46eb0681b9cc5e00996bb220b34f8da60db70ce1
 
 use crate::test_case::get_unique_tmp_directory;
 use bstr::{BStr, BString, ByteSlice as _};
@@ -276,9 +276,11 @@ fn assert_loaded_versions(
     set_up: &SetUp,
     filters: IndexMap<BString, PhpMixed>,
     expected: Vec<&BStr>,
+    root_required_branches: IndexMap<BString, Vec<BString>>,
 ) -> Vec<BasePackageHandle> {
     let mut expected: IndexSet<&BStr> = expected.into_iter().collect();
     let repo = repository(set_up.composer_home.path(), set_up.git_repo.path(), filters).unwrap();
+    repo.set_root_required_branches(root_required_branches);
     let packages = repo.__get_packages().unwrap();
 
     for package in &packages {
@@ -321,9 +323,13 @@ fn test_load_versions() {
         BStr::new("dev-master"),
         BStr::new("9999999-dev"),
     ];
-    for package in
-        assert_loaded_versions(BStr::new("no filter"), &set_up, IndexMap::new(), expected)
-    {
+    for package in assert_loaded_versions(
+        BStr::new("no filter"),
+        &set_up,
+        IndexMap::new(),
+        expected,
+        IndexMap::new(),
+    ) {
         assert!(
             package.get_published_date().is_none(),
             "published-time from composer.json must not be trusted for {}",
@@ -370,7 +376,77 @@ fn test_load_versions_with_only_branches_filter() {
 
     for (data_set, only_branches, expected) in provide_only_branches_filters() {
         let filters = IndexMap::from([(BString::from("only-branches"), only_branches)]);
-        assert_loaded_versions(data_set, &set_up, filters, expected);
+        assert_loaded_versions(data_set, &set_up, filters, expected, IndexMap::new());
+    }
+}
+
+fn provide_root_required_branches() -> Vec<(
+    &'static BStr,
+    IndexMap<BString, PhpMixed>,
+    IndexMap<BString, Vec<BString>>,
+    Vec<&'static BStr>,
+)> {
+    let default_versions = [
+        BStr::new("0.6.0"),
+        BStr::new("1.0.0"),
+        BStr::new("dev-master"),
+        BStr::new("9999999-dev"), // alias of dev-master
+    ];
+    let with_defaults =
+        |versions: &[&'static BStr]| [default_versions.as_slice(), versions].concat();
+    let only_branches = || (BString::from("only-branches"), string_list(&[]));
+
+    vec![
+        (
+            BStr::new("required branches are kept"),
+            IndexMap::from([only_branches()]),
+            IndexMap::from([(
+                "a/b".into(),
+                vec!["dev-feature-b".into(), "1.0.9999999.9999999-dev".into()],
+            )]),
+            with_defaults(&[BStr::new("dev-feature-b"), BStr::new("1.0.x-dev")]),
+        ),
+        (
+            BStr::new("branches required for another package are not kept"),
+            IndexMap::from([only_branches()]),
+            IndexMap::from([("other/package".into(), vec!["dev-feature-b".into()])]),
+            with_defaults(&[]),
+        ),
+        (
+            BStr::new("branches with # in their name match their + version"),
+            IndexMap::from([only_branches()]),
+            IndexMap::from([("a/b".into(), vec!["dev-foo+bar".into()])]),
+            with_defaults(&[BStr::new("dev-foo+bar")]),
+        ),
+        (
+            BStr::new("exclude-branches still applies"),
+            IndexMap::from([
+                only_branches(),
+                (
+                    BString::from("exclude-branches"),
+                    string_list(&[BStr::new("feature-*")]),
+                ),
+            ]),
+            IndexMap::from([(
+                "a/b".into(),
+                vec!["dev-feature-b".into(), "1.0.9999999.9999999-dev".into()],
+            )]),
+            with_defaults(&[BStr::new("1.0.x-dev")]),
+        ),
+    ]
+}
+
+#[test]
+#[serial_test::serial]
+fn test_root_required_branches_bypass_only_branches_filter() {
+    let Some(set_up) = set_up() else {
+        // git binary unavailable; skip like markTestSkipped.
+        return;
+    };
+    let _tear_down = TearDown::new(&set_up);
+
+    for (data_set, filters, root_required_branches, expected) in provide_root_required_branches() {
+        assert_loaded_versions(data_set, &set_up, filters, expected, root_required_branches);
     }
 }
 
@@ -457,7 +533,7 @@ fn test_load_versions_with_exclude_branches_filter() {
     let _tear_down = TearDown::new(&set_up);
 
     for (data_set, filters, expected) in provide_exclude_branches_filters() {
-        assert_loaded_versions(data_set, &set_up, filters, expected);
+        assert_loaded_versions(data_set, &set_up, filters, expected, IndexMap::new());
     }
 }
 

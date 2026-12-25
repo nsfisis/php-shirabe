@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Repository/RepositoryFactory.php sha1:5f079c683e496f063fa634bf32510a4758635d07
+//! ref: composer/src/Composer/Repository/RepositoryFactory.php sha1:38ada8b21a61daecb13ff77dd244059932b24b95
 
 use crate::config::Config;
 use crate::event_dispatcher::EventDispatcher;
@@ -49,16 +49,14 @@ impl RepositoryFactory {
             let has_includes = data.get("includes").is_some_and(|v| !v.is_null());
             let has_provider_includes = data.get("provider-includes").is_some_and(|v| !v.is_null());
             if has_packages || has_includes || has_provider_includes {
-                let real_path = realpath(path_from_bytes(repository))
-                    .map(|p| BString::from(path_to_bytes(&p)))
-                    .unwrap_or_else(|| BString::from(repository));
-                let real_path = strtr(&real_path, "\\", "/");
+                // realpath() does not resolve URLs like file:///path/to/packages.json, which can be used as is
+                let url = match realpath(path_from_bytes(repository)) {
+                    Some(path) => bformat!("file://{}", strtr(path_to_bytes(&path), "\\", "/")),
+                    None => BString::from(repository),
+                };
                 let mut repo_config = IndexMap::new();
                 repo_config.insert("type".into(), PhpMixed::string(BString::from("composer")));
-                repo_config.insert(
-                    "url".into(),
-                    PhpMixed::string(bformat!("file://{real_path}")),
-                );
+                repo_config.insert("url".into(), PhpMixed::string(url));
                 return Ok(repo_config);
             } else if allow_filesystem {
                 let mut repo_config = IndexMap::new();

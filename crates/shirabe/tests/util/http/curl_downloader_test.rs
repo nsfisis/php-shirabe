@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Util/Http/CurlDownloaderTest.php sha1:55240c58e216c2fda73a63ffc96f58572b649c0d
+//! ref: composer/tests/Composer/Test/Util/Http/CurlDownloaderTest.php sha1:4a63c445ec17b1aff72675b3a97a653cc4769b5a
 //!
 //! These tests run against `NativeHttpDownloader`, the counterpart of `CurlDownloader`. A job is a
 //! future there: polling the futures stands for `tick()` and `restartDueJobs()`, a future that
@@ -15,8 +15,8 @@ use shirabe::io::{BufferIO, IOInterface};
 use shirabe::util::http::{NativeHttpDownloader, Response};
 use shirabe::util::{HttpOptions, Platform, StoreAuth, StreamContextOptions};
 use shirabe_php_shim::{
-    Catch as _, InvalidArgumentException, PHP_EOL, PhpMixed, bformat, display_to_bytes, php_str,
-    time,
+    Catch as _, InvalidArgumentException, PHP_EOL, PhpMixed, bformat, display_to_bytes,
+    error_message, php_str, time,
 };
 use shirabe_symfony_console::output::{VERBOSITY_DEBUG, VERBOSITY_NORMAL};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -24,7 +24,13 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 /// A retry which waits for its delay.
 struct Retry<'a>(std::pin::Pin<Box<dyn std::future::Future<Output = ()> + 'a>>);
 
+const FORBIDDEN_CLASSIC_TOKEN: &BStr = php_str(br#"{"message":"`acme` forbids access via a personal access token (classic). Please use a GitHub App, OAuth App, or a personal access token with fine-grained permissions.","documentation_url":"https://docs.github.com/rest/repos/contents#download-a-repository-archive-zip","status":"403"}"#);
+
 fn create_response(status_code: i64, headers: &[&BStr]) -> Response {
+    create_response_with_body(status_code, headers, BStr::new(""))
+}
+
+fn create_response_with_body(status_code: i64, headers: &[&BStr], body: &BStr) -> Response {
     let mut lines = vec![bformat!("HTTP/1.1 {status_code} Status")];
     lines.extend(headers.iter().map(|header| BString::from(*header)));
 
@@ -32,7 +38,7 @@ fn create_response(status_code: i64, headers: &[&BStr]) -> Response {
         BString::from("https://example.org/packages.json"),
         Some(status_code),
         lines,
-        Some(vec![]),
+        Some(body.to_vec()),
     )
 }
 
@@ -46,11 +52,26 @@ fn http_date(timestamp: i64) -> BString {
 }
 
 fn create_downloader(io: std::rc::Rc<dyn IOInterface>) -> NativeHttpDownloader {
+    create_downloader_with_github_domains(io, &[])
+}
+
+fn create_downloader_with_github_domains(
+    io: std::rc::Rc<dyn IOInterface>,
+    github_domains: &[&BStr],
+) -> NativeHttpDownloader {
     // the user agent of a request names the PHP version, which the worker reports
     bootstrap();
 
     let config = ConfigStubBuilder::new()
-        .with("github-domains", PhpMixed::Array(IndexMap::new()))
+        .with(
+            "github-domains",
+            PhpMixed::List(
+                github_domains
+                    .iter()
+                    .map(|domain| PhpMixed::string(*domain))
+                    .collect(),
+            ),
+        )
         .with("gitlab-domains", PhpMixed::Array(IndexMap::new()))
         // PHP mocks Config, whose prohibitUrlByConfig() then lets every URL through
         .with("secure-http", PhpMixed::Bool(false))
@@ -101,6 +122,7 @@ fn decide_retry(retries: i64, response: &Response) -> (bool, Option<f64>) {
         BStr::new("https://example.org/packages.json"),
         &StreamContextOptions::new(),
         retries,
+        false,
         response,
     )
 }
@@ -233,9 +255,30 @@ fn test_non_get_requests_are_not_retried() {
             BStr::new("https://example.org/packages.json"),
             &options,
             0,
+            false,
             &create_response(429, &[BStr::new("Retry-After: 5")]),
         )
     );
+}
+
+#[test]
+fn test_idempotent_non_get_requests_are_retried() {
+    let mut http = HttpOptions::new();
+    http.insert("method", PhpMixed::string("POST"));
+    let mut options = StreamContextOptions::new();
+    options.set_http(http);
+
+    assert_eq!(
+        (true, Some(5.0)),
+        create_downloader_with_stub().__is_status_code_retry_needed(
+            BStr::new("https://example.org/packages.json"),
+            &options,
+            0,
+            true,
+            &create_response(429, &[BStr::new("Retry-After: 5")]),
+        )
+    );
+    assert!(NativeHttpDownloader::__is_retryable_method(&options, true));
 }
 
 #[tokio::test]
@@ -297,6 +340,7 @@ fn test_unauthorized_request_which_was_only_retried_for_network_errors_gets_cred
             BStr::new("https://example.org/packages.json"),
             EXAMPLE_ORG,
             0,
+            None,
             create_response(401, &[]),
         )
         .unwrap();
@@ -312,6 +356,7 @@ fn test_unauthorized_request_which_was_already_retried_with_credentials_fails() 
             BStr::new("https://example.org/packages.json"),
             EXAMPLE_ORG,
             1,
+            None,
             create_response(401, &[]),
         )
         .unwrap_err();
@@ -322,6 +367,401 @@ fn test_unauthorized_request_which_was_already_retried_with_credentials_fails() 
             .get_message()
             .contains_str("Invalid credentials (HTTP 401)")
     );
+}
+
+const GITHUB: &BStr = php_str(b"github.com");
+const GITHUB_PACKAGES_JSON: &BStr = php_str(b"https://github.com/packages.json");
+const ACME_ZIPBALL: &BStr = php_str(b"https://api.github.com/repos/acme/sdk/zipball/abc");
+
+#[test]
+fn test_token_which_github_refused_is_not_sent_again() {
+    let response = create_response_with_body(
+        403,
+        &[BStr::new("content-type: application/json")],
+        FORBIDDEN_CLASSIC_TOKEN,
+    );
+
+    assert!(
+        create_downloader_with_github_domains(create_authenticated_io(), &[GITHUB])
+            .__is_retry_without_auth_needed(GITHUB_PACKAGES_JSON, GITHUB, 0, None, true, &response)
+            .unwrap()
+    );
+}
+
+#[test]
+fn test_token_is_kept_when_github_asks_to_fix_it() {
+    // provideGitHubRefusalsWhichNeedTheToken
+    let cases = [
+        ("rate limit", vec![BStr::new("X-RateLimit-Remaining: 0")]),
+        (
+            "secondary rate limit",
+            vec![
+                BStr::new("X-RateLimit-Remaining: 4987"),
+                BStr::new("Retry-After: 60"),
+            ],
+        ),
+        (
+            "SSO",
+            vec![BStr::new(
+                "X-GitHub-SSO: required; url=https://github.com/orgs/acme/sso?authorization_request=abc",
+            )],
+        ),
+    ];
+    for (name, headers) in cases {
+        assert!(
+            !create_downloader_with_github_domains(create_authenticated_io(), &[GITHUB])
+                .__is_retry_without_auth_needed(
+                    GITHUB_PACKAGES_JSON,
+                    GITHUB,
+                    0,
+                    None,
+                    true,
+                    &create_response(403, &headers)
+                )
+                .unwrap(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn test_request_is_retried_without_the_token_only_once() {
+    let downloader = create_downloader_with_github_domains(create_authenticated_io(), &[GITHUB]);
+    let response = || create_response_with_body(403, &[], FORBIDDEN_CLASSIC_TOKEN);
+
+    assert!(
+        !downloader
+            .__is_retry_without_auth_needed(
+                GITHUB_PACKAGES_JSON,
+                GITHUB,
+                0,
+                Some(response()),
+                false,
+                &response()
+            )
+            .unwrap()
+    );
+
+    assert!(
+        !downloader
+            .__is_retry_without_auth_needed(
+                GITHUB_PACKAGES_JSON,
+                GITHUB,
+                1,
+                None,
+                true,
+                &response()
+            )
+            .unwrap()
+    );
+}
+
+/// An IO which holds a GitHub token.
+fn create_github_token_io(origin: &BStr) -> std::rc::Rc<BufferIO> {
+    let io = create_buffer_io();
+    io.set_authentication(
+        origin.to_owned(),
+        BString::from("abc"),
+        Some(BString::from("x-oauth-basic")),
+    );
+    io
+}
+
+fn has_authorization_header(options: &StreamContextOptions) -> bool {
+    options
+        .http()
+        .unwrap()
+        .header_lines()
+        .unwrap()
+        .iter()
+        .any(|header| header.starts_with(b"Authorization:"))
+}
+
+#[test]
+fn test_request_which_carried_no_credentials_is_not_retried_without_them() {
+    // a GitHub token is only sent to the API: PHP mocks AuthHelper to do so, the real one is used here
+    let downloader =
+        create_downloader_with_github_domains(create_github_token_io(GITHUB), &[GITHUB]);
+    let response = create_response_with_body(403, &[], FORBIDDEN_CLASSIC_TOKEN);
+
+    for (url, expected) in [
+        (ACME_ZIPBALL, true),
+        (
+            BStr::new("https://github.com/acme/sdk/archive/abc.zip"),
+            false,
+        ),
+    ] {
+        let (options, authenticated) = downloader.__authenticate_job(url, GITHUB, None).unwrap();
+        assert_eq!(expected, has_authorization_header(&options), "{url:?}");
+        assert_eq!(
+            expected,
+            downloader
+                .__is_retry_without_auth_needed(url, GITHUB, 0, None, authenticated, &response)
+                .unwrap(),
+            "{url:?}"
+        );
+    }
+}
+
+#[test]
+fn test_request_retried_without_the_token_is_sent_without_credentials() {
+    // PHP asserts that a mocked AuthHelper is not asked for credentials, the real one has some here
+    let downloader =
+        create_downloader_with_github_domains(create_github_token_io(GITHUB), &[GITHUB]);
+
+    let (options, authenticated) = downloader
+        .__authenticate_job(
+            ACME_ZIPBALL,
+            GITHUB,
+            Some(create_response_with_body(403, &[], FORBIDDEN_CLASSIC_TOKEN)),
+        )
+        .unwrap();
+
+    assert!(!has_authorization_header(&options));
+    assert!(!authenticated);
+}
+
+#[test]
+fn test_refused_token_is_forgotten_when_a_redirect_leaves_the_origin() {
+    let downloader =
+        create_downloader_with_github_domains(std::rc::Rc::new(IOStub::new()), &[GITHUB]);
+
+    for (new_url, expected) in [
+        (ACME_ZIPBALL, true),
+        (
+            BStr::new("https://codeload.github.com/acme/sdk/legacy.zip/abc"),
+            false,
+        ),
+    ] {
+        assert_eq!(
+            expected,
+            downloader
+                .__is_auth_failure_kept_on_restart(
+                    GITHUB_PACKAGES_JSON,
+                    GITHUB,
+                    create_response_with_body(403, &[], FORBIDDEN_CLASSIC_TOKEN),
+                    new_url
+                )
+                .unwrap(),
+            "{new_url:?}"
+        );
+    }
+}
+
+#[test]
+fn test_reason_why_github_refused_the_token_is_reported_when_the_request_fails_without_it_too() {
+    let io = std::rc::Rc::new(
+        IOStub::new()
+            .with_is_interactive(false)
+            .with_has_authentication(true),
+    );
+
+    let e = create_downloader_with_github_domains(io, &[GITHUB])
+        .__is_authenticated_retry_needed(
+            ACME_ZIPBALL,
+            GITHUB,
+            // the refused attempt counts as an auth retry, so the token is not sent again
+            1,
+            Some(create_response_with_body(
+                403,
+                &[BStr::new("content-type: application/json")],
+                FORBIDDEN_CLASSIC_TOKEN,
+            )),
+            create_response(404, &[]),
+        )
+        .unwrap_err();
+
+    assert!(
+        e.catch::<TransportException>()
+            .unwrap()
+            .get_message()
+            .contains_str("`acme` forbids access via a personal access token (classic).")
+    );
+}
+
+/// Answers every request to the server, and closes its connection. Never returns.
+async fn serve_requests(
+    server: &tokio::net::TcpListener,
+    mut respond: impl FnMut(&BStr) -> BString,
+) -> std::convert::Infallible {
+    loop {
+        let (mut client, _) = server.accept().await.unwrap();
+        let mut request = Vec::new();
+        while !request.contains_str("\r\n\r\n") {
+            if client.read_buf(&mut request).await.unwrap() == 0 {
+                break;
+            }
+        }
+        // a connection which was opened ahead of a request it then did not get
+        if request.is_empty() {
+            continue;
+        }
+        client
+            .write_all(&respond(BStr::new(&request)))
+            .await
+            .unwrap();
+    }
+}
+
+fn is_authenticated(request: &BStr) -> bool {
+    request
+        .to_ascii_lowercase()
+        .contains_str("\r\nauthorization:")
+}
+
+/// Runs a download while the server answers its requests.
+async fn download_from(
+    server: &tokio::net::TcpListener,
+    respond: impl FnMut(&BStr) -> BString,
+    downloader: &NativeHttpDownloader,
+    origin: &BStr,
+    path: &BStr,
+) -> Result<Response, anyhow::Error> {
+    let url = bformat!("http://{origin}{path}");
+    let download = std::pin::pin!(downloader.download(
+        origin,
+        url.as_bstr(),
+        StreamContextOptions::new(),
+        None,
+    ));
+    let serve = std::pin::pin!(serve_requests(server, respond));
+    match within_deadline(futures::future::select(download, serve)).await {
+        futures::future::Either::Left((result, _)) => result.and_then(std::convert::identity),
+        futures::future::Either::Right((never, _)) => match never {},
+    }
+}
+
+#[tokio::test]
+async fn test_refused_token_is_not_sent_again_when_the_request_fails_without_it_too() {
+    let (server, _) = create_local_server().await;
+    let origin = display_to_bytes(server.local_addr().unwrap());
+    let origin = origin.as_bstr();
+    let downloader =
+        create_downloader_with_github_domains(create_github_token_io(origin), &[origin]);
+
+    let mut authenticated = Vec::new();
+    let error = download_from(
+        &server,
+        |request| {
+            authenticated.push(is_authenticated(request));
+            if *authenticated.last().unwrap() {
+                return bformat!(
+                    "HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{FORBIDDEN_CLASSIC_TOKEN}",
+                    FORBIDDEN_CLASSIC_TOKEN.len()
+                );
+            }
+
+            BString::from("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n")
+        },
+        &downloader,
+        origin,
+        BStr::new("/api/v3/repos/acme/sdk/zipball/abc"),
+    )
+    .await
+    .unwrap_err();
+
+    assert_eq!(vec![true, false], authenticated);
+    assert!(
+        error_message(&error)
+            .contains_str("`acme` forbids access via a personal access token (classic)."),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
+async fn test_token_refused_for_an_owner_is_left_out_of_later_requests_for_that_owner() {
+    let (server, _) = create_local_server().await;
+    let origin = display_to_bytes(server.local_addr().unwrap());
+    let origin = origin.as_bstr();
+    let downloader =
+        create_downloader_with_github_domains(create_github_token_io(origin), &[origin]);
+
+    let mut requests = Vec::new();
+    for repo in [
+        "acme/public",
+        "acme/other-public",
+        "acme/private",
+        "other/public",
+    ] {
+        // the token only works for the private repository
+        download_from(
+            &server,
+            |request| {
+                let authenticated = is_authenticated(request);
+                let private = request.contains_str("/private/");
+                let name = BStr::new(request.split_str("/").nth(5).unwrap());
+                requests.push(bformat!(
+                    "{name}{}",
+                    if authenticated { " with token" } else { "" }
+                ));
+                if authenticated != private && request.contains_str("/acme/") {
+                    return BString::from(if private {
+                        "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"
+                    } else {
+                        "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"
+                    });
+                }
+
+                BString::from("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+            },
+            &downloader,
+            origin,
+            bformat!("/api/v3/repos/{repo}/zipball/abc").as_bstr(),
+        )
+        .await
+        .unwrap();
+    }
+
+    assert_eq!(
+        vec![
+            "public with token",
+            "public",
+            "other-public",
+            "private",
+            "private with token",
+            "public with token",
+        ],
+        requests
+    );
+}
+
+#[tokio::test]
+async fn test_missing_file_in_a_repository_known_to_be_public_is_not_reported_as_a_refused_token() {
+    let (server, _) = create_local_server().await;
+    let origin = display_to_bytes(server.local_addr().unwrap());
+    let origin = origin.as_bstr();
+    let downloader =
+        create_downloader_with_github_domains(create_github_token_io(origin), &[origin]);
+
+    let mut requests = Vec::new();
+    let mut results = Vec::new();
+    for path in ["", "/contents/composer.json?ref=abc"] {
+        let result = download_from(
+            &server,
+            |request| {
+                let authenticated = is_authenticated(request);
+                requests.push(authenticated);
+                BString::from(if authenticated {
+                    "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"
+                } else if request.contains_str("/contents/") {
+                    "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"
+                } else {
+                    "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"
+                })
+            },
+            &downloader,
+            origin,
+            bformat!("/api/v3/repos/acme/sdk{path}").as_bstr(),
+        )
+        .await;
+        results.push(match result {
+            Ok(_) => 200,
+            Err(e) => e.catch::<TransportException>().unwrap().get_code(),
+        });
+    }
+
+    assert_eq!(vec![true, false, false], requests);
+    assert_eq!(vec![200, 404], results);
 }
 
 #[tokio::test]

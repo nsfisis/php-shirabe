@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/UpdateCommand.php sha1:17462c9b0efc10aeb2a81c361bae573fb0b30a29
+//! ref: composer/src/Composer/Command/UpdateCommand.php sha1:f784ae8112b83e498fb439aab6a585808818d813
 
 use crate::advisory::Auditor;
 use crate::command::{
@@ -12,7 +12,7 @@ use crate::delegate_base_command_trait_impls_to_inner;
 use crate::dependency_resolver::UpdateAllowTransitiveDeps;
 use crate::dependency_resolver::operation::AnyOperation;
 use crate::installer::Installer;
-use crate::io::{IOInterface, IOInterfaceWrite};
+use crate::io::{ConsoleIO, IOInterface, IOInterfaceWrite};
 use crate::package::loader::RootPackageLoader;
 use crate::package::version::{ShowWarnings, VersionParser, VersionSelector};
 use crate::package::{PackageInterfaceHandle, base_package};
@@ -31,6 +31,7 @@ use shirabe_php_shim::{
 use shirabe_semver::Intervals;
 use shirabe_semver::constraint::MultiConstraint;
 use shirabe_symfony_console::command::Command;
+use shirabe_symfony_console::formatter::OutputFormatter;
 use shirabe_symfony_console::helper::{Cell, Table};
 use shirabe_symfony_console::input::{InputInterface, InputInterfaceByName, InputValue};
 use shirabe_symfony_console::output::OutputInterface;
@@ -176,7 +177,12 @@ impl UpdateCommand {
         let mut table = Table::new(output);
         table.set_headers(vec!["Selected packages".into()]);
         for package in &packages {
-            table.add_row(vec![Cell::from(package.clone())].into());
+            table.add_row(
+                vec![Cell::from(OutputFormatter::escape(ConsoleIO::sanitize(
+                    package, true,
+                ))?)]
+                .into(),
+            );
         }
         table.render()?;
 

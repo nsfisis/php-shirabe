@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/IO/ConsoleIOTest.php sha1:3630d5743a113ecd931817a1909ccb93ade0df63
+//! ref: composer/tests/Composer/Test/IO/ConsoleIOTest.php sha1:63d02bb984b797c87b2582c27eab976c22c46cdd
 
 // PHP drives ConsoleIO with PHPUnit mocks of Symfony's InputInterface/OutputInterface/HelperSet
 // (and QuestionHelper). There is no mocking framework here, so the mocks are reproduced with real,
@@ -22,6 +22,7 @@ use shirabe_php_shim::{
     Catch as _, PhpResource, RuntimeException, base64_encode, bformat, error_message, fwrite,
     microtime, php_fopen_resource, rewind, str_repeat, stream_get_contents,
 };
+use shirabe_symfony_console::formatter::{OutputFormatter, OutputFormatterInterface as _};
 use shirabe_symfony_console::helper::{HelperSet, QuestionHelper};
 use shirabe_symfony_console::input::{
     ArrayInput, InputInterface, InputValue, StreamableInputInterface,
@@ -584,6 +585,25 @@ fn test_overwrite() {
 }
 
 #[test]
+fn test_overwrite_sanitizes_messages() {
+    let input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>> = std::rc::Rc::new(
+        std::cell::RefCell::new(ArrayInput::new(vec![], None).unwrap()),
+    );
+    // The mock is not a ConsoleOutputInterface, so the errors go to the same output.
+    let buffered = std::rc::Rc::new(std::cell::RefCell::new(BufferedOutput::new(
+        None, false, None,
+    )));
+    let output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>> = buffered.clone();
+    let console_io = ConsoleIO::new(input, output, helper_set(QuestionHelper::default()));
+
+    console_io.overwrite("Reading \x1B[2Jbranch\x08");
+    console_io.overwrite_error("Reading \x1B]0;title\x07tag");
+
+    // PHP's mock records the messages without the newline each of them is written with.
+    assert_eq!("Reading branch\nReading tag\n", buffered.borrow().fetch());
+}
+
+#[test]
 fn test_overwrite_error_without_decoration_writes_no_backspaces() {
     let input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>> = std::rc::Rc::new(
         std::cell::RefCell::new(ArrayInput::new(vec![], None).unwrap()),
@@ -944,6 +964,36 @@ fn test_sanitize() {
             vec![b"Warning: File not found\nRetrying...".as_slice()],
         ),
         (
+            BStr::new("lone ESC before a line break"),
+            vec![b"Hello\x1B\n[31mWorld\x1B\r\n[0m".as_slice()],
+            true,
+            vec![b"Hello\n[31mWorld\r\n[0m".as_slice()],
+        ),
+        (
+            BStr::new("lone ESC at the end"),
+            vec![b"Hello\x1B".as_slice()],
+            true,
+            vec![b"Hello".as_slice()],
+        ),
+        (
+            BStr::new("remaining C0 controls and DEL"),
+            vec![b"Hello\x1C\x1D\x1E\x1F\x7FWorld".as_slice()],
+            true,
+            vec![b"HelloWorld".as_slice()],
+        ),
+        (
+            BStr::new("C1 controls"),
+            vec!["Hello\u{9B}31mWorld\u{85}\u{9D}".as_bytes()],
+            true,
+            vec![b"Hello31mWorld".as_slice()],
+        ),
+        (
+            BStr::new("C1 controls (no newlines)"),
+            vec!["Hello\u{9B}31m\x1FWorld\x1B\n".as_bytes()],
+            false,
+            vec![b"Hello31mWorld".as_slice()],
+        ),
+        (
             BStr::new("malformed UTF-8 single byte"),
             vec![b"Hello\xFFWorld".as_slice()],
             true,
@@ -988,5 +1038,45 @@ fn test_sanitize() {
         let expected: Vec<bstr::BString> =
             expected.iter().map(|e| bstr::BString::from(*e)).collect();
         assert_eq!(expected, actual, "{}", name.display_lossy());
+    }
+}
+
+#[test]
+fn test_sanitize_keeps_escaped_markup_escaped() {
+    let cases: Vec<(&BStr, &BStr, &BStr)> = vec![
+        (
+            BStr::new("ESC before tag chars"),
+            BStr::new("a\x1B<fg=nope\x1B>b\x1B</\x1B>"),
+            BStr::new("a<fg=nope>b</>"),
+        ),
+        (
+            BStr::new("CSI before tag chars"),
+            BStr::new("a\x1B[<fg=nope\x1B[1>b"),
+            BStr::new("a<fg=nope1>b"),
+        ),
+        (
+            BStr::new("OSC before tag chars"),
+            BStr::new("a\x1B]\x1B<fg=nope\x1B]\x1B>b"),
+            BStr::new("a<fg=nope>b"),
+        ),
+        (
+            BStr::new("ST is still removed"),
+            BStr::new("a\x1B]0;title\x1B\\b\x1B\\c"),
+            BStr::new("abc"),
+        ),
+    ];
+
+    for (name, input, expected) in cases {
+        let mut formatter = OutputFormatter::new(true, IndexMap::new());
+        let sanitized = ConsoleIO::sanitize(OutputFormatter::escape(input).unwrap(), true);
+
+        assert_eq!(
+            expected,
+            formatter
+                .format(Some(sanitized.as_bstr()))
+                .unwrap()
+                .unwrap(),
+            "{name:?}"
+        );
     }
 }

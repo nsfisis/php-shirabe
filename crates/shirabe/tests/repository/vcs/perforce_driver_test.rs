@@ -1,14 +1,17 @@
-//! ref: composer/tests/Composer/Test/Repository/Vcs/PerforceDriverTest.php sha1:6c072a07aec086188a523097f460d8a86499a83e
+//! ref: composer/tests/Composer/Test/Repository/Vcs/PerforceDriverTest.php sha1:9ff9a223288bb41f582a099c6fdd397045d85966
 
 use crate::process_executor_mock::{ProcessExecutorMockGuard, get_process_executor_mock};
 use crate::test_case::get_unique_tmp_directory;
-use bstr::{BStr, BString};
+use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe::config::Config;
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::repository::vcs::PerforceDriver;
 use shirabe::util::{Filesystem, HttpDownloader, MockHandler};
-use shirabe_php_shim::{PhpMixed, ToPhpString, bformat, path_to_bytes, php_str};
+use shirabe_php_shim::{
+    Catch as _, PhpMixed, RuntimeException, ToPhpString, bformat, error_message, path_to_bytes,
+    php_str,
+};
 
 const TEST_URL: &BStr = php_str(b"TEST_PERFORCE_URL");
 const TEST_DEPOT: &BStr = php_str(b"TEST_DEPOT_CONFIG");
@@ -153,6 +156,28 @@ fn test_initialize_captures_variables_from_repo_config() {
     assert_eq!(TEST_URL, driver.get_url());
     assert_eq!(TEST_DEPOT, driver.get_depot());
     assert_eq!(TEST_BRANCH, driver.get_branch());
+}
+
+#[test]
+fn test_get_file_content_rejects_identifier_starting_with_dash() {
+    let SetUp {
+        test_path,
+        config,
+        repo_config,
+    } = set_up();
+    let _tear_down = TearDown::new(test_path.path().to_path_buf());
+    let (mut driver, _guard) = make_driver(config, &repo_config);
+    let mut perforce = MockPerforce::new();
+    perforce.expect_get_file_content().never();
+    driver.__override_perforce(Box::new(perforce));
+
+    let e = driver
+        .get_file_content("composer.json".into(), "-o/tmp/foo".into())
+        .unwrap_err();
+    assert!(e.is_instanceof::<RuntimeException>(), "{e:?}");
+    assert!(error_message(&e).contains_str(
+        "Invalid perforce identifier detected. Identifier must not start with a -, given: -o/tmp/foo"
+    ));
 }
 
 #[test]

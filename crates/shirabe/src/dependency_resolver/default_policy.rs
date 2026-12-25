@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/DefaultPolicy.php sha1:de68b2b8ac0bcf09f2c71c7f997ab1ce131a6053
+//! ref: composer/src/Composer/DependencyResolver/DefaultPolicy.php sha1:84944e2fd1ab5d0f216bef7e240f7e7c4e094b8a
 
 use crate::dependency_resolver::{PolicyInterface, Pool};
 use crate::package::{BasePackageHandle, stability_priority};
@@ -223,7 +223,7 @@ impl PolicyInterface for DefaultPolicy {
     ) -> anyhow::Result<Vec<i64>> {
         literals.sort();
         let result_cache_key = bformat!(
-            "{}{}",
+            "{}:{}",
             implode(
                 ",",
                 &literals
@@ -249,7 +249,7 @@ impl PolicyInterface for DefaultPolicy {
         for name_literals in packages.values_mut() {
             name_literals.sort_by(|&a, &b| {
                 let cache_key =
-                    bformat!("i{a}.{b}{}", required_package.clone().unwrap_or_default());
+                    bformat!("i{a}.{b}:{}", required_package.clone().unwrap_or_default());
                 {
                     let cache = self.sorting_cache_per_pool.borrow();
                     if let Some(pool_cache) = cache.get(&pool_id)
@@ -282,7 +282,7 @@ impl PolicyInterface for DefaultPolicy {
         let mut selected: Vec<i64> = packages.into_values().flatten().collect();
 
         selected.sort_by(|&a, &b| {
-            let cache_key = bformat!("{a}.{b}{}", required_package.clone().unwrap_or_default());
+            let cache_key = bformat!("{a}.{b}:{}", required_package.clone().unwrap_or_default());
             {
                 let cache = self.sorting_cache_per_pool.borrow();
                 if let Some(pool_cache) = cache.get(&pool_id)

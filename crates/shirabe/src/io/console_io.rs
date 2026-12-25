@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/IO/ConsoleIO.php sha1:8adb7f3efbc1910f3bb2d22421795be10b58d550
+//! ref: composer/src/Composer/IO/ConsoleIO.php sha1:bed09a9612647e5ba04bd84fd72378417debf20a
 
 use crate::config::Config;
 use crate::console::{
@@ -12,7 +12,7 @@ use indexmap::IndexMap;
 use shirabe_php_shim::{
     DATE_RFC3339_EXTENDED, PhpMixed, PhpProp, bformat, canonical_int_key, date_format_to_strftime,
     date_time_immutable_now, display_to_bytes, error_message, mb_check_encoding,
-    mb_convert_encoding, microtime, preg_replace, str_repeat, strip_tags, strlen,
+    mb_convert_encoding, microtime, php_regex, preg_replace, str_repeat, strip_tags, strlen,
 };
 use shirabe_symfony_console::helper::{HelperSet, ProgressBar, QuestionHelperInterface, Table};
 use shirabe_symfony_console::input::{InputInterface, InputValue};
@@ -348,24 +348,27 @@ impl ConsoleIO {
         // Match ANSI escape sequences:
         // - CSI (Control Sequence Introducer): ESC [ params intermediate final
         // - OSC (Operating System Command): ESC ] ... ESC \ or BEL
-        // - Other ESC sequences: ESC followed by any character
-        let escape_pattern =
-            r"\x1B\[[\x30-\x3F]*[\x20-\x2F]*[\x40-\x7E]|\x1B\].*?(?:\x1B\\|\x07)|\x1B.";
+        // - Other ESC sequences: ESC followed by any character, or a lone ESC before a line break/end of string
+        //
+        // A backslash escaping a < or > (see OutputFormatter::escape) is never consumed
+        //
         // Regex pattern compatibility:
-        // PCRE's `\r(?!\n)` (non-CRLF CR) uses a negative lookahead, which the regex crate does
-        // not support. Instead we capture `\r\n` and re-emit it via the `$1` backreference. A CRLF
-        // pair is preserved while a lone CR is removed.
-        let (pattern, replacement) = if allow_newlines {
-            (
-                bformat!("@{escape_pattern}|[\\x01-\\x09\\x0B\\x0C\\x0E-\\x1A]|(\\r\\n)|\\r@u"),
-                "$1",
+        // PCRE keeps such a backslash with `\\(?![<>])`, and a CRLF pair with `\r(?!\n)`. The regex
+        // crate has no lookahead, so the text to keep is captured by an alternative of its own, put
+        // before the one which removes it, and re-emitted by the replacement. `<`, `>`, `\n` and the
+        // params of a CSI sequence never start a match, so consuming them hides nothing.
+        let pattern = if allow_newlines {
+            php_regex!(
+                r"{\x1B\[([\x30-\x3F]*[\x20-\x2F]*\\[<>])|\x1B\[[\x30-\x3F]*[\x20-\x2F]*[\x40-\x7E]|\x1B\].*?(?:\x1B(\\[<>])|\x1B\\|\x07)|\x1B(\\[<>])|\x1B[^\r\n]?|[\x01-\x09\x0B\x0C\x0E-\x1A\x1C-\x1F\x7F\x{80}-\x{9F}]|(\r\n)|\r}u"
             )
         } else {
-            (bformat!("{{{escape_pattern}|[\\x01-\\x1A]}}u"), "")
+            php_regex!(
+                r"{\x1B\[([\x30-\x3F]*[\x20-\x2F]*\\[<>])|\x1B\[[\x30-\x3F]*[\x20-\x2F]*[\x40-\x7E]|\x1B\].*?(?:\x1B(\\[<>])|\x1B\\|\x07)|\x1B(\\[<>])|\x1B[^\r\n]?|[\x01-\x1A\x1C-\x1F\x7F\x{80}-\x{9F}]}u"
+            )
         };
         let messages = Self::ensure_valid_utf8(messages.as_ref());
 
-        preg_replace(&pattern, replacement, &messages)
+        preg_replace(pattern, "$1$2$3$4", &messages)
     }
 
     /// Ensures a string is valid UTF-8, replacing invalid byte sequences with '?'
@@ -479,7 +482,9 @@ impl IOInterface for ConsoleIO {
         size: Option<i64>,
         verbosity: i64,
     ) {
-        self.do_overwrite(message, newline, size, false, verbosity);
+        let message = Self::sanitize(message, true);
+
+        self.do_overwrite(message.as_bstr(), newline, size, false, verbosity);
     }
 
     fn overwrite_error_bytes(
@@ -489,7 +494,9 @@ impl IOInterface for ConsoleIO {
         size: Option<i64>,
         verbosity: i64,
     ) {
-        self.do_overwrite(message, newline, size, true, verbosity);
+        let message = Self::sanitize(message, true);
+
+        self.do_overwrite(message.as_bstr(), newline, size, true, verbosity);
     }
 
     fn ask_bytes(&self, question: &bstr::BStr, default: InputValue) -> anyhow::Result<InputValue> {

@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/DependencyResolver/PoolBuilder.php sha1:bbe706a49bc778ba18b06c708adfa8b90e0909e9
+//! ref: composer/src/Composer/DependencyResolver/PoolBuilder.php sha1:708a47ead6fec9427536d60f0363ede487a44a4c
 
 use crate::dependency_resolver::{
     CooldownPoolFilter, FilterListPoolFilter, Pool, PoolOptimizer, Request,
@@ -19,7 +19,8 @@ use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     CmpOp, LogicException, PhpMixed, ToPhpString, array_map, bformat, display_to_bytes,
-    in_array_strict, microtime, number_format, preg_is_match, round, sprintf, strpos,
+    in_array_strict, microtime, number_format, php_regex, preg_is_match, preg_match, round,
+    sprintf, strpos,
 };
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint, MultiConstraint};
 use shirabe_semver::{CompilingMatcher, Intervals};
@@ -859,6 +860,12 @@ impl PoolBuilder {
                 self.io.write_error(bformat!("<warning>Pattern \"{pattern}\" listed for update matches platform packages, but these cannot be updated by Shirabe.</warning>"));
             } else if strpos(pattern, "*").is_some() {
                 self.io.write_error(bformat!("<warning>Pattern \"{pattern}\" listed for update does not match any locked packages.</warning>"));
+            } else if let Some(r#match) = preg_match(php_regex!(r"{^([^@]+)@(v?\d.*)$}"), pattern) {
+                self.io.write_error(bformat!(
+                    "<warning>Package \"{pattern}\" listed for update is not locked. Did you mean \"{}:{}\"?</warning>",
+                    r#match.get(1).unwrap_or_default(),
+                    r#match.get(2).unwrap_or_default()
+                ));
             } else {
                 self.io.write_error(bformat!(
                     "<warning>Package \"{pattern}\" listed for update is not locked.</warning>"

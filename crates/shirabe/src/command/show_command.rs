@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/ShowCommand.php sha1:2c642867720c968f845867d9f5105cfee604c0d9
+//! ref: composer/src/Composer/Command/ShowCommand.php sha1:bc7ebd7d711ceebec796b3df5185286ad470a69b
 
 use crate::cache::Cache;
 use crate::command::{
@@ -10,6 +10,7 @@ use crate::console::input::{InputArgument, InputOption, SuggestedValues};
 use crate::delegate_base_command_trait_impls_to_inner;
 use crate::dependency_resolver::{DefaultPolicy, PolicyInterface};
 use crate::event_dispatcher::EventFlags;
+use crate::factory::Factory;
 use crate::filter::platform_requirement_filter::PlatformRequirementFilterInterface;
 use crate::io::IOInterfaceWrite;
 use crate::json::JsonFile;
@@ -398,6 +399,24 @@ impl ShowCommand {
         Ok(())
     }
 
+    /// Returns null for packages without an install path, or locked packages which are not installed
+    fn get_installed_path(
+        &self,
+        package: PackageInterfaceHandle,
+    ) -> anyhow::Result<Option<std::path::PathBuf>> {
+        if package.as_rc().is_root() {
+            return Ok(realpath(Factory::get_composer_file()?)
+                .and_then(|path| path.parent().map(std::path::Path::to_path_buf)));
+        }
+
+        let path = self
+            .require_composer(None, None)?
+            .get_installation_manager()
+            .get_install_path(package)?;
+
+        Ok(path.and_then(realpath))
+    }
+
     /// Prints package metadata.
     fn print_meta(
         &self,
@@ -496,18 +515,11 @@ impl ShowCommand {
             OutputFormatter::escape(package.get_dist_reference().unwrap_or_default())?
         ));
         if is_installed_package {
-            let installation_manager = self
-                .require_composer(None, None)?
-                .get_installation_manager();
-            let path = installation_manager.get_install_path(package.clone().into())?;
-            if let Some(p) = path {
-                self.get_io().write(bformat!(
-                    "<info>path</info>     : {}",
-                    realpath(&p).unwrap_or_default()
-                ));
-            } else {
-                self.get_io().write("<info>path</info>     : null");
-            }
+            let path = self.get_installed_path(package.clone().into())?;
+            self.get_io().write(bformat!(
+                "<info>path</info>     : {}",
+                path.unwrap_or_else(|| "null".into())
+            ));
         }
         self.get_io().write(bformat!(
             "<info>names</info>    : {}",
@@ -768,19 +780,10 @@ impl ShowCommand {
         if !PlatformRepository::is_platform_package(package.get_name())
             && installed_repo.has_package(package.clone().into())?
         {
-            let composer = self.require_composer(None, None)?;
-            let installation_manager = composer.get_installation_manager();
-            let path = installation_manager.get_install_path(package.clone().into())?;
-            match path {
-                Some(p) => {
-                    if let Some(r) = realpath(&p) {
-                        json.path = Some(Some(BString::from(path_to_bytes(&r))));
-                    }
-                }
-                None => {
-                    json.path = Some(None);
-                }
-            }
+            json.path = Some(
+                self.get_installed_path(package.clone().into())?
+                    .map(|path| BString::from(path_to_bytes(&path))),
+            );
 
             if let Some(rd) = package.get_release_date() {
                 json.released = Some(display_to_bytes(rd.format(DATE_ATOM)));
@@ -2208,17 +2211,10 @@ impl Command for ShowCommand {
             }
             if input.borrow().get_option("path")?.as_bool() == Some(true) {
                 self.get_io().write_no_newline(package.get_name());
-                let path = {
-                    let composer_ref = composer.as_ref().unwrap();
-                    composer_ref
-                        .get_installation_manager()
-                        .get_install_path(package.clone().into())?
-                };
-                if let Some(path) = path {
-                    let real = realpath(&path).unwrap_or_default();
+                if let Some(path) = self.get_installed_path(package.clone().into())? {
                     self.get_io().write(bformat!(
                         " {}",
-                        strtok_first(path_to_bytes(&real), "\r\n").unwrap_or_default()
+                        strtok_first(path_to_bytes(&path), "\r\n").unwrap_or_default()
                     ));
                 } else {
                     self.get_io().write(" null");
@@ -2665,17 +2661,13 @@ impl Command for ShowCommand {
                             package_view_data.description = Some(c.get_description());
                         }
                         if write_path {
-                            let installation_manager =
-                                composer.as_ref().unwrap().get_installation_manager();
-                            let path = installation_manager.get_install_path(package.clone())?;
-                            if let Some(p) = path {
-                                let r = realpath(&p).unwrap_or_default();
-                                package_view_data.path = Some(Some(BString::from(
-                                    strtok_first(path_to_bytes(&r), "\r\n").unwrap_or_default(),
-                                )));
-                            } else {
-                                package_view_data.path = Some(None);
-                            }
+                            package_view_data.path =
+                                Some(self.get_installed_path(package.clone())?.map(|path| {
+                                    BString::from(
+                                        strtok_first(path_to_bytes(&path), "\r\n")
+                                            .unwrap_or_default(),
+                                    )
+                                }));
                         }
 
                         let mut package_is_abandoned = AbandonedState::Flag(false);

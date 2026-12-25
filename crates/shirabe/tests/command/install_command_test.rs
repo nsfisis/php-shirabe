@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/InstallCommandTest.php sha1:5b34358038ea7cd5c441dbe84b364c800ceba237
+//! ref: composer/tests/Composer/Test/Command/InstallCommandTest.php sha1:c7e2ddaee093fe66af6bc2a75ce6c179e5e14780
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester,
@@ -132,6 +132,7 @@ fn test_install_command_errors() {
 #[serial_test::serial]
 fn test_install_from_empty_vendor() {
     let composer_json = serde_json::json!({
+        "repositories": [],
         "require": { "root/req": "1.*" },
         "require-dev": { "root/another": "1.*" },
     });
@@ -172,6 +173,7 @@ Generating autoload files",
 #[serial_test::serial]
 fn test_install_from_empty_vendor_no_dev() {
     let composer_json = serde_json::json!({
+        "repositories": [],
         "require": { "root/req": "1.*" },
         "require-dev": { "root/another": "1.*" },
     });
@@ -212,6 +214,7 @@ Generating autoload files",
 #[serial_test::serial]
 fn test_install_new_packages_with_existing_partial_vendor() {
     let composer_json = serde_json::json!({
+        "repositories": [],
         "require": {
             "root/req": "1.*",
             "root/another": "1.*",
@@ -253,7 +256,8 @@ Generating autoload files",
 #[test]
 #[serial_test::serial]
 fn test_abandoned_replacement_is_printed_literally() {
-    let composer_json = serde_json::json!({ "require": { "vendor/pkg": "1.*" } });
+    let composer_json =
+        serde_json::json!({ "repositories": [], "require": { "vendor/pkg": "1.*" } });
     let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
 
     let package = get_complete_package("vendor/pkg", "1.0.0");

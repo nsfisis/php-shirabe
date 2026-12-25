@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/SvnDownloader.php sha1:6fddad1ae8a9f25c250ea83feb467a7fb40b1b06
+//! ref: composer/src/Composer/Downloader/SvnDownloader.php sha1:d458495f1c6169027636a3c6d4c0f968cbf160be
 
 use crate::config::{Config, DiscardChanges};
 use crate::downloader::{
@@ -155,6 +155,7 @@ impl VcsDownloader for SvnDownloader {
     ) -> anyhow::Result<Option<PhpMixed>> {
         SvnUtil::clean_env()?;
         let r#ref = package.get_source_reference();
+        self.assert_valid_reference(r#ref.as_ref().map(|r| r.as_bstr()))?;
 
         {
             let repo = package.get_repository();
@@ -193,6 +194,7 @@ impl VcsDownloader for SvnDownloader {
     ) -> anyhow::Result<Option<PhpMixed>> {
         SvnUtil::clean_env()?;
         let r#ref = target.get_source_reference();
+        self.assert_valid_reference(r#ref.as_ref().map(|r| r.as_bstr()))?;
 
         if !self.has_metadata_repository(path) {
             return Err(RuntimeException::new(bformat!("The .svn directory is missing from {path}, see https://getcomposer.org/commit-deps for more information"))

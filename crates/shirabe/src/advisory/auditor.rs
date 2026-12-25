@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Advisory/Auditor.php sha1:b5c1161ef3c2553873345c08a4b88622fd4bf60c
+//! ref: composer/src/Composer/Advisory/Auditor.php sha1:69b5b19d0a57510c99876b3f791b8eaebce9697b
 
 use crate::advisory::{AnySecurityAdvisory, CooldownAuditor, CooldownPackage, SecurityAdvisory};
 use crate::filter_list::filter_list_provider::FilterListProviderSet;
@@ -139,7 +139,11 @@ impl Auditor {
             // we need the CVE & remote IDs set to filter ignores correctly so if we have any matches using the optimized codepath above
             // and ignores are set then we need to query again the full data to make sure it can be filtered
             if format == Self::FORMAT_SUMMARY
-                && self.needs_complete_advisory_load(&all_advisories, &ignore_list)
+                && self.needs_complete_advisory_load(
+                    &all_advisories,
+                    &ignore_list,
+                    &ignored_severities,
+                )
             {
                 let result = repo_set.get_matching_security_advisories(
                     packages.clone(),
@@ -440,6 +444,7 @@ impl Auditor {
         &self,
         advisories: &IndexMap<BString, Vec<std::rc::Rc<AnySecurityAdvisory>>>,
         ignore_list: &IndexMap<BString, Option<BString>>,
+        ignored_severities: &IndexMap<BString, Option<BString>>,
     ) -> bool {
         if advisories.is_empty() {
             return false;
@@ -456,6 +461,11 @@ impl Auditor {
             )
         }) {
             return false;
+        }
+
+        // partial advisories have no severity so they need to be fully loaded to be filtered by severity
+        if !ignored_severities.is_empty() {
+            return true;
         }
 
         let ignored_ids = array_keys(ignore_list);

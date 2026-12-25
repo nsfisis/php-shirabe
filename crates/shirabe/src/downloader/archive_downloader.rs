@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Downloader/ArchiveDownloader.php sha1:0ea92ededfd92fef60743af82c056a17f4bd833c
+//! ref: composer/src/Composer/Downloader/ArchiveDownloader.php sha1:53395af954218755644bf6a0a2c7ce13eff7c2ad
 
 use crate::dependency_resolver::operation::InstallOperation;
 use crate::downloader::{DownloaderInterface, FileDownloader};
@@ -9,7 +9,7 @@ use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, PhpMixed, RuntimeException, ToPhpString, bformat, bin2hex, file_exists, is_dir,
-    path_from_bytes, path_to_bytes, random_bytes, realpath,
+    is_link, path_from_bytes, path_to_bytes, random_bytes, realpath,
 };
 use shirabe_symfony_finder::Finder;
 
@@ -147,6 +147,11 @@ pub trait ArchiveDownloader {
                 let content_dir = get_folder_content(&temporary_dir, true);
                 let single_dir_at_top_level =
                     content_dir.len() == 1 && content_dir.first().map(is_dir).unwrap_or(false);
+                // unwrapping a symlink would make the package dir point anywhere on the filesystem
+                if single_dir_at_top_level && content_dir.first().is_some_and(is_link) {
+                    return Err(RuntimeException::new(bformat!("Installing {} failed as its archive contains a single top-level symlink instead of a directory, invalid package.", package.to_php_string()))
+                    .into());
+                }
 
                 if rename_as_one {
                     // if the target $path is clear, we can rename the whole package in one go instead of looping over the contents
@@ -251,7 +256,7 @@ fn rename_recursively(
                 .expect("Finder always yields entries with a file name"),
         );
         if is_dir(&target) {
-            if !is_dir(file) {
+            if !is_dir(file) || is_link(file) {
                 return Err(RuntimeException::new(bformat!("Installing {} would lead to overwriting the {target} directory with a file from the package, invalid operation.", package.to_php_string()))
                 .into());
             }

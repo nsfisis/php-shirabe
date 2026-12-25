@@ -627,6 +627,45 @@
             "forwarded": false
         },
         {
+            "name": "replaceDistUrlReference",
+            "rust": "replace_dist_url_reference",
+            "declaredIn": "Composer\\Package\\Package",
+            "static": true,
+            "params": [
+                {
+                    "name": "distUrl",
+                    "position": 0,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "string",
+                    "docType": null
+                },
+                {
+                    "name": "reference",
+                    "position": 1,
+                    "byRef": false,
+                    "variadic": false,
+                    "nullable": false,
+                    "type": "string",
+                    "docType": null
+                },
+                {
+                    "name": "count",
+                    "position": 2,
+                    "byRef": true,
+                    "variadic": false,
+                    "nullable": true,
+                    "type": "?int",
+                    "docType": null
+                }
+            ],
+            "returnType": "?string",
+            "docReturnType": "string|null",
+            "funcNumArgs": false,
+            "forwarded": false
+        },
+        {
             "name": "replaceVersion",
             "rust": "replace_version",
             "declaredIn": "Composer\\Package\\Package",

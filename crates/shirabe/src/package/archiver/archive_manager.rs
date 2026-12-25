@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Package/Archiver/ArchiveManager.php sha1:b6fd583e4dcb3b3bb4b0bd49437949771e66d7cd
+//! ref: composer/src/Composer/Package/Archiver/ArchiveManager.php sha1:bdeb6e5f29725672ff3f56b735cc2a61451d9e3f
 
 use crate::downloader::DownloadManager;
 use crate::json::JsonFile;
@@ -6,7 +6,7 @@ use crate::package::CompletePackageInterfaceHandle;
 use crate::package::archiver::{ArchiverInterface, PharArchiver, ZipArchiver};
 use crate::util::r#loop::Loop;
 use crate::util::{Filesystem, SyncHelper};
-use bstr::{BString, ByteSlice as _};
+use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     InvalidArgumentException, RuntimeException, bformat, bin2hex, file_exists, hash, implode,
@@ -135,53 +135,98 @@ impl ArchiveManager {
             }
         };
 
+        // with an explicit file name the target does not depend on the downloaded sources, so skip downloading them
+        if let Some(file_name) = &file_name
+            && !self.overwrite_files
+            && let Some(real_target_dir) = realpath(&target_dir)
+        {
+            let target =
+                path_from_bytes(&bformat!("{real_target_dir}/{file_name}.{format}")).to_path_buf();
+            if file_exists(&target) {
+                return Ok(target);
+            }
+        }
+
         let filesystem = Filesystem::new(None);
 
-        let is_root = package.as_rc().is_root();
-        let source_path: std::path::PathBuf;
-
-        if is_root {
-            source_path = realpath(".").unwrap_or_else(|| std::path::PathBuf::from("."));
+        // Directory used to download the sources, null when archiving the root package in place
+        let mut temp_source_path: Option<std::path::PathBuf> = None;
+        let source_path = if package.as_rc().is_root() {
+            realpath(".").unwrap_or_else(|| std::path::PathBuf::from("."))
         } else {
-            let random_suffix = bin2hex(random_bytes(5));
-            source_path = path_from_bytes(&bformat!(
-                "{}/composer_archive{random_suffix}",
-                sys_get_temp_dir()
+            let path = path_from_bytes(&bformat!(
+                "{}/composer_archive{}",
+                sys_get_temp_dir(),
+                bin2hex(random_bytes(5))
             ))
             .to_path_buf();
-            filesystem.ensure_directory_exists(&source_path)?;
+            filesystem.ensure_directory_exists(&path)?;
+            temp_source_path = Some(path.clone());
+            path
+        };
 
-            let download_result: anyhow::Result<()> = async {
-                SyncHelper::r#await(
-                    &self.r#loop,
-                    Some(Box::pin(async {
-                        self.download_manager
-                            .download(package.clone().into(), &source_path, None)
-                            .await
-                            .map(|_| ())
-                    })),
-                )
-                .await?;
-                SyncHelper::r#await(
-                    &self.r#loop,
-                    Some(Box::pin(async {
-                        self.download_manager
-                            .install(package.clone().into(), &source_path)
-                            .await
-                            .map(|_| ())
-                    })),
-                )
-                .await?;
-                Ok(())
-            }
+        let result = self
+            .archive_sources(
+                package,
+                format.as_bstr(),
+                &target_dir,
+                file_name,
+                ignore_filters,
+                usable_archiver_idx,
+                &filesystem,
+                &source_path,
+                temp_source_path.as_deref(),
+            )
             .await;
 
-            if let Err(e) = download_result {
-                filesystem.remove_directory(&source_path)?;
-                return Err(e);
-            }
+        // cleanup temporary download
+        if let Some(temp_source_path) = &temp_source_path {
+            filesystem.remove_directory(temp_source_path)?;
+        }
 
-            let composer_json_path = bformat!("{source_path}/composer.json");
+        result
+    }
+
+    /// The body of the `try` block whose `finally` removes the downloaded sources in PHP's
+    /// `archive()`.
+    #[expect(clippy::too_many_arguments)]
+    async fn archive_sources(
+        &self,
+        package: CompletePackageInterfaceHandle,
+        format: &BStr,
+        target_dir: &std::path::Path,
+        file_name: Option<BString>,
+        ignore_filters: bool,
+        usable_archiver_idx: usize,
+        filesystem: &Filesystem,
+        source_path: &std::path::Path,
+        temp_source_path: Option<&std::path::Path>,
+    ) -> anyhow::Result<std::path::PathBuf> {
+        if let Some(temp_source_path) = temp_source_path {
+            // Download sources
+            SyncHelper::r#await(
+                &self.r#loop,
+                Some(Box::pin(async {
+                    self.download_manager
+                        .download(package.clone().into(), temp_source_path, None)
+                        .await
+                        .map(|_| ())
+                })),
+            )
+            .await?;
+            SyncHelper::r#await(
+                &self.r#loop,
+                Some(Box::pin(async {
+                    self.download_manager
+                        .install(package.clone().into(), temp_source_path)
+                        .await
+                        .map(|_| ())
+                })),
+            )
+            .await?;
+
+            // Check exclude from downloaded composer.json
+            let composer_json_path = bformat!("{temp_source_path}/composer.json");
             let composer_json_path = path_from_bytes(&composer_json_path);
             if file_exists(composer_json_path) {
                 let json_file = JsonFile::new(composer_json_path, None, None)?;
@@ -220,10 +265,10 @@ impl ArchiveManager {
         let package_name = self.get_package_filename_from_parts(&package_name_parts);
         let exclude_patterns = self.build_exclude_patterns(&package_name_parts, &supported_formats);
 
-        filesystem.ensure_directory_exists(&target_dir)?;
+        filesystem.ensure_directory_exists(target_dir)?;
         let target = path_from_bytes(&bformat!(
             "{}/{package_name}.{format}",
-            realpath(&target_dir).unwrap_or_else(|| target_dir.clone())
+            realpath(target_dir).unwrap_or_else(|| target_dir.to_path_buf())
         ))
         .to_path_buf();
         if let Some(parent) = target.parent() {
@@ -246,19 +291,17 @@ impl ArchiveManager {
 
         let mut all_excludes = exclude_patterns;
         all_excludes.extend(package.get_archive_excludes().iter().cloned());
-        let archive_path = self.archivers[usable_archiver_idx].archive(
-            &source_path,
-            &temp_target,
-            format.as_bstr(),
-            all_excludes,
-            ignore_filters,
-        )?;
-        filesystem.rename(&archive_path, &target)?;
-
-        if !is_root {
-            filesystem.remove_directory(&source_path)?;
-        }
+        let result = self.archivers[usable_archiver_idx]
+            .archive(
+                source_path,
+                &temp_target,
+                format,
+                all_excludes,
+                ignore_filters,
+            )
+            .and_then(|archive_path| filesystem.rename(&archive_path, &target));
         filesystem.remove(&temp_target)?;
+        result?;
 
         Ok(target)
     }

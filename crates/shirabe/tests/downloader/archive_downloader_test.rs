@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Downloader/ArchiveDownloaderTest.php sha1:851296eeb2588f5f380d01f948fce1a794385b95
+//! ref: composer/tests/Composer/Test/Downloader/ArchiveDownloaderTest.php sha1:e17e877a5e746787e51c2ffc8bbe7cc11ce3447d
 
 // The PHP test builds an anonymous ArchiveDownloader subclass; getFileName/processUrl are
 // inherited unchanged from FileDownloader, so the concrete FileDownloader is exercised here
@@ -15,7 +15,9 @@ use shirabe::downloader::{ArchiveDownloader, FileDownloader};
 use shirabe::io::{IOInterface, NullIO};
 use shirabe::package::{CompletePackageHandle, PackageInterfaceHandle};
 use shirabe::util::HttpDownloader;
-use shirabe_php_shim::{PhpMixed, ToPhpString, bformat, path_to_bytes};
+use shirabe_php_shim::{
+    Catch as _, PhpMixed, RuntimeException, ToPhpString, bformat, path_to_bytes,
+};
 use shirabe_semver::VersionParser;
 
 /// ref: TestCase::getPackage (default class CompletePackage)
@@ -263,4 +265,88 @@ fn test_install_unwraps_single_dir_next_to_metadata_and_keeps_nested_files() {
             assert!(!path.join(file).exists(), "{data_set:?}: {file}");
         }
     }
+}
+
+/// The anonymous subclass of `testInstallRefusesSymlinkedDirectories`.
+struct SymlinkArchiveDownloader {
+    inner: FileDownloader,
+    cleanup_executed: std::cell::RefCell<IndexMap<BString, bool>>,
+    outside_dir: std::path::PathBuf,
+    merge: bool,
+}
+
+impl ArchiveDownloader for SymlinkArchiveDownloader {
+    fn inner(&self) -> &FileDownloader {
+        &self.inner
+    }
+
+    fn cleanup_executed(&self) -> &std::cell::RefCell<IndexMap<BString, bool>> {
+        &self.cleanup_executed
+    }
+
+    async fn extract(
+        &self,
+        _package: PackageInterfaceHandle,
+        _file: &std::path::Path,
+        path: &std::path::Path,
+    ) -> anyhow::Result<Option<PhpMixed>> {
+        if self.merge {
+            std::fs::create_dir_all(path.join("pkg"))?;
+            std::os::unix::fs::symlink(self.outside_dir.join("sub"), path.join("pkg/sub"))?;
+        } else {
+            std::os::unix::fs::symlink(&self.outside_dir, path.join("pkg"))?;
+        }
+
+        Ok(None)
+    }
+}
+
+#[test]
+fn test_install_refuses_symlinked_directories() {
+    for (data_set, merge) in provide_symlinked_dir_archives() {
+        let test_dir = get_unique_tmp_directory();
+        let path = test_dir.path().join("target");
+        let outside_dir = test_dir.path().join("outside");
+        std::fs::create_dir_all(outside_dir.join("sub")).unwrap();
+        std::fs::write(outside_dir.join("sub/file"), "foo").unwrap();
+        let vendor_dir = if merge {
+            path.join("vendor")
+        } else {
+            test_dir.path().join("vendor")
+        };
+        std::fs::create_dir_all(&vendor_dir).unwrap();
+        if merge {
+            std::fs::create_dir_all(path.join("sub")).unwrap();
+        }
+
+        let downloader = SymlinkArchiveDownloader {
+            inner: get_archive_downloader(Some(path_to_bytes(&vendor_dir).as_bstr())),
+            cleanup_executed: std::cell::RefCell::new(IndexMap::new()),
+            outside_dir: outside_dir.clone(),
+            merge,
+        };
+
+        let package = get_package(BStr::new("foo/bar"), BStr::new("1.0.0"));
+        package.set_dist_url(Some(BString::from("https://example.org/foo.zip")));
+
+        let error = run(ArchiveDownloader::install(
+            &downloader,
+            package,
+            &path,
+            false,
+        ))
+        .unwrap_err();
+
+        assert!(error.is_instanceof::<RuntimeException>(), "{data_set:?}");
+        assert!(!path.is_symlink(), "{data_set:?}");
+        assert!(outside_dir.join("sub/file").exists(), "{data_set:?}");
+    }
+}
+
+/// ref: ArchiveDownloaderTest::provideSymlinkedDirArchives
+fn provide_symlinked_dir_archives() -> Vec<(&'static BStr, bool)> {
+    vec![
+        (BStr::new("single top-level symlink"), false),
+        (BStr::new("nested symlink merged into existing dir"), true),
+    ]
 }

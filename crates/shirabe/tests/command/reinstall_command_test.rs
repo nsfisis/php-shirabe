@@ -1,4 +1,4 @@
-//! ref: composer/tests/Composer/Test/Command/ReinstallCommandTest.php sha1:f6cea8fbd2fbc588df86950277cad907f95bbb30
+//! ref: composer/tests/Composer/Test/Command/ReinstallCommandTest.php sha1:ce63460b443092cb34015164797e09602ac6347f
 
 use crate::test_case::{
     RunOptions, create_composer_lock, create_installed_json, get_application_tester, get_package,
@@ -6,6 +6,7 @@ use crate::test_case::{
 };
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe::exception::SecurityException;
+use shirabe::util::Platform;
 use shirabe_php_shim::{Catch as _, error_message, trim};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
@@ -14,6 +15,17 @@ fn input(pairs: Vec<(&BStr, InputValue)>) -> Vec<(ParameterName, InputValue)> {
         .into_iter()
         .map(|(k, v)| (ParameterName::of(k), v))
         .collect()
+}
+
+/// ref: ReinstallCommandTest::tearDown
+struct ClearEnv;
+
+impl Drop for ClearEnv {
+    fn drop(&mut self) {
+        Platform::clear_env("COMPOSER_TEST_PRE_AUTOLOAD_DUMP").unwrap();
+        Platform::clear_env("COMPOSER_TEST_POST_AUTOLOAD_DUMP").unwrap();
+        Platform::clear_env("COMPOSER_DEV_MODE").unwrap();
+    }
 }
 
 /// ref: ReinstallCommandTest::caseProvider
@@ -81,6 +93,7 @@ fn test_reinstall_command() {
                 "root/lala": "2.*",
             },
         });
+        let _clear_env = ClearEnv;
         let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
 
         let root_req_package = get_package("root/req", "1.0.0");
@@ -121,6 +134,7 @@ fn test_reinstall_command() {
 #[test]
 #[serial_test::serial]
 fn test_reinstall_aborts_on_invalid_installed_package_name() {
+    let _clear_env = ClearEnv;
     let _tear_down = init_temp_composer(None, None, None, true);
 
     let package = get_package("root/../../evil", "1.0.0");
@@ -144,4 +158,82 @@ fn test_reinstall_aborts_on_invalid_installed_package_name() {
 
     assert!(e.is_instanceof::<SecurityException>(), "{e:?}");
     assert!(error_message(&e).contains_str("root/../../evil is invalid"));
+}
+
+/// ref: ReinstallCommandTest::autoloadDumpEventsProvider
+fn autoload_dump_events_provider() -> Vec<(
+    &'static BStr,
+    Vec<(&'static BStr, InputValue)>,
+    &'static BStr,
+)> {
+    vec![
+        (
+            BStr::new("scripts run around the autoloader dump"),
+            vec![],
+            BStr::new(
+                "- Removing root/req (1.0.0)
+  - Installing root/req (1.0.0)
+> @putenv COMPOSER_TEST_PRE_AUTOLOAD_DUMP=1
+> @putenv COMPOSER_TEST_POST_AUTOLOAD_DUMP=1",
+            ),
+        ),
+        (
+            BStr::new("scripts do not run with --no-scripts"),
+            vec![(BStr::new("--no-scripts"), InputValue::from(true))],
+            BStr::new(
+                "- Removing root/req (1.0.0)
+  - Installing root/req (1.0.0)",
+            ),
+        ),
+        (
+            BStr::new("scripts do not run with --no-autoloader"),
+            vec![(BStr::new("--no-autoloader"), InputValue::from(true))],
+            BStr::new(
+                "- Removing root/req (1.0.0)
+  - Installing root/req (1.0.0)",
+            ),
+        ),
+    ]
+}
+
+#[test]
+#[serial_test::serial]
+fn test_reinstall_dispatches_autoload_dump_events() {
+    for (label, options, expected) in autoload_dump_events_provider() {
+        let _clear_env = ClearEnv;
+        let _tear_down = init_temp_composer(
+            Some(&serde_json::json!({
+                "require": { "root/req": "1.*" },
+                "scripts": {
+                    "pre-autoload-dump": "@putenv COMPOSER_TEST_PRE_AUTOLOAD_DUMP=1",
+                    "post-autoload-dump": "@putenv COMPOSER_TEST_POST_AUTOLOAD_DUMP=1",
+                },
+            })),
+            None,
+            None,
+            true,
+        );
+
+        let package = get_package("root/req", "1.0.0");
+        package.__set_type(BString::from("metapackage"));
+
+        create_composer_lock(std::slice::from_ref(&package), &[]);
+        create_installed_json(std::slice::from_ref(&package), &[], true);
+
+        let mut app_tester = get_application_tester();
+        let mut args = vec![
+            (BStr::new("command"), InputValue::from("reinstall")),
+            (BStr::new("--no-progress"), InputValue::from(true)),
+            (BStr::new("--no-plugins"), InputValue::from(true)),
+            (
+                BStr::new("packages"),
+                InputValue::Array(vec!["root/req".into()]),
+            ),
+        ];
+        args.extend(options);
+        let status_code = app_tester.run(input(args), RunOptions::default()).unwrap();
+
+        assert_eq!(0, status_code, "{label:?}: assertCommandIsSuccessful");
+        assert_eq!(expected, trim(app_tester.get_display()), "{label:?}");
+    }
 }

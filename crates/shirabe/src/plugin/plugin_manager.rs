@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Plugin/PluginManager.php sha1:d50983d1eb49d31216b365c25177d783e009cbcf
+//! ref: composer/src/Composer/Plugin/PluginManager.php sha1:c9a5c9f61864f01d35326249d4286567f3e86d00
 
 use crate::autoload::ClassLoader;
 use crate::composer::{ComposerHandle, ComposerWeakHandle, PartialComposerHandle};
@@ -21,17 +21,19 @@ use crate::php_worker::throwable::throw_into_error;
 use crate::plugin::capability::Capability;
 use crate::plugin::{PluginBlockedException, PluginInterface, plugin_interface};
 use crate::repository::{
-    InstalledRepository, RepositoryInterfaceHandle, RepositoryUtils, RootPackageRepository,
+    FilesystemRepository, InstalledRepository, InstalledRepositoryInterfaceHandle,
+    RepositoryInterfaceHandle, RepositoryUtils, RootPackageRepository,
 };
 use crate::util::PackageSorter;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    CmpOp, E_USER_DEPRECATED, E_WARNING, ErrorException, PhpMixed, RuntimeException, TypeError,
-    UnexpectedValueException, bformat, boolval, dirname, display_to_bytes, empty,
-    file_get_contents, get_debug_type, implode, is_dir, ksort, path_from_bytes, path_to_bytes,
-    php_regex, preg_is_match, preg_quote, preg_replace_with_limit_and_count, strrpos, strtr_array,
-    substr, trigger_error, trim_chars, var_export, var_export_str, version_compare,
+    Catch as _, CmpOp, E_USER_DEPRECATED, E_WARNING, Error, ErrorException, PHP_EOL, PhpMixed,
+    RuntimeException, TypeError, UnexpectedValueException, bformat, boolval, dirname,
+    display_to_bytes, empty, file_get_contents, get_debug_type, implode, ksort, path_from_bytes,
+    path_to_bytes, php_regex, preg_is_match, preg_quote, preg_replace_with_limit_and_count,
+    strrpos, strtr_array, substr, trigger_error, trim_chars, var_export, var_export_str,
+    version_compare,
 };
 use shirabe_semver::constraint::SimpleConstraint;
 use shirabe_symfony_console::input::InputValue;
@@ -58,7 +60,7 @@ pub struct PluginManager {
     allow_global_plugin_rules: Option<IndexMap<BString, bool>>,
     running_in_global_dir: bool,
     autoloaded_packages: IndexMap<BString, bool>,
-    /// packages not found at their install path yet, with whether they are global
+    /// packages not seen as installed yet, with whether they are global
     missing_autoload_packages: IndexMap<BString, (PackageInterfaceHandle, bool)>,
     plugin_api_version_override: Option<BString>,
 }
@@ -359,21 +361,23 @@ impl PluginManager {
                 Some(gr) => gr.has_package(autoload_package.clone())?,
                 None => false,
             };
-            let install_path =
-                self.get_install_path(autoload_package.clone(), is_global_package)?;
-            let install_path = match install_path {
-                Some(p) => p,
-                None => continue,
-            };
             // the installer deciding where a dependency lives may not be registered yet (it can even be
-            // provided by the plugin being loaded here), so skip what is not present at the expected path
-            if !autoload_package.ptr_eq(&package) && !is_dir(&install_path) {
+            // provided by the plugin being loaded here), so skip what it does not see as installed
+            if !autoload_package.ptr_eq(&package)
+                && !self.is_package_installed(autoload_package.clone(), is_global_package)?
+            {
                 self.missing_autoload_packages.insert(
                     autoload_package.get_name(),
                     (autoload_package.clone(), is_global_package),
                 );
                 continue;
             }
+            let install_path =
+                self.get_install_path(autoload_package.clone(), is_global_package)?;
+            let install_path = match install_path {
+                Some(p) => p,
+                None => continue,
+            };
             // call shouldAutoloadPackage first here to ensure the plugin package gets marked in the autoloadedPackages array
             if self
                 .should_autoload_package(autoload_package, path_to_bytes(&install_path).as_bstr())
@@ -388,7 +392,77 @@ impl PluginManager {
             "At least the plugin package should always be autoloaded for the code below to work"
         );
 
-        let class_loader = self.register_autoloads(autoloads, root_package.clone())?;
+        if let Err(e) = self.load_plugin_classes(
+            autoloads,
+            root_package.clone(),
+            &package,
+            classes,
+            old_installer_plugin,
+            fail_on_missing_classes,
+            is_global_plugin,
+        ) {
+            let Some(error) = e.catch::<Error>() else {
+                return Err(e);
+            };
+            // name the culprit as a raw ParseError/TypeError does not say a plugin is involved
+            let message = bformat!(
+                "The \"{}\" plugin {}failed to load: {} in {}:{}{PHP_EOL}You can run Composer with the \"--no-plugins\" option to bypass it, for example to update or remove it.",
+                package.get_name(),
+                if is_global_plugin || self.running_in_global_dir {
+                    "(installed globally) "
+                } else {
+                    ""
+                },
+                error.get_message(),
+                error.get_file(),
+                error.get_line(),
+            );
+            return Err(RuntimeException::with_code_and_previous(
+                message,
+                0,
+                Some(std::sync::Arc::new(e)),
+            )
+            .into());
+        }
+
+        // retry the packages missing so far (for any plugin) as the plugin may have registered the installer which knows where they are
+        let mut autoloads: Vec<(PackageInterfaceHandle, Option<std::path::PathBuf>)> = vec![];
+        for (name, (missing_package, is_global_package)) in self.missing_autoload_packages.clone() {
+            if !self.is_package_installed(missing_package.clone(), is_global_package)? {
+                continue;
+            }
+            self.missing_autoload_packages.shift_remove(&name);
+            let install_path = self.get_install_path(missing_package.clone(), is_global_package)?;
+            if let Some(install_path) = install_path
+                && self.should_autoload_package(
+                    &missing_package,
+                    path_to_bytes(&install_path).as_bstr(),
+                )
+            {
+                autoloads.push((missing_package, Some(install_path)));
+            }
+        }
+        if !autoloads.is_empty() {
+            self.register_autoloads(autoloads, root_package)?;
+        }
+
+        Ok(())
+    }
+
+    /// The body of the `try` block of PHP's `registerPackage()`.
+    #[allow(clippy::too_many_arguments)]
+    fn load_plugin_classes(
+        &mut self,
+        autoloads: Vec<(PackageInterfaceHandle, Option<std::path::PathBuf>)>,
+        root_package: RootPackageInterfaceHandle,
+        package: &PackageInterfaceHandle,
+        classes: Vec<PhpMixed>,
+        old_installer_plugin: bool,
+        fail_on_missing_classes: bool,
+        is_global_plugin: bool,
+    ) -> anyhow::Result<()> {
+        let composer = self.composer_full();
+        let class_loader = self.register_autoloads(autoloads, root_package)?;
 
         // The plugin code runs in the PHP worker, on the Composer PHP runtime (contracts like
         // PluginInterface).
@@ -523,26 +597,6 @@ impl PluginManager {
             }
         }
 
-        // retry the packages missing so far (for any plugin) as the plugin may have registered the installer which knows where they are
-        let mut autoloads: Vec<(PackageInterfaceHandle, Option<std::path::PathBuf>)> = vec![];
-        for (name, (missing_package, is_global_package)) in self.missing_autoload_packages.clone() {
-            let install_path = self.get_install_path(missing_package.clone(), is_global_package)?;
-            if let Some(install_path) = install_path
-                && is_dir(&install_path)
-            {
-                self.missing_autoload_packages.shift_remove(&name);
-                if self.should_autoload_package(
-                    &missing_package,
-                    path_to_bytes(&install_path).as_bstr(),
-                ) {
-                    autoloads.push((missing_package, Some(install_path)));
-                }
-            }
-        }
-        if !autoloads.is_empty() {
-            self.register_autoloads(autoloads, root_package)?;
-        }
-
         Ok(())
     }
 
@@ -555,10 +609,11 @@ impl PluginManager {
         let generator = composer.get_autoload_generator();
         let map = generator.parse_autoloads(autoloads, root_package, PhpMixed::Bool(false));
         let vendor_dir = composer.get_config().get_path("vendor-dir")?;
+        let php = PhpRuntime::new(composer.get_config());
+        FilesystemRepository::prime_installed_versions_for_vendor_dir(&php, vendor_dir.as_bstr())?;
         let class_loader = generator.create_loader(&map, Some(vendor_dir))?;
         ClassLoader::register(&class_loader, false);
 
-        let php = PhpRuntime::new(composer.get_config());
         if let Some(files) = map.get(B("files")).and_then(|v| v.as_array()) {
             for (file_identifier, file) in files {
                 // exclude laminas/laminas-zendframework-bridge:src/autoload.php as it breaks Composer in some conditions
@@ -908,6 +963,28 @@ impl PluginManager {
         }
 
         Ok(collected)
+    }
+
+    /// Checked before get_install_path as some installers only know install paths once is_installed was called
+    fn is_package_installed(
+        &self,
+        package: PackageInterfaceHandle,
+        global: bool,
+    ) -> anyhow::Result<bool> {
+        let composer = if global {
+            self.global_composer
+                .clone()
+                .expect("a global package comes from the global composer")
+        } else {
+            self.composer_full().upcast()
+        };
+        let repo = InstalledRepositoryInterfaceHandle::from_repository_handle(
+            &composer.get_repository_manager().get_local_repository(),
+        );
+
+        composer
+            .get_installation_manager()
+            .is_package_installed(&repo, package)
     }
 
     /// Retrieves the path a package is installed to.

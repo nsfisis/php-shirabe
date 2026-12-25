@@ -1,4 +1,4 @@
-//! ref: composer/src/Composer/Command/InitCommand.php sha1:802fd4a698f5ff3593d8e6db58c2648db4ec70d6
+//! ref: composer/src/Composer/Command/InitCommand.php sha1:6d7139580319b416d47c4c83818566e75900ee6e
 
 use crate::command::{
     BaseCommand, BaseCommandData, CompletionTrait, PackageDiscoveryTrait, base_command_complete,
