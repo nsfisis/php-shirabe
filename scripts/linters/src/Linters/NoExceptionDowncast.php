@@ -15,7 +15,8 @@ use Shirabe\Lint\Support\Paths;
  */
 final class NoExceptionDowncast implements Linter
 {
-    private const DOWNCAST_RE = '/\bdowncast(?:_ref|_mut)?::<\s*(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*([A-Za-z_][A-Za-z0-9_]*)\s*>/';
+    /** A type of the standard library, such as `std::io::Error`, only shares its name with a ported exception. */
+    private const DOWNCAST_RE = '/\bdowncast(?:_ref|_mut)?::<\s*(?!std\s*::)(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*([A-Za-z_][A-Za-z0-9_]*)\s*>/';
 
     private const EXCEPTION_DEFINITION_RE = '/\b(?:impl_php_exception|define_php_exception)!\(\s*(?:@accessors\s+)?\$?([A-Za-z_][A-Za-z0-9_]*)/';
 
