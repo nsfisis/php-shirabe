@@ -70,10 +70,10 @@ impl PathDownloader {
         let dumper = ArrayDumper::new();
 
         let package_config = dumper.dump(package)?;
-        let package_version = guesser.guess_version(&package_config, &path);
+        let package_version = guesser.guess_version(&package_config, &path)?;
         // a dir which is not the root of a git repository of its own would report the commit of an enclosing one, e.g. the root package's
         let mut prefix = BString::default();
-        if let Ok(Some(version)) = package_version
+        if let Some(version) = package_version
             && self.inner.process.execute(
                 &["git", "rev-parse", "--show-prefix"],
                 &mut prefix,
