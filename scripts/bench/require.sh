@@ -6,8 +6,6 @@ REPO_ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 BIN="$REPO_ROOT/target/release/shirabe"
 COMPOSER_BIN="$REPO_ROOT/composer/bin/composer"
 
-source "$REPO_ROOT/scripts/bench/lib.sh"
-
 PACKAGE="monolog/monolog"
 for arg in "$@"; do
   case "$arg" in
@@ -22,8 +20,6 @@ if ! command -v hyperfine >/dev/null 2>&1; then
 fi
 
 cargo build --manifest-path "$REPO_ROOT/Cargo.toml" --release --bin shirabe
-
-apply_http3_workaround
 
 OUTDIR="${TMPDIR:-/tmp}/shirabe-bench-require-$$"
 mkdir -p "$OUTDIR"
