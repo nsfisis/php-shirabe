@@ -1136,7 +1136,12 @@ fn realpath_cached(
         (Some(parent), Some(name)) if !std::fs::symlink_metadata(path).ok()?.is_symlink() => {
             realpath_cached(parent, cache, now)?.join(name)
         }
-        _ => path.canonicalize().ok()?,
+        _ => {
+            // realpath(3) of macOS drops `..` along with the name before it even if that name is
+            // not a directory, which stat(2) rejects.
+            std::fs::metadata(path).ok()?;
+            path.canonicalize().ok()?
+        }
     };
     cache.insert(path.as_os_str().to_owned(), (real_path.clone(), now));
     Some(real_path)
