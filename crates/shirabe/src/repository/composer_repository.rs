@@ -37,9 +37,9 @@ use shirabe_php_shim::{
     AnyThrowable, Catch as _, CmpOp, InvalidArgumentException, LogicException, PhpClass, PhpMixed,
     PhpProp, RuntimeException, ToPhpString, UnexpectedValueException, bformat, empty,
     error_message, explode, extension_loaded, hash, http_build_query_mixed, impl_php_class,
-    implode, json_decode_assoc, parse_url, path_from_bytes, php_regex, preg_grep, preg_is_match,
-    preg_match, preg_quote, preg_replace, preg_split, realpath, rtrim_chars, str_replace, strpos,
-    strtolower, strtr, urlencode, var_export,
+    implode, json_decode_assoc, json_decode_assoc_discarding, parse_url, path_from_bytes,
+    php_regex, preg_grep, preg_is_match, preg_match, preg_quote, preg_replace, preg_split,
+    realpath, rtrim_chars, str_replace, strpos, strtolower, strtr, urlencode, var_export,
 };
 use shirabe_semver::CompilingMatcher;
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint, SimpleConstraint};
@@ -1092,8 +1092,12 @@ impl ComposerRepository {
                     .map(|name| {
                         let name = name.clone();
                         async move {
-                            this.start_cached_async_download(name.as_bstr(), Some(name.as_bstr()))
-                                .await
+                            this.start_cached_async_download(
+                                name.as_bstr(),
+                                Some(name.as_bstr()),
+                                false,
+                            )
+                            .await
                         }
                     })
                     .collect();
@@ -1398,7 +1402,7 @@ impl ComposerRepository {
             let downloads: futures::stream::FuturesOrdered<_> = names
                 .iter()
                 .map(|name| async move {
-                    this.start_cached_async_download(name.as_bstr(), Some(name.as_bstr()))
+                    this.start_cached_async_download(name.as_bstr(), Some(name.as_bstr()), false)
                         .await
                 })
                 .collect();
@@ -2260,8 +2264,12 @@ impl ComposerRepository {
                     let name = name.clone();
                     let real_name = real_name.clone();
                     async move {
-                        this.start_cached_async_download(name.as_bstr(), Some(real_name.as_bstr()))
-                            .await
+                        this.start_cached_async_download(
+                            name.as_bstr(),
+                            Some(real_name.as_bstr()),
+                            true,
+                        )
+                        .await
                     }
                 })
                 .collect();
@@ -2432,6 +2440,7 @@ impl ComposerRepository {
         &self,
         file_name: &BStr,
         package_name: Option<&BStr>,
+        needs_packages: bool,
     ) -> anyhow::Result<PhpMixed> {
         if self.lazy_providers_url.cloned().is_none() {
             return Err(LogicException::new(BString::from("startCachedAsyncDownload only supports v2 protocol composer repos with a metadata-url")).into());
@@ -2450,7 +2459,12 @@ impl ComposerRepository {
         let mut last_modified: Option<BString> = None;
         let contents_opt: Option<IndexMap<BString, PhpMixed>>;
         if let Some(raw) = self.cache.update(|cache| cache.read(&cache_key)) {
-            if let PhpMixed::Array(map) = json_decode_assoc(&raw)? {
+            let decoded = if needs_packages {
+                json_decode_assoc(&raw)?
+            } else {
+                json_decode_assoc_discarding(&raw, BStr::new("packages"))?
+            };
+            if let PhpMixed::Array(map) = decoded {
                 last_modified = map
                     .get(B("last-modified"))
                     .and_then(|v| v.as_string())

@@ -1,5 +1,5 @@
 use crate::{PhpJson, PhpMixed, str_replace, utf8_text};
-use bstr::BString;
+use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use serde::de::DeserializeSeed as _;
 use std::io::Write as _;
@@ -74,17 +74,25 @@ pub fn json_encode_ex<T: serde::Serialize + ?Sized>(
 // PHP's `json_decode($s, true)`: JSON objects decode to associative arrays. Without
 // JSON_THROW_ON_ERROR it never throws, returning null on malformed input.
 pub fn json_decode_assoc(s: impl AsRef<[u8]>) -> anyhow::Result<PhpMixed> {
-    json_decode(s.as_ref(), true)
+    json_decode(s.as_ref(), true, None)
+}
+
+/// Discards `discarded_key` from the outermost object only.
+pub fn json_decode_assoc_discarding(
+    s: impl AsRef<[u8]>,
+    discarded_key: &BStr,
+) -> anyhow::Result<PhpMixed> {
+    json_decode(s.as_ref(), true, Some(discarded_key))
 }
 
 // PHP's `json_decode($s, false)`: JSON objects decode to stdClass-equivalent
 // `PhpMixed::Object` values. Without JSON_THROW_ON_ERROR it never throws, returning null on
 // malformed input.
 pub fn json_decode_obj(s: impl AsRef<[u8]>) -> anyhow::Result<PhpMixed> {
-    json_decode(s.as_ref(), false)
+    json_decode(s.as_ref(), false, None)
 }
 
-fn json_decode(s: &[u8], assoc: bool) -> anyhow::Result<PhpMixed> {
+fn json_decode(s: &[u8], assoc: bool, discarded_key: Option<&BStr>) -> anyhow::Result<PhpMixed> {
     // Checking the whole input once is cheaper than having serde_json check every string in it.
     let Some(text) = utf8_text(s) else {
         return Ok(PhpMixed::Null);
@@ -93,6 +101,7 @@ fn json_decode(s: &[u8], assoc: bool) -> anyhow::Result<PhpMixed> {
     let pending = PendingElements::default();
     let seed = PhpMixedSeed {
         assoc,
+        discarded_key,
         pending: &pending,
     };
     let Ok(value) = seed.deserialize(&mut deserializer) else {
@@ -114,6 +123,7 @@ struct PendingElements {
 #[derive(Clone, Copy, Debug)]
 struct PhpMixedSeed<'a> {
     assoc: bool,
+    discarded_key: Option<&'a BStr>,
     pending: &'a PendingElements,
 }
 
@@ -174,8 +184,12 @@ impl<'de> serde::de::Visitor<'de> for PhpMixedSeed<'_> {
     where
         A: serde::de::SeqAccess<'de>,
     {
+        let element_seed = Self {
+            discarded_key: None,
+            ..self
+        };
         let start = self.pending.list.borrow().len();
-        while let Some(item) = seq.next_element_seed(self)? {
+        while let Some(item) = seq.next_element_seed(element_seed)? {
             self.pending.list.borrow_mut().push(item);
         }
         let items = self.pending.list.borrow_mut().drain(start..).collect();
@@ -190,9 +204,17 @@ impl<'de> serde::de::Visitor<'de> for PhpMixedSeed<'_> {
     where
         A: serde::de::MapAccess<'de>,
     {
+        let element_seed = Self {
+            discarded_key: None,
+            ..self
+        };
         let start = self.pending.map.borrow().len();
         while let Some(key) = map.next_key::<String>()? {
-            let value = map.next_value_seed(self)?;
+            if self.discarded_key.is_some_and(|discarded| discarded == key) {
+                map.next_value_seed(DiscardSeed)?;
+                continue;
+            }
+            let value = map.next_value_seed(element_seed)?;
             self.pending.map.borrow_mut().push((key.into(), value));
         }
         // A duplicate key keeps its original position and takes the later value, like PHP.
@@ -205,9 +227,76 @@ impl<'de> serde::de::Visitor<'de> for PhpMixedSeed<'_> {
     }
 }
 
+/// `serde::de::IgnoredAny` would accept some malformed input, such as a lone surrogate escape.
+#[derive(Clone, Copy, Debug)]
+struct DiscardSeed;
+
+impl<'de> serde::de::DeserializeSeed<'de> for DiscardSeed {
+    type Value = ();
+
+    fn deserialize<D>(self, deserializer: D) -> Result<(), D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        deserializer.deserialize_any(self)
+    }
+}
+
+impl<'de> serde::de::Visitor<'de> for DiscardSeed {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("a JSON value")
+    }
+
+    fn visit_unit<E>(self) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_bool<E>(self, _v: bool) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_i64<E>(self, _v: i64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_u64<E>(self, _v: u64) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_f64<E>(self, _v: f64) -> Result<(), E> {
+        Ok(())
+    }
+
+    #[expect(clippy::disallowed_types, reason = "imposed by serde::de::Visitor")]
+    fn visit_str<E>(self, _v: &str) -> Result<(), E> {
+        Ok(())
+    }
+
+    fn visit_seq<A>(self, mut seq: A) -> Result<(), A::Error>
+    where
+        A: serde::de::SeqAccess<'de>,
+    {
+        while seq.next_element_seed(self)?.is_some() {}
+        Ok(())
+    }
+
+    fn visit_map<A>(self, mut map: A) -> Result<(), A::Error>
+    where
+        A: serde::de::MapAccess<'de>,
+    {
+        while map.next_key_seed(self)?.is_some() {
+            map.next_value_seed(self)?;
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bformat;
 
     #[test]
     fn invalid_utf8_ignore_drops_only_the_invalid_bytes() {
@@ -233,6 +322,31 @@ mod tests {
             json_encode_ex(&decoded, 0).unwrap(),
             r#"{"a":[1,[2,3],{"x":4}],"b":7,"a2":6}"#
         );
+    }
+
+    #[test]
+    fn discarding_drops_only_the_outermost_entry() {
+        let decoded = json_decode_assoc_discarding(
+            br#"{"a": {"packages": 1}, "packages": {"b": [1.5, "\u00e9", null, {"c": true}]}, "d": 2}"#,
+            "packages".into(),
+        )
+        .unwrap();
+        assert_eq!(
+            json_encode_ex(&decoded, 0).unwrap(),
+            r#"{"a":{"packages":1},"d":2}"#
+        );
+    }
+
+    #[test]
+    fn discarding_still_rejects_malformed_values() {
+        for value in [r#""\ud800""#, r#"{"b": [1,]}"#, r#"{"b" 1}"#, "tru"] {
+            let json = bformat!(r#"{{"a": 1, "packages": {value}}}"#);
+            assert!(matches!(json_decode_assoc(&json).unwrap(), PhpMixed::Null));
+            assert!(matches!(
+                json_decode_assoc_discarding(&json, "packages".into()).unwrap(),
+                PhpMixed::Null
+            ));
+        }
     }
 
     #[test]
