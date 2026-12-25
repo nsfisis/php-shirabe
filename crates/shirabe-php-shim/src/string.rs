@@ -1065,21 +1065,28 @@ pub fn php_strip_whitespace(path: impl AsRef<std::path::Path>) -> Result<BString
         }
     };
 
+    let mut in_php = false;
     while i < n {
-        let c = b[i];
-
-        // Line comments: // ... and # ...
-        if c == b'/' && i + 1 < n && b[i + 1] == b'/' {
-            i += 2;
-            while i < n && b[i] != b'\n' {
-                i += 1;
-            }
-            push_space(&mut out);
+        // Everything outside of the PHP tags is kept as is.
+        if !in_php {
+            let open = b[i..].find("<?").map_or(n, |offset| i + offset + 2);
+            out.extend_from_slice(&b[i..open]);
+            i = open;
+            in_php = true;
             continue;
         }
-        if c == b'#' {
-            i += 1;
-            while i < n && b[i] != b'\n' {
+        if b[i..].starts_with(b"?>") {
+            out.extend_from_slice(b"?>");
+            i += 2;
+            in_php = false;
+            continue;
+        }
+
+        let c = b[i];
+
+        // Line comments: // ... and # ..., which end at a closing tag too. #[ starts an attribute.
+        if b[i..].starts_with(b"//") || (c == b'#' && b.get(i + 1) != Some(&b'[')) {
+            while i < n && b[i] != b'\n' && !b[i..].starts_with(b"?>") {
                 i += 1;
             }
             push_space(&mut out);
@@ -1275,6 +1282,30 @@ mod tests {
         assert_eq!(strtok_first(b"abc", "\r\n"), Some("abc".into()));
         assert_eq!(strtok_first(b"\r\n", "\r\n"), None);
         assert_eq!(strtok_first(b"", "\r\n"), None);
+    }
+
+    #[test]
+    fn php_strip_whitespace_matches_php() {
+        // Expected values are the output of PHP 8.5.12's php_strip_whitespace().
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("file.php");
+        for (source, expected) in [
+            (
+                "<?php #[Attr] class Foo {} # comment\nclass Bar {}",
+                "<?php #[Attr] class Foo {} class Bar {}",
+            ),
+            (
+                "<?php // close ?> don't  touch # this\n<?php class Foo {} # x ?>\n<p>it's</p><?php class Bar {}",
+                "<?php ?> don't  touch # this\n<?php class Foo {} ?>\n<p>it's</p><?php class Bar {}",
+            ),
+            (
+                "<?php $a = '?>'; /* ?> */ class Foo {}",
+                "<?php $a = '?>'; class Foo {}",
+            ),
+        ] {
+            std::fs::write(&path, source).unwrap();
+            assert_eq!(php_strip_whitespace(&path).unwrap(), expected);
+        }
     }
 
     #[test]
