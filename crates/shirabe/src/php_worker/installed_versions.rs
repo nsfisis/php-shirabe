@@ -33,13 +33,15 @@ pub(crate) fn load_pending() -> anyhow::Result<()> {
 
 /// Pushes `InstalledVersions::$installed` into the worker: reloads its `InstalledVersions` with
 /// `versions`, the data just written to `{repo_dir}/installed.php`. Skipped when no worker is
-/// running: with no child there is nothing that could observe the state. The worker side skips it only when the class is not even
-/// autoloadable there (no Composer PHP runtime = no observer code either).
+/// running or the Composer PHP runtime is not loaded there: `InstalledVersions` comes with the
+/// runtime, and so does every piece of PHP code that could observe the state.
 pub(crate) fn push_installed(
     versions: IndexMap<BString, PhpMixed>,
     repo_dir: &std::path::Path,
 ) -> anyhow::Result<()> {
-    if !shirabe_php_rpc::worker_is_running() {
+    if !shirabe_php_rpc::worker_is_running()
+        || !context::with(|context| context.composer_php_runtime_loaded.get())
+    {
         return Ok(());
     }
     PhpCall::Function(BStr::new("__shirabe_installed_versions_reload")).run::<RpcValue>(vec![
