@@ -1,6 +1,7 @@
 //! ref: composer/tests/Composer/Test/Repository/FilesystemRepositoryTest.php sha1:6c0ba55bcac8b6637e54619cc26df711d92187c0
 
 use crate::config_stub::ConfigStubBuilder;
+use crate::isolated_cwd;
 use crate::php_worker::{load_composer_php_runtime, php_call_static, php_eval};
 use crate::test_case::{get_alias_package, get_package, get_unique_tmp_directory};
 use bstr::{BStr, BString, ByteSlice as _};
@@ -231,33 +232,6 @@ fn test_repository_write_removes_restorable_http_headers() {
     );
 }
 
-/// chdir()s into a fresh temp dir on construction and restores the previous cwd on drop, mirroring
-/// PHP's `getUniqueTmpDirectory()` + `chdir($dir)`. The cwd is restored before the temp tree is
-/// removed so the directory (the cwd itself) can be deleted cleanly.
-struct CwdGuard {
-    temp: tempfile::TempDir,
-    prev_cwd: std::path::PathBuf,
-}
-
-impl CwdGuard {
-    fn new() -> Self {
-        let temp = get_unique_tmp_directory();
-        let prev_cwd = std::env::current_dir().unwrap();
-        std::env::set_current_dir(temp.path()).unwrap();
-        Self { temp, prev_cwd }
-    }
-
-    fn path(&self) -> std::path::PathBuf {
-        self.temp.path().to_path_buf()
-    }
-}
-
-impl Drop for CwdGuard {
-    fn drop(&mut self) {
-        let _ = std::env::set_current_dir(&self.prev_cwd);
-    }
-}
-
 /// ref: TestCase::configureLinks, inlined for the single package being configured.
 fn configure_links(
     name: &BStr,
@@ -283,13 +257,12 @@ fn configure_links(
 }
 
 #[test]
-// Serialized because CwdGuard changes the process-global cwd, which would race with the
-// cwd-sensitive path_repository_test::test_url_remains_relative in this binary.
 #[serial_test::serial]
 fn test_repository_writes_installed_php() {
     shirabe::php_worker::install();
-    let guard = CwdGuard::new();
-    let dir = guard.path();
+    let temp = get_unique_tmp_directory();
+    let dir = temp.path().to_path_buf();
+    let _cwd = isolated_cwd::set_current_dir(&dir);
 
     let json = JsonFile::new(dir.join("installed.json"), None, None).unwrap();
 

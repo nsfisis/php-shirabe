@@ -1,5 +1,6 @@
 //! ref: composer/tests/Composer/Test/Repository/PathRepositoryTest.php sha1:2dbdd9c86a6222257a829f33d5c61edb8a86b266
 
+use crate::isolated_cwd;
 use crate::test_case::{get_package, get_unique_tmp_directory};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::{IndexMap, IndexSet};
@@ -193,26 +194,6 @@ fn test_load_package_with_explicit_versions() {
     assert_eq!(expected, versions);
 }
 
-/// Restores the previous cwd on drop so a panicking assertion cannot leak the changed cwd into
-/// other tests.
-struct CwdGuard {
-    prev_cwd: std::path::PathBuf,
-}
-
-impl CwdGuard {
-    fn new(dir: &std::path::Path) -> Self {
-        let prev_cwd = std::env::current_dir().unwrap();
-        std::env::set_current_dir(dir).unwrap();
-        Self { prev_cwd }
-    }
-}
-
-impl Drop for CwdGuard {
-    fn drop(&mut self) {
-        let _ = std::env::set_current_dir(&self.prev_cwd);
-    }
-}
-
 /// Verify relative repository URLs remain relative, see #4439
 #[test]
 #[serial_test::serial]
@@ -220,9 +201,8 @@ fn test_url_remains_relative() {
     // PHP runs under phpunit with the process cwd inside the composer checkout, an ancestor of
     // __DIR__, so stripping the cwd prefix yields a valid relative path; cargo runs tests from the
     // crate manifest dir, which is not an ancestor of the fixtures, so replicate the phpunit
-    // precondition by chdir'ing to the __DIR__ equivalent for the duration of the test. #[serial]
-    // keeps other cwd-touching tests in this binary from interleaving.
-    let _cwd_guard = CwdGuard::new(path_from_bytes(&str_replace(
+    // precondition by chdir'ing to the __DIR__ equivalent for the duration of the test.
+    let _cwd = isolated_cwd::set_current_dir(path_from_bytes(&str_replace(
         "/Fixtures",
         "",
         path_to_bytes(&fixtures_dir()),
