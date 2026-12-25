@@ -5,17 +5,16 @@ use bstr::{BString, ByteSlice as _, ByteVec as _};
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
     CHILD_FIRST, InvalidArgumentException, LogicException, PhpMixed, PhpProp, PhpResource,
-    PregMatches, RuntimeException, SELF_FIRST, SKIP_DOTS, array_pop, basename, bformat, bin2hex,
-    chdir, chgrp, chmod, chown, clearstatcache, clearstatcache_with_realpath_cache,
-    clearstatcache_with_realpath_cache_and_filename, copy, dirname, display_to_bytes, explode,
-    fclose, feof, file_exists, file_get_contents, file_put_contents, fileatime, filemtime,
-    filesize, fopen, fread, fstat, fwrite, implode, is_dir, is_file, is_link, is_readable,
-    is_writable, lstat, mkdir, os_str_from_bytes, path_from_bytes, path_to_bytes, php_regex,
-    preg_is_match, preg_match, preg_replace, preg_replace_callback, random_bytes, realpath,
-    recursive_directory_iterator, recursive_iterator_iterator, rename, rewind, rmdir, rtrim_chars,
-    stat, str_repeat, str_replace, stream_copy_to_stream, strlen, strncasecmp, strpos, strtoupper,
-    strtr, substr, substr_count, symlink, touch_with_mtime_and_atime, umask, unlink, usleep,
-    var_export,
+    PregMatches, RuntimeException, SELF_FIRST, SKIP_DOTS, basename, bformat, bin2hex, chdir, chgrp,
+    chmod, chown, clearstatcache, clearstatcache_with_realpath_cache,
+    clearstatcache_with_realpath_cache_and_filename, copy, dirname, display_to_bytes, fclose, feof,
+    file_exists, file_get_contents, file_put_contents, fileatime, filemtime, filesize, fopen,
+    fread, fstat, fwrite, is_dir, is_file, is_link, is_readable, is_writable, lstat, mkdir,
+    os_str_from_bytes, path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_match,
+    preg_replace, preg_replace_callback, random_bytes, realpath, recursive_directory_iterator,
+    recursive_iterator_iterator, rename, rewind, rmdir, rtrim_chars, stat, str_repeat, str_replace,
+    stream_copy_to_stream, strlen, strncasecmp, strpos, strtoupper, strtr, substr, substr_count,
+    symlink, touch_with_mtime_and_atime, umask, unlink, usleep, var_export,
 };
 use shirabe_symfony_filesystem::exception::IOException;
 use shirabe_symfony_finder::Finder;
@@ -571,9 +570,13 @@ impl Filesystem {
         }
 
         let mut common_path = to.clone();
-        while strpos(bformat!("{from}/"), bformat!("{common_path}/")) != Some(0)
+        // PHP: strpos($from.'/', $commonPath.'/') !== 0
+        while !from
+            .strip_prefix(common_path.as_slice())
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(b"/"))
             && "/" != common_path
-            && !preg_is_match(php_regex!("{^[A-Z]:/?$}i"), &common_path)
+            && !(common_path.contains(&b':')
+                && preg_is_match(php_regex!("{^[A-Z]:/?$}i"), &common_path))
         {
             common_path = strtr(dirname(&common_path), "\\", "/");
         }
@@ -726,40 +729,46 @@ impl Filesystem {
             return path.to_path_buf();
         }
 
-        let mut parts: Vec<BString> = vec![];
-        let mut path = strtr(path_to_bytes(path), "\\", "/");
+        let path = path_to_bytes(path);
+        let slashed: std::borrow::Cow<'_, [u8]> = if path.contains(&b'\\') {
+            Vec::from(strtr(path, "\\", "/")).into()
+        } else {
+            path.into()
+        };
+        let mut parts: Vec<&[u8]> = vec![];
+        let mut path: &[u8] = &slashed;
         let mut prefix = BString::default();
         let mut absolute = "";
 
         // extract windows UNC paths e.g. \\foo\bar
-        if strpos(&path, "//") == Some(0) && strlen(&path) > 2 {
+        if path.starts_with(b"//") && path.len() > 2 {
             absolute = "//";
-            path = substr(&path, 2, None);
+            path = &path[2..];
         }
 
         // extract a prefix being a protocol://, protocol:, protocol://drive: or simply drive:
-        if strpos(&path, ":").is_some()
+        if path.contains(&b':')
             && let Some(prefix_match) = preg_match(
                 php_regex!("{^( [0-9a-z]{2,}+: (?: // (?: [a-z]: )? )? | [a-z]: )}ix"),
-                &path,
+                path,
             )
         {
             prefix = BString::from(prefix_match.get(1).unwrap_or_default());
-            path = substr(&path, strlen(&prefix), None);
+            path = &path[prefix.len()..];
         }
 
-        if strpos(&path, "/") == Some(0) {
+        if path.starts_with(b"/") {
             absolute = "/";
-            path = substr(&path, 1, None);
+            path = &path[1..];
         }
 
         let mut up = false;
-        for chunk in explode("/", &path) {
-            if ".." == chunk && (strlen(absolute) > 0 || up) {
-                array_pop(&mut parts);
-                up = !(parts.is_empty() || parts.last().is_some_and(|part| part == ".."));
-            } else if "." != chunk && !chunk.is_empty() {
-                up = ".." != chunk;
+        for chunk in path.split(|&b| b == b'/') {
+            if chunk == b".." && (!absolute.is_empty() || up) {
+                parts.pop();
+                up = !(parts.is_empty() || parts.last().is_some_and(|part| *part == b".."));
+            } else if chunk != b"." && !chunk.is_empty() {
+                up = chunk != b"..";
                 parts.push(chunk);
             }
         }
@@ -776,7 +785,7 @@ impl Filesystem {
             .expect("the replacement callback cannot fail");
         }
 
-        path_from_bytes(&bformat!("{prefix}{absolute}{}", implode("/", &parts))).to_path_buf()
+        path_from_bytes(&bformat!("{prefix}{absolute}{}", bstr::join("/", &parts))).to_path_buf()
     }
 
     /// Remove trailing slashes if present to avoid issues with symlinks
