@@ -203,6 +203,8 @@ fn build_client(connection: &ConnectionOptions) -> Result<reqwest::Client, BStri
         // Redirects are followed manually (to control auth-header re-attachment), matching
         // CURLOPT_FOLLOWLOCATION = false.
         .redirect(reqwest::redirect::Policy::none())
+        // CURLOPT_CONNECTTIMEOUT
+        .connect_timeout(std::time::Duration::from_secs(10))
         // CURLOPT_ENCODING = "": advertise and transparently decode every encoding curl
         // supports. The body is decoded before read_body_with_limit sees it, so max_file_size
         // applies to the decoded size, as in PHP.
