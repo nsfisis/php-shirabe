@@ -150,9 +150,9 @@ impl VcsRepository {
         })
     }
 
-    pub fn get_repo_name(&self) -> BString {
+    pub fn get_repo_name(&self) -> anyhow::Result<BString> {
         // Ensure the driver is resolved so `driver_kind` is populated.
-        self.ensure_driver();
+        self.ensure_driver()?;
         assert!(self.driver.cloned().is_some(), "driver should be available");
         // PHP: array_search(get_class($driver), $this->drivers), falling back to the class name.
         let driver_type = match self.driver_kind.cloned() {
@@ -165,7 +165,10 @@ impl VcsRepository {
             None => BString::default(),
         };
 
-        bformat!("vcs repo ({driver_type} {})", Url::sanitize(&self.url))
+        Ok(bformat!(
+            "vcs repo ({driver_type} {})",
+            Url::sanitize(&self.url)
+        ))
     }
 
     pub fn get_repo_config(&self) -> &IndexMap<BString, PhpMixed> {
@@ -183,77 +186,46 @@ impl VcsRepository {
 
     /// PHP `getDriver()` lazily instantiates and memoizes the matching VCS driver. This populates
     /// `self.driver`/`self.driver_kind` once.
-    pub fn ensure_driver(&self) {
+    pub fn ensure_driver(&self) -> anyhow::Result<()> {
         if self.driver.cloned().is_some() {
-            return;
+            return Ok(());
         }
 
         if let Some(kind) = self.drivers.get(&self.r#type).copied() {
-            let mut driver = kind.instantiate(
-                self.repo_config.clone(),
-                self.io.clone(),
-                self.config.clone(),
-                self.http_downloader.clone(),
-                self.process_executor.clone(),
-            );
-            let _ = driver.initialize();
-            self.driver
-                .set(Some(std::rc::Rc::new(std::cell::RefCell::new(driver))));
-            self.driver_kind.set(Some(kind));
-            return;
+            return self.initialize_driver(kind);
         }
 
-        let kinds: Vec<VcsDriverKind> = self.drivers.values().copied().collect();
-
-        for kind in &kinds {
-            if kind
-                .supports(
+        for deep in [false, true] {
+            for kind in self.drivers.values().copied() {
+                if kind.supports(
                     self.io.clone(),
                     self.config.clone(),
                     self.url.as_bstr(),
-                    false,
-                )
-                .unwrap_or(false)
-            {
-                let mut driver = kind.instantiate(
-                    self.repo_config.clone(),
-                    self.io.clone(),
-                    self.config.clone(),
-                    self.http_downloader.clone(),
-                    self.process_executor.clone(),
-                );
-                let _ = driver.initialize();
-                self.driver
-                    .set(Some(std::rc::Rc::new(std::cell::RefCell::new(driver))));
-                self.driver_kind.set(Some(*kind));
-                return;
+                    deep,
+                )? {
+                    return self.initialize_driver(kind);
+                }
             }
         }
 
-        for kind in &kinds {
-            if kind
-                .supports(
-                    self.io.clone(),
-                    self.config.clone(),
-                    self.url.as_bstr(),
-                    true,
-                )
-                .unwrap_or(false)
-            {
-                let mut driver = kind.instantiate(
-                    self.repo_config.clone(),
-                    self.io.clone(),
-                    self.config.clone(),
-                    self.http_downloader.clone(),
-                    self.process_executor.clone(),
-                );
-                let _ = driver.initialize();
-                self.driver
-                    .set(Some(std::rc::Rc::new(std::cell::RefCell::new(driver))));
-                self.driver_kind.set(Some(*kind));
-                return;
-            }
-        }
+        Ok(())
+    }
+
+    fn initialize_driver(&self, kind: VcsDriverKind) -> anyhow::Result<()> {
+        let mut driver = kind.instantiate(
+            self.repo_config.clone(),
+            self.io.clone(),
+            self.config.clone(),
+            self.http_downloader.clone(),
+            self.process_executor.clone(),
+        );
+        let result = driver.initialize();
+        // PHP assigns `$this->driver` first, so a driver which failed to initialize is kept.
+        self.driver
+            .set(Some(std::rc::Rc::new(std::cell::RefCell::new(driver))));
+        self.driver_kind.set(Some(kind));
+
+        result
     }
 
     fn driver(&self) -> std::rc::Rc<std::cell::RefCell<Box<dyn VcsDriverInterface>>> {
@@ -314,7 +286,7 @@ impl VcsRepository {
         let is_very_verbose = self.is_very_verbose;
 
         let driver_url = self.url.clone();
-        self.ensure_driver();
+        self.ensure_driver()?;
         if self.driver.cloned().is_none() {
             return Err(InvalidArgumentException::new(bformat!(
                 "No driver found to handle VCS repository {}",
@@ -1173,7 +1145,7 @@ impl RepositoryInterface for VcsRepository {
     }
 
     fn get_repo_name(&self) -> anyhow::Result<BString> {
-        Ok(VcsRepository::get_repo_name(self))
+        VcsRepository::get_repo_name(self)
     }
 
     fn as_any(&self) -> &dyn std::any::Any {

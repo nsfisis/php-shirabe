@@ -734,3 +734,27 @@ fn test_invalid_branch_filter_throws() {
         }
     }
 }
+
+// Not in Composer's test suite.
+#[test]
+fn test_errors_of_the_driver_are_reported() {
+    let home = get_unique_tmp_directory();
+    let missing = home.path().join("missing");
+
+    for (r#type, expected) in [
+        ("git", "Failed to read package information from"),
+        ("vcs", "No driver found to handle VCS repository"),
+    ] {
+        let repo = repository(
+            home.path(),
+            &missing,
+            IndexMap::from([(BString::from("type"), PhpMixed::string(r#type))]),
+        )
+        .unwrap();
+        let err = repo.__get_packages().unwrap_err();
+        assert!(
+            error_message(&err).contains_str(expected),
+            "{type}: {err:?}"
+        );
+    }
+}
