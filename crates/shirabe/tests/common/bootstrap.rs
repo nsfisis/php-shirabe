@@ -25,6 +25,9 @@ pub fn bootstrap() {
         // TODO(php-runtime): port remaining bootstrap processes (the src/bootstrap.php include and
         // the InstalledVersions refresh are PHP autoload mechanics with no Rust counterpart yet).
 
+        // composer/phpunit.xml.dist
+        Platform::put_env("COMPOSER_TEST_SUITE", "1").unwrap();
+
         Platform::put_env("COMPOSER_TESTS_ARE_RUNNING", "1").unwrap();
 
         // allow the test suite to exercise the tar/phar code paths on PHP < 8.0 (no-op on PHP 8.0+)

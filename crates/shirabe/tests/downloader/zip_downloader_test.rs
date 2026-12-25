@@ -11,7 +11,7 @@ use crate::io_stub::IOStub;
 use crate::test_case::get_unique_tmp_directory;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
-use shirabe::cache::Cache;
+use shirabe::cache::{Cache, CacheMock};
 use shirabe::config::Config;
 use shirabe::downloader::{
     ArchiveDownloader, DownloaderInterface, TransportException, ZipDownloader,
@@ -409,13 +409,18 @@ fn test_truncated_download_is_retried() {
     .unwrap();
 
     let cache_dir = test_dir.path().join("cache");
-    let cache = std::rc::Rc::new(std::cell::RefCell::new(Cache::new(
+    let mut cache = Cache::new(
         std::rc::Rc::new(NullIO::new()),
         &cache_dir,
         Some(BStr::new("a-z0-9_./")),
         None,
         false,
-    )));
+    );
+    cache.__set_mock(CacheMock {
+        gc_is_necessary: Some(false),
+        ..Default::default()
+    });
+    let cache = std::rc::Rc::new(std::cell::RefCell::new(cache));
 
     let (downloader, http_downloader, _http_guard) = get_downloader_with_fake_downloads(
         test_dir.path(),
