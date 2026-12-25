@@ -90,7 +90,12 @@ fn json_decode(s: &[u8], assoc: bool) -> anyhow::Result<PhpMixed> {
         return Ok(PhpMixed::Null);
     };
     let mut deserializer = serde_json::Deserializer::from_str(text);
-    let Ok(value) = PhpMixedSeed { assoc }.deserialize(&mut deserializer) else {
+    let pending = PendingElements::default();
+    let seed = PhpMixedSeed {
+        assoc,
+        pending: &pending,
+    };
+    let Ok(value) = seed.deserialize(&mut deserializer) else {
         return Ok(PhpMixed::Null);
     };
     if deserializer.end().is_err() {
@@ -99,12 +104,20 @@ fn json_decode(s: &[u8], assoc: bool) -> anyhow::Result<PhpMixed> {
     Ok(value)
 }
 
-#[derive(Clone, Copy, Debug)]
-struct PhpMixedSeed {
-    assoc: bool,
+/// Package metadata has so many tiny objects that growing each map as it is decoded is slow.
+#[derive(Debug, Default)]
+struct PendingElements {
+    list: std::cell::RefCell<Vec<PhpMixed>>,
+    map: std::cell::RefCell<Vec<(BString, PhpMixed)>>,
 }
 
-impl<'de> serde::de::DeserializeSeed<'de> for PhpMixedSeed {
+#[derive(Clone, Copy, Debug)]
+struct PhpMixedSeed<'a> {
+    assoc: bool,
+    pending: &'a PendingElements,
+}
+
+impl<'de> serde::de::DeserializeSeed<'de> for PhpMixedSeed<'_> {
     type Value = PhpMixed;
 
     fn deserialize<D>(self, deserializer: D) -> Result<PhpMixed, D::Error>
@@ -115,7 +128,7 @@ impl<'de> serde::de::DeserializeSeed<'de> for PhpMixedSeed {
     }
 }
 
-impl<'de> serde::de::Visitor<'de> for PhpMixedSeed {
+impl<'de> serde::de::Visitor<'de> for PhpMixedSeed<'_> {
     type Value = PhpMixed;
 
     fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -161,10 +174,11 @@ impl<'de> serde::de::Visitor<'de> for PhpMixedSeed {
     where
         A: serde::de::SeqAccess<'de>,
     {
-        let mut items = Vec::new();
+        let start = self.pending.list.borrow().len();
         while let Some(item) = seq.next_element_seed(self)? {
-            items.push(item);
+            self.pending.list.borrow_mut().push(item);
         }
+        let items = self.pending.list.borrow_mut().drain(start..).collect();
         Ok(PhpMixed::List(items))
     }
 
@@ -176,11 +190,13 @@ impl<'de> serde::de::Visitor<'de> for PhpMixedSeed {
     where
         A: serde::de::MapAccess<'de>,
     {
-        let mut data = IndexMap::new();
+        let start = self.pending.map.borrow().len();
         while let Some(key) = map.next_key::<String>()? {
-            // A duplicate key keeps its original position and takes the later value, like PHP.
-            data.insert(key.into(), map.next_value_seed(self)?);
+            let value = map.next_value_seed(self)?;
+            self.pending.map.borrow_mut().push((key.into(), value));
         }
+        // A duplicate key keeps its original position and takes the later value, like PHP.
+        let data = self.pending.map.borrow_mut().drain(start..).collect();
         Ok(if self.assoc {
             PhpMixed::Array(data)
         } else {
@@ -205,6 +221,18 @@ mod tests {
             r#"{"path":"/tmp/caf"}"#
         );
         assert!(json_encode_ex(&value, JSON_UNESCAPED_SLASHES).is_err());
+    }
+
+    #[test]
+    fn nested_arrays_keep_their_own_elements() {
+        let decoded = json_decode_assoc(
+            br#"{"a": [1, [2, 3], {"x": 4}], "b": {"y": {"z": 5}, "w": []}, "a2": 6, "b": 7}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            json_encode_ex(&decoded, 0).unwrap(),
+            r#"{"a":[1,[2,3],{"x":4}],"b":7,"a2":6}"#
+        );
     }
 
     #[test]
