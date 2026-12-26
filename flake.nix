@@ -73,7 +73,7 @@
 
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-5oPKNLaSp19MmgCMmx9wj7Ep8H/gjZK891Hk3kNy8tI=";
+          outputHash = "sha256-itcm8uf0+bjFV6vpVLRq9bIdQxyXe9CI1rjITRlLBEM=";
         };
 
         commitHash = self.rev or (pkgs.lib.removeSuffix "-dirty" self.dirtyRev);
@@ -103,6 +103,10 @@
               "bstr-1.13.1" = "sha256-QLWi71rGwHD2HnM4xoHptUy18o4n2acDcX1II8xmxcw=";
             };
           };
+
+          # Build the C libraries bundled with the crates (aws-lc, zstd) instead of
+          # linking to the ones in nixpkgs.
+          dontCargoUseSystemLibs = true;
 
           postPatch = ''
             cp -r ${composerRuntime} composer
