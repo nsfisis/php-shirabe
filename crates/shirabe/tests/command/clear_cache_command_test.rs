@@ -19,7 +19,6 @@ impl Drop for TearDown {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_clear_cache_command_success() {
     let _tear_down = TearDown;
 
@@ -45,7 +44,6 @@ fn test_clear_cache_command_success() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_clear_cache_command_with_option_garbage_collection() {
     let _tear_down = TearDown;
 
@@ -74,7 +72,6 @@ fn test_clear_cache_command_with_option_garbage_collection() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_clear_cache_command_with_option_no_cache() {
     let _tear_down = TearDown;
 

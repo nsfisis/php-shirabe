@@ -79,7 +79,6 @@ fn assert_lines(display: &[u8], expected: &[Vec<impl AsRef<[u8]>>]) {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_basic_run() {
     let _tear_down = set_up();
 
@@ -108,7 +107,6 @@ fn test_basic_run() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_no_dev() {
     let _tear_down = set_up();
 
@@ -139,7 +137,6 @@ fn test_no_dev() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_format_json() {
     let _tear_down = set_up();
 
@@ -175,7 +172,6 @@ fn test_format_json() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_format_summary() {
     let _tear_down = set_up();
 
@@ -221,7 +217,6 @@ fn test_format_summary() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_format_unknown() {
     let _tear_down = set_up();
 
@@ -241,7 +236,6 @@ fn test_format_unknown() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_locked() {
     let _tear_down = set_up();
 
@@ -273,7 +267,6 @@ fn test_locked() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_locked_no_dev() {
     let _tear_down = set_up();
 
@@ -305,7 +298,6 @@ fn test_locked_no_dev() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_locked_without_lock_file() {
     let _tear_down = set_up();
 
@@ -330,7 +322,6 @@ fn test_locked_without_lock_file() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_license_metadata_is_printed_literally() {
     let _tear_down = set_up();
 

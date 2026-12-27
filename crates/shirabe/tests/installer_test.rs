@@ -63,9 +63,6 @@ fn tear_down() {
     Platform::clear_env("COMPOSER_FUND").unwrap();
 }
 
-/// `#[serial]` on every test constructing this makes the process-wide chdir safe: serial_test's
-/// unnamed lock is shared across the whole binary, so no two tests holding one of these can run
-/// concurrently.
 struct TearDown {
     prev_cwd: std::path::PathBuf,
 }
@@ -385,7 +382,6 @@ fn make_packages_comparable(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_installer() {
     bootstrap::bootstrap();
     let _tear_down = TearDown::new();
@@ -1295,7 +1291,6 @@ fn php_mixed_map_to_json(map: &IndexMap<BString, PhpMixed>) -> serde_json::Value
 }
 
 #[test]
-#[serial_test::serial]
 fn test_slow_integration() {
     let _tear_down = TearDown::new();
     let ignored_fixtures = IgnoredFixtures::load(BStr::new(file!()));
@@ -1316,7 +1311,6 @@ fn test_slow_integration() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_integration_with_pool_optimizer() {
     let _tear_down = TearDown::new();
     let ignored_fixtures = IgnoredFixtures::load(BStr::new(file!()));
@@ -1341,7 +1335,6 @@ fn test_integration_with_pool_optimizer() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_integration_with_raw_pool() {
     let _tear_down = TearDown::new();
     let ignored_fixtures = IgnoredFixtures::load(BStr::new(file!()));

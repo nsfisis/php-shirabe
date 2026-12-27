@@ -1480,7 +1480,6 @@ mod tests {
 
     // The expected values of the realpath() tests are what PHP 8.5 returns.
     #[test]
-    #[serial_test::serial(realpath_cache)]
     fn realpath_resolves_like_php() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().canonicalize().unwrap();
@@ -1529,7 +1528,6 @@ mod tests {
     }
 
     #[test]
-    #[serial_test::serial(realpath_cache)]
     fn realpath_cache_is_invalidated_like_php() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().canonicalize().unwrap();

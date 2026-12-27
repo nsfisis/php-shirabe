@@ -40,7 +40,6 @@ impl Drop for TearDown {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_instantiation() {
     let _tear_down = TearDown;
     set_up();
@@ -66,7 +65,6 @@ fn test_instantiation() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_proxy_for_request_throws_on_bad_proxy_url() {
     let _tear_down = TearDown;
     set_up();
@@ -84,7 +82,6 @@ fn test_get_proxy_for_request_throws_on_bad_proxy_url() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_lowercase_overrides_uppercase() {
     let _tear_down = TearDown;
     set_up();
@@ -131,7 +128,6 @@ fn test_lowercase_overrides_uppercase() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_cgi_proxy_is_only_used_when_no_http_proxy() {
     let _tear_down = TearDown;
     set_up();
@@ -169,7 +165,6 @@ fn test_cgi_proxy_is_only_used_when_no_http_proxy() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_no_http_proxy_does_not_use_https_proxy() {
     let _tear_down = TearDown;
     set_up();
@@ -186,7 +181,6 @@ fn test_no_http_proxy_does_not_use_https_proxy() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_no_https_proxy_does_not_use_http_proxy() {
     let _tear_down = TearDown;
     set_up();
@@ -203,7 +197,6 @@ fn test_no_https_proxy_does_not_use_http_proxy() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_proxy_for_request() {
     use indexmap::IndexMap;
     use shirabe_php_shim::PhpMixed;

@@ -7,7 +7,6 @@ use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 /// ref: RunScriptCommandTest::testCliScriptInheritsEnvironment
 #[test]
-#[serial_test::serial]
 fn test_cli_script_inherits_environment() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -64,7 +63,6 @@ fn test_detect_and_pass_dev_mode_to_event_and_to_dispatching() {
 
 /// ref: RunScriptCommandTest::testCanListScripts
 #[test]
-#[serial_test::serial]
 fn test_can_list_scripts() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -109,7 +107,6 @@ fn test_can_list_scripts() {
 
 /// ref: RunScriptCommandTest::testListEscapesAndSanitizesDescriptions
 #[test]
-#[serial_test::serial]
 fn test_list_escapes_and_sanitizes_descriptions() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -147,7 +144,6 @@ fn test_list_escapes_and_sanitizes_descriptions() {
 
 /// ref: RunScriptCommandTest::testCanDefineAliases
 #[test]
-#[serial_test::serial]
 fn test_can_define_aliases() {
     let expected_aliases = vec!["one", "two", "three"];
 
@@ -197,7 +193,6 @@ fn test_can_define_aliases() {
 
 /// ref: RunScriptCommandTest::testExecutionOfSimpleSymfonyCommand
 #[test]
-#[serial_test::serial]
 #[ignore = "PhpCommandProxy::run hands the whole run to the worker-side console application, so the \
             user's Command writes to the stdio the worker inherited and the in-process application \
             tester's buffer stays empty. The worker is also a per-process singleton that keeps the \
@@ -325,7 +320,6 @@ class MyCommand extends Command
 
 /// ref: RunScriptCommandTest::testExecutionOfSymfonyCommandWithConfiguration
 #[test]
-#[serial_test::serial]
 #[ignore = "PhpCommandProxy::run hands the whole run to the worker-side console application, so the \
             user's Command writes to the stdio the worker inherited and the in-process application \
             tester's buffer stays empty. The worker is also a per-process singleton that keeps the \

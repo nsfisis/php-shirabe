@@ -126,7 +126,6 @@ fn provide_terminal_status_settings() -> [(&'static BStr, bool, bool); 4] {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_program_status_is_emitted_by_cli_to_terminal() {
     for (setting, rich, progress) in provide_terminal_status_settings() {
         let _tear_down = set_up();
@@ -151,7 +150,6 @@ fn test_program_status_is_emitted_by_cli_to_terminal() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_query_commands_do_not_start_progress_indicator() {
     for arguments in provide_query_commands() {
         let _tear_down = set_up();
@@ -190,7 +188,6 @@ fn provide_query_commands() -> Vec<Vec<&'static BStr>> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_completion_process_does_not_report_status() {
     let _tear_down = set_up();
     struct RestoreArgv;
@@ -216,7 +213,6 @@ fn test_completion_process_does_not_report_status() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_cli_completion_does_not_report_status_to_terminal() {
     let _tear_down = set_up();
     Platform::put_env("COMPOSER_TERMINAL_STATUS", "7501,9;4").unwrap();
@@ -247,7 +243,6 @@ fn test_cli_completion_does_not_report_status_to_terminal() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_nested_composer_processes_do_not_overwrite_parent_status() {
     for (setting, rich, progress) in provide_terminal_status_settings() {
         let _tear_down = set_up();
@@ -352,7 +347,6 @@ impl Command for StatusTestCommand {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_nested_applications_do_not_overwrite_parent_status() {
     let _tear_down = set_up();
     let application = new_application();
@@ -378,7 +372,6 @@ fn test_nested_applications_do_not_overwrite_parent_status() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_terminal_status_environment_is_restored() {
     for setting in provide_restored_terminal_status_settings() {
         let _tear_down = set_up();
@@ -420,7 +413,6 @@ fn provide_restored_terminal_status_settings() -> [Option<&'static BStr>; 5] {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_missing_composer_file_reports_error_before_exiting() {
     let _tear_down = set_up();
     let directory = get_unique_tmp_directory();
@@ -448,7 +440,6 @@ fn test_missing_composer_file_reports_error_before_exiting() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_program_status_is_not_emitted_by_cli_to_redirected_output() {
     let _tear_down = set_up();
     let mut process = Process::new(
@@ -483,7 +474,6 @@ fn test_program_status_is_not_emitted_by_cli_to_redirected_output() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_program_status_reports_command_outcome() {
     for (exit_code, state) in program_status_exit_code_provider() {
         let _tear_down = set_up();
@@ -520,7 +510,6 @@ fn program_status_exit_code_provider() -> [(i64, &'static BStr); 4] {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_program_status_reports_early_exception() {
     let _tear_down = set_up();
     let application = new_application();
@@ -554,7 +543,6 @@ fn test_program_status_reports_early_exception() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_dev_warning() {
     let _tear_down = set_up();
 
@@ -591,7 +579,6 @@ fn test_dev_warning() {
 
 #[ignore = "SelfUpdateCommand::execute is intentionally stubbed with a Shirabe-specific \"not available\" message instead of the original Composer wording this test expects"]
 #[test]
-#[serial_test::serial]
 fn test_dev_warning_suppressed_for_self_update() {
     let _tear_down = set_up();
 
@@ -630,7 +617,6 @@ fn test_dev_warning_suppressed_for_self_update() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_process_isolation_works_multiple_times() {
     let _tear_down = set_up();
 
@@ -673,7 +659,6 @@ fn test_process_isolation_works_multiple_times() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_no_plugins_disables_plugins_when_script_commands_exist() {
     let _tear_down = set_up();
 
@@ -737,7 +722,6 @@ fn test_no_plugins_disables_plugins_when_script_commands_exist() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_script_command_takes_priority_over_abbreviated_builtin_command() {
     let _tear_down = set_up();
 
@@ -784,7 +768,6 @@ fn test_script_command_takes_priority_over_abbreviated_builtin_command() {
 /// PHP runs every data set in a separate process. The PHP worker belongs to one thread, so a thread
 /// per data set gives each of them a worker which has not loaded the class yet.
 #[test]
-#[serial_test::serial]
 fn test_script_command_class_loading() {
     for (name, input, expect_loaded) in provide_script_class_loading_cases() {
         let loaded = std::thread::scope(|scope| {

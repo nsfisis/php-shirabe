@@ -20,7 +20,6 @@ impl Drop for EnvGuard {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_global() {
     let _env_guard = EnvGuard;
 
@@ -72,7 +71,6 @@ fn test_global() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_cannot_create_home() {
     let _env_guard = EnvGuard;
 
@@ -111,7 +109,6 @@ fn test_cannot_create_home() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_global_show() {
     let _env_guard = EnvGuard;
 
@@ -170,7 +167,6 @@ fn test_global_show() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_global_show_without_packages() {
     let _env_guard = EnvGuard;
 
@@ -202,7 +198,6 @@ fn test_global_show_without_packages() {
 }
 
 #[test]
-#[serial_test::serial]
 #[ignore = "installs a package via the global command's require sub-dispatch, which panics inside the event dispatcher: \"Subscriber ?::? for event pre-operations-exec is not callable\""]
 fn test_global_require() {
     let _env_guard = EnvGuard;
@@ -265,7 +260,6 @@ fn test_global_require() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_global_update() {
     let _env_guard = EnvGuard;
 
@@ -319,7 +313,6 @@ fn test_global_update() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_global_changes_directory() {
     let _env_guard = EnvGuard;
 
@@ -363,7 +356,6 @@ fn test_global_changes_directory() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_global_missing_command_name() {
     let _env_guard = EnvGuard;
 

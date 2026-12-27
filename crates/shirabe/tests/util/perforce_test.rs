@@ -728,7 +728,6 @@ fn test_get_composer_information_with_label_with_stream() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_sync_code_base_without_stream() {
     let (process, _guard) = get_process_executor_mock(
         vec![
@@ -768,7 +767,6 @@ fn test_sync_code_base_without_stream() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_sync_code_base_with_stream() {
     let (process, _guard) = get_process_executor_mock(
         vec![
@@ -809,7 +807,6 @@ fn test_sync_code_base_with_stream() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_sync_code_base_allows_symlinks_and_deleted_files_below_them() {
     let fstat = concat!(
         "... clientFile /path/src/Foo.php\n... headType text\n... headAction add\n\n",
@@ -860,7 +857,6 @@ fn test_sync_code_base_allows_symlinks_and_deleted_files_below_them() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_sync_code_base_allows_backslash_in_file_names_outside_windows() {
     let fstat = concat!(
         "... clientFile /path/docs/latest\n... headType symlink\n... headAction add\n\n",
@@ -909,7 +905,6 @@ fn test_sync_code_base_allows_backslash_in_file_names_outside_windows() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_sync_code_base_does_not_sync_if_files_cannot_be_listed() {
     let (process, _guard) = get_process_executor_mock(
         vec![cmd_full(
@@ -943,7 +938,6 @@ fn test_sync_code_base_does_not_sync_if_files_cannot_be_listed() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_sync_code_base_rejects_files_below_symlinks() {
     for (name, fstat) in provide_files_below_symlinks() {
         let (process, _guard) = get_process_executor_mock(

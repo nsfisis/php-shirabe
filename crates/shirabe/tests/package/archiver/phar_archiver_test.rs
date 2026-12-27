@@ -88,7 +88,6 @@ impl ArchiverTestCase {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_tar_archive() {
     let test_case = ArchiverTestCase::set_up();
 
@@ -116,7 +115,6 @@ fn test_tar_archive() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_zip_archive() {
     let test_case = ArchiverTestCase::set_up();
 

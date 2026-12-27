@@ -50,7 +50,6 @@ fn test_forced_ansi_does_not_write_to_redirected_stream() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_msys_does_not_enable_redirected_output() {
     for environment in ["MINGW32", "MINGW64"] {
         let original = Platform::get_env("MSYSTEM");

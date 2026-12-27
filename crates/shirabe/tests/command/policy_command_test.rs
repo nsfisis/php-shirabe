@@ -69,7 +69,6 @@ fn assert_message_contains(err: &anyhow::Error, expected: &BStr) {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_add_source_creates_new_list() {
     let _tear_down = init_temp_composer(Some(&serde_json::json!({})), None, None, true);
 
@@ -104,7 +103,6 @@ fn test_add_source_creates_new_list() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_add_source_appends_to_existing_list() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -157,7 +155,6 @@ fn test_add_source_appends_to_existing_list() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_add_source_is_noop_when_url_already_present() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -206,7 +203,6 @@ fn test_add_source_is_noop_when_url_already_present() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_add_source_with_json() {
     let _tear_down = init_temp_composer(Some(&serde_json::json!({})), None, None, true);
 
@@ -241,7 +237,6 @@ fn test_add_source_with_json() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_add_source_with_global_flag_writes_to_home_config_json() {
     let _tear_down = init_temp_composer(Some(&serde_json::json!({})), None, None, true);
 
@@ -287,7 +282,6 @@ fn test_add_source_with_global_flag_writes_to_home_config_json() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_add_source_with_file_flag_writes_to_custom_file() {
     let _tear_down = init_temp_composer(Some(&serde_json::json!({})), None, None, true);
     std::fs::write("alt.composer.json", "{\n}\n").unwrap();
@@ -327,7 +321,6 @@ fn test_add_source_with_file_flag_writes_to_custom_file() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_add_source_rejects_built_in_list_name() {
     let err = run_expecting_runtime_exception(add_source_input(
         BStr::new("advisories"),
@@ -342,7 +335,6 @@ fn test_add_source_rejects_built_in_list_name() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_add_source_rejects_ignore_unreachable_name() {
     let err = run_expecting_runtime_exception(add_source_input(
         BStr::new("ignore-unreachable"),
@@ -354,7 +346,6 @@ fn test_add_source_rejects_ignore_unreachable_name() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_add_source_rejects_non_https_url() {
     let err = run_expecting_runtime_exception(add_source_input(
         BStr::new("my-list"),
@@ -366,7 +357,6 @@ fn test_add_source_rejects_non_https_url() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_add_source_rejects_unsupported_type() {
     let err = run_expecting_runtime_exception(add_source_input(
         BStr::new("my-list"),
@@ -378,7 +368,6 @@ fn test_add_source_rejects_unsupported_type() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_add_source_rejects_name_containing_dot() {
     let err = run_expecting_runtime_exception(add_source_input(
         BStr::new("bad.name"),
@@ -393,7 +382,6 @@ fn test_add_source_rejects_name_containing_dot() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_add_source_rejects_json_missing_url() {
     let err = run_expecting_runtime_exception(add_source_input(
         BStr::new("my-list"),
@@ -405,7 +393,6 @@ fn test_add_source_rejects_json_missing_url() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_unknown_action_throws() {
     let _tear_down = init_temp_composer(Some(&serde_json::json!({})), None, None, true);
 

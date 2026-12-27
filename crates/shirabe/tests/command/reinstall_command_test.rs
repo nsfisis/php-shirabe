@@ -82,7 +82,6 @@ fn cases() -> Vec<(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_reinstall_command() {
     for (label, options, expected) in cases() {
         let composer_json = serde_json::json!({
@@ -132,7 +131,6 @@ fn test_reinstall_command() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_reinstall_aborts_on_invalid_installed_package_name() {
     let _clear_env = ClearEnv;
     let _tear_down = init_temp_composer(None, None, None, true);
@@ -197,7 +195,6 @@ fn autoload_dump_events_provider() -> Vec<(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_reinstall_dispatches_autoload_dump_events() {
     for (label, options, expected) in autoload_dump_events_provider() {
         let _clear_env = ClearEnv;

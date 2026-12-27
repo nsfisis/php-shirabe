@@ -1,9 +1,7 @@
 //! Shared tokio runtime bridge for integration tests.
 //!
-//! `cargo test` runs `#[test]` fns concurrently on separate OS threads, so a per-call
-//! `current_thread` Runtime would need one instance per caller. Instead this holds a single
-//! process-wide `multi_thread` Runtime that tolerates concurrent `block_on()` callers, and every
-//! test bridges into async code through it.
+//! Holds a single process-wide `multi_thread` Runtime, and every test bridges into async code
+//! through it.
 #![allow(dead_code)]
 
 static RUNTIME: std::sync::LazyLock<tokio::runtime::Runtime> = std::sync::LazyLock::new(|| {

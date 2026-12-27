@@ -21,7 +21,6 @@ fn input(pairs: Vec<(&BStr, InputValue)>) -> Vec<(ParameterName, InputValue)> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_status_for_installed_dist_files() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -76,7 +75,6 @@ fn test_status_for_installed_dist_files() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_no_local_changes() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({ "require": { "root/req": "1.*" } })),
@@ -174,7 +172,6 @@ fn run_locally_modified_packages_case(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_locally_modified_packages_from_source() {
     run_locally_modified_packages_case(
         serde_json::json!({ "require": { "composer/class-map-generator": "^1.0" } }),
@@ -191,7 +188,6 @@ fn test_locally_modified_packages_from_source() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_locally_modified_packages_from_dist() {
     run_locally_modified_packages_case(
         serde_json::json!({ "require": { "composer/ca-bundle": "^1.5" } }),
@@ -307,7 +303,6 @@ fn init_path_repository_project(
 
 /// ref: StatusCommandTest::testNoLocalChangesForPathRepositoryPackages (unmodifiedPathRepositoryPackageProvider).
 #[test]
-#[serial_test::serial]
 fn test_no_local_changes_for_path_repository_packages() {
     for (name, symlink, package_has_own_git_repository) in [
         ("symlinked", true, false),
@@ -325,7 +320,6 @@ fn test_no_local_changes_for_path_repository_packages() {
 
 /// ref: StatusCommandTest::testVersionVariationOfPathRepositoryPackageWithOwnGitRepository (shallowCloneProvider).
 #[test]
-#[serial_test::serial]
 fn test_version_variation_of_path_repository_package_with_own_git_repository() {
     for (name, replace_with_shallow_clone) in [
         ("new commit", false),
@@ -374,7 +368,6 @@ fn test_version_variation_of_path_repository_package_with_own_git_repository() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_version_variation_of_path_package_in_git_worktree() {
     let tear_down = init_temp_composer(None, None, None, true);
     let dir = tear_down.working_dir();
@@ -446,7 +439,6 @@ fn test_version_variation_of_path_package_in_git_worktree() {
 
 #[cfg(unix)]
 #[test]
-#[serial_test::serial]
 fn test_symlink_replacing_mirrored_path_repository_package_is_reported() {
     let (_tear_down, dir) = init_path_repository_project(false, false);
 
@@ -464,7 +456,6 @@ fn test_symlink_replacing_mirrored_path_repository_package_is_reported() {
 
 #[cfg(unix)]
 #[test]
-#[serial_test::serial]
 fn test_symlinked_dist_package_is_reported() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({

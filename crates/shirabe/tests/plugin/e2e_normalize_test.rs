@@ -7,7 +7,6 @@
 //! The test skips while any of these is missing; test runs themselves are offline.
 
 use crate::e2e_extension_installer_test::{copy_dir, upstream_composer_bin};
-use crate::php_worker::lock_php_worker;
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::os_str_from_bytes;
 
@@ -82,7 +81,7 @@ fn test_normalize_listing_matches_upstream_composer() {
     if !fixture_fetched() {
         return;
     }
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let upstream_prefix = [composer_bin.as_os_str()];
     let u_work = prepared_project(BStr::new("php"), &upstream_prefix);
     let s_work = prepared_project(BStr::new(env!("CARGO_BIN_EXE_shirabe")), &[]);
@@ -146,7 +145,7 @@ fn test_normalize_execution_matches_upstream_composer() {
     if !fixture_fetched() {
         return;
     }
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let upstream_prefix = [composer_bin.as_os_str()];
     let u_work = prepared_project(BStr::new("php"), &upstream_prefix);
     let s_work = prepared_project(BStr::new(env!("CARGO_BIN_EXE_shirabe")), &[]);

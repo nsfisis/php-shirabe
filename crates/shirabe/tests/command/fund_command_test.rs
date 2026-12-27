@@ -64,7 +64,6 @@ fn run_fund_case(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_fund_command() {
     // 'no funding links present, locally or remotely'
     run_fund_case(

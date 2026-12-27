@@ -3,7 +3,6 @@
 //! `Parent@anonymous` through the class table of the running PHP, which for Shirabe is the
 //! worker's. Upstream has no test for this, so the PHP code is written here.
 
-use crate::php_worker::lock_php_worker;
 use bstr::{BStr, ByteSlice as _};
 use shirabe::console::Application;
 use shirabe::php_worker::call::PhpCall;
@@ -30,7 +29,7 @@ throw new \RuntimeException(implode("\n", [
 
 #[test]
 fn anonymous_class_names_in_a_message_are_rendered_by_their_parent() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
 
     let dir = tempfile::TempDir::new().unwrap();
     let thrower = dir.path().join("thrower.php");
@@ -73,7 +72,7 @@ throw new class('boom') extends \RuntimeException {};
 
 #[test]
 fn an_anonymous_exception_class_is_titled_by_its_debug_type() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
 
     let dir = tempfile::TempDir::new().unwrap();
     let thrower = dir.path().join("anonymous-thrower.php");

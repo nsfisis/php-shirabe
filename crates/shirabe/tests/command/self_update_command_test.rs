@@ -89,7 +89,6 @@ fn channel_options() -> Vec<(&'static BStr, &'static BStr)> {
 }
 
 #[test]
-#[serial_test::serial]
 #[ignore = "composer-test.phar is built by AllFunctionalTest::testBuildPhar via bin/compile, which has no equivalent here, so the fixture set_up_with_phar copies can never exist"]
 fn test_successful_update() {
     let (_tear_down, phar) = set_up_with_phar();
@@ -126,7 +125,6 @@ fn test_successful_update() {
 }
 
 #[test]
-#[serial_test::serial]
 #[ignore = "composer-test.phar is built by AllFunctionalTest::testBuildPhar via bin/compile, which has no equivalent here, so the fixture set_up_with_phar copies can never exist"]
 fn test_update_to_specific_version() {
     let (_tear_down, phar) = set_up_with_phar();
@@ -161,7 +159,6 @@ fn test_update_to_specific_version() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_update_with_invalid_option_throws_exception() {
     let _tear_down = set_up();
 
@@ -187,7 +184,6 @@ fn test_update_with_invalid_option_throws_exception() {
 }
 
 #[test]
-#[serial_test::serial]
 #[ignore = "composer-test.phar is built by AllFunctionalTest::testBuildPhar via bin/compile, which has no equivalent here, so the fixture set_up_with_phar copies can never exist"]
 fn test_update_to_different_channel() {
     for (option, expected_output) in channel_options() {
@@ -239,7 +235,6 @@ fn test_update_to_different_channel() {
 }
 
 #[test]
-#[serial_test::serial]
 #[ignore = "composer-test.phar is built by AllFunctionalTest::testBuildPhar via bin/compile, which has no equivalent here, so the fixture set_up_with_phar copies can never exist"]
 fn test_rollback_refuses_tampered_tagged_backup() {
     let (tear_down, phar) = set_up_with_phar();
@@ -262,7 +257,6 @@ fn test_rollback_refuses_tampered_tagged_backup() {
 }
 
 #[test]
-#[serial_test::serial]
 #[ignore = "composer-test.phar is built by AllFunctionalTest::testBuildPhar via bin/compile, which has no equivalent here, so the fixture set_up_with_phar copies can never exist"]
 fn test_rollback_to_snapshot_backup_warns_but_proceeds() {
     let (tear_down, phar) = set_up_with_phar();

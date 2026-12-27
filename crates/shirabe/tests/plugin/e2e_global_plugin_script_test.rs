@@ -7,7 +7,6 @@
 //! test skips only while the PHP runtime or the Composer checkout is missing.
 
 use crate::e2e_extension_installer_test::{copy_dir, upstream_composer_bin};
-use crate::php_worker::lock_php_worker;
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::os_str_from_bytes;
 
@@ -76,7 +75,7 @@ fn test_script_calls_a_class_of_a_global_plugin() {
     let Some(composer_bin) = upstream_composer_bin() else {
         return;
     };
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
 
     let upstream = install(&composer_bin, BStr::new("php"), &[composer_bin.as_os_str()]);
     let shirabe = install(&composer_bin, BStr::new(env!("CARGO_BIN_EXE_shirabe")), &[]);

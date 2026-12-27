@@ -69,7 +69,6 @@ fn get_downloader(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_download_for_package_without_dist_reference() {
     let package = get_package(BStr::new("dummy/pkg"), BStr::new("1.0.0"));
 
@@ -85,7 +84,6 @@ fn test_download_for_package_without_dist_reference() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_download_to_existing_file() {
     let package = get_package(BStr::new("dummy/pkg"), BStr::new("1.0.0"));
     package.set_dist_url(Some(BString::from("url")));
@@ -113,7 +111,6 @@ fn test_download_to_existing_file() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_install_does_not_chmod_bin_outside_of_package() {
     let tmp_dir = get_unique_tmp_directory();
     let root_dir = tmp_dir.path().to_path_buf();
@@ -155,7 +152,6 @@ fn test_install_does_not_chmod_bin_outside_of_package() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_file_name() {
     let package = get_package(BStr::new("dummy/pkg"), BStr::new("1.0.0"));
     package.set_dist_url(Some(BString::from("http://example.com/script.js")));
@@ -181,7 +177,6 @@ fn test_get_file_name() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_download_but_file_is_unsaved() {
     let package = get_package(BStr::new("dummy/pkg"), BStr::new("1.0.0"));
     package.set_dist_url(Some(BString::from("http://example.com/script.js")));
@@ -306,7 +301,6 @@ fn download_with_repository_header(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_repository_headers_are_only_sent_to_the_repository_origin() {
     let canonical = "https://repo.example.org/dist/pkg.zip";
     for (name, dist_url, mirror, contacted_url, expect_header) in [
@@ -397,7 +391,6 @@ fn test_repository_headers_are_only_sent_to_the_repository_origin() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_repository_headers_are_sent_to_the_canonical_url_after_a_mirror_failed() {
     let canonical = BStr::new("https://repo.example.org/dist/pkg.zip");
     let mirror = BStr::new("https://mirror.example.net/pkg.zip");
@@ -432,7 +425,6 @@ fn test_repository_headers_are_sent_to_the_canonical_url_after_a_mirror_failed()
 }
 
 #[test]
-#[serial_test::serial]
 fn test_cache_garbage_collection_is_called() {
     let expected_ttl: i64 = 99999999;
 
@@ -490,7 +482,6 @@ fn test_cache_garbage_collection_is_called() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_download_file_with_invalid_checksum() {
     let package = get_package(BStr::new("dummy/pkg"), BStr::new("1.0.0"));
     package.set_dist_url(Some(BString::from("http://example.com/script.js")));
@@ -538,7 +529,6 @@ fn test_download_file_with_invalid_checksum() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_downgrade_shows_appropriate_message() {
     let old_package = get_package(BStr::new("dummy/pkg"), BStr::new("1.2.0"));
     let new_package = get_package(BStr::new("dummy/pkg"), BStr::new("1.0.0"));

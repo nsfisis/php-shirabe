@@ -129,7 +129,6 @@ impl ArchiverTestCase {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_simple_files() {
     let mut test_case = ArchiverTestCase::set_up();
 
@@ -150,7 +149,6 @@ fn test_simple_files() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_gitignore_exclude_negation() {
     for include in ["!/docs", "!/docs/"] {
         let mut test_case = ArchiverTestCase::set_up();
@@ -170,7 +168,6 @@ fn test_gitignore_exclude_negation() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_folder_with_backslashes() {
     if Platform::is_windows() {
         // markTestSkipped('Folder names cannot contain backslashes on Windows.')

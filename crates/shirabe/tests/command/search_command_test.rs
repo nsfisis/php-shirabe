@@ -36,7 +36,6 @@ fn run_search_case(command: Vec<(ParameterName, InputValue)>, expected: &BStr) {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_search() {
     // 'by name and description'
     run_search_case(
@@ -121,7 +120,6 @@ fn test_search() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_invalid_format() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({ "repositories": { "packagist.org": false } })),
@@ -155,7 +153,6 @@ fn test_invalid_format() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_invalid_flags() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({ "repositories": { "packagist.org": false } })),
@@ -187,7 +184,6 @@ fn test_invalid_flags() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_verbose_output() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -240,7 +236,6 @@ fn test_verbose_output() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_description_is_printed_literally() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({

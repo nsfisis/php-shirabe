@@ -6,7 +6,6 @@ use shirabe::util::Platform;
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 #[test]
-#[serial_test::serial]
 fn test_cmd_fail() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({ "name": "foo/bar", "description": "test pkg" })),
@@ -45,7 +44,6 @@ Checking github.com rate limit: "
 }
 
 #[test]
-#[serial_test::serial]
 fn test_cmd_success() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({

@@ -72,7 +72,6 @@ fn provide_reserved_custom_list_names() -> Vec<(&'static BStr, &'static BStr)> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_rejects_reserved_custom_list_names() {
     for (name, list_name) in provide_reserved_custom_list_names() {
         let _tear_down = TearDown;
@@ -106,7 +105,6 @@ fn test_rejects_reserved_custom_list_names() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_allows_ignore_unreachable_sibling_key() {
     let _tear_down = TearDown;
     let config = Config::new(false, None);
@@ -125,7 +123,6 @@ fn test_allows_ignore_unreachable_sibling_key() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_allows_regular_custom_list_name() {
     let _tear_down = TearDown;
     let config = Config::new(false, None);
@@ -153,7 +150,6 @@ fn advisories_block_provider() -> Vec<(&'static BStr, &'static BStr, bool, bool)
 }
 
 #[test]
-#[serial_test::serial]
 fn test_composer_policy_advisories_block() {
     for (name, env_var, block_config, expected) in advisories_block_provider() {
         let _tear_down = TearDown;
@@ -196,7 +192,6 @@ fn abandoned_block_provider() -> Vec<(&'static BStr, &'static BStr, bool, bool)>
 }
 
 #[test]
-#[serial_test::serial]
 fn test_composer_security_blocking_abandoned() {
     for (name, env_var, block_config, expected) in abandoned_block_provider() {
         let _tear_down = TearDown;
@@ -232,7 +227,6 @@ fn test_composer_security_blocking_abandoned() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_composer_policy_abandoned_block() {
     for (name, env_var, block_config, expected) in abandoned_block_provider() {
         let _tear_down = TearDown;
@@ -268,7 +262,6 @@ fn test_composer_policy_abandoned_block() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_composer_policy_abandoned_block_takes_precedence_over_legacy_alias() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_POLICY_ABANDONED_BLOCK", "1").unwrap();
@@ -281,7 +274,6 @@ fn test_composer_policy_abandoned_block_takes_precedence_over_legacy_alias() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_legacy_abandoned_block_env_var_still_works_when_canonical_unset() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_SECURITY_BLOCKING_ABANDONED", "1").unwrap();
@@ -293,7 +285,6 @@ fn test_legacy_abandoned_block_env_var_still_works_when_canonical_unset() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_composer_security_blocking_abandoned_with_audit_config() {
     for (name, env_var, block_config, expected) in abandoned_block_provider() {
         let _tear_down = TearDown;
@@ -335,7 +326,6 @@ fn abandoned_audit_provider() -> Vec<(&'static BStr, &'static BStr, &'static BSt
 }
 
 #[test]
-#[serial_test::serial]
 fn test_composer_audit_abandoned_sets_audit_mode() {
     for (name, env_var, audit_config, expected) in abandoned_audit_provider() {
         let _tear_down = TearDown;
@@ -363,7 +353,6 @@ fn test_composer_audit_abandoned_sets_audit_mode() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_composer_audit_abandoned_sets_audit_mode_with_audit_config() {
     for (name, env_var, audit_config, expected) in abandoned_audit_provider() {
         let _tear_down = TearDown;
@@ -395,7 +384,6 @@ fn malware_block_provider() -> Vec<(&'static BStr, &'static BStr, bool, bool)> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_composer_policy_malware_block() {
     for (name, env_var, block_config, expected) in malware_block_provider() {
         let _tear_down = TearDown;
@@ -427,7 +415,6 @@ fn test_composer_policy_malware_block() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_both_abandoned_env_vars_apply_independently() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_SECURITY_BLOCKING_ABANDONED", "1").unwrap();
@@ -444,7 +431,6 @@ fn test_both_abandoned_env_vars_apply_independently() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_advisories_env_block_overrides_when_list_explicitly_disabled() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_POLICY_ADVISORIES_BLOCK", "1").unwrap();
@@ -463,7 +449,6 @@ fn test_advisories_env_block_overrides_when_list_explicitly_disabled() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_malware_env_block_overrides_when_list_explicitly_disabled() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_POLICY_MALWARE_BLOCK", "1").unwrap();
@@ -482,7 +467,6 @@ fn test_malware_env_block_overrides_when_list_explicitly_disabled() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_abandoned_canonical_env_block_overrides_when_list_explicitly_disabled() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_POLICY_ABANDONED_BLOCK", "1").unwrap();
@@ -501,7 +485,6 @@ fn test_abandoned_canonical_env_block_overrides_when_list_explicitly_disabled() 
 }
 
 #[test]
-#[serial_test::serial]
 fn test_cooldown_env_age_ignored_when_policy_disabled() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_POLICY_COOLDOWN_PERIOD", "2 days").unwrap();
@@ -514,7 +497,6 @@ fn test_cooldown_env_age_ignored_when_policy_disabled() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_abandoned_legacy_env_block_overrides_when_list_explicitly_disabled() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_SECURITY_BLOCKING_ABANDONED", "1").unwrap();
@@ -533,7 +515,6 @@ fn test_abandoned_legacy_env_block_overrides_when_list_explicitly_disabled() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_composer_audit_abandoned_overrides_when_abandoned_explicitly_disabled() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_AUDIT_ABANDONED", "fail").unwrap();
@@ -555,7 +536,6 @@ fn test_composer_audit_abandoned_overrides_when_abandoned_explicitly_disabled() 
 }
 
 #[test]
-#[serial_test::serial]
 fn test_with_ignore_unreachable_only_affects_requested_scope() {
     let _tear_down = TearDown;
     let config = Config::new(false, None);

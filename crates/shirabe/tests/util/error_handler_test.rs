@@ -4,7 +4,7 @@
 //! tests register it through the Rust-side `ErrorHandler::register` and run the body of each
 //! upstream test method there, so the exception PHPUnit would catch comes back over RPC.
 
-use crate::php_worker::{load_composer_php_runtime, lock_php_worker, php_eval};
+use crate::php_worker::{load_composer_php_runtime, php_eval};
 use bstr::{BStr, ByteSlice as _};
 use shirabe::php_worker::call::PhpCall;
 use shirabe::php_worker::error_handler::restore_error_handler;
@@ -64,7 +64,7 @@ fn assert_exception(throw: &PhpThrow, class: &BStr, message: &BStr) {
 /// Test ErrorHandler handles notices
 #[test]
 fn test_error_handler_capture_notice() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _tear_down = set_up();
 
     let (class, message) = if php_version_id() >= 80000 {
@@ -89,7 +89,7 @@ fn test_error_handler_capture_notice() {
 /// Test ErrorHandler handles warnings
 #[test]
 fn test_error_handler_capture_warning() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _tear_down = set_up();
 
     let (class, message) = if php_version_id() >= 80000 {
@@ -105,7 +105,7 @@ fn test_error_handler_capture_warning() {
 /// Test ErrorHandler handles warnings
 #[test]
 fn test_error_handler_respects_at_operator() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _tear_down = set_up();
 
     php_eval("@trigger_error('test', E_USER_NOTICE);");

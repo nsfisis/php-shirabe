@@ -301,7 +301,6 @@ fn test_from_audit_config() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_legacy_audit_ignore_simple_array() {
     let config = Config::new(true, None);
     merge_config(
@@ -328,7 +327,6 @@ fn test_legacy_audit_ignore_simple_array() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_legacy_audit_ignore_apply_audit_only() {
     let config = Config::new(true, None);
     merge_config(
@@ -361,7 +359,6 @@ fn test_legacy_audit_ignore_apply_audit_only() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_legacy_audit_ignore_apply_block_only() {
     let config = Config::new(true, None);
     merge_config(
@@ -394,7 +391,6 @@ fn test_legacy_audit_ignore_apply_block_only() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_legacy_audit_ignore_mixed_formats() {
     let config = Config::new(true, None);
     merge_config(
@@ -440,7 +436,6 @@ fn test_legacy_audit_ignore_mixed_formats() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_legacy_audit_ignore_severity_simple_array() {
     let config = Config::new(true, None);
     merge_config(
@@ -467,7 +462,6 @@ fn test_legacy_audit_ignore_severity_simple_array() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_legacy_audit_ignore_severity_detailed_format() {
     let config = Config::new(true, None);
     merge_config(
@@ -503,7 +497,6 @@ fn test_legacy_audit_ignore_severity_detailed_format() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_legacy_audit_ignore_invalid_apply_value() {
     let config = Config::new(true, None);
     merge_config(
@@ -534,7 +527,6 @@ fn test_legacy_audit_ignore_invalid_apply_value() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_ignore_list_for_operation_merges_multi_rule_reasons() {
     let config = Config::new(true, None);
     merge_config(
@@ -586,7 +578,6 @@ fn test_get_ignore_list_for_operation_merges_multi_rule_reasons() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_ignore_list_for_operation_prefers_concrete_reason_over_null() {
     let config = Config::new(true, None);
     merge_config(
@@ -691,7 +682,6 @@ fn test_policy_advisories_false_ignores_legacy_audit_advisories_keys() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_with_ignore_severity_preserves_existing_rules_and_reasons() {
     let config = Config::new(true, None);
     merge_config(

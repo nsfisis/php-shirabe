@@ -3,7 +3,7 @@
 //! `RemoteFilesystem` lives in the PHP worker, so the mocks of the upstream tests are built there as
 //! subclasses, and the bodies of the tests run there too.
 
-use crate::php_worker::{load_composer_php_runtime, lock_php_worker, php_eval};
+use crate::php_worker::{load_composer_php_runtime, php_eval};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_rpc::{FromRpcValue as _, RpcValue};
@@ -74,7 +74,7 @@ $config = new class extends \Composer\Config {
 
 /// Runs PHP code after `MOCK_IO_AND_CONFIG`, and returns its `return` value.
 fn eval(code: impl AsRef<[u8]>) -> RpcValue {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     load_composer_php_runtime();
     php_eval(bformat!("{MOCK_IO_AND_CONFIG}{}", BStr::new(&code)))
 }

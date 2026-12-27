@@ -186,7 +186,6 @@ fn test_from_audit_config() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_legacy_ignore_abandoned_simple_array() {
     let config = Config::new(true, None);
     merge_config(
@@ -213,7 +212,6 @@ fn test_legacy_ignore_abandoned_simple_array() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_legacy_ignore_abandoned_detailed_format() {
     let config = Config::new(true, None);
     merge_config(
@@ -301,7 +299,6 @@ fn test_policy_abandoned_false_ignores_legacy_audit_abandoned_keys() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_flat_ignore_for_operation_merges_multi_rule_reasons() {
     let config = Config::new(true, None);
     merge_config(

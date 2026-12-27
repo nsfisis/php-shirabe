@@ -53,7 +53,6 @@ fn run_platform_reqs_are_satisfied_case(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_platform_reqs_are_satisfied() {
     // 'Disables checking of require-dev packages requirements.'
     run_platform_reqs_are_satisfied_case(
@@ -84,7 +83,6 @@ ext-foobar 2.3.4   success",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_exception_thrown_if_no_lockfile_found() {
     let tear_down = init_temp_composer(Some(&serde_json::json!({})), None, None, false);
 
@@ -108,7 +106,6 @@ fn test_exception_thrown_if_no_lockfile_found() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_package_data_is_escaped_and_sanitized() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -147,7 +144,6 @@ fn test_package_data_is_escaped_and_sanitized() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_failed_platform_requirement() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({

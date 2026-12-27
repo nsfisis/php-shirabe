@@ -34,7 +34,6 @@ fn make_progress_bar() -> ProgressBar {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_progress_reporting_does_not_abort_after_plugin_changes_status() {
     let original_setting = Platform::get_env("COMPOSER_TERMINAL_STATUS");
     Platform::put_env("COMPOSER_TERMINAL_STATUS", "7501,9;4").unwrap();

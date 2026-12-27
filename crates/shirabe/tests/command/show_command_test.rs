@@ -91,7 +91,6 @@ use crate::test_case::{create_composer_lock, create_installed_json};
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 #[test]
-#[serial_test::serial]
 fn test_show_licensed_package_as_json() {
     let _tear_down = init_temp_composer(None, None, None, true);
     let package = get_complete_package("vendor/package", "1.0.0");
@@ -120,7 +119,6 @@ fn test_show_licensed_package_as_json() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_default_shows_installed_with_version_and_description() {
     run_show_case(
         input(vec![(BStr::new("command"), InputValue::from("show"))]),
@@ -135,7 +133,6 @@ vendor/package 1.0.0 description of installed package",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_with_installed_and_self() {
     run_show_case(
         input(vec![
@@ -155,7 +152,6 @@ vendor/package 1.0.0 description of installed package",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_with_locked_and_self() {
     run_show_case(
         input(vec![
@@ -172,7 +168,6 @@ vendor/locked 3.0.0 description of locked package",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_with_available() {
     run_show_case(
         input(vec![
@@ -190,7 +185,6 @@ vendor/package generic description",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_with_direct_shows_nothing_if_no_deps() {
     run_show_case(
         input(vec![
@@ -203,7 +197,6 @@ fn test_show_with_direct_shows_nothing_if_no_deps() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_with_direct_shows_only_root_deps() {
     run_show_case(
         input(vec![
@@ -216,7 +209,6 @@ fn test_show_with_direct_shows_only_root_deps() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_outdated_deps() {
     run_show_case(
         input(vec![(BStr::new("command"), InputValue::from("outdated"))]),
@@ -238,7 +230,6 @@ outdated/patch 1.0.0 <highlight>! 1.0.1</highlight>",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_outdated_deps_sorting_by_age() {
     run_show_case(
         input(vec![
@@ -263,7 +254,6 @@ outdated/major 1.0.0 ~ 2.0.0 from today",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_outdated_deps_with_direct_only_show_direct_deps_with_updated() {
     run_show_case(
         input(vec![
@@ -284,7 +274,6 @@ outdated/major 1.0.0 ~ 2.0.0",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_outdated_deps_with_direct_show_msg_if_all_up_to_date() {
     run_show_case(
         input(vec![
@@ -297,7 +286,6 @@ fn test_show_outdated_deps_with_direct_show_msg_if_all_up_to_date() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_outdated_deps_with_major_only() {
     run_show_case(
         input(vec![
@@ -320,7 +308,6 @@ outdated/major 1.0.0 ~ 2.0.0",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_outdated_deps_with_minor_only() {
     run_show_case(
         input(vec![
@@ -344,7 +331,6 @@ outdated/patch 1.0.0 <highlight>! 1.0.1</highlight>",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_outdated_deps_with_patch_only() {
     run_show_case(
         input(vec![
@@ -369,7 +355,6 @@ outdated/patch 1.0.0 <highlight>! 1.0.1</highlight>",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_outdated_filters_according_to_platform_reqs_and_warns() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -441,7 +426,6 @@ vendor/package 1.1.0 ~ 1.0.0",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_outdated_filters_according_to_platform_reqs_without_warning_for_higher_versions() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -492,7 +476,6 @@ fn run_command(pairs: Vec<(&BStr, InputValue)>) -> (i32, BString) {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_outdated_strict_ignores_packages_without_an_installable_version() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -542,7 +525,6 @@ Everything up to date",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_outdated_strict_fails_for_packages_missing_from_all_repositories() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -568,7 +550,6 @@ fn test_outdated_strict_fails_for_packages_missing_from_all_repositories() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_outdated_strict_fails_for_an_outdated_package_next_to_one_without_an_installable_version() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -619,7 +600,6 @@ Everything up to date",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_direct_with_name_does_not_show_transient_dependencies() {
     // NOTE: PHP also wires `direct/dependent` -> `vendor/package` via configureLinks, which has no
     // public handle API. It is omitted: vendor/package is installed but not a direct root dependency
@@ -666,7 +646,6 @@ fn test_show_direct_with_name_does_not_show_transient_dependencies() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_direct_with_name_only_shows_direct_dependents() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -753,7 +732,6 @@ fn assert_all_platform_packages(output: &[u8]) {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_platform_only_shows_platform_packages() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -788,7 +766,6 @@ fn test_show_platform_only_shows_platform_packages() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_platform_works_without_composer_json() {
     let _tear_down = init_temp_composer(Some(&serde_json::json!({})), None, None, true);
     let _ = std::fs::remove_file("./composer.json");
@@ -836,7 +813,6 @@ fn test_show_platform_works_without_composer_json() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_outdated_with_zero_major() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -939,7 +915,6 @@ zerozero/major 0.0.1 ~ 0.0.2",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_all_shows_all_sections() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -996,7 +971,6 @@ installed:
 }
 
 #[test]
-#[serial_test::serial]
 fn test_locked_requires_valid_lock_file() {
     let _tear_down = init_temp_composer(None, None, None, true);
 
@@ -1020,7 +994,6 @@ fn test_locked_requires_valid_lock_file() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_locked_shows_all_locked() {
     let _tear_down = init_temp_composer(None, None, None, true);
 
@@ -1079,7 +1052,6 @@ fn show(options: Vec<(&BStr, InputValue)>) -> BString {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_locked_path_of_package_which_is_not_installed() {
     let _tear_down = init_temp_composer(None, None, None, true);
     create_composer_lock(&[get_package("vendor/locked", "3.0.0")], &[]);
@@ -1119,7 +1091,6 @@ fn test_locked_path_of_package_which_is_not_installed() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_invalid_option_combinations() {
     let combos: Vec<Vec<(&BStr, InputValue)>> = vec![
         vec![
@@ -1180,7 +1151,6 @@ fn test_invalid_option_combinations() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_ignored_option_combinations() {
     let _tear_down = init_temp_composer(None, None, None, true);
 
@@ -1221,7 +1191,6 @@ fn test_ignored_option_combinations() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_self_and_name_only() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({"name": "vendor/package", "version": "1.2.3"})),
@@ -1245,7 +1214,6 @@ fn test_self_and_name_only() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_self_and_package_combination() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({"name": "vendor/package"})),
@@ -1271,7 +1239,6 @@ fn test_self_and_package_combination() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_self() {
     let today = date_local("Y-m-d", None);
     let _tear_down = init_temp_composer(
@@ -1319,7 +1286,6 @@ fn test_self() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_self_path_is_working_dir() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({"name": "vendor/package", "version": "1.2.3"})),
@@ -1358,7 +1324,6 @@ fn test_self_path_is_working_dir() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_self_path_follows_composer_env() {
     struct ClearComposerEnv;
 
@@ -1386,7 +1351,6 @@ fn test_self_path_follows_composer_env() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_not_installed_error() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -1413,7 +1377,6 @@ fn test_not_installed_error() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_no_dev_option() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -1447,7 +1410,6 @@ fn test_no_dev_option() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_package_filter() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -1547,7 +1509,6 @@ fn run_not_existing_package_case(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_not_existing_package_with_no_options() {
     run_not_existing_package_case(
         BStr::new("not/existing"),
@@ -1559,7 +1520,6 @@ fn test_not_existing_package_with_no_options() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_not_existing_package_with_all_option() {
     run_not_existing_package_case(
         BStr::new("not/existing"),
@@ -1569,7 +1529,6 @@ fn test_not_existing_package_with_all_option() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_not_existing_package_with_locked_option() {
     run_not_existing_package_case(
         BStr::new("not/existing"),
@@ -1581,7 +1540,6 @@ fn test_not_existing_package_with_locked_option() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_not_existing_platform_with_platform_option() {
     run_not_existing_package_case(
         BStr::new("ext-nonexisting"),
@@ -1593,7 +1551,6 @@ fn test_not_existing_platform_with_platform_option() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_not_existing_platform_without_platform_option() {
     run_not_existing_package_case(
         BStr::new("ext-nonexisting"),
@@ -1605,7 +1562,6 @@ fn test_not_existing_platform_without_platform_option() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_not_existing_package_with_working_dir() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -1677,14 +1633,12 @@ fn run_specific_package_and_tree_case(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_specific_package_and_tree_just_package() {
     let pkg = get_package("vendor/package", "1.0.0");
     run_specific_package_and_tree_case(vec![pkg], vec![], BStr::new("vendor/package 1.0.0"));
 }
 
 #[test]
-#[serial_test::serial]
 fn test_specific_package_and_tree_with_one_package_requirement() {
     let pkg = get_complete_package("vendor/package", "1.0.0");
     let mut requires = indexmap::IndexMap::new();
@@ -1710,7 +1664,6 @@ fn test_specific_package_and_tree_with_one_package_requirement() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_specific_package_and_tree_with_platform_requirement() {
     let pkg = get_complete_package("vendor/package", "1.0.0");
     let mut requires = indexmap::IndexMap::new();
@@ -1736,7 +1689,6 @@ fn test_specific_package_and_tree_with_platform_requirement() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_specific_package_and_tree_with_json_format() {
     let pkg = get_package("vendor/package", "1.0.0");
     run_specific_package_and_tree_case(
@@ -1757,7 +1709,6 @@ fn test_specific_package_and_tree_with_json_format() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_specific_package_and_tree_with_json_format_includes_installed_version_of_requirements() {
     let pkg = get_complete_package("vendor/package", "1.0.0");
     pkg.__set_requires(indexmap::IndexMap::from([(
@@ -1817,7 +1768,6 @@ fn test_specific_package_and_tree_with_json_format_includes_installed_version_of
 }
 
 #[test]
-#[serial_test::serial]
 fn test_specific_package_and_tree_with_json_format_reports_installed_version_of_a_provided_requirement()
  {
     let pkg = get_complete_package("vendor/package", "1.0.0");
@@ -1869,7 +1819,6 @@ fn test_specific_package_and_tree_with_json_format_reports_installed_version_of_
 }
 
 #[test]
-#[serial_test::serial]
 fn test_name_only_prints_no_trailing_whitespace() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -2000,7 +1949,6 @@ fn outdated(options: Vec<(&BStr, InputValue)>) -> (i32, BString) {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_outdated_shows_the_installable_update_alongside_a_release_still_in_the_cooldown_period() {
     let _tear_down = init_project_with_cooldown_period("1.0.0", &default_versions());
 
@@ -2052,7 +2000,6 @@ fn test_outdated_shows_the_installable_update_alongside_a_release_still_in_the_c
 }
 
 #[test]
-#[serial_test::serial]
 fn test_outdated_ignores_withheld_releases_older_than_the_installable_update() {
     let _tear_down = init_project_with_cooldown_period(
         "1.0.0",
@@ -2072,7 +2019,6 @@ fn test_outdated_ignores_withheld_releases_older_than_the_installable_update() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_outdated_shows_a_release_still_in_the_cooldown_period_once_on_the_newest_installable_version()
  {
     let _tear_down = init_project_with_cooldown_period("1.1.0", &default_versions());
@@ -2110,7 +2056,6 @@ fn test_outdated_shows_a_release_still_in_the_cooldown_period_once_on_the_newest
 }
 
 #[test]
-#[serial_test::serial]
 fn test_outdated_ignores_withheld_backports_older_than_the_installed_version() {
     let _tear_down = init_project_with_cooldown_period(
         "2.0.0",
@@ -2134,7 +2079,6 @@ fn test_outdated_ignores_withheld_backports_older_than_the_installed_version() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_outdated_treats_an_installed_version_still_in_the_cooldown_period_as_up_to_date() {
     let _tear_down = init_project_with_cooldown_period(
         "1.1.0",
@@ -2178,7 +2122,6 @@ fn init_project_with_dev_branch_and_cooldown_period(versions: serde_json::Value)
 }
 
 #[test]
-#[serial_test::serial]
 fn test_outdated_range_only_does_not_offer_the_dev_branch_when_the_installed_version_is_still_in_the_cooldown_period()
  {
     for option in provide_range_only_options() {
@@ -2211,7 +2154,6 @@ fn test_outdated_range_only_does_not_offer_the_dev_branch_when_the_installed_ver
 }
 
 #[test]
-#[serial_test::serial]
 fn test_outdated_range_only_offers_the_dev_branch_when_the_installed_version_is_gone() {
     for option in provide_range_only_options() {
         let _tear_down = init_project_with_dev_branch_and_cooldown_period(serde_json::json!([
@@ -2234,7 +2176,6 @@ fn test_outdated_range_only_offers_the_dev_branch_when_the_installed_version_is_
 }
 
 #[test]
-#[serial_test::serial]
 fn test_showing_a_single_package_mentions_a_release_still_in_the_cooldown_period() {
     let _tear_down = init_project_with_cooldown_period("1.1.0", &default_versions());
 
@@ -2360,7 +2301,6 @@ fn init_temp_composer_with_linked_package() -> TearDown {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_package_prints_every_link_section() {
     let _tear_down = init_temp_composer_with_linked_package();
 
@@ -2401,7 +2341,6 @@ vendor/replaced 3.0.0";
 }
 
 #[test]
-#[serial_test::serial]
 fn test_show_package_as_json_includes_every_link_type() {
     let _tear_down = init_temp_composer_with_linked_package();
 
@@ -2442,7 +2381,6 @@ fn test_show_package_as_json_includes_every_link_type() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_version_is_printed_literally() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -2467,7 +2405,6 @@ fn test_version_is_printed_literally() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_package_metadata_is_printed_literally() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({

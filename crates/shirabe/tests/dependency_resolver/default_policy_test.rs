@@ -57,7 +57,6 @@ impl Drop for TearDown {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_single() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -86,7 +85,6 @@ fn test_select_single() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_newest() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -117,7 +115,6 @@ fn test_select_newest() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_newest_picks_latest() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -148,7 +145,6 @@ fn test_select_newest_picks_latest() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_newest_picks_latest_stable_with_prefer_stable() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -179,7 +175,6 @@ fn test_select_newest_picks_latest_stable_with_prefer_stable() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_lowest_with_prefer_dev_over_prerelease() {
     let _tear_down = TearDown;
 
@@ -217,7 +212,6 @@ fn test_select_lowest_with_prefer_dev_over_prerelease() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_lowest_prefers_prerelease_over_dev() {
     let _tear_down = TearDown;
 
@@ -254,7 +248,6 @@ fn test_select_lowest_prefers_prerelease_over_dev() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_lowest_with_prefer_stable_still_prefers_stable() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -286,7 +279,6 @@ fn test_select_lowest_with_prefer_stable_still_prefers_stable() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_newest_with_dev_picks_non_dev() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -317,7 +309,6 @@ fn test_select_newest_with_dev_picks_non_dev() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_newest_with_preferred_version_picks_preferred_version_if_available() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -363,7 +354,6 @@ fn test_select_newest_with_preferred_version_picks_preferred_version_if_availabl
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_newest_with_preferred_version_picks_newest_otherwise() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -400,7 +390,6 @@ fn test_select_newest_with_preferred_version_picks_newest_otherwise() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_newest_with_preferred_version_picks_lowest_if_prefer_lowest() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -437,7 +426,6 @@ fn test_select_newest_with_preferred_version_picks_lowest_if_prefer_lowest() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_repository_ordering_affects_priority() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -510,7 +498,6 @@ fn test_repository_ordering_affects_priority() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_local_repos_first() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -615,7 +602,6 @@ fn constraint(operator: &BStr, version: &BStr) -> AnyConstraint {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_all_providers() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -675,7 +661,6 @@ fn test_select_all_providers() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_prefer_non_replacing_from_same_repo() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -723,7 +708,6 @@ fn test_prefer_non_replacing_from_same_repo() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_prefer_replacing_package_from_same_vendor() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -825,7 +809,6 @@ fn test_prefer_replacing_package_from_same_vendor() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_select_lowest() {
     let _tear_down = TearDown;
     let mut fixtures = set_up();
@@ -902,7 +885,6 @@ fn create_pool_with_fillers(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_result_cache_key_does_not_collide_with_numeric_prefixed_vendor_name() {
     let _tear_down = TearDown;
     let policy = set_up().policy;
@@ -930,7 +912,6 @@ fn test_result_cache_key_does_not_collide_with_numeric_prefixed_vendor_name() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_sorting_cache_key_does_not_collide_with_numeric_prefixed_vendor_name() {
     let _tear_down = TearDown;
     let policy = set_up().policy;
@@ -960,7 +941,6 @@ fn test_sorting_cache_key_does_not_collide_with_numeric_prefixed_vendor_name() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_within_group_sorting_cache_key_does_not_collide_with_numeric_prefixed_vendor_name() {
     let _tear_down = TearDown;
     let policy = set_up().policy;

@@ -15,7 +15,7 @@ mod test_case;
 use crate::test_case::get_unique_tmp_directory;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use php_worker::{load_composer_php_runtime, lock_php_worker, php_call_static, php_eval};
+use php_worker::{load_composer_php_runtime, php_call_static, php_eval};
 use shirabe::php_worker::call::PhpCall;
 use shirabe_php_rpc::{RpcValue, ToRpcValue};
 use shirabe_php_shim::{
@@ -97,7 +97,7 @@ fn string_list(names: &[impl AsRef<[u8]>]) -> RpcValue {
 
 #[test]
 fn test_get_installed_packages() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _set_up = set_up();
 
     let names = [
@@ -119,7 +119,7 @@ fn test_get_installed_packages() {
 
 #[test]
 fn test_is_installed() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _set_up = set_up();
 
     for (expected, name, include_dev_requirements) in is_installed_provider() {
@@ -153,7 +153,7 @@ fn is_installed_provider() -> Vec<(bool, &'static BStr, bool)> {
 
 #[test]
 fn test_satisfies() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _set_up = set_up();
 
     for (expected, name, constraint) in satisfies_provider() {
@@ -207,7 +207,7 @@ fn satisfies_provider() -> Vec<(bool, &'static BStr, &'static BStr)> {
 
 #[test]
 fn test_get_version_ranges() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _set_up = set_up();
 
     for (expected, name) in get_version_ranges_provider() {
@@ -238,7 +238,7 @@ fn get_version_ranges_provider() -> Vec<(&'static BStr, &'static BStr)> {
 
 #[test]
 fn test_get_version() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _set_up = set_up();
 
     for (expected, name) in get_version_provider() {
@@ -266,7 +266,7 @@ fn get_version_provider() -> Vec<(Option<&'static BStr>, &'static BStr)> {
 
 #[test]
 fn test_get_pretty_version() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _set_up = set_up();
 
     for (expected, name) in get_pretty_version_provider() {
@@ -301,7 +301,7 @@ fn optional_string(value: Option<&BStr>) -> RpcValue {
 
 #[test]
 fn test_get_version_out_of_bounds() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _set_up = set_up();
 
     let throw = PhpCall::StaticMethod(BStr::new(INSTALLED_VERSIONS), BStr::new("getVersion"))
@@ -313,7 +313,7 @@ fn test_get_version_out_of_bounds() {
 
 #[test]
 fn test_get_root_package() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
 
     let expected = PhpMixed::Array(IndexMap::from([
@@ -350,7 +350,7 @@ fn test_get_root_package() {
 
 #[test]
 fn test_get_raw_data() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
 
     assert_eq!(
@@ -361,7 +361,7 @@ fn test_get_raw_data() {
 
 #[test]
 fn test_get_reference() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _set_up = set_up();
 
     for (expected, name) in get_reference_provider() {
@@ -398,7 +398,7 @@ fn get_reference_provider() -> Vec<(Option<&'static BStr>, &'static BStr)> {
 
 #[test]
 fn test_get_installed_packages_by_type() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _set_up = set_up();
 
     let names = ["__root__", "a/provider", "a/provider2", "b/replacer", "c/c"];
@@ -413,7 +413,7 @@ fn test_get_installed_packages_by_type() {
 
 #[test]
 fn test_get_install_path() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
 
     let root_install_path = string_of(&call_static(
@@ -440,7 +440,7 @@ fn test_get_install_path() {
 
 #[test]
 fn test_with_class_loader_loaded() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _set_up = set_up();
 
     // disable multiple-ClassLoader-based checks of InstalledVersions by making it seem like no
@@ -496,7 +496,7 @@ fn test_with_class_loader_loaded() {
 /// have to be the same bytes for the tests above to say anything about what Shirabe ships.
 #[test]
 fn test_worker_loads_the_installed_versions_file_shirabe_dumps() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     load_composer_php_runtime();
 
     // Read in the worker rather than from Rust: the file it autoloads lives inside the runtime

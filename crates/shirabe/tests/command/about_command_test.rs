@@ -7,7 +7,6 @@ use shirabe_php_shim::bformat;
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 #[test]
-#[serial_test::serial]
 fn test_about() {
     let shirabe_version = composer::SHIRABE_VERSION;
     let composer_version = composer::VERSION;

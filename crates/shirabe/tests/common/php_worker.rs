@@ -5,18 +5,6 @@ use bstr::BStr;
 use shirabe::php_worker::call::PhpCall;
 use shirabe_php_rpc::RpcValue;
 
-/// All tests in one binary share the single PHP worker, whose loaded-class table and class statics
-/// persist across tests just like PHPUnit's single-process runs. Interleaving two tests would let
-/// one test's state race the other's, so the worker-touching tests run serialized.
-static PHP_WORKER_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-pub fn lock_php_worker() -> std::sync::MutexGuard<'static, ()> {
-    shirabe::php_worker::install();
-    PHP_WORKER_TESTS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 /// Requires the Composer PHP runtime's `vendor/autoload.php` into the worker, which is what makes
 /// the real `Composer\` classes autoloadable there. A worker whose PHP cannot read the runtime out
 /// of the test binary unpacks it under a cache directory of this test run, never the one the

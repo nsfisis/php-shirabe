@@ -158,7 +158,6 @@ fn test_unknown_format() {
 
 // ref: ArchiveManagerTest::testArchiveTar / testArchiveCustomFileName.
 #[test]
-#[serial_test::serial]
 fn test_archive_tar() {
     if !git_is_executable() {
         return;
@@ -193,7 +192,6 @@ fn test_archive_tar() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_archive_custom_file_name() {
     if !git_is_executable() {
         return;

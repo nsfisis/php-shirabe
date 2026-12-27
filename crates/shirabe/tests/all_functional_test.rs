@@ -290,7 +290,6 @@ fn get_test_files() -> Vec<BString> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_integration() {
     let ignored_fixtures = IgnoredFixtures::load(BStr::new(file!()));
     let cases = get_test_files()

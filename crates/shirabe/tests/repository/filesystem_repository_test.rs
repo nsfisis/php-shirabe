@@ -1,7 +1,6 @@
 //! ref: composer/tests/Composer/Test/Repository/FilesystemRepositoryTest.php sha1:6c0ba55bcac8b6637e54619cc26df711d92187c0
 
 use crate::config_stub::ConfigStubBuilder;
-use crate::isolated_cwd;
 use crate::php_worker::{load_composer_php_runtime, php_call_static, php_eval};
 use crate::test_case::{get_alias_package, get_package, get_unique_tmp_directory};
 use bstr::{BStr, BString, ByteSlice as _};
@@ -257,12 +256,11 @@ fn configure_links(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_repository_writes_installed_php() {
     shirabe::php_worker::install();
     let temp = get_unique_tmp_directory();
     let dir = temp.path().to_path_buf();
-    let _cwd = isolated_cwd::set_current_dir(&dir);
+    std::env::set_current_dir(&dir).unwrap();
 
     let json = JsonFile::new(dir.join("installed.json"), None, None).unwrap();
 
@@ -387,7 +385,6 @@ fn test_repository_writes_installed_php() {
 
 /// Runs in the PHP worker for the reason given at [`test_safely_load_installed_versions`].
 #[test]
-#[serial_test::serial]
 fn test_safely_load_installed_versions_rejects_code_injected_via_vendor_dir() {
     load_composer_php_runtime();
 
@@ -413,7 +410,6 @@ fn test_safely_load_installed_versions_rejects_code_injected_via_vendor_dir() {
 
 /// Runs in the PHP worker for the reason given at [`test_safely_load_installed_versions`].
 #[test]
-#[serial_test::serial]
 fn test_safely_load_installed_versions_with_backslash_and_dollar_in_path() {
     load_composer_php_runtime();
 
@@ -458,7 +454,6 @@ fn test_safely_load_installed_versions_with_backslash_and_dollar_in_path() {
 /// Runs in the PHP worker for the reason given at [`test_safely_load_installed_versions`]. Each data
 /// set runs on a thread of its own, and so in a worker of its own.
 #[test]
-#[serial_test::serial]
 fn test_prime_installed_versions_for_vendor_dir() {
     // providePrimeInstalledVersionsCases
     for (name, prefix, expected_version) in [
@@ -534,7 +529,6 @@ fn prime_installed_versions_for_vendor_dir(prefix: &BStr, expected_version: Opti
 
 /// Runs in the PHP worker for the reason given at [`test_safely_load_installed_versions`].
 #[test]
-#[serial_test::serial]
 fn test_safely_load_installed_versions_accepts_var_export_format() {
     load_composer_php_runtime();
 
@@ -586,7 +580,6 @@ fn test_safely_load_installed_versions_accepts_var_export_format() {
 #[test]
 // Serialized because test_repository_writes_installed_php pushes InstalledVersions::reload into
 // the same worker, which would replace the state asserted here.
-#[serial_test::serial]
 fn test_safely_load_installed_versions() {
     shirabe::php_worker::install();
     load_composer_php_runtime();

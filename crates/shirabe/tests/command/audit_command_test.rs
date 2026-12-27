@@ -15,7 +15,6 @@ use shirabe_semver::constraint::MatchAllConstraint;
 use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 #[test]
-#[serial_test::serial]
 fn test_successful_response_code_when_no_packages_are_required() {
     let tear_down = init_temp_composer(None, None, None, true);
 
@@ -37,7 +36,6 @@ fn test_successful_response_code_when_no_packages_are_required() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_error_auditing_lock_file_when_it_is_missing() {
     let tear_down = init_temp_composer(None, None, None, true);
     let packages: Vec<PackageInterfaceHandle> = vec![get_package("dummy/pkg", "1.0.0")];
@@ -64,7 +62,6 @@ fn test_error_auditing_lock_file_when_it_is_missing() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_audit_package_with_no_security_vulnerabilities() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({"repositories": []})),
@@ -97,7 +94,6 @@ fn test_audit_package_with_no_security_vulnerabilities() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_error_audit_with_no_installed_packages() {
     let composer_json = serde_json::json!({ "require": { "dummy/pkg": "1.0.0" } });
     let tear_down = init_temp_composer(Some(&composer_json), None, None, true);
@@ -126,7 +122,6 @@ fn test_error_audit_with_no_installed_packages() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_error_audit_locked_with_no_locked_packages() {
     let composer_json = serde_json::json!({ "require": { "dummy/pkg": "1.0.0" } });
     let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
@@ -155,7 +150,6 @@ fn test_error_audit_locked_with_no_locked_packages() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_successful_response_code_when_only_platform_packages_are_required() {
     let composer_json =
         serde_json::json!({ "require": { "php": "*" }, "require-dev": { "ext-json": "*" } });
@@ -181,7 +175,6 @@ fn test_successful_response_code_when_only_platform_packages_are_required() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_successful_response_code_when_only_platform_packages_are_installed() {
     let composer_json = serde_json::json!({ "require": { "php": "*", "ext-json": "*" } });
     let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
@@ -203,7 +196,6 @@ fn test_successful_response_code_when_only_platform_packages_are_installed() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_no_dev_ignores_missing_dev_requires() {
     let composer_json =
         serde_json::json!({ "require": { "php": "*" }, "require-dev": { "dummy/pkg": "1.0.0" } });
@@ -235,7 +227,6 @@ fn test_no_dev_ignores_missing_dev_requires() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_successful_response_code_when_requires_are_provided_by_root_package() {
     let composer_json = serde_json::json!({
         "require": { "acme/foo": "*", "acme/bar": "*" },
@@ -260,7 +251,6 @@ fn test_successful_response_code_when_requires_are_provided_by_root_package() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_audit_package_with_no_dev_option_passed() {
     let tear_down = init_temp_composer(None, None, None, true);
     let dev_package: Vec<PackageInterfaceHandle> = vec![get_package("dummy/pkg", "1.0.0")];
@@ -288,7 +278,6 @@ fn test_audit_package_with_no_dev_option_passed() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_audit_with_malware_and_custom_list_both_fail() {
     let packages = serde_json::json!([
         { "name": "safe/pkg", "version": "1.0.0" },
@@ -332,7 +321,6 @@ fn test_audit_with_malware_and_custom_list_both_fail() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_audit_with_custom_list_audit_report_does_not_fail() {
     let packages = serde_json::json!([
         { "name": "safe/pkg", "version": "1.0.0" },
@@ -388,7 +376,6 @@ fn test_audit_with_custom_list_audit_report_does_not_fail() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_audit_does_nothing_when_policy_is_disabled_in_config() {
     let packages = serde_json::json!([
         { "name": "malicious/pkg", "version": "1.0.0" },
@@ -419,7 +406,6 @@ fn test_audit_does_nothing_when_policy_is_disabled_in_config() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_audit_does_nothing_when_policy_is_disabled_via_env() {
     let packages = serde_json::json!([
         { "name": "malicious/pkg", "version": "1.0.0" },
@@ -464,7 +450,6 @@ fn run_audit(options: &[&'static BStr]) -> (i64, BString) {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_audit_direct_skips_transitive_dependencies() {
     let packages = serde_json::json!([
         { "name": "safe/pkg", "version": "1.0.0" },
@@ -495,7 +480,6 @@ fn test_audit_direct_skips_transitive_dependencies() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_audit_direct_includes_replacing_package() {
     let tear_down = init_temp_composer_with_filter_lists(
         &serde_json::json!([{ "name": "malicious/pkg", "version": "1.0.0" }]),
@@ -523,7 +507,6 @@ fn test_audit_direct_includes_replacing_package() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_audit_direct_with_no_direct_packages_installed() {
     let composer_json = serde_json::json!({ "require": { "php": "*" } });
     let tear_down = init_temp_composer(Some(&composer_json), None, None, true);
@@ -589,7 +572,6 @@ fn create_composer_lock_with_packages(packages: &serde_json::Value) {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_abandoned_replacement_is_printed_literally() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({"repositories": []})),

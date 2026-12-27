@@ -397,7 +397,6 @@ fn run_data_provider() -> Vec<(serde_json::Value, Vec<(ParameterName, InputValue
 }
 
 #[test]
-#[serial_test::serial]
 fn test_run_command() {
     set_up();
 
@@ -502,7 +501,6 @@ fn run_invalid_data_provider() -> Vec<(InvalidExpectation, Vec<(ParameterName, I
 }
 
 #[test]
-#[serial_test::serial]
 fn test_run_command_invalid() {
     set_up();
 
@@ -549,7 +547,6 @@ fn test_run_command_invalid() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_run_guess_name_from_dir_sanitizes_dir() {
     set_up();
 
@@ -586,7 +583,6 @@ fn test_run_guess_name_from_dir_sanitizes_dir() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_interactive_run() {
     set_up();
 
@@ -664,7 +660,6 @@ fn test_format_authors() {
 /// its own `.gitconfig` with those keys so the test doesn't depend on (or mutate) the real user's
 /// global git config.
 #[test]
-#[serial_test::serial]
 fn test_get_git_config() {
     set_up();
 

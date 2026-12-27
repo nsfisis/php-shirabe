@@ -71,7 +71,6 @@ regex = "1.13.1"
 reqwest = { version = "0.13.5", features = ["blocking", "brotli", "deflate", "gzip", "zstd"] }
 serde = { version = "1.0.229", features = ["derive", "rc"] }
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
-serial_test = "4.0.1"
 sha1 = "0.11.0"
 sha2 = "0.11.1"
 syn = { version = "3.0.9", features = ["full"] }

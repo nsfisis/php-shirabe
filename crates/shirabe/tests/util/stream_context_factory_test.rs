@@ -7,12 +7,8 @@
 // These build a stream context and assert proxy/option handling driven by HTTP(S)_PROXY /
 // no_proxy environment variables. PHP's setUp/tearDown isolation (which resets the env vars and
 // the ProxyManager singleton before/after every test method) is emulated per-test via
-// set_up()/tear_down()+TearDown below; since env vars and the ProxyManager singleton are global
-// process state, and cargo runs tests in parallel by default (unlike PHPUnit's default serial
-// execution), every test here is also tagged `#[serial_test::serial]` to avoid racing other
-// serial-tagged tests in this binary that touch the same global state (see
-// util/http/proxy_manager_test.rs and http_downloader_test.rs).
-use crate::php_worker::{load_composer_php_runtime, lock_php_worker, php_call_static};
+// set_up()/tear_down()+TearDown below.
+use crate::php_worker::{load_composer_php_runtime, php_call_static};
 use crate::platform_test::CodingAgentEnv;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -129,7 +125,6 @@ impl Drop for TearDown {
 // the all-or-nothing testGetContext, which a data provider test cannot partially skip) cannot be
 // expressed.
 #[test]
-#[serial_test::serial]
 #[ignore = "dataGetContext passes a notification closure in params; PhpMixed cannot represent a PHP closure, so the data set is unportable"]
 fn test_get_context() {
     let _tear_down = TearDown::new();
@@ -142,7 +137,6 @@ fn test_get_context() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_http_proxy() {
     let _tear_down = TearDown::new();
     set_up();
@@ -197,7 +191,6 @@ fn test_http_proxy() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_http_proxy_with_no_proxy() {
     let _tear_down = TearDown::new();
     set_up();
@@ -240,7 +233,6 @@ fn test_http_proxy_with_no_proxy() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_http_proxy_with_no_proxy_wildcard() {
     let _tear_down = TearDown::new();
     set_up();
@@ -283,7 +275,6 @@ fn test_http_proxy_with_no_proxy_wildcard() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_options_are_preserved() {
     let _tear_down = TearDown::new();
     set_up();
@@ -345,7 +336,6 @@ fn test_options_are_preserved() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_http_proxy_without_port() {
     let _tear_down = TearDown::new();
     set_up();
@@ -391,7 +381,6 @@ fn test_http_proxy_without_port() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_https_proxy_override() {
     let _tear_down = TearDown::new();
     set_up();
@@ -422,7 +411,6 @@ fn test_https_proxy_override() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_ssl_proxy() {
     let _tear_down = TearDown::new();
     for (expected, proxy) in [
@@ -481,7 +469,6 @@ fn test_ssl_proxy() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_init_options_does_include_proxy_auth_headers() {
     shirabe::php_worker::install();
     let _tear_down = TearDown::new();
@@ -516,7 +503,6 @@ fn test_init_options_does_include_proxy_auth_headers() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_init_options_for_curl_does_not_include_proxy_auth_headers() {
     shirabe::php_worker::install();
     let _tear_down = TearDown::new();
@@ -553,7 +539,6 @@ fn test_init_options_for_curl_does_not_include_proxy_auth_headers() {
 // Not in Composer's test suite: the header handling of initOptions() and fixHttpHeaderField() for
 // values PHP converts or rejects.
 #[test]
-#[serial_test::serial]
 fn test_init_options_finds_the_user_agent_in_a_keyed_header_array() {
     let _tear_down = TearDown::new();
     set_up();
@@ -586,7 +571,6 @@ fn test_init_options_finds_the_user_agent_in_a_keyed_header_array() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_init_options_rejects_a_scalar_header() {
     let _tear_down = TearDown::new();
     set_up();
@@ -609,7 +593,6 @@ fn test_init_options_rejects_a_scalar_header() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_context_rejects_a_header_line_that_is_not_a_string() {
     let _tear_down = TearDown::new();
     set_up();
@@ -654,7 +637,6 @@ fn test_get_tls_defaults_rejects_a_cafile_that_is_not_a_string() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_user_agent_includes_running_command() {
     let _tear_down = TearDown::new();
     set_up();
@@ -669,7 +651,6 @@ fn test_user_agent_includes_running_command() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_user_agent_omits_command_when_not_set() {
     let _tear_down = TearDown::new();
     set_up();
@@ -681,7 +662,6 @@ fn test_user_agent_omits_command_when_not_set() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_user_agent_sanitizes_running_command() {
     let _tear_down = TearDown::new();
     set_up();
@@ -696,7 +676,6 @@ fn test_user_agent_sanitizes_running_command() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_user_agent_appends_running_operation() {
     let _tear_down = TearDown::new();
     set_up();
@@ -709,7 +688,6 @@ fn test_user_agent_appends_running_operation() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_user_agent_omits_running_operation_when_same_as_command() {
     let _tear_down = TearDown::new();
     set_up();
@@ -723,7 +701,6 @@ fn test_user_agent_omits_running_operation_when_same_as_command() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_user_agent_uses_running_operation_when_no_command() {
     let _tear_down = TearDown::new();
     set_up();
@@ -735,7 +712,6 @@ fn test_user_agent_uses_running_operation_when_no_command() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_user_agent_includes_agent_flag_when_run_by_a_coding_agent() {
     let _tear_down = TearDown::new();
     set_up();
@@ -750,7 +726,6 @@ fn test_user_agent_includes_agent_flag_when_run_by_a_coding_agent() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_user_agent_includes_unknown_agent_when_agent_cannot_be_identified() {
     let _tear_down = TearDown::new();
     set_up();
@@ -765,7 +740,6 @@ fn test_user_agent_includes_unknown_agent_when_agent_cannot_be_identified() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_user_agent_includes_sanitized_unknown_agent_name() {
     let _tear_down = TearDown::new();
     set_up();
@@ -780,7 +754,6 @@ fn test_user_agent_includes_sanitized_unknown_agent_name() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_user_agent_omits_agent_flag_when_run_by_a_human() {
     let _tear_down = TearDown::new();
     set_up();
@@ -817,9 +790,8 @@ fn get_user_agent(options: &IndexMap<BString, PhpMixed>) -> BString {
 
 // The requests that PHP code makes in the worker report the command and operation set here.
 #[test]
-#[serial_test::serial]
 fn running_command_and_operation_reach_the_php_worker() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let _tear_down = TearDown::new();
     set_up();
     let get = |getter: &BStr| php_call_static(r"Composer\Composer", getter, vec![]);

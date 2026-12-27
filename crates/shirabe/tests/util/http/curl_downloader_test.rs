@@ -1068,7 +1068,6 @@ async fn test_rejection_which_aborts_another_transfer_does_not_break_the_progres
 }
 
 #[test]
-#[serial_test::serial]
 fn test_stall_timeout_can_be_configured_via_env() {
     struct ClearEnv;
     impl Drop for ClearEnv {

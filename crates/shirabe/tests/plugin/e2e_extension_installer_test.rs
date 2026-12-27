@@ -8,7 +8,6 @@
 //! any of these is missing. Test runs themselves are offline: the fixture project resolves
 //! everything from local repositories.
 
-use crate::php_worker::lock_php_worker;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{bformat, getenv, os_str_from_bytes, path_to_bytes};
@@ -124,7 +123,7 @@ fn test_extension_installer_install_matches_upstream_composer() {
     {
         return;
     }
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
 
     let work = tempfile::TempDir::new().unwrap();
     let upstream = run_install(work.path(), BStr::new("php"), &[composer_bin.as_os_str()]);

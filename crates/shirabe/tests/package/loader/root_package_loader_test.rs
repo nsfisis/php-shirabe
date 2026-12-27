@@ -100,7 +100,6 @@ mod mock_version_guesser {
 use mock_version_guesser::MockVersionGuesser;
 
 #[test]
-#[serial_test::serial]
 fn test_stability_flags_parsing() {
     let io = null_io();
     let config = std::rc::Rc::new(Config::new(true, None));
@@ -200,7 +199,6 @@ fn test_stability_flags_parsing() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_root_required_branches_are_passed_to_vcs_repositories() {
     let io = null_io();
     let config = std::rc::Rc::new(Config::new(true, None));
@@ -291,7 +289,6 @@ fn test_root_required_branches_are_passed_to_vcs_repositories() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_no_version_is_visible_in_pretty_version() {
     GitUtil::__reset_version();
     let _git_guard = GitVersionGuard;
@@ -329,7 +326,6 @@ fn test_no_version_is_visible_in_pretty_version() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_pretty_version_for_root_package_in_version_branch() {
     // see #6845
     let io = null_io();
@@ -365,7 +361,6 @@ fn test_pretty_version_for_root_package_in_version_branch() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_feature_branch_pretty_version() {
     // proc_open() is always available; the PHP markTestSkipped guard does not apply here.
     GitUtil::__set_version(Some("2.52.0".into()));
@@ -406,7 +401,6 @@ fn test_feature_branch_pretty_version() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_non_feature_branch_pretty_version() {
     // proc_open() is always available; the PHP markTestSkipped guard does not apply here.
     GitUtil::__set_version(Some("2.52.0".into()));

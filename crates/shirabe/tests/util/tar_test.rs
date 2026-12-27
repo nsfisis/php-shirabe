@@ -101,7 +101,6 @@ fn test_throws_if_root_composer_json_is_directory() {
 }
 
 #[test]
-#[serial_test::serial(composer_test_bool_env)]
 fn test_throws_on_unsafe_php_version_without_opt_in() {
     let root = fixture("root.tar.gz");
     if shirabe_php_rpc::get_php_version().unwrap().version_id >= 80000 {

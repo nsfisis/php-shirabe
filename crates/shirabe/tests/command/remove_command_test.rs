@@ -42,7 +42,6 @@ fn is_empty_json(value: &serde_json::Value) -> bool {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_exception_running_with_no_remove_packages() {
     let mut app_tester = get_application_tester();
     let err = app_tester
@@ -59,7 +58,6 @@ fn test_exception_running_with_no_remove_packages() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_exception_when_running_unused_without_lock_file() {
     let tear_down = init_temp_composer(None, None, None, true);
 
@@ -85,7 +83,6 @@ fn test_exception_when_running_unused_without_lock_file() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_warning_when_removing_non_existent_package() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({ "repositories": [] })),
@@ -120,7 +117,6 @@ fn test_warning_when_removing_non_existent_package() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_warning_when_removing_package_from_wrong_type() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -162,7 +158,6 @@ fn test_warning_when_removing_package_from_wrong_type() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_warning_when_removing_package_with_deprecated_dependencies_flag() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -208,7 +203,6 @@ fn test_warning_when_removing_package_with_deprecated_dependencies_flag() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_message_output_when_no_unused_packages_to_remove() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -269,7 +263,6 @@ fn test_message_output_when_no_unused_packages_to_remove() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_remove_unused_package() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -333,7 +326,6 @@ fn test_remove_unused_package() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_remove_package_by_name() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -419,7 +411,6 @@ fn test_remove_package_by_name() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_remove_package_by_name_with_dry_run() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -507,7 +498,6 @@ fn test_remove_package_by_name_with_dry_run() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_remove_allowed_plugin_package_with_no_other_allowed_plugins() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -566,7 +556,6 @@ fn test_remove_allowed_plugin_package_with_no_other_allowed_plugins() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_remove_allowed_plugin_package_with_other_allowed_plugins() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -620,7 +609,6 @@ fn test_remove_allowed_plugin_package_with_other_allowed_plugins() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_remove_packages_by_vendor() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -705,7 +693,6 @@ fn test_remove_packages_by_vendor() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_remove_packages_by_vendor_with_dry_run() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -784,7 +771,6 @@ Lock file operations: 0 installs, 0 updates, 2 removals
 }
 
 #[test]
-#[serial_test::serial]
 fn test_warning_when_removing_packages_by_vendor_from_wrong_type() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -829,7 +815,6 @@ fn test_warning_when_removing_packages_by_vendor_from_wrong_type() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_package_still_present_error_when_no_install_flag_used() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -999,7 +984,6 @@ fn run_update_inherited_dependencies_flag_case(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_update_inherited_dependencies_flag_is_passed_to_post_remove_installer() {
     // 'update with all dependencies'
     run_update_inherited_dependencies_flag_case(
@@ -1019,7 +1003,6 @@ fn test_update_inherited_dependencies_flag_is_passed_to_post_remove_installer() 
 }
 
 #[test]
-#[serial_test::serial]
 fn test_remove_path_repository_package_installed_to_its_source_keeps_the_source() {
     // the url is the package's install path, like a custom installer path pointing at the source, see https://github.com/composer/composer/pull/9116
     let tear_down = init_temp_composer(

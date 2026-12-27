@@ -60,7 +60,6 @@ fn link(source: &BStr, target: &BStr, description: &bstr::BStr) -> Link {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_installed_packages_with_no_suggestions() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({
@@ -224,7 +223,6 @@ fn run_with_filters(filters: Vec<BString>, no_dev: bool, message: &BStr) {
 
 /// ref: SuggestsCommandTest::provideMissingPackageFilters
 #[test]
-#[serial_test::serial]
 fn test_fails_when_filtering_by_non_installed_packages() {
     for (filters, message) in [
         (
@@ -244,7 +242,6 @@ fn test_fails_when_filtering_by_non_installed_packages() {
 
 /// ref: SuggestsCommandTest::provideExcludedDevPackageFilters
 #[test]
-#[serial_test::serial]
 fn test_filtering_by_dev_package_with_no_dev_reports_it_as_excluded() {
     for (filters, message) in [
         (
@@ -330,7 +327,6 @@ fn run_suggest_case(has_lock_file: bool, command: &[(&BStr, InputValue)], expect
 }
 
 #[test]
-#[serial_test::serial]
 fn test_suggest() {
     let t = InputValue::from(true);
     let by_package = (BStr::new("--by-package"), t.clone());

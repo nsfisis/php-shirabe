@@ -1,6 +1,5 @@
 //! ref: composer/tests/Composer/Test/Repository/PathRepositoryTest.php sha1:2dbdd9c86a6222257a829f33d5c61edb8a86b266
 
-use crate::isolated_cwd;
 use crate::test_case::{get_package, get_unique_tmp_directory};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::{IndexMap, IndexSet};
@@ -51,7 +50,6 @@ fn coordinates(pairs: Vec<(&BStr, PhpMixed)>) -> IndexMap<BString, PhpMixed> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_load_package_from_file_system_with_incorrect_path() {
     let repository_url = std::path::Path::new(&fixtures_dir())
         .join("path")
@@ -64,7 +62,6 @@ fn test_load_package_from_file_system_with_incorrect_path() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_load_package_from_file_system_with_version() {
     let repository_url = std::path::Path::new(&fixtures_dir())
         .join("path")
@@ -84,7 +81,6 @@ fn test_load_package_from_file_system_with_version() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_load_package_from_file_system_ignores_published_time() {
     let repository_url = std::path::Path::new(&fixtures_dir())
         .join("path")
@@ -102,7 +98,6 @@ fn test_load_package_from_file_system_ignores_published_time() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_load_package_from_file_system_without_version() {
     let repository_url = std::path::Path::new(&fixtures_dir())
         .join("path")
@@ -123,7 +118,6 @@ fn test_load_package_from_file_system_without_version() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_load_package_from_file_system_with_wildcard() {
     let repository_url = std::path::Path::new(&fixtures_dir()).join("path").join("*");
     let repository = create_path_repo(coordinates(vec![(
@@ -148,7 +142,6 @@ fn test_load_package_from_file_system_with_wildcard() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_load_package_with_explicit_versions() {
     let mut versions: IndexMap<BString, PhpMixed> = IndexMap::new();
     versions.insert(
@@ -196,17 +189,17 @@ fn test_load_package_with_explicit_versions() {
 
 /// Verify relative repository URLs remain relative, see #4439
 #[test]
-#[serial_test::serial]
 fn test_url_remains_relative() {
     // PHP runs under phpunit with the process cwd inside the composer checkout, an ancestor of
     // __DIR__, so stripping the cwd prefix yields a valid relative path; cargo runs tests from the
     // crate manifest dir, which is not an ancestor of the fixtures, so replicate the phpunit
-    // precondition by chdir'ing to the __DIR__ equivalent for the duration of the test.
-    let _cwd = isolated_cwd::set_current_dir(path_from_bytes(&str_replace(
+    // precondition by chdir'ing to the __DIR__ equivalent.
+    std::env::set_current_dir(path_from_bytes(&str_replace(
         "/Fixtures",
         "",
         path_to_bytes(&fixtures_dir()),
-    )));
+    )))
+    .unwrap();
 
     // realpath() does not fully expand the paths
     // PHP Bug https://bugs.php.net/bug.php?id=72642
@@ -250,7 +243,6 @@ fn test_url_remains_relative() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_reference_none() {
     let options = coordinates(vec![(
         BStr::new("reference"),
@@ -274,7 +266,6 @@ fn test_reference_none() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_reference_config() {
     let options = coordinates(vec![
         (
@@ -313,7 +304,6 @@ fn test_reference_config() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_reference_lookup_does_not_fetch_from_promisor_remote() {
     let process = std::rc::Rc::new(ProcessExecutor::new(None));
     let git_version = GitUtil::get_version(&process).unwrap();

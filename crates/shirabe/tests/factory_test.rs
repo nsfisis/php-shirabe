@@ -37,7 +37,6 @@ impl Drop for TearDown {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_default_values_are_as_expected() {
     let _tear_down = TearDown;
 
@@ -61,7 +60,6 @@ fn test_default_values_are_as_expected() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_composer_json_path() {
     let _tear_down = TearDown;
 
@@ -72,7 +70,6 @@ fn test_get_composer_json_path() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_composer_json_path_fails_if_dir() {
     let _tear_down = TearDown;
 
@@ -88,7 +85,6 @@ fn test_get_composer_json_path_fails_if_dir() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_composer_json_path_from_env() {
     let _tear_down = TearDown;
 
@@ -110,7 +106,6 @@ fn buffer_io() -> std::rc::Rc<BufferIO> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_home_cannot_be_set_by_composer_json() {
     let _tear_down = TearDown;
 
@@ -135,7 +130,6 @@ fn test_home_cannot_be_set_by_composer_json() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_auth_json_only_applies_auth_config() {
     let _tear_down = TearDown;
 
@@ -176,7 +170,6 @@ fn test_auth_json_only_applies_auth_config() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_composer_auth_env_only_applies_auth_config() {
     let _tear_down = TearDown;
 

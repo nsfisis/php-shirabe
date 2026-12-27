@@ -1,7 +1,7 @@
 //! ref: composer/tests/Composer/Test/Plugin/PluginInstallerTest.php sha1:3c8be3e400e53e5f6dd10fe76369e83e361dfc7d
 
 use crate::async_runtime::run;
-use crate::php_worker::{load_composer_php_runtime, lock_php_worker};
+use crate::php_worker::load_composer_php_runtime;
 use crate::test_case::{get_package, get_unique_tmp_directory};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -455,7 +455,7 @@ pub(crate) fn new_installer(set_up: &SetUp) -> PluginInstaller {
 
 #[test]
 fn test_install_new_plugin() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     // PHP: $this->repository->getPackages() returns [].
     let installer = new_installer(&set_up);
@@ -474,7 +474,7 @@ fn test_install_new_plugin() {
 
 #[test]
 fn test_plugin_failing_to_load_names_the_plugin() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
 
     let e = set_up
@@ -495,7 +495,7 @@ fn test_plugin_failing_to_load_names_the_plugin() {
 
 #[test]
 fn test_install_plugin_with_root_package_having_files_autoload() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     // PHP: $this->repository->getPackages() returns [].
     let installer = new_installer(&set_up);
@@ -547,7 +547,7 @@ fn require_dependency(set_up: &SetUp, dependency: &BStr) {
 
 #[test]
 fn test_install_plugin_skips_autoload_of_dependencies_missing_from_their_install_path() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     // e.g. a package installed outside of vendor/ by an installer which is not registered yet
     let dependency = get_package("dummy/not-at-install-path", "1.0.0");
@@ -580,7 +580,7 @@ fn test_install_plugin_skips_autoload_of_dependencies_missing_from_their_install
 
 #[test]
 fn test_install_plugin_autoloads_missing_dependencies_once_install_path_is_known() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     let dependency = get_package("dummy/installed-elsewhere", "1.0.0");
     dependency.__set_autoload(IndexMap::from([(
@@ -626,7 +626,7 @@ fn test_install_plugin_autoloads_missing_dependencies_once_install_path_is_known
 
 #[test]
 fn test_install_multiple_plugins() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     // PHP: $this->repository->getPackages() returns [$this->packages[3]].
     set_up
@@ -658,7 +658,7 @@ fn test_install_multiple_plugins() {
 
 #[test]
 fn test_upgrade_with_new_class_name() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     // PHP: getPackages returns [$this->packages[0]]; hasPackage answers (true, false), which a
     // real repository seeded with the initial package reproduces naturally.
@@ -693,7 +693,7 @@ fn test_upgrade_with_new_class_name() {
 
 #[test]
 fn test_uninstall() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     set_up
         .repository
@@ -715,7 +715,7 @@ fn test_uninstall() {
 
 #[test]
 fn test_upgrade_with_same_class_name() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     // PHP: getPackages returns [$this->packages[1]]; hasPackage answers (true, false).
     set_up
@@ -746,7 +746,7 @@ fn test_upgrade_with_same_class_name() {
 
 #[test]
 fn test_register_plugin_only_one_time() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     // PHP: $this->repository->getPackages() returns [].
     let installer = new_installer(&set_up);
@@ -816,7 +816,7 @@ fn set_plugin_api_version_with_plugins(
 
 #[test]
 fn test_star_plugin_version_works_with_any_api_version() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     let star_version_plugin = || vec![PackageInterfaceHandle::dup(&set_up.packages[4])];
 
@@ -842,7 +842,7 @@ fn test_star_plugin_version_works_with_any_api_version() {
 
 #[test]
 fn test_plugin_constraint_works_only_with_certain_api_version() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     let plugin_with_api_constraint = || vec![PackageInterfaceHandle::dup(&set_up.packages[5])];
 
@@ -877,7 +877,7 @@ fn test_plugin_constraint_works_only_with_certain_api_version() {
 
 #[test]
 fn test_plugin_range_constraints_work_only_with_certain_api_version() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     let plugin_with_api_constraint = || vec![PackageInterfaceHandle::dup(&set_up.packages[6])];
 
@@ -905,7 +905,7 @@ fn test_plugin_range_constraints_work_only_with_certain_api_version() {
 
 #[test]
 fn test_command_provider_capability() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     // PHP mocks the repository so getPackages() returns [$this->packages[7]] (plugin-v8);
     // the real InstalledArrayRepository reaches the same state by adding the package.
@@ -1012,7 +1012,7 @@ fn load_mock_class(name: &BStr) {
 
 #[test]
 fn test_capability_implements_composer_plugin_api_class_and_is_constructed_with_args() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     load_mock_class(BStr::new("Capability"));
 
@@ -1223,7 +1223,7 @@ fn non_existing_or_invalid_implementation_class_types() -> Vec<&'static BStr> {
 
 #[test]
 fn test_querying_with_non_existing_or_wrong_capability_class_types_throws() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     load_composer_php_runtime();
     for wrong_implementation_class_type in non_existing_or_invalid_implementation_class_types() {
         assert_querying_with_invalid_capability_class_name_throws(
@@ -1236,7 +1236,7 @@ fn test_querying_with_non_existing_or_wrong_capability_class_types_throws() {
 
 #[test]
 fn test_wrong_capability_is_rejected_before_construction() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     load_mock_class(BStr::new("WrongCapability"));
 

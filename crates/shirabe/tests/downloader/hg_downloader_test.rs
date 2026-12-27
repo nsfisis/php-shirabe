@@ -125,7 +125,6 @@ fn test_download() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_download_to_relative_path() {
     let working_dir = set_up();
     let _tear_down = TearDown::new(working_dir.path().to_path_buf());

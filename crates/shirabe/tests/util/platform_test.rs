@@ -179,7 +179,6 @@ fn running_inside_devin() -> bool {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_ai_agent_without_any_agent_env_var() {
     if running_inside_devin() {
         return;
@@ -190,7 +189,6 @@ fn test_get_ai_agent_without_any_agent_env_var() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_ai_agent_detects_known_env_vars() {
     for (env_var, expected) in Platform::CODING_AGENT_ENV_VARS {
         let _env = CodingAgentEnv::clear();
@@ -201,7 +199,6 @@ fn test_get_ai_agent_detects_known_env_vars() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_ai_agent_ignores_empty_env_var() {
     if running_inside_devin() {
         return;
@@ -344,7 +341,6 @@ fn provide_ai_agent_precedence() -> Vec<(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_ai_agent_precedence() {
     for (data_set, env, expected) in provide_ai_agent_precedence() {
         let _env = CodingAgentEnv::clear();
@@ -361,7 +357,6 @@ fn test_get_ai_agent_precedence() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_ai_agent_unknown_ai_agent_name_is_used_without_other_markers() {
     if running_inside_devin() {
         return;
@@ -373,7 +368,6 @@ fn test_get_ai_agent_unknown_ai_agent_name_is_used_without_other_markers() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_ai_agent_cache_is_reset_when_env_changes() {
     let _env = CodingAgentEnv::clear();
     Platform::put_env("CLAUDECODE", "1").unwrap();
@@ -497,7 +491,6 @@ fn provide_ai_agent_values() -> Vec<(&'static BStr, &'static BStr, Option<&'stat
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_ai_agent_from_ai_agent_env_var() {
     if running_inside_devin() {
         return;
@@ -529,7 +522,6 @@ fn default_provider() -> Vec<Option<bool>> {
 }
 
 #[test]
-#[serial_test::serial(composer_test_bool_env)]
 fn test_get_bool_env_returns_default_when_unset() {
     for default in default_provider() {
         let _tear_down = TearDown::set_up();
@@ -553,7 +545,6 @@ fn provide_bool_env_values() -> Vec<(&'static BStr, &'static BStr, bool)> {
 }
 
 #[test]
-#[serial_test::serial(composer_test_bool_env)]
 fn test_get_bool_env_returns_expected_value() {
     for (name, value, expected) in provide_bool_env_values() {
         let _tear_down = TearDown::set_up();
@@ -576,7 +567,6 @@ fn provide_invalid_bool_env_values() -> Vec<(&'static BStr, &'static BStr)> {
 }
 
 #[test]
-#[serial_test::serial(composer_test_bool_env)]
 fn test_get_bool_env_throws_for_invalid_value() {
     for (name, value) in provide_invalid_bool_env_values() {
         let _tear_down = TearDown::set_up();
@@ -599,7 +589,6 @@ fn test_get_bool_env_throws_for_invalid_value() {
 }
 
 #[test]
-#[serial_test::serial(composer_test_bool_env)]
 fn test_assert_phar_metadata_safe_allows_when_opted_in() {
     let _tear_down = TearDown::set_up();
     Platform::put_env("COMPOSER_ALLOW_UNSAFE_PHAR_METADATA", "1").unwrap();
@@ -608,7 +597,6 @@ fn test_assert_phar_metadata_safe_allows_when_opted_in() {
 }
 
 #[test]
-#[serial_test::serial(composer_test_bool_env)]
 fn test_assert_phar_metadata_safe_allows_on_php8_without_opt_in() {
     let _tear_down = TearDown::set_up();
     if shirabe_php_rpc::get_php_version().unwrap().version_id < 80000 {
@@ -622,7 +610,6 @@ fn test_assert_phar_metadata_safe_allows_on_php8_without_opt_in() {
 }
 
 #[test]
-#[serial_test::serial(composer_test_bool_env)]
 fn test_assert_phar_metadata_safe_throws_on_php7_without_opt_in() {
     let _tear_down = TearDown::set_up();
     if shirabe_php_rpc::get_php_version().unwrap().version_id >= 80000 {

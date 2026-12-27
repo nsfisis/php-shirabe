@@ -17,7 +17,6 @@ fn input(pairs: Vec<(&BStr, InputValue)>) -> Vec<(ParameterName, InputValue)> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_install_rejects_conflicted_lock_file() {
     let composer_json = serde_json::json!({ "name": "vendor/test" });
     let tear_down = init_temp_composer(Some(&composer_json), None, None, true);
@@ -103,7 +102,6 @@ Generating autoload files"#,
 }
 
 #[test]
-#[serial_test::serial]
 fn test_install_command_errors() {
     for (label, composer_json, command, expected) in error_cases() {
         let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
@@ -129,7 +127,6 @@ fn test_install_command_errors() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_install_from_empty_vendor() {
     let composer_json = serde_json::json!({
         "repositories": [],
@@ -170,7 +167,6 @@ Generating autoload files",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_install_from_empty_vendor_no_dev() {
     let composer_json = serde_json::json!({
         "repositories": [],
@@ -211,7 +207,6 @@ Generating autoload files",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_install_new_packages_with_existing_partial_vendor() {
     let composer_json = serde_json::json!({
         "repositories": [],
@@ -254,7 +249,6 @@ Generating autoload files",
 }
 
 #[test]
-#[serial_test::serial]
 fn test_abandoned_replacement_is_printed_literally() {
     let composer_json =
         serde_json::json!({ "repositories": [], "require": { "vendor/pkg": "1.*" } });

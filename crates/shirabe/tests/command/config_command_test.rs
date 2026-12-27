@@ -44,7 +44,6 @@ struct UpdateCase {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_list_includes_array_valued_defaults() {
     let _tear_down = init_temp_composer(None, None, None, true);
 
@@ -66,7 +65,6 @@ fn test_list_includes_array_valued_defaults() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_config_updates() {
     let cases: Vec<UpdateCase> = vec![
         UpdateCase {
@@ -815,7 +813,6 @@ struct ReadCase {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_config_reads() {
     let cases: Vec<ReadCase> = vec![
         ReadCase {
@@ -891,7 +888,6 @@ fn test_config_reads() {
 /// repository through RepositoryFactory, which instantiates a repository and reaches
 /// shirabe-php-shim stream_set_blocking (stream.rs todo!(), requires fcntl(2)).
 #[test]
-#[serial_test::serial]
 fn test_config_reads_repos_by_numeric_index() {
     let composer_json = serde_json::json!({"repositories": [{"type": "vcs", "url": "https://example.org"}, {"type": "composer", "url": "https://repo.packagist.org"}]});
     let _tear_down = init_temp_composer(Some(&composer_json), None, None, false);
@@ -912,7 +908,6 @@ fn test_config_reads_repos_by_numeric_index() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_config_throws_for_invalid_arg_combination() {
     let mut app_tester = get_application_tester();
     let result = app_tester.run(
@@ -935,7 +930,6 @@ fn test_config_throws_for_invalid_arg_combination() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_config_throws_for_invalid_severity() {
     let _tear_down = init_temp_composer(Some(&serde_json::json!({})), None, None, false);
 
@@ -957,7 +951,6 @@ fn test_config_throws_for_invalid_severity() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_config_throws_when_merging_array_with_object() {
     let _tear_down = init_temp_composer(
         Some(&serde_json::json!({"config": {"audit": {"ignore": ["CVE-2024-1234"]}}})),
@@ -1000,7 +993,6 @@ fn run_config_expecting_runtime_exception(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_config_throws_when_merging_policy_array_with_object() {
     let err = run_config_expecting_runtime_exception(
         serde_json::json!({"config": {"policy": {"advisories": {"ignore": ["CVE-2024-1234"]}}}}),
@@ -1019,7 +1011,6 @@ fn test_config_throws_when_merging_policy_array_with_object() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_config_throws_for_invalid_policy_audit_mode() {
     run_config_expecting_runtime_exception(
         serde_json::json!({}),
@@ -1031,7 +1022,6 @@ fn test_config_throws_for_invalid_policy_audit_mode() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_config_throws_for_invalid_policy_block_scope() {
     run_config_expecting_runtime_exception(
         serde_json::json!({}),
@@ -1043,7 +1033,6 @@ fn test_config_throws_for_invalid_policy_block_scope() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_config_throws_for_invalid_custom_policy_block_scope() {
     let err = run_config_expecting_runtime_exception(
         serde_json::json!({}),
@@ -1060,7 +1049,6 @@ fn test_config_throws_for_invalid_custom_policy_block_scope() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_config_throws_for_invalid_policy_ignore_severity() {
     let err = run_config_expecting_runtime_exception(
         serde_json::json!({}),
@@ -1077,7 +1065,6 @@ fn test_config_throws_for_invalid_policy_ignore_severity() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_config_throws_for_invalid_policy_ignore_unreachable_value() {
     run_config_expecting_runtime_exception(
         serde_json::json!({}),
@@ -1090,7 +1077,6 @@ fn test_config_throws_for_invalid_policy_ignore_unreachable_value() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_config_throws_for_invalid_policy_list_bool_value() {
     let err = run_config_expecting_runtime_exception(
         serde_json::json!({}),
@@ -1132,7 +1118,6 @@ fn reserved_policy_list() -> Vec<(&'static BStr, &'static BStr, &'static BStr)> 
 }
 
 #[test]
-#[serial_test::serial]
 fn test_config_throws_policy_list_reserved() {
     for (expected_message, setting_key, setting_value) in reserved_policy_list() {
         let err = run_config_expecting_runtime_exception(

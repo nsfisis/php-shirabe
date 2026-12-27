@@ -780,7 +780,6 @@ fn test_public_repository_archived() {
 // invoking the real `git --version`) and the mock expectation list below never needs to include it.
 // Rust test execution order isn't guaranteed the same way, so the cache is seeded explicitly here.
 #[test]
-#[serial_test::serial]
 fn test_private_repository_no_interaction() {
     GitUtil::__set_version(Some("2.52.0".into()));
     let _git_guard = GitVersionGuard;
@@ -917,7 +916,6 @@ fn test_private_repository_no_interaction() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_rate_limit_is_reported_when_the_clone_fallback_fails() {
     let SetUp { home, config } = set_up();
     let _tear_down = TearDown::new(home.path().to_path_buf());

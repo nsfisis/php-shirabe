@@ -10,7 +10,6 @@
 
 use crate::e2e_extension_installer_test::{copy_dir, upstream_composer_bin};
 use crate::e2e_installers_test::{implementations, run_command, tree};
-use crate::php_worker::lock_php_worker;
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::php_str;
 
@@ -54,7 +53,7 @@ fn test_http_discovery_matches_upstream_composer() {
     let Some(composer_bin) = upstream_composer_bin() else {
         return;
     };
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
 
     let mut results = Vec::new();
     for (program, prefix) in &implementations(composer_bin.as_os_str()) {
@@ -123,7 +122,7 @@ fn test_http_discovery_auto_install_matches_upstream_composer() {
     let Some(composer_bin) = upstream_composer_bin() else {
         return;
     };
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
 
     let mut results = Vec::new();
     for (program, prefix) in &implementations(composer_bin.as_os_str()) {

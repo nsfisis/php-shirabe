@@ -85,7 +85,6 @@ fn status_io(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_selected_status_protocols() {
     let _env = TerminalStatusEnv::set_up();
     for (setting, expected) in terminal_status_provider() {
@@ -113,7 +112,6 @@ fn terminal_status_provider() -> Vec<(&'static BStr, BString)> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_command_start_does_not_activate_progress() {
     let _env = TerminalStatusEnv::set_up();
     let working = "\x1b]7501;state=working:app=composer\x1b\\";
@@ -133,7 +131,6 @@ fn test_command_start_does_not_activate_progress() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_progress_activates_indicator_after_command_start() {
     let _env = TerminalStatusEnv::set_up();
     Platform::put_env("COMPOSER_TERMINAL_STATUS", "7501,9;4").unwrap();
@@ -155,7 +152,6 @@ fn test_progress_activates_indicator_after_command_start() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_prompt_activates_and_resumes_indicator_after_command_start() {
     let _env = TerminalStatusEnv::set_up();
     Platform::put_env("COMPOSER_TERMINAL_STATUS", "7501,9;4").unwrap();
@@ -184,7 +180,6 @@ fn test_prompt_activates_and_resumes_indicator_after_command_start() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_program_status_enabled() {
     let _env = TerminalStatusEnv::set_up();
     let output = |decorated: bool| {
@@ -202,7 +197,6 @@ fn test_program_status_enabled() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_explicit_protocols_respect_output_settings() {
     let _env = TerminalStatusEnv::set_up();
     for (verbosity, decorated) in [
@@ -246,7 +240,6 @@ fn assert_nothing_written(stream: &PhpResource) {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_explicit_protocols_respect_redirected_stderr() {
     let _env = TerminalStatusEnv::set_up();
     Platform::put_env("COMPOSER_TERMINAL_STATUS", "7501,9;4").unwrap();
@@ -269,7 +262,6 @@ fn test_explicit_protocols_respect_redirected_stderr() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_osc_helper_is_registered_and_reused_across_outputs() {
     let _env = TerminalStatusEnv::set_up();
     let helper_set = HelperSet::new(vec![]);
@@ -306,7 +298,6 @@ fn test_osc_helper_is_registered_and_reused_across_outputs() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_osc_uses_stderr_without_profiling_prefixes() {
     let _env = TerminalStatusEnv::set_up();
     let stderr = decorated_output();
@@ -322,7 +313,6 @@ fn test_osc_uses_stderr_without_profiling_prefixes() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_question_reports_blocked_and_restores_progress() {
     let _env = TerminalStatusEnv::set_up();
     for (method, kind) in [
@@ -385,7 +375,6 @@ fn test_question_reports_blocked_and_restores_progress() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_non_interactive_question_does_not_report_blocked() {
     let _env = TerminalStatusEnv::set_up();
     let mut input = ArrayInput::new(vec![], None).unwrap();
@@ -405,7 +394,6 @@ fn test_non_interactive_question_does_not_report_blocked() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_failed_question_restores_working_status() {
     let _env = TerminalStatusEnv::set_up();
     let output = decorated_output();

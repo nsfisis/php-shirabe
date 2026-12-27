@@ -693,7 +693,6 @@ fn test_disable_tls_can_be_overridden() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_process_timeout() {
     Platform::put_env("COMPOSER_PROCESS_TIMEOUT", "0").unwrap();
     let config = Config::new(true, None);
@@ -704,7 +703,6 @@ fn test_process_timeout() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_htaccess_protect() {
     Platform::put_env("COMPOSER_HTACCESS_PROTECT", "0").unwrap();
     let config = Config::new(true, None);
@@ -715,7 +713,6 @@ fn test_htaccess_protect() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_source_of_value() {
     Platform::clear_env("COMPOSER_PROCESS_TIMEOUT").unwrap();
 
@@ -738,7 +735,6 @@ fn test_get_source_of_value() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_source_of_value_env_variables() {
     Platform::put_env("COMPOSER_HTACCESS_PROTECT", "0").unwrap();
     let config = Config::new(true, None);
@@ -749,7 +745,6 @@ fn test_get_source_of_value_env_variables() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_audit() {
     let config = Config::new(true, None);
     let result = config.get("audit").unwrap();
@@ -866,7 +861,6 @@ fn is_empty_php_array(value: &PhpMixed) -> bool {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_policy() {
     let config = Config::new(true, None);
     let result = config.get("policy").unwrap();
@@ -952,7 +946,6 @@ fn test_policy() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_policy_list_bool_true_and_empty_object_are_equivalent_in_layering() {
     let audit_report = || {
         policy_section(PhpMixed::Array(map(vec![(
@@ -991,7 +984,6 @@ fn test_policy_list_bool_true_and_empty_object_are_equivalent_in_layering() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_policy_list_false_overrides_prior_true_or_empty_equally_across_layers() {
     // Layering `false` on top of either `true` or `{}` must disable the
     // list — users should not see different outcomes depending on which
@@ -1019,7 +1011,6 @@ fn test_policy_list_false_overrides_prior_true_or_empty_equally_across_layers() 
 }
 
 #[test]
-#[serial_test::serial]
 fn test_policy_master_true_after_detailed_config_does_not_erase_detail() {
     // A later layer that does `policy: true` (i.e. "default enabled") must
     // not erase a previously-stored detailed policy config — that was the
@@ -1048,7 +1039,6 @@ fn test_policy_master_true_after_detailed_config_does_not_erase_detail() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_policy_deep_merges_ignore_across_sources() {
     let config = Config::new(true, None);
 
@@ -1127,7 +1117,6 @@ fn test_policy_deep_merges_ignore_across_sources() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_policy_deep_merges_ignore_for_malware_and_abandoned_and_custom_list() {
     let config = Config::new(true, None);
 

@@ -47,7 +47,6 @@ url.workspace = true
 [dev-dependencies]
 criterion.workspace = true
 mockall.workspace = true
-serial_test.workspace = true
 
 [build-dependencies]
 flate2.workspace = true

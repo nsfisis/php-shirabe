@@ -304,7 +304,6 @@ fn assert_loaded_versions(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_load_versions() {
     let Some(set_up) = set_up() else {
         // git binary unavailable; skip like markTestSkipped.
@@ -366,7 +365,6 @@ fn provide_only_branches_filters() -> Vec<(&'static BStr, PhpMixed, Vec<&'static
 }
 
 #[test]
-#[serial_test::serial]
 fn test_load_versions_with_only_branches_filter() {
     let Some(set_up) = set_up() else {
         // git binary unavailable; skip like markTestSkipped.
@@ -437,7 +435,6 @@ fn provide_root_required_branches() -> Vec<(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_root_required_branches_bypass_only_branches_filter() {
     let Some(set_up) = set_up() else {
         // git binary unavailable; skip like markTestSkipped.
@@ -524,7 +521,6 @@ fn provide_exclude_branches_filters() -> Vec<(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_load_versions_with_exclude_branches_filter() {
     let Some(set_up) = set_up() else {
         // git binary unavailable; skip like markTestSkipped.
@@ -695,7 +691,6 @@ fn test_branch_filters_keep_svn_trunk() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_invalid_branch_filter_throws() {
     let Some(set_up) = set_up() else {
         // git binary unavailable; skip like markTestSkipped.

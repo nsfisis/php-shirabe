@@ -103,7 +103,6 @@ fn provide_validate_tests() -> Vec<ValidateCase> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_validate() {
     for case in provide_validate_tests() {
         let _tear_down = init_temp_composer(Some(&case.composer_json), None, None, true);
@@ -125,7 +124,6 @@ fn test_validate() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_validate_on_file_issues() {
     let tear_down = init_temp_composer(Some(&minimal_valid_configuration()), None, None, true);
     std::fs::remove_file(tear_down.working_dir().join("composer.json")).unwrap();
@@ -141,7 +139,6 @@ fn test_validate_on_file_issues() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_with_composer_lock() {
     let tear_down = init_temp_composer(Some(&minimal_valid_configuration()), None, None, true);
     Platform::clear_env("COMPOSER_ROOT_VERSION").unwrap();
@@ -160,7 +157,6 @@ fn test_with_composer_lock() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_unaccessible_file() {
     if Platform::is_windows() {
         // ref: $this->markTestSkipped('Does not run on windows');

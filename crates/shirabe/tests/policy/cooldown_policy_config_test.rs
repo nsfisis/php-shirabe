@@ -171,7 +171,6 @@ fn disabled_provider() -> Vec<(&'static BStr, PhpMixed)> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_default_is_inactive_without_age() {
     for (name, policy_config) in disabled_provider() {
         let cooldown =
@@ -188,7 +187,6 @@ fn test_default_is_inactive_without_age() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_from_raw_config() {
     let raw_config = arr(vec![(
         B("cooldown"),
@@ -239,7 +237,6 @@ fn test_from_raw_config() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_integer_age() {
     let cooldown = CooldownPolicyConfig::from_raw_config(
         &arr(vec![(
@@ -301,7 +298,6 @@ fn test_format_time_until_available() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_env_overrides_age() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_POLICY_COOLDOWN_PERIOD", "2 days").unwrap();
@@ -324,7 +320,6 @@ fn test_env_overrides_age() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_env_disables_cooldown() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_POLICY_COOLDOWN_PERIOD", "0").unwrap();
@@ -340,7 +335,6 @@ fn test_env_disables_cooldown() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_invalid_env_value_throws_with_env_name() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_POLICY_COOLDOWN_PERIOD", "not a duration").unwrap();
@@ -354,7 +348,6 @@ fn test_invalid_env_value_throws_with_env_name() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_env_age_enables_explicitly_disabled_cooldown() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_POLICY_COOLDOWN_PERIOD", "2 days").unwrap();
@@ -370,7 +363,6 @@ fn test_env_age_enables_explicitly_disabled_cooldown() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_zero_env_age_is_allowed_when_cooldown_disabled() {
     let _tear_down = TearDown;
     Platform::put_env("COMPOSER_POLICY_COOLDOWN_PERIOD", "0").unwrap();

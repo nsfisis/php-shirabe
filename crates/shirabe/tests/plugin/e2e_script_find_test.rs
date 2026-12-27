@@ -8,7 +8,6 @@
 
 use crate::e2e_extension_installer_test::{copy_dir, upstream_composer_bin};
 use crate::e2e_script_command_test::{CommandRun, lines_starting_with, run_command};
-use crate::php_worker::lock_php_worker;
 use bstr::BStr;
 
 fn fixture_dir() -> std::path::PathBuf {
@@ -20,7 +19,7 @@ fn test_script_command_finds_later_script_alias_command_like_upstream_composer()
     let Some(composer_bin) = upstream_composer_bin() else {
         return;
     };
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let implementations: [(&BStr, Vec<&std::ffi::OsStr>); 2] = [
         (BStr::new("php"), vec![composer_bin.as_os_str()]),
         (BStr::new(env!("CARGO_BIN_EXE_shirabe")), vec![]),

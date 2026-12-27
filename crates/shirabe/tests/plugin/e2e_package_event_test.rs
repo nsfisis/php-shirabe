@@ -6,7 +6,6 @@
 //! missing.
 
 use crate::e2e_extension_installer_test::{copy_dir, upstream_composer_bin};
-use crate::php_worker::lock_php_worker;
 use bstr::{BStr, BString};
 use shirabe_php_shim::{os_str_from_bytes, path_from_bytes};
 
@@ -52,7 +51,7 @@ fn test_package_events_match_upstream_composer() {
     let Some(composer_bin) = upstream_composer_bin() else {
         return;
     };
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
 
     let upstream = install(BStr::new("php"), &[composer_bin.as_os_str()]);
     let shirabe = install(BStr::new(env!("CARGO_BIN_EXE_shirabe")), &[]);
@@ -90,7 +89,7 @@ fn test_local_repository_seen_by_package_events_matches_upstream_composer() {
     let Some(composer_bin) = upstream_composer_bin() else {
         return;
     };
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
 
     let upstream = install(BStr::new("php"), &[composer_bin.as_os_str()]);
     let shirabe = install(BStr::new(env!("CARGO_BIN_EXE_shirabe")), &[]);

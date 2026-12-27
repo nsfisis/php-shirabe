@@ -74,7 +74,6 @@ impl Drop for TearDown {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_root_identifier_from_remote_local_repository() {
     let SetUp {
         home,
@@ -108,7 +107,6 @@ fn test_get_root_identifier_from_remote_local_repository() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_root_identifier_from_remote() {
     let SetUp {
         home,
@@ -182,7 +180,6 @@ fn mirror_dir(config: &Config) -> BString {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_root_identifier_after_mirror_sync() {
     for (name, git_version, existing_mirror, expect_remote_show) in [
         (
@@ -326,7 +323,6 @@ fn test_get_root_identifier_after_mirror_sync() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_root_identifier_asks_remote_after_failed_mirror_sync() {
     let SetUp {
         home,
@@ -425,7 +421,6 @@ fn test_get_root_identifier_asks_remote_after_failed_mirror_sync() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_get_root_identifier_from_local_with_network_disabled() {
     let SetUp {
         home,

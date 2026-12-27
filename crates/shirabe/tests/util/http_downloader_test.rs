@@ -17,7 +17,6 @@ use shirabe_symfony_console::output::VERBOSITY_NORMAL;
 // (yielding a non-200 TransportException, as PHP's live 404 would) while the
 // setAuthentication side effect still runs and is verified through the IOMock.
 #[test]
-#[serial_test::serial]
 fn test_capture_authentication_params_from_url() {
     let (io_mock, _io_guard) = get_io_mock(io_interface::NORMAL).unwrap();
     io_mock

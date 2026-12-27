@@ -3,7 +3,6 @@
 //! these tests use a Shirabe-owned fixture (`fixtures/subscriber-v1`) instead of a ported one.
 
 use crate::async_runtime::run;
-use crate::php_worker::lock_php_worker;
 use crate::plugin_installer_test::{SetUp, new_installer, set_up};
 use bstr::BStr;
 use shirabe::installer::InstallerInterface;
@@ -39,7 +38,7 @@ fn dispatch(set_up: &SetUp, event_name: &BStr) -> i64 {
 
 #[test]
 fn test_subscriber_listener_receives_event() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     install_subscriber_plugin(&set_up);
 
@@ -56,7 +55,7 @@ fn test_subscriber_listener_receives_event() {
 
 #[test]
 fn test_subscriber_listeners_run_in_priority_order() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     install_subscriber_plugin(&set_up);
 
@@ -72,7 +71,7 @@ fn test_subscriber_listeners_run_in_priority_order() {
 
 #[test]
 fn test_subscriber_listener_returning_false_sets_return_code() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     install_subscriber_plugin(&set_up);
 
@@ -89,7 +88,7 @@ fn test_subscriber_listener_returning_false_sets_return_code() {
 
 #[test]
 fn test_listener_can_dispatch_through_the_same_dispatcher() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     install_subscriber_plugin(&set_up);
 
@@ -106,7 +105,7 @@ fn test_listener_can_dispatch_through_the_same_dispatcher() {
 
 #[test]
 fn test_listener_can_dispatch_its_own_event_through_the_same_dispatcher() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     install_subscriber_plugin(&set_up);
 
@@ -129,7 +128,7 @@ fn test_listener_can_dispatch_its_own_event_through_the_same_dispatcher() {
 
 #[test]
 fn test_listener_reaches_a_private_property_of_the_config() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     install_subscriber_plugin(&set_up);
 
@@ -147,14 +146,14 @@ fn test_listener_reaches_a_private_property_of_the_config() {
 
 #[test]
 fn test_remove_plugin_removes_its_subscribed_listeners() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     install_subscriber_plugin(&set_up);
 
     assert_eq!(0, dispatch(&set_up, BStr::new("post-install-cmd")));
 
-    // The worker is shared across tests: when another test already defined the plugin class,
-    // this install registered it under a `_composer_tmpN` rename (as upstream does).
+    // When the worker already has the plugin class, the install registers it under a
+    // `_composer_tmpN` rename (as upstream does).
     let plugin = set_up
         .pm
         .borrow()
@@ -178,7 +177,7 @@ fn test_remove_plugin_removes_its_subscribed_listeners() {
 
 #[test]
 fn test_unrelated_event_does_not_reach_the_subscriber() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
     install_subscriber_plugin(&set_up);
 

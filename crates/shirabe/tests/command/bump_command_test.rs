@@ -52,7 +52,6 @@ fn run_bump_case(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_bump() {
     // 'bump all by default'
     run_bump_case(
@@ -203,7 +202,6 @@ fn test_bump() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_bump_fails_on_non_existing_composer_file() {
     let tear_down = init_temp_composer(Some(&serde_json::json!({})), None, None, false);
     let composer_json_path = tear_down.working_dir().join("composer.json");
@@ -232,7 +230,6 @@ fn test_bump_fails_on_non_existing_composer_file() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_bump_fails_on_write_error_to_composer_file() {
     if function_exists("posix_getuid") && posix_getuid() == 0 {
         // ref: $this->markTestSkipped('Cannot run as root');

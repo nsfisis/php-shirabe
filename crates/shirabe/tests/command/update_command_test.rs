@@ -19,7 +19,6 @@ fn input(pairs: Vec<(&BStr, InputValue)>) -> Vec<(ParameterName, InputValue)> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_update_lock_repairs_conflicted_content_hash() {
     let composer_json = serde_json::json!({ "name": "vendor/test", "repositories": [] });
     let tear_down = init_temp_composer(Some(&composer_json), None, None, true);
@@ -356,7 +355,6 @@ Bumping dependencies
 }
 
 #[test]
-#[serial_test::serial]
 fn test_update() {
     for (label, composer_json, command, expected, create_lock_packages) in provide_updates() {
         let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
@@ -386,7 +384,6 @@ fn test_update() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_update_with_patch_only() {
     let composer_json = serde_json::json!({
         "repositories": { "packages": { "type": "package", "package": [
@@ -476,7 +473,6 @@ Lock file operations: 0 installs, 2 updates, 0 removals
 }
 
 #[test]
-#[serial_test::serial]
 fn test_interactive_mode_throws_if_no_package_to_update() {
     let composer_json = serde_json::json!({
         "repositories": { "packages": { "type": "package", "package": [
@@ -505,7 +501,6 @@ fn test_interactive_mode_throws_if_no_package_to_update() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_interactive_mode_throws_if_no_package_entered() {
     let composer_json = serde_json::json!({
         "repositories": { "packages": { "type": "package", "package": [
@@ -566,7 +561,6 @@ Package operations: 0 installs, 1 update, 0 removals
 }
 
 #[test]
-#[serial_test::serial]
 fn test_interactive_tmp() {
     for (package_names, expected) in provide_interactive_updates() {
         let composer_json = serde_json::json!({
@@ -646,7 +640,6 @@ fn test_interactive_tmp() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_no_security_blocking_allows_insecure_packages() {
     let composer_json = serde_json::json!({
         "repositories": { "packages": {
@@ -731,7 +724,6 @@ fn test_no_security_blocking_allows_insecure_packages() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_no_blocking_allows_malware_flagged_packages() {
     let composer_json = serde_json::json!({
         "repositories": { "packages": {
@@ -807,7 +799,6 @@ fn test_no_blocking_allows_malware_flagged_packages() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_no_cooldown_only_disables_cooldown_blocking() {
     let recent = date_utc("Y-m-d H:i:s", Some(time() - 3600));
     let composer_json = serde_json::json!({
@@ -872,7 +863,6 @@ fn test_no_cooldown_only_disables_cooldown_blocking() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_bump_after_update_without_lockfile() {
     let composer_json = serde_json::json!({
         "repositories": { "packages": { "type": "package", "package": [
@@ -912,7 +902,6 @@ Bumping dependencies
 }
 
 #[test]
-#[serial_test::serial]
 fn test_update_with_temporary_constraint_using_wildcard() {
     let composer_json = serde_json::json!({
         "repositories": { "packages": { "type": "package", "package": [
@@ -989,7 +978,6 @@ Lock file operations: 0 installs, 2 updates, 0 removals
 }
 
 #[test]
-#[serial_test::serial]
 fn test_update_with_temporary_constraint_wildcard_fails_intersection() {
     let composer_json = serde_json::json!({
         "repositories": { "packages": { "type": "package", "package": [
@@ -1032,7 +1020,6 @@ fn test_update_with_temporary_constraint_wildcard_fails_intersection() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_update_with_temporary_constraint_wildcard_matching_nothing() {
     let composer_json = serde_json::json!({
         "repositories": { "packages": { "type": "package", "package": [

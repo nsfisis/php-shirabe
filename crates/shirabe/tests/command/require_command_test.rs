@@ -21,7 +21,6 @@ fn input(pairs: Vec<(&BStr, InputValue)>) -> Vec<(ParameterName, InputValue)> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_require_throws_if_none_matches() {
     let composer_json = serde_json::json!({
         "repositories": {
@@ -61,7 +60,6 @@ fn test_require_throws_if_none_matches() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_require_reports_stability_when_only_prerelease_is_in_cooldown() {
     let time = date_utc("Y-m-d H:i:s", Some(time() - 3600));
     let composer_json = serde_json::json!({
@@ -103,7 +101,6 @@ fn test_require_reports_stability_when_only_prerelease_is_in_cooldown() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_require_throws_on_unquoted_inline_alias() {
     let _tear_down = init_temp_composer(None, None, None, true);
 
@@ -141,7 +138,6 @@ fn test_require_throws_on_unquoted_inline_alias() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_require_warns_if_resolved_to_feature_branch() {
     let composer_json = serde_json::json!({
         "repositories": {
@@ -345,7 +341,6 @@ Using version 1.1.0 for required/pkg"),
 }
 
 #[test]
-#[serial_test::serial]
 fn test_require() {
     for (label, composer_json, command, expected) in provide_require() {
         let _tear_down = init_temp_composer(Some(&composer_json), None, None, true);
@@ -414,7 +409,6 @@ fn provide_require_keeps_empty_remove_key() -> Vec<(&'static BStr, bool)> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_require_keeps_empty_remove_key() {
     for (label, is_dev) in provide_require_keeps_empty_remove_key() {
         let require_key = if is_dev { "require-dev" } else { "require" };
@@ -516,7 +510,6 @@ fn provide_inconsistent_require_keys() -> Vec<(bool, bool, &'static BStr)> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_inconsistent_require_keys() {
     for (is_dev, is_interactive, expected_warning) in provide_inconsistent_require_keys() {
         let current_key = if is_dev { "require" } else { "require-dev" };

@@ -11,7 +11,6 @@ use shirabe_symfony_console::input::{InputValue, ParameterName};
 
 /// ref: ExecCommandTest::testExecFindsInstalledBinaryOnPath
 #[test]
-#[serial_test::serial]
 fn test_exec_finds_installed_binary_on_path() {
     let tear_down = init_temp_composer(None, None, None, true);
     let directory = tear_down.working_dir();
@@ -54,7 +53,6 @@ fn test_exec_finds_installed_binary_on_path() {
 
 /// ref: ExecCommandTest::testListThrowsIfNoBinariesExist
 #[test]
-#[serial_test::serial]
 fn test_list_throws_if_no_binaries_exist() {
     let tear_down = init_temp_composer(Some(&serde_json::json!({})), None, None, false);
     let composer_dir = tear_down.working_dir();
@@ -85,7 +83,6 @@ fn test_list_throws_if_no_binaries_exist() {
 
 /// ref: ExecCommandTest::testList
 #[test]
-#[serial_test::serial]
 fn test_list() {
     let tear_down = init_temp_composer(
         Some(&serde_json::json!({

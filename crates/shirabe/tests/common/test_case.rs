@@ -204,9 +204,7 @@ pub fn init_temp_composer(
 
 /// For testing only. Resets the cached `GitUtil` version static on drop, mirroring the
 /// `ReflectionProperty(GitUtil::class, 'version')->setValue(null, false)` reset done in
-/// `VersionGuesserTest`'s setUp/tearDown. `GitUtil::VERSION` is shared process-wide, so any test
-/// that seeds it via `GitUtil::__set_version` should hold one of these (and be `#[serial]`, since
-/// `#[serial]` only excludes other `#[serial]` tests from running concurrently).
+/// `VersionGuesserTest`'s setUp/tearDown.
 pub struct GitVersionGuard;
 
 impl Drop for GitVersionGuard {

@@ -414,7 +414,6 @@ fn dump(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_root_package_autoloading() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -480,7 +479,6 @@ fn test_root_package_autoloading() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_root_package_dev_autoloading() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -521,7 +519,6 @@ fn test_root_package_dev_autoloading() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_root_package_dev_autoloading_disabled_by_default() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -555,7 +552,6 @@ fn test_root_package_dev_autoloading_disabled_by_default() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_vendor_dir_same_as_working_dir() {
     let mut s = set_up();
     s.vendor_dir = s.working_dir.clone();
@@ -609,7 +605,6 @@ fn test_vendor_dir_same_as_working_dir() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_root_package_autoloading_from_vendor_dir() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -632,7 +627,6 @@ fn test_root_package_autoloading_from_vendor_dir() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_root_package_autoloading_alternative_vendor_dir() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -681,7 +675,6 @@ fn test_root_package_autoloading_alternative_vendor_dir() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_root_package_autoloading_with_target_dir() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -749,7 +742,6 @@ fn test_root_package_autoloading_with_target_dir() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_duplicate_files_warning() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -788,7 +780,6 @@ fn test_duplicate_files_warning() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_vendors_autoloading() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -838,7 +829,6 @@ fn test_vendors_autoloading() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_vendors_autoloading_with_metapackages() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -895,7 +885,6 @@ fn test_vendors_autoloading_with_metapackages() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_non_dev_autoload_exclusion_with_recursion() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -954,7 +943,6 @@ fn test_non_dev_autoload_exclusion_with_recursion() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_non_dev_autoload_should_include_replaced_packages() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -1023,7 +1011,6 @@ fn test_non_dev_autoload_should_include_replaced_packages() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_non_dev_autoload_exclusion_with_recursion_replace() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -1082,7 +1069,6 @@ fn test_non_dev_autoload_exclusion_with_recursion_replace() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_non_dev_autoload_replaces_nested_requirements() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -1180,7 +1166,6 @@ fn test_non_dev_autoload_replaces_nested_requirements() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_phar_autoload() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -1239,7 +1224,6 @@ fn test_phar_autoload() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_psr_to_class_map_ignores_non_existing_dir() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -1276,7 +1260,6 @@ fn test_psr_to_class_map_ignores_non_existing_dir() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_psr_to_class_map_ignores_non_psr_classes() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -1324,7 +1307,6 @@ fn test_psr_to_class_map_ignores_non_psr_classes() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_vendors_class_map_autoloading() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -1417,7 +1399,6 @@ fn class_map_entry(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_root_class_map_excludes_vendor_dir_when_scanned() {
     // A root classmap entry that contains the vendor dir (e.g. ".") must not
     // map the installed packages living inside vendor, consistently with the
@@ -1460,7 +1441,6 @@ fn test_root_class_map_excludes_vendor_dir_when_scanned() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_root_scan_excludes_vendor_dir_with_regex_chars_in_path() {
     let mut s = set_up();
     let working_dir = s.working_dir.join("c++ (x86) [x]");
@@ -1506,7 +1486,6 @@ fn test_root_scan_excludes_vendor_dir_with_regex_chars_in_path() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_create_loader_excludes_vendor_dir_from_root_class_map() {
     let s = set_up();
     s.put(
@@ -1536,7 +1515,6 @@ fn test_create_loader_excludes_vendor_dir_from_root_class_map() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_vendors_class_map_autoloading_with_target_dir() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -1616,7 +1594,6 @@ fn test_vendors_class_map_autoloading_with_target_dir() {
 }
 
 #[test]
-#[serial_test::serial]
 #[ignore = "the `classmap => ['./']` rule yields a scanned path containing `/./` (e.g. c/c/./foo/test.php) that the ClassMapGenerator port does not collapse the way PHP's normalizePath does; needs production path-normalization fix"]
 fn test_class_map_autoloading_empty_dir_and_exact_file() {
     let mut s = set_up();
@@ -1710,7 +1687,6 @@ fn test_class_map_autoloading_empty_dir_and_exact_file() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_class_map_autoloading_authoritative_and_apcu() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -1805,7 +1781,6 @@ fn test_class_map_autoloading_authoritative_and_apcu() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_class_map_autoloading_authoritative_and_apcu_prefix() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -1900,7 +1875,6 @@ fn test_class_map_autoloading_authoritative_and_apcu_prefix() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_files_autoload_generation() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -1995,7 +1969,6 @@ fn test_files_autoload_generation() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_override_vendors_autoloading() {
     let mut s = set_up();
     let working_dir = s.working_dir.clone();
@@ -2098,7 +2071,6 @@ fn test_override_vendors_autoloading() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_include_path_file_generation() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -2124,7 +2096,6 @@ fn test_include_path_file_generation() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_include_path_file_without_paths_is_skipped() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -2140,7 +2111,6 @@ fn test_include_path_file_without_paths_is_skipped() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_vendor_substring_path() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -2180,7 +2150,6 @@ fn test_vendor_substring_path() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_empty_paths() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -2228,7 +2197,6 @@ fn test_empty_paths() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_exclude_from_classmap() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -2336,7 +2304,6 @@ fn test_files_autoload_order_by_dependencies() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_files_autoload_generation_remove_extra_entities_from_autoload_files() {
     let mut s = set_up();
     let autoload_package = new_root_pkg(BStr::new("root/a"));
@@ -2539,7 +2506,6 @@ fn test_include_paths_in_root_package() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_pre_and_post_events_are_dispatched_during_autoload_dump() {
     let mut s = set_up();
 
@@ -2576,7 +2542,6 @@ fn test_pre_and_post_events_are_dispatched_during_autoload_dump() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_use_global_include_path() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -2607,7 +2572,6 @@ fn test_use_global_include_path() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_vendor_dir_excluded_from_working_dir() {
     let mut s = set_up();
     let working_dir = s.vendor_dir.join("working-dir");
@@ -2736,7 +2700,6 @@ fn test_vendor_dir_excluded_from_working_dir() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_up_level_relative_paths() {
     let mut s = set_up();
     let working_dir = s.working_dir.join("working-dir");
@@ -2846,7 +2809,6 @@ fn test_up_level_relative_paths() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_autoload_rules_in_package_that_does_not_exist_on_disk() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("root/a"));
@@ -3002,7 +2964,6 @@ fn platform_links(
 }
 
 #[test]
-#[serial_test::serial]
 #[ignore = "get_platform_check: an extension whose provider/replacer constraint does NOT satisfy the requirement (ext-pdo 7.1.* vs ^7.2) is still skipped, so platform_check.php is not generated where Composer generates it"]
 fn test_generates_platform_check() {
     let vp = VersionParser;
@@ -3267,7 +3228,6 @@ fn test_generates_platform_check() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_absolute_symlink_with_psr4_does_not_generate_warnings() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("test/package"));
@@ -3308,7 +3268,6 @@ fn test_absolute_symlink_with_psr4_does_not_generate_warnings() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_absolute_symlink_with_classmap_exclude_from_classmap() {
     let mut s = set_up();
     let package = new_root_pkg(BStr::new("test/package"));

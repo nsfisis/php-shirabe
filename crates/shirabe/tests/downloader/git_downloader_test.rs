@@ -105,7 +105,6 @@ fn get_downloader_mock(
     GitDownloader::new(io, config, Some(process), filesystem)
 }
 
-#[serial_test::serial]
 #[test]
 fn test_download_for_package_without_source_reference() {
     let working_dir = set_up();
@@ -145,7 +144,6 @@ fn test_download_for_package_without_source_reference() {
     assert!(error_message(&e).contains_str("missing reference information"));
 }
 
-#[serial_test::serial]
 #[test]
 fn test_download() {
     let working_dir = set_up();
@@ -242,7 +240,6 @@ fn test_download() {
     });
 }
 
-#[serial_test::serial]
 #[test]
 fn test_download_with_cache() {
     let working_dir = set_up();
@@ -411,7 +408,6 @@ fn dash_package(version: &BStr, source_reference: &BStr) -> PackageInterfaceHand
     )
 }
 
-#[serial_test::serial]
 #[test]
 fn test_install_rejects_reference_starting_with_dash() {
     let working_dir = set_up();
@@ -429,7 +425,6 @@ fn test_install_rejects_reference_starting_with_dash() {
     ));
 }
 
-#[serial_test::serial]
 #[test]
 fn test_update_rejects_reference_starting_with_dash() {
     let working_dir = set_up();
@@ -456,7 +451,6 @@ fn test_update_rejects_reference_starting_with_dash() {
     ));
 }
 
-#[serial_test::serial]
 #[test]
 fn test_get_commit_logs_rejects_reference_starting_with_dash() {
     let working_dir = set_up();
@@ -477,7 +471,6 @@ fn test_get_commit_logs_rejects_reference_starting_with_dash() {
     assert!(error_message(&e).contains_str("Reference must not start with a -"));
 }
 
-#[serial_test::serial]
 #[test]
 fn test_update_to_commit_rejects_branch_starting_with_dash() {
     let working_dir = set_up();
@@ -508,7 +501,6 @@ fn test_update_to_commit_rejects_branch_starting_with_dash() {
     );
 }
 
-#[serial_test::serial]
 #[test]
 fn test_download_uses_various_protocols_and_sets_push_url_for_github() {
     let working_dir = set_up();
@@ -636,7 +628,6 @@ fn test_download_uses_various_protocols_and_sets_push_url_for_github() {
     });
 }
 
-#[serial_test::serial]
 #[test]
 fn test_download_and_set_push_url_use_custom_various_protocols_for_github() {
     // ref: pushUrlProvider — (github-protocols, fetch url, push url).
@@ -771,7 +762,6 @@ fn test_download_and_set_push_url_use_custom_various_protocols_for_github() {
     }
 }
 
-#[serial_test::serial]
 #[test]
 fn test_download_throws_runtime_exception_if_git_command_fails() {
     let working_dir = set_up();
@@ -838,7 +828,6 @@ fn test_download_throws_runtime_exception_if_git_command_fails() {
     )));
 }
 
-#[serial_test::serial]
 #[test]
 fn test_updatefor_package_without_source_reference() {
     let working_dir = set_up();
@@ -892,7 +881,6 @@ fn test_updatefor_package_without_source_reference() {
     assert!(error_message(&e).contains_str("missing reference information"));
 }
 
-#[serial_test::serial]
 #[test]
 fn test_update() {
     let working_dir = set_up();
@@ -991,7 +979,6 @@ fn test_update() {
     });
 }
 
-#[serial_test::serial]
 #[test]
 fn test_update_with_new_repo_url() {
     let working_dir = set_up();
@@ -1103,7 +1090,6 @@ fn test_update_with_new_repo_url() {
     });
 }
 
-#[serial_test::serial]
 #[test]
 fn test_update_throws_runtime_exception_if_git_command_fails() {
     let working_dir = set_up();
@@ -1204,7 +1190,6 @@ fn test_update_throws_runtime_exception_if_git_command_fails() {
     assert!(error_message(&e).contains_str("git@github.com:composer/composer"));
 }
 
-#[serial_test::serial]
 #[test]
 fn test_update_doesnt_throws_runtime_exception_if_git_command_fails_at_first_but_is_able_to_recover()
  {
@@ -1323,7 +1308,6 @@ fn test_update_doesnt_throws_runtime_exception_if_git_command_fails_at_first_but
     });
 }
 
-#[serial_test::serial]
 #[test]
 fn test_downgrade_shows_appropriate_message() {
     let working_dir = set_up();
@@ -1401,7 +1385,6 @@ fn test_downgrade_shows_appropriate_message() {
     });
 }
 
-#[serial_test::serial]
 #[test]
 fn test_not_using_downgrading_with_references() {
     let working_dir = set_up();
@@ -1487,7 +1470,6 @@ fn test_not_using_downgrading_with_references() {
     });
 }
 
-#[serial_test::serial]
 #[test]
 fn test_remove() {
     let working_dir = set_up();
@@ -1547,7 +1529,6 @@ fn test_remove() {
     );
 }
 
-#[serial_test::serial]
 #[test]
 fn test_get_installation_source() {
     let working_dir = set_up();

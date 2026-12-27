@@ -118,7 +118,6 @@ fn make_downloader_with_process(
 }
 
 #[test]
-#[serial_test::serial]
 fn test_error_messages() {
     // class_exists('ZipArchive') is always true in Shirabe, which implements ZipArchive natively, so
     // the zip-extension-missing skip never applies here.
@@ -303,7 +302,6 @@ fn create_zip(zip_file: &std::path::Path, name: &BStr, contents: &BStr) {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_extract_with_zip_archive_does_not_write_through_preexisting_symlinks() {
     let set_up = set_up();
     let _tear_down = TearDown::new(set_up.test_dir.path().to_path_buf());
@@ -348,7 +346,6 @@ fn test_extract_with_zip_archive_does_not_write_through_preexisting_symlinks() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_extract_with_zip_archive_does_not_write_through_preexisting_directory_symlink() {
     let set_up = set_up();
     let _tear_down = TearDown::new(set_up.test_dir.path().to_path_buf());
@@ -387,7 +384,6 @@ fn test_extract_with_zip_archive_does_not_write_through_preexisting_directory_sy
 }
 
 #[test]
-#[serial_test::serial]
 fn test_truncated_download_is_retried() {
     let test_dir = get_unique_tmp_directory();
     let _tear_down = TearDown::new(test_dir.path().to_path_buf());
@@ -441,7 +437,6 @@ fn test_truncated_download_is_retried() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_truncated_download_fails_after_retries() {
     let test_dir = get_unique_tmp_directory();
     let _tear_down = TearDown::new(test_dir.path().to_path_buf());
@@ -465,7 +460,6 @@ fn test_truncated_download_fails_after_retries() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_zip_archive_only_failed() {
     let set_up = set_up();
     let _tear_down = TearDown::new(set_up.test_dir.path().to_path_buf());
@@ -493,7 +487,6 @@ fn test_zip_archive_only_failed() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_zip_archive_extract_only_failed() {
     let set_up = set_up();
     let _tear_down = TearDown::new(set_up.test_dir.path().to_path_buf());
@@ -524,7 +517,6 @@ fn test_zip_archive_extract_only_failed() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_zip_archive_only_good() {
     let set_up = set_up();
     let _tear_down = TearDown::new(set_up.test_dir.path().to_path_buf());
@@ -558,7 +550,6 @@ fn unzip_command_spec() -> Vec<Vec<bstr::BString>> {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_non_windows_fallback_good() {
     let set_up = set_up();
     let _tear_down = TearDown::new(set_up.test_dir.path().to_path_buf());
@@ -595,7 +586,6 @@ fn test_non_windows_fallback_good() {
 }
 
 #[test]
-#[serial_test::serial]
 fn test_non_windows_fallback_failed() {
     let set_up = set_up();
     let _tear_down = TearDown::new(set_up.test_dir.path().to_path_buf());

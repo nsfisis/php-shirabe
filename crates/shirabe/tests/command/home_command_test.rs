@@ -48,7 +48,6 @@ fn run_use_case(
 
 /// ref: useCaseProvider 'Invalid or missing repository URL'
 #[test]
-#[serial_test::serial]
 fn test_home_command_with_show_flag_invalid_or_missing_repository_url() {
     run_use_case(
         serde_json::json!({
@@ -75,7 +74,6 @@ fn test_home_command_with_show_flag_invalid_or_missing_repository_url() {
 
 /// ref: useCaseProvider 'No Packages Provided'
 #[test]
-#[serial_test::serial]
 fn test_home_command_with_show_flag_no_packages_provided() {
     run_use_case(
         serde_json::json!({ "repositories": [] }),
@@ -90,7 +88,6 @@ fn test_home_command_with_show_flag_no_packages_provided() {
 
 /// ref: useCaseProvider 'Package not found'
 #[test]
-#[serial_test::serial]
 fn test_home_command_with_show_flag_package_not_found() {
     run_use_case(
         serde_json::json!({ "repositories": [] }),
@@ -108,7 +105,6 @@ fn test_home_command_with_show_flag_package_not_found() {
 
 /// ref: useCaseProvider 'A valid package URL'
 #[test]
-#[serial_test::serial]
 fn test_home_command_with_show_flag_a_valid_package_url() {
     run_use_case(
         serde_json::json!({ "repositories": [] }),
@@ -126,7 +122,6 @@ fn test_home_command_with_show_flag_a_valid_package_url() {
 
 /// ref: useCaseProvider 'A valid dev package URL'
 #[test]
-#[serial_test::serial]
 fn test_home_command_with_show_flag_a_valid_dev_package_url() {
     run_use_case(
         serde_json::json!({ "repositories": [] }),
@@ -144,7 +139,6 @@ fn test_home_command_with_show_flag_a_valid_dev_package_url() {
 
 /// ref: useCaseProvider 'A URL which is not a web URL'
 #[test]
-#[serial_test::serial]
 fn test_home_command_with_show_flag_a_url_which_is_not_a_web_url() {
     run_use_case(
         serde_json::json!({ "repositories": [] }),

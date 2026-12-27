@@ -3,7 +3,6 @@
 //! Shirabe-owned.
 
 use crate::async_runtime::run;
-use crate::php_worker::lock_php_worker;
 use crate::plugin_installer_test::{new_installer, set_up};
 use bstr::{B, BString};
 use shirabe::installer::InstallerInterface;
@@ -26,7 +25,7 @@ fn alias_fixture_package() -> PackageInterfaceHandle {
 
 #[test]
 fn test_alias_packages_cross_the_plugin_boundary() {
-    let _worker = lock_php_worker();
+    shirabe::php_worker::install();
     let set_up = set_up();
 
     let aliased = CompletePackageHandle::new(
