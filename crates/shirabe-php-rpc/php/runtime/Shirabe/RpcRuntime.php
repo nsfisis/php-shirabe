@@ -112,7 +112,7 @@ final class RpcRuntime
      * Every object crosses as a handle or a by-value object, so a handle record in a payload never
      * stands for an object of plugin code, even one of a handle class.
      */
-    public static function toRpcValue($value)
+    public static function toRpcValue(mixed $value): mixed
     {
         if ($value instanceof RustStub) {
             $handle = $value->__shirabeRustEntityHandle();
@@ -157,7 +157,7 @@ final class RpcRuntime
      * Converts a decoded RPC value: handles become live objects. A by-value object
      * arrives as a real instance already, revived by unserialize().
      */
-    public static function fromRpcValue($value)
+    public static function fromRpcValue(mixed $value): mixed
     {
         if ($value instanceof Rpc\RustEntityHandle) {
             if (DualClassRuntime::isDual($value->class)) {
@@ -184,11 +184,11 @@ final class RpcRuntime
      * Decodes a frame payload. The handle records and the by-value objects are the only
      * classes a payload may name.
      */
-    public static function unserializePayload(string $payload)
+    public static function unserializePayload(string $payload): mixed
     {
         return unserialize($payload, ['allowed_classes' => array_merge(
             [Rpc\RustEntityHandle::class, Rpc\PhpEntityHandle::class, Rpc\PromiseHandle::class],
-            ByValueObject::$classes
+            ByValueObject::$classes,
         )]);
     }
 
@@ -196,7 +196,7 @@ final class RpcRuntime
      * Sends a CallFunction request: the runtime services the Rust side answers without a
      * receiver entity (autoload lookups, the built-in commands, the promise registry).
      */
-    public static function callRustFunction(string $name, array $args)
+    public static function callRustFunction(string $name, array $args): mixed
     {
         return self::request(self::TAG_CALL_FUNCTION, [$name, self::toRpcValue($args)]);
     }
@@ -211,7 +211,7 @@ final class RpcRuntime
      *
      * @param array<int, mixed>|null $outParams
      */
-    public static function callRust(int $entityId, string $method, array $args, ?array &$outParams = null)
+    public static function callRust(int $entityId, string $method, array $args, ?array &$outParams = null): mixed
     {
         return self::request(self::TAG_CALL_METHOD, [$entityId, $method, self::toRpcValue($args)], $outParams);
     }
@@ -221,7 +221,7 @@ final class RpcRuntime
      * instead of running them here, because their real bodies reach state the Rust side owns or
      * classes the worker has no code for.
      */
-    public static function callRustStatic(string $class, string $method, array $args)
+    public static function callRustStatic(string $class, string $method, array $args): mixed
     {
         return self::request(self::TAG_CALL_STATIC_METHOD, [$class, $method, self::toRpcValue($args)]);
     }
@@ -241,7 +241,7 @@ final class RpcRuntime
      *
      * @param array<int, mixed>|null $outParams
      */
-    private static function request(int $tag, array $fields, ?array &$outParams = null)
+    private static function request(int $tag, array $fields, ?array &$outParams = null): mixed
     {
         DualClassRuntime::beforeLeavingWorker();
         $corrId = self::$nextCorrId;

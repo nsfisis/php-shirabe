@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* PHP 8.0 or later is now required. Shirabe reports an error and exits when it finds an older PHP.
+
 
 ## v0.3.0 (based on Composer 2.11.4)
 

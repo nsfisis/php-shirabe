@@ -101,14 +101,12 @@ final class ThrowableRecord
 
     /**
      * Writes one of the properties \Exception and \Error declare for every throwable.
-     *
-     * @param mixed $value
      */
-    private static function setBaseProperty(\Throwable $exception, string $name, $value): void
+    private static function setBaseProperty(\Throwable $exception, string $name, mixed $value): void
     {
         $property = new \ReflectionProperty(
             $exception instanceof \Exception ? \Exception::class : \Error::class,
-            $name
+            $name,
         );
         $property->setAccessible(true);
         $property->setValue($exception, $value);

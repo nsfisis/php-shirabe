@@ -12,8 +12,13 @@ We plan to support all platforms that Composer does, but currently:
   actual use.
 * Windows: unsupported
 
-Unlike Composer, Shirabe does not support 32-bit builds of PHP and never will: it aborts as soon
-as it starts the PHP process.
+Unlike Composer, Shirabe does not support the following and never will. It aborts as soon as it
+starts the PHP process.
+
+* PHP 7: Composer supports PHP 7.2.5 and later, but Shirabe requires PHP 8.0 or later. This is
+  about the PHP that runs Shirabe's plugins and scripts; packages that support PHP 7 can be
+  installed as usual.
+* 32-bit builds of PHP
 
 
 ## Commands

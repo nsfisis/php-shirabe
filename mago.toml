@@ -1,4 +1,4 @@
-php-version = "7.2"
+php-version = "8.0"
 allow-unsupported-php-version = true
 
 [formatter]

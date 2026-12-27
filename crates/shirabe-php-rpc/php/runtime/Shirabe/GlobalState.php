@@ -16,8 +16,7 @@ final class GlobalState
     private static array $process = [];
     private static array $env = [];
     private static array $server = [];
-    /** @var string|false */
-    private static $cwd = false;
+    private static string|false $cwd = false;
 
     /** Takes the snapshot the changes made from now on are found against. */
     public static function snapshot(): void
@@ -132,11 +131,11 @@ final class GlobalState
      * Whether the Rust side keeps an entry like this one: a string, under a name that `putenv()`
      * could have set if it is in the process environment.
      */
-    private static function mirrors(string $storage, string $key, $value): bool
+    private static function mirrors(string $storage, string $key, mixed $value): bool
     {
         if (!is_string($value)) {
             return false;
         }
-        return $storage !== 'process' || $key !== '' && strpos($key, '=') === false;
+        return $storage !== 'process' || $key !== '' && !str_contains($key, '=');
     }
 }

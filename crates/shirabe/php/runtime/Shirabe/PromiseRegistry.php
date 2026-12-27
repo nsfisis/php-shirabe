@@ -41,7 +41,7 @@ final class PromiseRegistry implements PromiseRegistryInterface
     {
         if (!class_exists(\React\Promise\Deferred::class)) {
             throw new \RuntimeException(
-                'react/promise is not loaded in the plugin process, so a PromiseInterface cannot be built'
+                'react/promise is not loaded in the plugin process, so a PromiseInterface cannot be built',
             );
         }
     }
@@ -97,7 +97,7 @@ final class PromiseRegistry implements PromiseRegistryInterface
     }
 
     /** Runs the callbacks chained on the promise before it returns. */
-    public static function resolve(int $id, $value): void
+    public static function resolve(int $id, mixed $value): void
     {
         self::take($id)->resolve($value);
     }

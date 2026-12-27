@@ -25,9 +25,9 @@ Shirabe runs Composer plugins using the system-provided real PHP. The plugin API
 Running Shirabe requires:
 
 * Linux (see [platform support](./docs/known-incompatibilities.md#platform-support))
-* PHP, found on `PATH` or pointed at by the `PHP_BINARY` environment variable
+* PHP 8.0 or later (64-bit), found on `PATH` or pointed at by the `PHP_BINARY` environment variable
 
-Shirabe is tested with PHP 8.5. Older PHP versions have not been tested.
+The test suite runs with PHP 8.5 only. Unlike Composer, Shirabe does not support PHP 7.
 
 Building Shirabe requires:
 

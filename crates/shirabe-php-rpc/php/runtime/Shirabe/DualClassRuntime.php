@@ -21,13 +21,13 @@ final class DualClassRuntime
     /** @var array<string, string> the dual classes, with their mode */
     public static array $modes = [];
 
-    /** @var array<int, array{\WeakReference, int}> spl_object_id => (proxy, Rust entity id) */
-    private static array $proxiesByObjectId = [];
+    /** @var ?\WeakMap<object, int> proxy => Rust entity id, null until the first proxy is made */
+    private static ?\WeakMap $entityIds = null;
 
-    /** @var array<int, array{\WeakReference, int}> Rust entity id => (proxy, spl_object_id) */
-    private static array $proxiesByEntityId = [];
+    /** @var array<int, \WeakReference> Rust entity id => proxy */
+    private static array $proxies = [];
 
-    /** @var array<int, array<string, mixed>> spl_object_id => property => value */
+    /** @var array<int, array<string, mixed>> Rust entity id => property => value */
     private static array $slots = [];
 
     /** @var array<int, array<string, mixed>> the slot values as last read from or sent to Rust */
@@ -46,23 +46,15 @@ final class DualClassRuntime
     /** The Rust entity a proxy stands for, or null for an instance that is not one. */
     public static function entityId(object $object): ?int
     {
-        $entry = self::$proxiesByObjectId[spl_object_id($object)] ?? null;
-        if ($entry === null || $entry[0]->get() !== $object) {
-            return null;
-        }
-
-        return $entry[1];
+        return self::$entityIds[$object] ?? null;
     }
 
     /** The proxy standing for a Rust entity, made the first time the entity crosses. */
     public static function proxyFor(int $entityId, string $class): object
     {
-        $existing = self::$proxiesByEntityId[$entityId][0] ?? null;
+        $existing = (self::$proxies[$entityId] ?? null)?->get();
         if ($existing !== null) {
-            $proxy = $existing->get();
-            if ($proxy !== null) {
-                return $proxy;
-            }
+            return $existing;
         }
         $mode = self::$modes[$class] ?? null;
         if ($mode !== self::MODE_HOOK) {
@@ -85,10 +77,9 @@ final class DualClassRuntime
                 })->call($proxy);
             }
         }
-        $id = spl_object_id($proxy);
-        $reference = \WeakReference::create($proxy);
-        self::$proxiesByObjectId[$id] = [$reference, $entityId];
-        self::$proxiesByEntityId[$entityId] = [$reference, $id];
+        self::$entityIds ??= new \WeakMap();
+        self::$entityIds[$proxy] = $entityId;
+        self::$proxies[$entityId] = \WeakReference::create($proxy);
 
         return $proxy;
     }
@@ -99,9 +90,8 @@ final class DualClassRuntime
      * asks how many arguments it was called with, and drops the ones the caller left out.
      *
      * @param array<int, mixed> $args
-     * @return mixed
      */
-    public static function call(object $proxy, string $method, array $args, ?int $numArgs = null)
+    public static function call(object $proxy, string $method, array $args, ?int $numArgs = null): mixed
     {
         if ($numArgs !== null) {
             for ($i = count($args) - 1; $i >= $numArgs; $i--) {
@@ -117,12 +107,11 @@ final class DualClassRuntime
         return $result;
     }
 
-    /** @return mixed */
-    public static function &get(object $proxy, string $name)
+    public static function &get(object $proxy, string $name): mixed
     {
-        $id = spl_object_id($proxy);
+        $id = self::requireEntityId($proxy);
         if (!isset(self::$slots[$id]) || !array_key_exists($name, self::$slots[$id])) {
-            $value = RpcRuntime::callRust(self::requireEntityId($proxy), '__get', [$name]);
+            $value = RpcRuntime::callRust($id, '__get', [$name]);
             self::$slots[$id][$name] = $value;
             self::$slotOrigins[$id][$name] = $value;
         }
@@ -130,11 +119,10 @@ final class DualClassRuntime
         return self::$slots[$id][$name];
     }
 
-    /** @param mixed $value */
-    public static function set(object $proxy, string $name, $value): void
+    public static function set(object $proxy, string $name, mixed $value): void
     {
-        RpcRuntime::callRust(self::requireEntityId($proxy), '__set', [$name, $value]);
-        $id = spl_object_id($proxy);
+        $id = self::requireEntityId($proxy);
+        RpcRuntime::callRust($id, '__set', [$name, $value]);
         if (isset(self::$slots[$id]) && array_key_exists($name, self::$slots[$id])) {
             self::$slots[$id][$name] = $value;
             self::$slotOrigins[$id][$name] = $value;
@@ -143,19 +131,19 @@ final class DualClassRuntime
 
     public static function isset(object $proxy, string $name): bool
     {
-        $id = spl_object_id($proxy);
+        $id = self::requireEntityId($proxy);
         if (isset(self::$slots[$id]) && array_key_exists($name, self::$slots[$id])) {
             return isset(self::$slots[$id][$name]);
         }
 
-        return RpcRuntime::callRust(self::requireEntityId($proxy), '__isset', [$name]);
+        return RpcRuntime::callRust($id, '__isset', [$name]);
     }
 
     public static function unset(object $proxy, string $name): void
     {
-        $id = spl_object_id($proxy);
+        $id = self::requireEntityId($proxy);
         unset(self::$slots[$id][$name], self::$slotOrigins[$id][$name]);
-        RpcRuntime::callRust(self::requireEntityId($proxy), '__unset', [$name]);
+        RpcRuntime::callRust($id, '__unset', [$name]);
     }
 
     /** Whether the class of an object declares an instance property of this name. */
@@ -192,23 +180,19 @@ final class DualClassRuntime
             self::$slots = [];
             self::$slotOrigins = [];
             foreach ($slots as $id => $values) {
-                $entry = self::$proxiesByObjectId[$id] ?? null;
-                if ($entry === null || $entry[0]->get() === null) {
+                if ((self::$proxies[$id] ?? null)?->get() === null) {
                     continue;
                 }
                 foreach ($values as $name => $value) {
                     if ($value !== $origins[$id][$name]) {
-                        RpcRuntime::callRust($entry[1], '__set', [$name, $value]);
+                        RpcRuntime::callRust($id, '__set', [$name, $value]);
                     }
                 }
             }
         }
-        foreach (self::$proxiesByEntityId as $entityId => [$reference, $id]) {
+        foreach (self::$proxies as $entityId => $reference) {
             if ($reference->get() === null) {
-                unset(self::$proxiesByEntityId[$entityId]);
-                if ((self::$proxiesByObjectId[$id][1] ?? null) === $entityId) {
-                    unset(self::$proxiesByObjectId[$id]);
-                }
+                unset(self::$proxies[$entityId]);
                 RpcRuntime::notifyReleaseHandle($entityId);
             }
         }

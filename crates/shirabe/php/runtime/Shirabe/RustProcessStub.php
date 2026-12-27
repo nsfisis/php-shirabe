@@ -74,8 +74,7 @@ class RustProcessStub extends Process implements \Shirabe\RustStub
         return $this->__shirabeFacts;
     }
 
-    /** @return mixed */
-    private function __shirabeFact(string $name)
+    private function __shirabeFact(string $name): mixed
     {
         return $this->__shirabeFacts()[$name];
     }
@@ -84,7 +83,7 @@ class RustProcessStub extends Process implements \Shirabe\RustStub
     {
         return new \RuntimeException(
             "Process::{$method}() is not available on a process the Rust side started: it has "
-            . 'already terminated, and nothing in the plugin runtime can drive it.'
+            . 'already terminated, and nothing in the plugin runtime can drive it.',
         );
     }
 

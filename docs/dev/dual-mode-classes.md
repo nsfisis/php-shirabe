@@ -61,8 +61,7 @@ they are reached only from a subclass's method that runs in the worker.
 ## Proxies
 
 `Shirabe\DualClassRuntime` (in `shirabe-php-rpc`) keeps the table of proxies: which instance stands
-for which Rust entity. The table is keyed by `spl_object_id` and checked through a `WeakReference`,
-so a proxy carries no property its class does not declare.
+for which Rust entity. The table is a `WeakMap` keyed by the proxy, so a proxy carries no property its class does not declare.
 
 * A Rust entity of a dual class arrives in the worker as a proxy, made the first time the entity
   crosses with `ReflectionClass::newInstanceWithoutConstructor()`. The same entity always arrives as

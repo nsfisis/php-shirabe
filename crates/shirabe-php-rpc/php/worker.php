@@ -2,16 +2,17 @@
 
 // PHP glue worker. See docs/dev/php-rpc.md for the frame layout and message catalogue.
 
-// Shirabe maps PHP's int to a 64-bit integer, and the frame codec below relies on pack('P').
 // Exiting ends the Shirabe process with the same status on its first call to the worker.
+if (PHP_VERSION_ID < 80000) {
+    $message = 'Shirabe requires PHP 8.0 or later and you are running PHP ' . PHP_VERSION . '. Aborting.';
+    fwrite(STDERR, $message . PHP_EOL);
+    exit(1);
+}
+
+// Shirabe maps PHP's int to a 64-bit integer, and the frame codec below relies on pack('P').
 if (PHP_INT_SIZE !== 8) {
-    fwrite(
-        STDERR,
-        'Shirabe requires a 64-bit build of PHP and you are running a 32-bit build of PHP '
-        . PHP_VERSION
-        . '. Aborting.'
-        . PHP_EOL
-    );
+    $message = 'Shirabe requires a 64-bit build of PHP and you are running a 32-bit build of PHP ';
+    fwrite(STDERR, $message . PHP_VERSION . '. Aborting.' . PHP_EOL);
     exit(1);
 }
 
