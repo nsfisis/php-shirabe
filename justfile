@@ -10,7 +10,8 @@ clippy: setup
     cargo clippy --tests
 
 test: setup
-    cargo test
+    cargo nextest run
+    cargo test --doc
 
 fmt:
     treefmt

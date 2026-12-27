@@ -1,0 +1,12 @@
+[profile.default]
+fail-fast = false
+status-level = "fail"
+
+# Start the slowest tests first, so that they do not run alone at the end.
+[[profile.default.overrides]]
+filter = "binary(installer_test) | binary(all_functional_test)"
+priority = 100
+
+[[profile.default.overrides]]
+filter = "binary(completion_functional_test) | binary(plugin) | test(=config_command_test::test_config_updates)"
+priority = 50

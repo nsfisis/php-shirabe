@@ -150,6 +150,7 @@
             pkgs.nixfmt
             pkgs.hyperfine
             pkgs.cargo-about
+            pkgs.cargo-nextest
 
             # The following softwares are used for testing:
 

@@ -82,10 +82,15 @@ $ nix build
 
 ```
 $ just fetch-fixtures
-$ cargo test
+$ cargo nextest run
+$ cargo test --doc
 ```
 
 `just fetch-fixtures` fetches third-party Composer plugins.
+
+The tests need [cargo-nextest](https://nexte.st/), which runs each test in a process of its own.
+They change process-wide state such as the working directory and environment variables, so they are
+not reliable under plain `cargo test`. nextest does not run doctests, hence the last command.
 
 
 ## License
