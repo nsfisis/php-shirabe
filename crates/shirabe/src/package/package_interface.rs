@@ -5,7 +5,7 @@ use crate::repository::RepositoryInterfaceHandle;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
-use shirabe_php_shim::{PhpDisplay, PhpMixed};
+use shirabe_php_shim::{PhpClass, PhpDisplay, PhpMixed};
 
 /// Selects how `get_full_pretty_version` renders the reference.
 ///
@@ -23,7 +23,7 @@ pub enum DisplayMode {
 ///
 /// PackageInterface & derivatives are considered internal, you may use them in type hints but extending/implementing them is not recommended and not supported. Things may change without notice.
 #[php_binding(r"Composer\Package\PackageInterface")]
-pub trait PackageInterface: std::fmt::Debug + PhpDisplay {
+pub trait PackageInterface: std::fmt::Debug + PhpClass + PhpDisplay {
     /// Returns the package's name without version info, thus not a unique identifier
     fn get_name(&self) -> &BStr;
 

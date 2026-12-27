@@ -12,9 +12,8 @@ use crate::util::PackageInfo;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    DATE_ATOM, InvalidArgumentException, PhpMixed, array_all, array_any, array_key_exists,
-    array_keys, array_reduce, bformat, display_to_bytes, get_class, implode, json_bytes, php_str,
-    preg_is_match,
+    DATE_ATOM, InvalidArgumentException, array_all, array_any, array_key_exists, array_keys,
+    array_reduce, bformat, display_to_bytes, implode, json_bytes, php_str, preg_is_match,
 };
 use shirabe_symfony_console::formatter::OutputFormatter;
 use shirabe_symfony_console::helper::Cell;
@@ -630,7 +629,7 @@ impl Auditor {
                 if io_as_console.is_none() {
                     return Err(InvalidArgumentException::new(bformat!(
                         "Cannot use table format with {}",
-                        get_class(&PhpMixed::Null)
+                        io.php_class_name()
                     ))
                     .into());
                 }
@@ -790,7 +789,7 @@ impl Auditor {
         if io_as_console.is_none() {
             return Err(InvalidArgumentException::new(bformat!(
                 "Cannot use table format with {}",
-                get_class(&PhpMixed::Null)
+                io.php_class_name()
             ))
             .into());
         }
@@ -913,7 +912,7 @@ impl Auditor {
         if io_as_console.is_none() {
             return Err(InvalidArgumentException::new(bformat!(
                 "Cannot use table format with {}",
-                get_class(&PhpMixed::Null)
+                io.php_class_name()
             ))
             .into());
         }

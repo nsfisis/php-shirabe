@@ -7,7 +7,7 @@ use crate::package::{
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
-use shirabe_php_shim::{PhpMixed, PhpProp, php_str};
+use shirabe_php_shim::{PhpMixed, PhpProp, impl_php_class, php_str};
 
 #[derive(Debug, Clone)]
 pub struct RootPackage {
@@ -53,6 +53,8 @@ impl RootPackage {
         self.inner.set_published_date(published_date);
     }
 }
+
+impl_php_class!(RootPackage, r"Composer\Package\RootPackage");
 
 impl RootPackageInterface for RootPackage {
     fn set_minimum_stability(&self, minimum_stability: BString) {

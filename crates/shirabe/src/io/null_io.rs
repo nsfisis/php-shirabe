@@ -4,7 +4,7 @@ use crate::config::Config;
 use crate::io::{BaseIO, IOInterface};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::PhpProp;
+use shirabe_php_shim::{PhpProp, impl_php_class};
 use shirabe_symfony_console::input::InputValue;
 
 #[derive(Debug)]
@@ -32,6 +32,8 @@ impl NullIO {
         }
     }
 }
+
+impl_php_class!(NullIO, r"Composer\IO\NullIO");
 
 impl IOInterface for NullIO {
     fn is_interactive(&self) -> bool {

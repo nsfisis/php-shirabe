@@ -6,7 +6,7 @@ use crate::package::{
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
-use shirabe_php_shim::{PhpMixed, PhpProp};
+use shirabe_php_shim::{PhpMixed, PhpProp, impl_php_class};
 
 #[derive(Debug, Clone)]
 pub struct CompletePackage {
@@ -61,6 +61,8 @@ impl CompletePackage {
         self.inner.set_published_date(published_date);
     }
 }
+
+impl_php_class!(CompletePackage, r"Composer\Package\CompletePackage");
 
 impl CompletePackageInterface for CompletePackage {
     fn set_scripts(&self, scripts: IndexMap<BString, Vec<BString>>) {

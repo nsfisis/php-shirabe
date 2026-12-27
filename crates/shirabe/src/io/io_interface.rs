@@ -5,6 +5,7 @@ use crate::io::BaseIO;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
+use shirabe_php_shim::PhpClass;
 use shirabe_symfony_console::input::InputValue;
 
 pub const QUIET: i64 = 1;
@@ -19,7 +20,7 @@ pub const DEBUG: i64 = 16;
 // Composer actually invokes through an IO are folded directly into this trait
 // (each is annotated as originating from LoggerInterface).
 #[php_binding(r"Composer\IO\IOInterface")]
-pub trait IOInterface: std::fmt::Debug {
+pub trait IOInterface: std::fmt::Debug + PhpClass {
     fn is_interactive(&self) -> bool;
 
     fn is_verbose(&self) -> bool;

@@ -11,7 +11,7 @@ use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     DATE_RFC3339_EXTENDED, PhpMixed, PhpProp, bformat, canonical_int_key, date_format_to_strftime,
-    date_time_immutable_now, display_to_bytes, error_message, mb_check_encoding,
+    date_time_immutable_now, display_to_bytes, error_message, impl_php_class, mb_check_encoding,
     mb_convert_encoding, microtime, php_regex, preg_replace, str_repeat, strip_tags, strlen,
 };
 use shirabe_symfony_console::helper::{HelperSet, ProgressBar, QuestionHelperInterface, Table};
@@ -433,6 +433,8 @@ impl ConsoleIO {
             .map_err(anyhow::Error::from)
     }
 }
+
+impl_php_class!(ConsoleIO, r"Composer\IO\ConsoleIO");
 
 impl IOInterface for ConsoleIO {
     fn is_interactive(&self) -> bool {

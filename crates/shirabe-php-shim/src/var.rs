@@ -312,11 +312,6 @@ pub fn loosely_compare(a: impl AsRef<[u8]>, b: impl AsRef<[u8]>) -> std::cmp::Or
     }
 }
 
-pub fn get_class(_object: &PhpMixed) -> BString {
-    // TODO(php-runtime): PhpMixed::Object carries no class name; there is no runtime class to report.
-    todo!()
-}
-
 pub fn get_debug_type(value: &PhpMixed) -> BString {
     match value {
         PhpMixed::Null => "null".into(),

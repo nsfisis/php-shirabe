@@ -7,7 +7,8 @@ use indexmap::IndexMap;
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
     PHP_EOL, PhpProp, PhpResource, PregMatches, RuntimeException, SEEK_SET, bformat, fopen, fseek,
-    fwrite, php_regex, preg_replace_callback, rewind, rtrim, stream_get_contents, strip_tags,
+    fwrite, impl_php_class, php_regex, preg_replace_callback, rewind, rtrim, stream_get_contents,
+    strip_tags,
 };
 use shirabe_symfony_console::formatter::OutputFormatterInterface;
 use shirabe_symfony_console::helper::{HelperSet, QuestionHelper};
@@ -143,6 +144,8 @@ impl BufferIO {
         Ok(stream)
     }
 }
+
+impl_php_class!(BufferIO, r"Composer\IO\BufferIO");
 
 impl IOInterface for BufferIO {
     fn is_interactive(&self) -> bool {

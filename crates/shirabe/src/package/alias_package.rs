@@ -7,7 +7,8 @@ use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::{IndexMap, IndexSet};
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
-    LogicException, PhpDisplay, PhpMixed, PhpProp, ToPhpString, bformat, bwrite, strtolower,
+    LogicException, PhpDisplay, PhpMixed, PhpProp, ToPhpString, bformat, bwrite, impl_php_class,
+    strtolower,
 };
 use shirabe_semver::constraint::SimpleConstraint;
 
@@ -170,6 +171,8 @@ impl AliasPackage {
         self.has_self_version_requires.cloned()
     }
 }
+
+impl_php_class!(AliasPackage, r"Composer\Package\AliasPackage");
 
 impl PackageInterface for AliasPackage {
     fn get_name(&self) -> &BStr {

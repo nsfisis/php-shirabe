@@ -31,13 +31,13 @@ use crate::util::PackageInfo;
 use bstr::{BStr, BString, ByteSlice as _, ByteVec as _};
 use indexmap::{IndexMap, IndexSet};
 use shirabe_php_shim::{
-    Catch as _, CmpOp, DATE_ATOM, InvalidArgumentException, LogicException, PhpMixed,
-    RuntimeException, STR_PAD_RIGHT, ToPhpString, UnexpectedValueException, array_search, bformat,
-    bwrite, date_format_to_strftime, date_local, date_time_immutable_now, display_to_bytes,
-    extension_loaded, get_class, impl_php_class, implode, in_array_loose, in_array_strict, intval,
-    json_bytes, ltrim_chars, path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_match,
-    preg_quote, preg_replace, realpath, rtrim, str_pad, str_repeat, str_replace, strtok_first,
-    strtolower, version_compare,
+    Catch as _, CmpOp, DATE_ATOM, InvalidArgumentException, LogicException, PhpClass as _,
+    PhpMixed, RuntimeException, STR_PAD_RIGHT, ToPhpString, UnexpectedValueException, array_search,
+    bformat, bwrite, date_format_to_strftime, date_local, date_time_immutable_now,
+    display_to_bytes, extension_loaded, impl_php_class, implode, in_array_loose, in_array_strict,
+    intval, json_bytes, ltrim_chars, path_from_bytes, path_to_bytes, php_regex, preg_is_match,
+    preg_match, preg_quote, preg_replace, realpath, rtrim, str_pad, str_repeat, str_replace,
+    strtok_first, strtolower, version_compare,
 };
 use shirabe_semver::Semver;
 use shirabe_semver::constraint::AnyConstraint;
@@ -350,7 +350,7 @@ impl ShowCommand {
         {
             return Err(LogicException::new(bformat!(
                 "ShowCommand::getPackage can only work with CompletePackageInterface, but got {}",
-                get_class(&PhpMixed::Null)
+                mp.php_class_name()
             ))
             .into());
         }

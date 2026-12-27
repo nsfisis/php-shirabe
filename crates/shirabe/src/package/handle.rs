@@ -498,6 +498,12 @@ pub(crate) use delegate_complete_package_interface_to_inner;
 
 macro_rules! impl_package_interface_handle {
     ($Handle:ty) => {
+        impl shirabe_php_shim::PhpClass for $Handle {
+            fn php_class_name(&self) -> &bstr::BStr {
+                self.0.as_package_interface().php_class_name()
+            }
+        }
+
         impl $Handle {
             pub fn get_name(&self) -> BString {
                 self.0.as_package_interface().get_name().into()

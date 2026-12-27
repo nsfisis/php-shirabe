@@ -17,10 +17,10 @@ use crate::repository::{
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    InvalidArgumentException, PhpMixed, PhpProp, ToPhpString, UnexpectedValueException,
-    array_slice_strs, bformat, explode, get_class, get_debug_type, impl_php_class, implode, intval,
-    is_string, php_regex, php_str, preg_is_match, preg_match, preg_replace, str_replace, strpos,
-    strtolower, var_export,
+    InvalidArgumentException, PhpClass as _, PhpMixed, PhpProp, ToPhpString,
+    UnexpectedValueException, array_slice_strs, bformat, explode, get_debug_type, impl_php_class,
+    implode, intval, is_string, php_regex, php_str, preg_is_match, preg_match, preg_replace,
+    str_replace, strpos, strtolower, var_export,
 };
 use shirabe_semver::constraint::SimpleConstraint;
 
@@ -1353,7 +1353,7 @@ impl PlatformRepository {
         if package.as_complete().is_none() {
             return Err(UnexpectedValueException::new(bformat!(
                 "Expected CompletePackage but got {}",
-                get_class(&PhpMixed::Null)
+                package.php_class_name()
             ))
             .into());
         }

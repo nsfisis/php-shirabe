@@ -6,7 +6,7 @@ use crate::package::{
 };
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::PhpMixed;
+use shirabe_php_shim::{PhpMixed, impl_php_class};
 
 #[derive(Debug, Clone)]
 pub struct CompleteAliasPackage {
@@ -45,6 +45,11 @@ impl CompleteAliasPackage {
         self.inner.has_self_version_requires()
     }
 }
+
+impl_php_class!(
+    CompleteAliasPackage,
+    r"Composer\Package\CompleteAliasPackage"
+);
 
 delegate_package_interface_to_inner!(CompleteAliasPackage, inner);
 

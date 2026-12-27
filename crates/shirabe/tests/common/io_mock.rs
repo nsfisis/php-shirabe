@@ -6,7 +6,7 @@ use shirabe::config::Config;
 use shirabe::io::{BufferIO, IOInterface, io_interface};
 use shirabe::util::Platform;
 use shirabe_php_shim::{
-    PHP_EOL, PhpProp, bformat, php_regex, preg_is_match, preg_quote, preg_split,
+    PHP_EOL, PhpProp, bformat, impl_php_class, php_regex, preg_is_match, preg_quote, preg_split,
 };
 use shirabe_symfony_console::input::InputValue;
 use shirabe_symfony_console::output::output_interface;
@@ -201,6 +201,8 @@ impl IOMock {
         }
     }
 }
+
+impl_php_class!(IOMock, r"Composer\Test\Mock\IOMock");
 
 impl IOInterface for IOMock {
     fn is_interactive(&self) -> bool {

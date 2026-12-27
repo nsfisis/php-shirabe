@@ -9,7 +9,7 @@ use indexmap::{IndexMap, IndexSet};
 use shirabe_php_binding_macros::php_binding;
 use shirabe_php_shim::{
     E_USER_NOTICE, LogicException, PhpDisplay, PhpMixed, PhpProp, PregMatches, bformat,
-    ctype_digit, date_create, ltrim_chars, php_regex, preg_is_match, preg_replace,
+    ctype_digit, date_create, impl_php_class, ltrim_chars, php_regex, preg_is_match, preg_replace,
     preg_replace_callback, strpos, strtolower, trigger_error,
 };
 
@@ -652,6 +652,8 @@ impl BasePackage for Package {
             .map(RepositoryInterfaceHandle::from_rc)
     }
 }
+
+impl_php_class!(Package, r"Composer\Package\Package");
 
 impl PackageInterface for Package {
     fn get_name(&self) -> &BStr {

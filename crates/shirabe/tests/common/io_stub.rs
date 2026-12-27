@@ -10,7 +10,7 @@ use bstr::BString;
 use indexmap::IndexMap;
 use shirabe::config::Config;
 use shirabe::io::{BaseIO, IOInterface};
-use shirabe_php_shim::PhpProp;
+use shirabe_php_shim::{PhpProp, impl_php_class};
 use shirabe_symfony_console::input::InputValue;
 
 // Records call arguments for a stubbed method, equivalent to PHPUnit's
@@ -236,6 +236,9 @@ impl IOStub {
         self.get_authentication_calls.calls()
     }
 }
+
+// PHPUnit appends a random suffix to this name.
+impl_php_class!(IOStub, "MockObject_IOInterface");
 
 impl IOInterface for IOStub {
     fn is_interactive(&self) -> bool {
