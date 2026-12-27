@@ -1,5 +1,6 @@
 //! ref: composer/tests/Composer/Test/Command/ShowCommandTest.php sha1:9e31cde81c854c5d37ce3a334d77507eacaecb30
 
+use crate::bootstrap::bootstrap;
 use crate::test_case::{
     RunOptions, TearDown, get_application_tester, get_complete_package, get_package,
     get_version_constraint, init_temp_composer,
@@ -1372,6 +1373,8 @@ fn test_self_path_follows_composer_env() {
     std::fs::write("sub/composer.json", r#"{"name": "vendor/sub"}"#).unwrap();
     let expected = realpath("sub").unwrap();
 
+    // The first bootstrap of the process clears COMPOSER, so it has to come before the override.
+    bootstrap();
     Platform::put_env("COMPOSER", "sub/composer.json").unwrap();
     let _clear_env = ClearComposerEnv;
     let (_, display) = run_command(vec![

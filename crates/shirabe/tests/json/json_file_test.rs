@@ -223,13 +223,13 @@ fn test_double_escaped_unicode() {
     assert_eq!(data, double_data);
 }
 
-// Shares the tabs2.json scratch file with test_overwrites_indentation_by_default; PHPUnit runs
-// tests serially, so the two never collide upstream.
+// PHP writes tabs2.json into the fixtures directory, where it would collide with
+// test_overwrites_indentation_by_default running at the same time.
 #[test]
-#[serial_test::serial(tabs2_fixture)]
 fn test_preserve_indentation_after_read() {
     let src = fixture_path("tabs.json");
-    let dst = fixture_path("tabs2.json");
+    let dst_dir = tempfile::tempdir().unwrap();
+    let dst = dst_dir.path().join("tabs2.json");
     std::fs::copy(&src, &dst).unwrap();
 
     let json_file = JsonFile::new(&dst, None, None).unwrap();
@@ -248,10 +248,10 @@ fn test_preserve_indentation_after_read() {
 
 // See test_preserve_indentation_after_read.
 #[test]
-#[serial_test::serial(tabs2_fixture)]
 fn test_overwrites_indentation_by_default() {
     let src = fixture_path("tabs.json");
-    let dst = fixture_path("tabs2.json");
+    let dst_dir = tempfile::tempdir().unwrap();
+    let dst = dst_dir.path().join("tabs2.json");
     std::fs::copy(&src, &dst).unwrap();
 
     let json_file = JsonFile::new(&dst, None, None).unwrap();

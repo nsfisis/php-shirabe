@@ -82,6 +82,7 @@ fn assert_options_eq(expected: &IndexMap<BString, PhpMixed>, actual: &IndexMap<B
 }
 
 fn set_up() {
+    shirabe::php_worker::install();
     Platform::clear_env("HTTP_PROXY").unwrap();
     Platform::clear_env("http_proxy").unwrap();
     Platform::clear_env("HTTPS_PROXY").unwrap();

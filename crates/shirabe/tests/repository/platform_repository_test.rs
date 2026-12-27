@@ -1777,6 +1777,7 @@ fn assert_package_links(
 
 #[test]
 fn test_library_information() {
+    shirabe::php_worker::install();
     let extension_version = BStr::new("100.200.300");
 
     for case in library_test_cases() {

@@ -8,7 +8,7 @@ use shirabe::package::archiver::{ArchiverInterface, ZipArchiver};
 use shirabe::util::Platform;
 use shirabe_php_shim::{
     ZipArchive, bformat, dirname, file_exists, file_put_contents, mkdir, path_from_bytes,
-    path_to_bytes, realpath, sys_get_temp_dir, unlink,
+    path_to_bytes, realpath, unlink,
 };
 
 // ref: ArchiverTestCase. Holds the unique tmp testDir plus the ZipArchiverTest cleanup list.
@@ -61,7 +61,10 @@ impl ArchiverTestCase {
 
         self.setup_dummy_repo(&mut files);
         let package = self.setup_package();
-        let target = sys_get_temp_dir().join("composer_archiver_test.zip");
+        // PHP writes to a fixed path in the system temp dir, which tests running at the same time
+        // would overwrite.
+        let target_dir = get_unique_tmp_directory();
+        let target = target_dir.path().join("composer_archiver_test.zip");
         self.files_to_cleanup.push(target.clone());
 
         let archiver = ZipArchiver::new();

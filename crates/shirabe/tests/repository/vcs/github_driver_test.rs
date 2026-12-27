@@ -804,13 +804,10 @@ fn test_private_repository_no_interaction() {
         HttpDownloaderMockHandler::default(),
     );
 
-    // clean local clone if present
-    let cache_dir = std::env::temp_dir().join("composer-test");
-    let fs = Filesystem::new(None);
-    let _ = fs.remove_directory(&cache_dir);
-    let cache_vcs_dir = std::env::temp_dir()
-        .join("composer-test/cache")
-        .to_path_buf();
+    // PHP uses the fixed path composer-test in the system temp dir and removes the local clone left
+    // there. Tests running at the same time would share it.
+    let cache_dir = get_unique_tmp_directory();
+    let cache_vcs_dir = cache_dir.path().join("cache");
     {
         let mut top: IndexMap<BString, PhpMixed> = IndexMap::new();
         let mut config_section: IndexMap<BString, PhpMixed> = IndexMap::new();
@@ -947,14 +944,12 @@ fn test_rate_limit_is_reported_when_the_clone_fallback_fails() {
         HttpDownloaderMockHandler::default(),
     );
 
-    let fs = Filesystem::new(None);
-    let _ = fs.remove_directory(std::env::temp_dir().join("composer-test"));
+    // See test_private_repository_no_interaction.
+    let cache_dir = get_unique_tmp_directory();
     let mut config_section: IndexMap<BString, PhpMixed> = IndexMap::new();
     config_section.insert(
         "cache-vcs-dir".into(),
-        PhpMixed::string(path_to_bytes(
-            &std::env::temp_dir().join("composer-test/cache"),
-        )),
+        PhpMixed::string(path_to_bytes(&cache_dir.path().join("cache"))),
     );
     let mut top: IndexMap<BString, PhpMixed> = IndexMap::new();
     top.insert("config".into(), PhpMixed::Array(config_section));
