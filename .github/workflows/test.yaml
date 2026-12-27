@@ -45,7 +45,7 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
           restore-keys: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
 
-      - run: nix develop --command just check
+      - run: nix develop --command just check complete
 
   nix-build:
     strategy:

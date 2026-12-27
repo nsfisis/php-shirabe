@@ -1,4 +1,16 @@
 [profile.default]
+# Leaves out the tests of Composer's `@group slow`, which its phpunit.xml.dist excludes as well, and
+# Shirabe's own end-to-end tests, which the e2e profile runs.
+default-filter = """
+not (
+    binary(all_functional_test)
+    | (binary(installer_test) & test(=test_slow_integration))
+    | (binary(command) & test(/^self_update_command_test::/))
+    | (binary(repository) & test(/^vcs_repository_test::/))
+    | (binary(util) & test(=http_downloader_test::test_capture_authentication_params_from_url))
+    | (binary(plugin) & test(/^e2e_/))
+)
+"""
 fail-fast = false
 status-level = "fail"
 
@@ -10,3 +22,10 @@ priority = 100
 [[profile.default.overrides]]
 filter = "binary(completion_functional_test) | binary(plugin) | test(=config_command_test::test_config_updates)"
 priority = 50
+
+# The profiles below inherit all other settings from the default profile.
+[profile.e2e]
+default-filter = "binary(plugin) & test(/^e2e_/)"
+
+[profile.complete]
+default-filter = "all()"

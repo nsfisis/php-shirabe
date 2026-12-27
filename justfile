@@ -1,7 +1,7 @@
 help:
     @just --list
 
-check: lint clippy test
+check profile="default": lint clippy (test profile)
 
 lint: setup
     ./scripts/linters/lint
@@ -9,8 +9,8 @@ lint: setup
 clippy: setup
     cargo clippy --tests
 
-test: setup
-    cargo nextest run
+test profile="default": setup
+    cargo nextest run --profile {{ profile }}
     cargo test --doc
 
 fmt:

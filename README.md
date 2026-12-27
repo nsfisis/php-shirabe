@@ -92,6 +92,12 @@ The tests need [cargo-nextest](https://nexte.st/), which runs each test in a pro
 They change process-wide state such as the working directory and environment variables, so they are
 not reliable under plain `cargo test`. nextest does not run doctests, hence the last command.
 
+By default, the tests that Composer marks as slow and Shirabe's own end-to-end tests are left out.
+Select a profile to run them:
+
+* `cargo nextest run --profile e2e`: only Shirabe's own end-to-end tests
+* `cargo nextest run --profile complete`: all tests, as CI does
+
 
 ## License
 
