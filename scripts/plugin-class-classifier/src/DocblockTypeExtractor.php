@@ -89,7 +89,7 @@ final class DocblockTypeExtractor
             preg_match_all(
                 '/@(?:phpstan-|psalm-)?(?:template(?:-covariant|-contravariant)?|type|import-type)\s+([A-Za-z_][A-Za-z0-9_]*)/',
                 $code,
-                $m
+                $m,
             ) > 0
         ) {
             foreach ($m[1] as $name) {
@@ -138,7 +138,7 @@ final class DocblockTypeExtractor
                     if ($paramName !== null) {
                         $result['params'][$paramName] = array_values(array_unique(array_merge(
                             $result['params'][$paramName] ?? [],
-                            $types
+                            $types,
                         )));
                     }
                     break;

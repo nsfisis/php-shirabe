@@ -33,7 +33,7 @@ final class SourceFile
     public function __construct(
         public readonly string $path,
         public readonly string $expectedFqcn,
-        Parser $parser
+        Parser $parser,
     ) {
         $code = file_get_contents($path);
         if ($code === false) {

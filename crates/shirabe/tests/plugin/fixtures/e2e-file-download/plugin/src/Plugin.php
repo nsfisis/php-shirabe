@@ -70,7 +70,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
                         ? null
                         : basename(dirname($event->getFileName()))
                         . '/'
-                        . pathinfo($event->getFileName(), PATHINFO_EXTENSION)
+                        . pathinfo($event->getFileName(), PATHINFO_EXTENSION),
                 ),
             'checksum=' . json_encode($event->getChecksum()),
         ];

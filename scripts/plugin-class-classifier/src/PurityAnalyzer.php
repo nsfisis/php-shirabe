@@ -18,7 +18,7 @@ final class PurityAnalyzer
     public array $verdicts = [];
 
     public function __construct(
-        private readonly SourceParser $sources
+        private readonly SourceParser $sources,
     ) {}
 
     public function run(): void

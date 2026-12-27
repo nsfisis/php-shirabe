@@ -137,7 +137,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
             'add-missing='
             . $this->describe(static function () use ($downloader, &$rejection): void {
                 $downloader->add('file:///shirabe-probe-missing.json')->then(null, static function ($error) use (
-                    &$rejection
+                    &$rejection,
                 ): void {
                     $rejection = $error;
                 });
@@ -150,7 +150,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
             . $this->describe(static function () use ($downloader, $payload): void {
                 $downloader->addCopy(
                     'file://' . $payload,
-                    getcwd() . '/probe-async-copy.json'
+                    getcwd() . '/probe-async-copy.json',
                 )->then(null, static function ($error): void {
                     throw $error;
                 });

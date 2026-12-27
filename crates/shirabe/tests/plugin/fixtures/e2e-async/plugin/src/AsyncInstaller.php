@@ -43,7 +43,7 @@ class AsyncInstaller implements InstallerInterface
     public function prepare(
         string $type,
         PackageInterface $package,
-        ?PackageInterface $prevPackage = null
+        ?PackageInterface $prevPackage = null,
     ): ?PromiseInterface {
         // A promise that settled before it was returned takes the same route.
         $this->trace('prepare returned');
@@ -65,7 +65,7 @@ class AsyncInstaller implements InstallerInterface
     public function update(
         InstalledRepositoryInterface $repo,
         PackageInterface $initial,
-        PackageInterface $target
+        PackageInterface $target,
     ): ?PromiseInterface {
         return $this->install($repo, $target);
     }
@@ -78,7 +78,7 @@ class AsyncInstaller implements InstallerInterface
     public function cleanup(
         string $type,
         PackageInterface $package,
-        ?PackageInterface $prevPackage = null
+        ?PackageInterface $prevPackage = null,
     ): ?PromiseInterface {
         $this->trace('cleanup');
 

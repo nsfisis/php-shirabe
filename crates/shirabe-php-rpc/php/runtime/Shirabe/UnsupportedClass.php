@@ -14,7 +14,7 @@ final class UnsupportedClass
         throw new \RuntimeException(
             "{$class}::{$member}() is not available in the plugin runtime: the Rust side owns "
             . 'this class and there is no proxy for it here, so the real implementation would '
-            . 'run on an instance the Rust side never sees.'
+            . 'run on an instance the Rust side never sees.',
         );
     }
 }

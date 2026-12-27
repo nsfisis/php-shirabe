@@ -35,14 +35,14 @@ class Plugin implements PluginInterface, EventSubscriberInterface
     {
         $this->trace(
             'command-event-trace.txt',
-            $event->getName() . ' class=' . get_class($event) . ' command=' . $event->getCommand()
+            $event->getName() . ' class=' . get_class($event) . ' command=' . $event->getCommand(),
         );
         $this->trace(
             'command-event-console-trace.txt',
             $event->getName() . ' '
                 . $this->console(static function () use ($event): string {
                     return 'input=' . $event->getInput()->getFirstArgument();
-                })
+                }),
         );
     }
 
@@ -50,7 +50,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
     {
         $this->trace(
             'command-event-trace.txt',
-            $event->getName() . ' class=' . get_class($event) . ' commandName=' . $event->getCommandName()
+            $event->getName() . ' class=' . get_class($event) . ' commandName=' . $event->getCommandName(),
         );
         $this->trace(
             'command-event-console-trace.txt',
@@ -60,7 +60,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
                     . $event->getInput()->getFirstArgument()
                     . ' verbosity='
                     . $event->getOutput()->getVerbosity();
-                })
+                }),
         );
     }
 

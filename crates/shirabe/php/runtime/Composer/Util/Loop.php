@@ -70,7 +70,7 @@ class Loop
         $uncaught = null;
 
         \React\Promise\all($promises)->then(static function (): void {}, static function (\Throwable $e) use (
-            &$uncaught
+            &$uncaught,
         ): void {
             $uncaught = $e;
         });

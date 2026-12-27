@@ -101,7 +101,7 @@ final class ForwardingModel
         $paths = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(
             $dir,
-            \FilesystemIterator::SKIP_DOTS
+            \FilesystemIterator::SKIP_DOTS,
         ));
         foreach ($iterator as $entry) {
             if ($entry->isFile() && str_ends_with($entry->getFilename(), '.php')) {

@@ -67,7 +67,7 @@ final class NoHaltCompilerLiteral implements Linter
         foreach (glob("{$rootDir}/crates/*/php", GLOB_ONLYDIR) ?: [] as $phpDir) {
             $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(
                 $phpDir,
-                \FilesystemIterator::SKIP_DOTS
+                \FilesystemIterator::SKIP_DOTS,
             ));
             foreach ($iterator as $file) {
                 /** @var \SplFileInfo $file */

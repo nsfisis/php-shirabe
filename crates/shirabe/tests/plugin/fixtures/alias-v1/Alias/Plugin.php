@@ -53,7 +53,7 @@ class Plugin implements PluginInterface
             $package->getName(),
             $package->getPrettyVersion(),
             get_class($package->getAliasOf()),
-            $package->getAliasOf()->getPrettyVersion()
+            $package->getAliasOf()->getPrettyVersion(),
         );
     }
 }

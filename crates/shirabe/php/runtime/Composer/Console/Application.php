@@ -74,7 +74,7 @@ class Application extends BaseApplication
             // run commands outside the Rust-side orchestration; whether and how to support
             // that is undecided, so fail loudly instead of handing out a half-wired instance.
             throw new \RuntimeException(
-                'Shirabe does not support constructing Composer\Console\Application inside the plugin process yet'
+                'Shirabe does not support constructing Composer\Console\Application inside the plugin process yet',
             );
         }
         parent::__construct($name, $version !== '' ? $version : Composer::getVersion());
@@ -88,7 +88,7 @@ class Application extends BaseApplication
     public function getComposer(
         bool $required = true,
         ?bool $disablePlugins = null,
-        ?bool $disableScripts = null
+        ?bool $disableScripts = null,
     ): ?Composer {
         if (null === $this->shirabeComposer && $required) {
             // TODO(plugin): creating a Composer instance from scratch here would need
@@ -133,29 +133,29 @@ class Application extends BaseApplication
     {
         $definition = parent::getDefaultInputDefinition();
         $definition->addOption(
-            new InputOption('--profile', null, InputOption::VALUE_NONE, 'Display timing and memory usage information')
+            new InputOption('--profile', null, InputOption::VALUE_NONE, 'Display timing and memory usage information'),
         );
         $definition->addOption(
-            new InputOption('--no-plugins', null, InputOption::VALUE_NONE, 'Whether to disable plugins.')
+            new InputOption('--no-plugins', null, InputOption::VALUE_NONE, 'Whether to disable plugins.'),
         );
         $definition->addOption(
             new InputOption(
                 '--no-scripts',
                 null,
                 InputOption::VALUE_NONE,
-                'Skips the execution of all scripts defined in composer.json file.'
-            )
+                'Skips the execution of all scripts defined in composer.json file.',
+            ),
         );
         $definition->addOption(
             new InputOption(
                 '--working-dir',
                 '-d',
                 InputOption::VALUE_REQUIRED,
-                'If specified, use the given directory as working directory.'
-            )
+                'If specified, use the given directory as working directory.',
+            ),
         );
         $definition->addOption(
-            new InputOption('--no-cache', null, InputOption::VALUE_NONE, 'Prevent use of the cache')
+            new InputOption('--no-cache', null, InputOption::VALUE_NONE, 'Prevent use of the cache'),
         );
 
         return $definition;

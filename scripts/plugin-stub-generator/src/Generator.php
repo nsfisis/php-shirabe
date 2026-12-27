@@ -112,7 +112,7 @@ final class Generator
 
     public function __construct(
         string $composerRoot,
-        private readonly Report $report
+        private readonly Report $report,
     ) {
         $this->project = new Project($composerRoot);
         $this->printer = new NamePrinter();
@@ -515,7 +515,7 @@ final class Generator
             $references = array_merge(
                 $this->nodeFinder->findInstanceOf($node, Node\Expr\StaticCall::class),
                 $this->nodeFinder->findInstanceOf($node, Node\Expr\ClassConstFetch::class),
-                $this->nodeFinder->findInstanceOf($node, Node\Expr\New_::class)
+                $this->nodeFinder->findInstanceOf($node, Node\Expr\New_::class),
             );
             foreach ($references as $reference) {
                 if (!$reference->class instanceof Name) {
@@ -581,7 +581,7 @@ final class Generator
             $args,
             $outPositions,
             $this->inspectsArgCount($fqcn, $name, $method),
-            $returnType
+            $returnType,
         );
         return "    $signature\n    {\n$body\n    }";
     }
@@ -596,7 +596,7 @@ final class Generator
         string $name,
         ClassMethod $method,
         SourceFile $target,
-        string $reason
+        string $reason,
     ): string {
         [$params, $args, $outPositions] = $this->renderParams($fqcn, $name, $method, $target);
         if ($outPositions !== []) {
@@ -615,7 +615,7 @@ final class Generator
             $args,
             $outPositions,
             $this->inspectsArgCount($fqcn, $name, $method),
-            $returnType
+            $returnType,
         );
         return "    // Forwarded rather than materialized: it $reason.\n" . "    $signature\n    {\n$body\n    }";
     }
@@ -691,7 +691,7 @@ final class Generator
         array $args,
         array $outPositions,
         bool $arityAware,
-        string $returnType
+        string $returnType,
     ): string {
         $lines = [];
         $argsExpr = '[' . implode(', ', $args) . ']';
@@ -742,7 +742,7 @@ final class Generator
         string $name,
         ClassMethod $method,
         SourceFile $file,
-        array $inherited
+        array $inherited,
     ): void {
         if ($this->fingerprint($method, $file) !== $inherited) {
             $this->errors[] =

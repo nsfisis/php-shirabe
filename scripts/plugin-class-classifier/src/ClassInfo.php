@@ -67,7 +67,7 @@ final class ClassInfo
         public readonly ?string $parent,
         /** @var list<string> */
         public readonly array $interfaces,
-        public readonly string $file
+        public readonly string $file,
     ) {}
 
     public function isContractLike(): bool

@@ -52,7 +52,7 @@ class AssetInstaller implements InstallerInterface
     public function prepare(
         string $type,
         PackageInterface $package,
-        ?PackageInterface $prevPackage = null
+        ?PackageInterface $prevPackage = null,
     ): ?PromiseInterface {
         $this->trace('prepare ' . $type . ' ' . $package->getPrettyName() . ' prev=' . $this->name($prevPackage));
 
@@ -79,7 +79,7 @@ class AssetInstaller implements InstallerInterface
     public function update(
         InstalledRepositoryInterface $repo,
         PackageInterface $initial,
-        PackageInterface $target
+        PackageInterface $target,
     ): ?PromiseInterface {
         $this->trace('update ' . $initial->getPrettyName() . ' -> ' . $target->getPrettyName());
 
@@ -99,7 +99,7 @@ class AssetInstaller implements InstallerInterface
     public function cleanup(
         string $type,
         PackageInterface $package,
-        ?PackageInterface $prevPackage = null
+        ?PackageInterface $prevPackage = null,
     ): ?PromiseInterface {
         $this->trace('cleanup ' . $type . ' ' . $package->getPrettyName());
 

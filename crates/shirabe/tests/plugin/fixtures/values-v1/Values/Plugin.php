@@ -29,7 +29,7 @@ class Plugin implements PluginInterface
                 $link->getTarget(),
                 $link->getDescription(),
                 $link->getPrettyConstraint(),
-                self::render($link->getConstraint())
+                self::render($link->getConstraint()),
             ));
         }
 
@@ -39,7 +39,7 @@ class Plugin implements PluginInterface
                 'bar/plain',
                 self::pretty(new Constraint('==', '2.0.0.0'), '2.0'),
                 Link::TYPE_REQUIRE,
-                '2.0'
+                '2.0',
             ),
             'bar/multi' => new Link(
                 'dummy/root',
@@ -49,7 +49,7 @@ class Plugin implements PluginInterface
                     new Constraint('>=', '3.0.0.0'),
                 ], false),
                 Link::TYPE_DEV_REQUIRE,
-                '<1.0 || >=3.0'
+                '<1.0 || >=3.0',
             ),
             'bar/all' => new Link('dummy/root', 'bar/all', new MatchAllConstraint(), Link::TYPE_REQUIRE, '*'),
             'bar/none' => new Link(
@@ -57,7 +57,7 @@ class Plugin implements PluginInterface
                 'bar/none',
                 self::pretty(new MatchNoneConstraint(), 'nothing'),
                 Link::TYPE_REQUIRE,
-                ''
+                '',
             ),
         ]);
 
@@ -84,7 +84,7 @@ class Plugin implements PluginInterface
             $shape = sprintf(
                 'MultiConstraint(%s: %s)',
                 $constraint->isConjunctive() ? 'and' : 'or',
-                implode(', ', array_map([self::class, 'render'], $constraint->getConstraints()))
+                implode(', ', array_map([self::class, 'render'], $constraint->getConstraints())),
             );
         } elseif ($constraint instanceof MatchAllConstraint) {
             $shape = 'MatchAllConstraint()';

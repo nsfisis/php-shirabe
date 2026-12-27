@@ -17,7 +17,7 @@ class Script
         self::$kept = $event;
         Plugin::trace(
             'script keep ' . $event->getName() . ' identical to the plugin-kept one='
-                . json_encode($event === Plugin::$scriptEvent)
+                . json_encode($event === Plugin::$scriptEvent),
         );
     }
 }

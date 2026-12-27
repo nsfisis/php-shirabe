@@ -80,7 +80,7 @@ final class Classifier
 
     public function __construct(
         private readonly string $composerSrc,
-        private readonly Inputs $inputs
+        private readonly Inputs $inputs,
     ) {}
 
     public function run(): void
@@ -261,7 +261,7 @@ final class Classifier
                 . preg_quote($short, '/')
                 . '\b/m',
                 (string) file_get_contents($file),
-                $m
+                $m,
             ) !== 1
         ) {
             return null;
@@ -1281,7 +1281,7 @@ final class Classifier
                 && !in_array(
                     $prefix,
                     array_map(static fn(string $p) => rtrim($p, '\\'), array_keys(VendorPackages::PREFIXES)),
-                    true
+                    true,
                 )
             ) {
                 $this->violations[] = "two-world.json: $prefix names no Composer class or vendor package";

@@ -78,7 +78,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
         $result = $this->composer->getEventDispatcher()->dispatch(null, $this->dispatched);
         $this->io->write(
             'payload dispatch returned ' . var_export($result, true) . ' stopped='
-                . var_export($this->dispatched->isPropagationStopped(), true)
+                . var_export($this->dispatched->isPropagationStopped(), true),
         );
     }
 
@@ -92,7 +92,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
                 . ' arguments='
                 . json_encode($event->getArguments())
                 . ' flags='
-                . json_encode($event->getFlags())
+                . json_encode($event->getFlags()),
         );
         $event->stopPropagation();
     }
@@ -117,8 +117,8 @@ class Plugin implements PluginInterface, EventSubscriberInterface
                     (function () {
                         return isset($this->baseDir);
                     })->call($config),
-                    true
-                )
+                    true,
+                ),
         );
     }
 

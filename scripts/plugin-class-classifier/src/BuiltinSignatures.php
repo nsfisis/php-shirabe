@@ -82,7 +82,7 @@ final class BuiltinSignatures
         $collector = new class($byRef) extends NodeVisitorAbstract {
             /** @param array<string, array{fixed: list<int>, variadicFrom: int|null}> $byRef */
             public function __construct(
-                private array &$byRef
+                private array &$byRef,
             ) {}
 
             public function enterNode(Node $node): null

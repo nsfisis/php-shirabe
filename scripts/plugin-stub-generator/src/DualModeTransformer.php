@@ -61,7 +61,7 @@ final class DualModeTransformer
         return (string) preg_replace(
             '{' . preg_quote(self::MARK_OPEN) . '.*?' . preg_quote(self::MARK_CLOSE) . '}s',
             '',
-            $code
+            $code,
         );
     }
 
@@ -117,7 +117,7 @@ final class DualModeTransformer
             if (
                 $finder->findFirst(
                     $method->stmts,
-                    static fn(Node $n) => $n instanceof Yield_ || $n instanceof YieldFrom
+                    static fn(Node $n) => $n instanceof Yield_ || $n instanceof YieldFrom,
                 ) !== null
             ) {
                 $errors[] = "$where is a generator, which the prologue does not forward yet";

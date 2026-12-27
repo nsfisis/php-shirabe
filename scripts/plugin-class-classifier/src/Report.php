@@ -15,7 +15,7 @@ final class Report
     ];
 
     public function __construct(
-        private readonly Classifier $classifier
+        private readonly Classifier $classifier,
     ) {}
 
     public function render(): string

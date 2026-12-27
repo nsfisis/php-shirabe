@@ -61,7 +61,7 @@ final class PluginContractResult implements Linter
         $report = json_decode(
             (string) file_get_contents("{$rootDir}/scripts/plugin-class-classifier/report.json"),
             true,
-            flags: JSON_THROW_ON_ERROR
+            flags: JSON_THROW_ON_ERROR,
         );
         $traitFiles = $this->traitFiles($rootDir);
 
@@ -188,7 +188,7 @@ final class PluginContractResult implements Linter
             '/((?:#\[[^\]]*\]\s*)*)(?:async\s+)?fn\s+([a-z_][a-z0-9_]*)\b(.*?)[;{]/s',
             $body,
             $matches,
-            PREG_SET_ORDER | PREG_OFFSET_CAPTURE
+            PREG_SET_ORDER | PREG_OFFSET_CAPTURE,
         );
         $methods = [];
         foreach ($matches as $match) {

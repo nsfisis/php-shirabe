@@ -23,7 +23,7 @@ function rustfmt(string $code): string
     $process = proc_open(
         ['rustfmt', '--edition', '2024'],
         [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-        $pipes
+        $pipes,
     );
     fwrite($pipes[0], $code);
     fclose($pipes[0]);
@@ -65,7 +65,7 @@ foreach (array_slice($argv, 1) as $arg) {
         fwrite(
             STDERR,
             'usage: generate-stubs [--composer-root=DIR] [--report=FILE] [--stubs-dir=DIR]'
-            . " [--guards-dir=DIR] [--check]\n"
+            . " [--guards-dir=DIR] [--check]\n",
         );
         exit(2);
     }
@@ -82,7 +82,7 @@ $runtimeDir = $repoRoot . '/crates/shirabe/php/runtime';
 $runtimeFiles = [];
 if (is_dir("$runtimeDir/Composer")) {
     $iterator = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator("$runtimeDir/Composer", FilesystemIterator::SKIP_DOTS)
+        new RecursiveDirectoryIterator("$runtimeDir/Composer", FilesystemIterator::SKIP_DOTS),
     );
     foreach ($iterator as $entry) {
         if ($entry->isFile() && str_ends_with($entry->getFilename(), '.php')) {
@@ -103,7 +103,7 @@ foreach ($runtimeClasses as $fqcn) {
     foreach ((new SourceFile(
         $runtimeFiles[$fqcn],
         $fqcn,
-        (new ParserFactory())->createForNewestSupportedVersion()
+        (new ParserFactory())->createForNewestSupportedVersion(),
     ))->classLike->getMethods() as $method) {
         $declared[$method->name->toString()] = true;
     }
@@ -139,13 +139,13 @@ try {
         new NamePrinter(),
         $guardTargets,
         array_merge($report->withTreatment('stub'), $report->withTreatment('dual'), $runtimeClasses),
-        $report
+        $report,
     );
     $guardFiles = $guardGenerator->generate();
     $forwardingModel = ForwardingModel::build(
         $report,
         "$runtimeDir/Shirabe",
-        array_keys(DualModeTransformer::LOCAL_PROLOGUES)
+        array_keys(DualModeTransformer::LOCAL_PROLOGUES),
     );
     // The worker runtime's own classes forwarding members, which the report knows nothing of.
     $runtimeSources = [];
@@ -169,7 +169,7 @@ try {
         $project,
         $composerRoot,
         &$dualFiles,
-        &$dualErrors
+        &$dualErrors,
     ): array {
         $path = $project->sourceFor($fqcn)->path;
         $relative = substr(realpath($path), strlen(realpath($composerRoot)) + 1);
@@ -233,7 +233,7 @@ $files['Shirabe/DualClasses.php'] =
     . implode('', array_map(
         static fn(string $fqcn, string $mode): string => "        \\$fqcn::class => '$mode',\n",
         array_keys($dualModes),
-        $dualModes
+        $dualModes,
     ))
     . "    ];\n}\n";
 

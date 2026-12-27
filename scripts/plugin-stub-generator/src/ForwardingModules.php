@@ -79,7 +79,7 @@ final class ForwardingModules
      * }> $classes the forwarding classes; `parent` is set only when the parent forwards too
      */
     public function __construct(
-        private readonly array $classes
+        private readonly array $classes,
     ) {
         foreach ($classes as $fqcn => $class) {
             if (!$class['guard'] && $this->instanceSurface($fqcn) === []) {
@@ -274,7 +274,7 @@ final class ForwardingModules
         $process = proc_open(
             ['rustfmt', '--edition', '2024'],
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes
+            $pipes,
         );
         if (!is_resource($process)) {
             throw new GenerationError(['cannot run rustfmt']);

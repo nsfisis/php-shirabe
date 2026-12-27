@@ -46,7 +46,7 @@ final class ComposerEntryPoints
             '__shirabe_resolved_promise' => static function ($args) {
                 if (!function_exists('React\\Promise\\resolve')) {
                     throw new \RuntimeException(
-                        'react/promise is not loaded in the plugin process, so a PromiseInterface cannot be built'
+                        'react/promise is not loaded in the plugin process, so a PromiseInterface cannot be built',
                     );
                 }
                 return PromiseRegistry::park(\React\Promise\resolve($args[0]));
@@ -57,7 +57,7 @@ final class ComposerEntryPoints
             '__shirabe_rejected_promise' => static function ($args) {
                 if (!function_exists('React\\Promise\\reject')) {
                     throw new \RuntimeException(
-                        'react/promise is not loaded in the plugin process, so a PromiseInterface cannot be built'
+                        'react/promise is not loaded in the plugin process, so a PromiseInterface cannot be built',
                     );
                 }
                 return PromiseRegistry::park(\React\Promise\reject(ThrowableRecord::revive($args[0])));

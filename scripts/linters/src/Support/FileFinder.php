@@ -66,7 +66,7 @@ final class FileFinder
         $found = [];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(
             $baseDir,
-            \FilesystemIterator::SKIP_DOTS
+            \FilesystemIterator::SKIP_DOTS,
         ));
         foreach ($iterator as $file) {
             /** @var \SplFileInfo $file */

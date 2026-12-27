@@ -64,7 +64,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
         file_put_contents(
             'package-event-repo-trace.txt',
             $event->getName() . ' localRepo=' . count($event->getLocalRepo()->getPackages()) . "\n",
-            FILE_APPEND
+            FILE_APPEND,
         );
     }
 

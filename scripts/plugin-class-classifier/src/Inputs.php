@@ -57,7 +57,7 @@ final class Inputs
             foreach ($properties as $property => $disposition) {
                 if (!in_array($disposition, self::DISPOSITIONS, true)) {
                     throw new \RuntimeException(
-                        "static-state.json: $fqcn::\$$property: unknown disposition " . json_encode($disposition)
+                        "static-state.json: $fqcn::\$$property: unknown disposition " . json_encode($disposition),
                     );
                 }
             }
@@ -78,11 +78,11 @@ final class Inputs
                 $fqcn,
                 $entry,
                 ['treatment', 'reason', 'statics', 'properties', 'staticProperties'],
-                []
+                [],
             );
             if (isset($entry['treatment']) && !in_array($entry['treatment'], Classifier::TREATMENTS, true)) {
                 throw new \RuntimeException(
-                    "forced.json: $fqcn: unknown treatment " . json_encode($entry['treatment'])
+                    "forced.json: $fqcn: unknown treatment " . json_encode($entry['treatment']),
                 );
             }
             if (isset($entry['reason']) && !isset($entry['treatment'])) {
@@ -94,18 +94,18 @@ final class Inputs
                     "$fqcn::$member",
                     $override,
                     ['status', 'reason'],
-                    ['status', 'reason']
+                    ['status', 'reason'],
                 );
                 if ($override['status'] !== 'forward') {
                     throw new \RuntimeException(
-                        "forced.json: $fqcn::$member: unknown status " . json_encode($override['status'])
+                        "forced.json: $fqcn::$member: unknown status " . json_encode($override['status']),
                     );
                 }
             }
             foreach ($entry['properties'] ?? [] as $property => $handling) {
                 if (!in_array($handling, self::PROPERTY_HANDLINGS, true)) {
                     throw new \RuntimeException(
-                        "forced.json: $fqcn::\$$property: unknown handling " . json_encode($handling)
+                        "forced.json: $fqcn::\$$property: unknown handling " . json_encode($handling),
                     );
                 }
             }

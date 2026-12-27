@@ -62,7 +62,7 @@ final class BodyAnalyzer extends NodeVisitorAbstract
         private readonly array $propertyTypes,
         /** @var array<string, string> param name => single class type FQCN */
         private readonly array $paramTypes,
-        private readonly BuiltinSignatures $builtins
+        private readonly BuiltinSignatures $builtins,
     ) {}
 
     public static function analyze(
@@ -71,7 +71,7 @@ final class BodyAnalyzer extends NodeVisitorAbstract
         string $currentClass,
         array $propertyTypes,
         array $paramTypes,
-        BuiltinSignatures $builtins
+        BuiltinSignatures $builtins,
     ): self {
         $analyzer = new self($method, $currentClass, $propertyTypes, $paramTypes, $builtins);
         if ($node->stmts !== null) {
@@ -202,7 +202,7 @@ final class BodyAnalyzer extends NodeVisitorAbstract
                 'uasort',
                 'uksort',
             ],
-            true
+            true,
         )) {
             $this->method->thisEscapesUnresolved = true;
 

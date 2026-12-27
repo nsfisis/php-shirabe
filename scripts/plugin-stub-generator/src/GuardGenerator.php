@@ -52,7 +52,7 @@ final class GuardGenerator
         private readonly NamePrinter $printer,
         private readonly array $targets,
         array $provided,
-        Report $report
+        Report $report,
     ) {
         foreach ($targets as $fqcn) {
             $this->guardSet[$fqcn] = true;

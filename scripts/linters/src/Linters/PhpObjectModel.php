@@ -184,7 +184,7 @@ final class PhpObjectModel implements Linter
         foreach ($lines as $idx => $raw) {
             if (preg_match(
                 '/^\s*(?:pub(?:\([^)]*\))?\s+)?struct\s+' . preg_quote($struct, '/') . '\b.*\{\s*$/',
-                $raw
+                $raw,
             )) {
                 $start = $idx;
                 break;
@@ -203,7 +203,7 @@ final class PhpObjectModel implements Linter
             if (preg_match(
                 '/^\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*(?:std::cell::)?(Ref)?Cell</',
                 $code,
-                $m
+                $m,
             )) {
                 $errors[] =
                     "{$relative}:"

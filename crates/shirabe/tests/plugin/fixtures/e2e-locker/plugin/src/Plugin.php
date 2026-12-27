@@ -98,7 +98,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
         $lines[] =
             'lockData contentHash matches='
             . json_encode(
-                $lockData['content-hash'] === Locker::getContentHash((string) file_get_contents('composer.json'))
+                $lockData['content-hash'] === Locker::getContentHash((string) file_get_contents('composer.json')),
             );
         $lines[] =
             'missingRequirementInfo ' . json_encode($locker->getMissingRequirementInfo($composer->getPackage(), true));
@@ -114,7 +114,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
             'composer',
             false,
             'Probe',
-            $locker
+            $locker,
         );
         $generator->setRunScripts(true);
         $generator->setDryRun(false);
@@ -139,7 +139,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
                 false,
                 true,
                 ['php' => '8.1.0'],
-                false
+                false,
             );
             $lines[] =
                 'setLockData changed='

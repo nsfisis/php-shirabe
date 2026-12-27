@@ -23,8 +23,8 @@ class TestCase
                     : sprintf(
                         'Failed asserting that %s contains %s.',
                         var_export($haystack, true),
-                        var_export($needle, true)
-                    )
+                        var_export($needle, true),
+                    ),
             );
         }
     }
@@ -38,8 +38,8 @@ class TestCase
                     : sprintf(
                         'Failed asserting that %s does not contain %s.',
                         var_export($haystack, true),
-                        var_export($needle, true)
-                    )
+                        var_export($needle, true),
+                    ),
             );
         }
     }

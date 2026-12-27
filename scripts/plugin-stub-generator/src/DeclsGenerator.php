@@ -62,7 +62,7 @@ final class DeclsGenerator
         private readonly string $composerRoot,
         private readonly Report $report,
         private readonly array $runtimeSources = [],
-        private readonly array $runtimeForwarded = []
+        private readonly array $runtimeForwarded = [],
     ) {
         $this->finder = new NodeFinder();
     }
@@ -99,7 +99,7 @@ final class DeclsGenerator
             $files[str_replace('\\', '/', $fqcn) . '.json'] =
                 json_encode(
                     $decl,
-                    JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
+                    JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
                 ) . "\n";
         }
         if ($this->errors !== []) {
@@ -766,7 +766,7 @@ final class DeclsGenerator
             return $this->composerSources[$fqcn] = new SourceFile(
                 $this->runtimeSources[$fqcn],
                 $fqcn,
-                (new \PhpParser\ParserFactory())->createForNewestSupportedVersion()
+                (new \PhpParser\ParserFactory())->createForNewestSupportedVersion(),
             );
         }
         $builtin =

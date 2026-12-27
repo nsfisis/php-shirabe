@@ -57,7 +57,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
         $packageMap = $generator->buildPackageMap(
             $installationManager,
             $rootPackage,
-            $localRepo->getCanonicalPackages()
+            $localRepo->getCanonicalPackages(),
         );
         $entries = [];
         foreach ($packageMap as [$package, $installPath]) {
@@ -93,7 +93,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
             . ' registered='
             . json_encode(
                 isset(\Composer\Autoload\ClassLoader::getRegisteredLoaders()[$vendorDir])
-                && \Composer\Autoload\ClassLoader::getRegisteredLoaders()[$vendorDir] === $loader
+                && \Composer\Autoload\ClassLoader::getRegisteredLoaders()[$vendorDir] === $loader,
             );
         $lines[] = 'loader psr-0 ' . $this->relative(json_encode($loader->getPrefixes()));
         $lines[] = 'loader psr-4 ' . $this->relative(json_encode($loader->getPrefixesPsr4()));
@@ -125,7 +125,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
             $installationManager,
             'composer',
             false,
-            'Probe'
+            'Probe',
         );
         $lines[] = 'dump class=' . get_class($classMap) . ' count=' . count($classMap);
         $lines[] = 'dump map ' . $this->relative(json_encode($classMap->getMap()));
@@ -139,7 +139,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
             $installationManager,
             'composer',
             true,
-            'Probe'
+            'Probe',
         );
         $lines[] = 'dump scanPsr map ' . $this->relative(json_encode($classMap->getMap()));
         $lines[] = 'dump scanPsr psrViolations ' . $this->relative(json_encode($classMap->getPsrViolations()));
@@ -153,7 +153,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
             $installationManager,
             'composer',
             false,
-            'Probe'
+            'Probe',
         );
         $lines[] = 'dump authoritative count=' . count($classMap);
 
@@ -165,7 +165,7 @@ class Plugin implements PluginInterface, EventSubscriberInterface
             $installationManager,
             'composer',
             true,
-            'Probe'
+            'Probe',
         );
         $lines[] = 'dump no-dev map ' . $this->relative(json_encode(array_keys($classMap->getMap())));
 
