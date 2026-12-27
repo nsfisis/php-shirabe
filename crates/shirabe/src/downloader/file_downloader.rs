@@ -23,9 +23,9 @@ use crate::util::{
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    Catch as _, InvalidArgumentException, PATHINFO_BASENAME, PATHINFO_EXTENSION, PhpMixed,
-    RuntimeException, ToPhpString, UnexpectedValueException, bformat, chmod, dirname,
-    error_message, explode, extension_loaded, file_exists, filesize, get_class, hash, hash_file,
+    AnyThrowable, Catch as _, InvalidArgumentException, PATHINFO_BASENAME, PATHINFO_EXTENSION,
+    PhpClass, PhpMixed, RuntimeException, ToPhpString, UnexpectedValueException, bformat, chmod,
+    dirname, error_message, explode, extension_loaded, file_exists, filesize, hash, hash_file,
     impl_php_class, is_dir, is_executable, parse_url, path_from_bytes, path_to_bytes, pathinfo,
     php_regex, preg_is_match, realpath, rtrim_chars, strlen, strpos, strtolower, strtr, trim,
     umask, usleep,
@@ -161,7 +161,8 @@ impl FileDownloader {
 
             return Ok(Some(bformat!(
                 "Failed to detect changes: [{}] {}",
-                get_class(&PhpMixed::Null),
+                AnyThrowable::of(&err)
+                    .map_or_else(|| BStr::new("Exception"), PhpClass::php_class_name),
                 error_message(&err)
             )));
         }
@@ -493,7 +494,10 @@ impl FileDownloader {
                                 self.io.borrow().write_error(bformat!(
                                     "    Failed downloading {}: [{}] {code}: {}",
                                     package.get_name(),
-                                    get_class(&PhpMixed::Null),
+                                    AnyThrowable::of(&e).map_or_else(
+                                        || BStr::new("Exception"),
+                                        PhpClass::php_class_name
+                                    ),
                                     error_message(&e)
                                 ));
                                 self.io.borrow().write_error(bformat!(
