@@ -33,7 +33,7 @@ final class ThrowableRecord
             }
             foreach ($names as $name) {
                 $property = new \ReflectionProperty($class, $name);
-                $property->setAccessible(true);
+                \PHP_VERSION_ID < 80100 and $property->setAccessible(true);
                 $properties[$name] = $property->getValue($e);
             }
         }
@@ -65,7 +65,7 @@ final class ThrowableRecord
             // A name the class does not declare is a Shirabe bug rather than a plugin one, and
             // ReflectionProperty reports it as such instead of dropping the state silently.
             $property = new \ReflectionProperty($exception, $name);
-            $property->setAccessible(true);
+            \PHP_VERSION_ID < 80100 and $property->setAccessible(true);
             $property->setValue($exception, $value);
         }
         if ($file !== '') {
@@ -108,7 +108,7 @@ final class ThrowableRecord
             $exception instanceof \Exception ? \Exception::class : \Error::class,
             $name,
         );
-        $property->setAccessible(true);
+        \PHP_VERSION_ID < 80100 and $property->setAccessible(true);
         $property->setValue($exception, $value);
     }
 
