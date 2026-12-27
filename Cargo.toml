@@ -63,7 +63,7 @@ md5 = "0.8.1"
 memchr = "2.8.3"
 mimalloc = "0.1.52"
 mockall = "0.15.0"
-nix = { version = "0.31.3", features = ["feature", "fs", "poll", "process", "sched", "signal", "user"] }
+nix = { version = "0.31.3", features = ["feature", "fs", "poll", "process", "signal", "user"] }
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
 rayon = "1.12.0"
