@@ -258,18 +258,16 @@ impl GitHubDriver {
                             .map(|(k, v)| (k.clone(), v.clone()))
                             .collect(),
                     );
-                    self.inner.cache.as_mut().map(|c| {
-                        c.write(
-                            identifier,
-                            &JsonFile::encode_with_options(
-                                &php_value,
-                                JsonEncodeOptions {
-                                    pretty_print: false,
-                                    ..Default::default()
-                                },
-                            )?,
-                        )
-                    });
+                    self.inner.cache.as_mut().unwrap().write(
+                        identifier,
+                        &JsonFile::encode_with_options(
+                            &php_value,
+                            JsonEncodeOptions {
+                                pretty_print: false,
+                                ..Default::default()
+                            },
+                        )?,
+                    )?;
                 }
 
                 composer

@@ -173,7 +173,7 @@ impl VcsDriverBase {
                     ..Default::default()
                 },
             )?;
-            self.cache.as_mut().map(|c| c.write(identifier, &encoded));
+            self.cache.as_mut().unwrap().write(identifier, &encoded)?;
         }
         self.info_cache
             .insert(bstr::BString::from(identifier), composer);
@@ -240,7 +240,7 @@ pub trait VcsDriver: VcsDriverInterface {
                         ..Default::default()
                     },
                 )?;
-                self.cache_mut().map(|c| c.write(identifier, &encoded));
+                self.cache_mut().unwrap().write(identifier, &encoded)?;
             }
 
             self.info_cache_mut()

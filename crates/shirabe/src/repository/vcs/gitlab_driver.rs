@@ -215,18 +215,16 @@ impl GitLabDriver {
                 if self.inner.should_cache(identifier)
                     && let Some(ref composer_map) = composer
                 {
-                    self.inner.cache.as_mut().map(|c| {
-                        c.write(
-                            identifier,
-                            &JsonFile::encode_with_options(
-                                &PhpMixed::Array(composer_map.clone().into_iter().collect()),
-                                JsonEncodeOptions {
-                                    pretty_print: false,
-                                    ..Default::default()
-                                },
-                            )?,
-                        )
-                    });
+                    self.inner.cache.as_mut().unwrap().write(
+                        identifier,
+                        &JsonFile::encode_with_options(
+                            &PhpMixed::Array(composer_map.clone().into_iter().collect()),
+                            JsonEncodeOptions {
+                                pretty_print: false,
+                                ..Default::default()
+                            },
+                        )?,
+                    )?;
                 }
 
                 composer

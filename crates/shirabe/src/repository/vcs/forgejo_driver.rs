@@ -340,7 +340,8 @@ impl ForgejoDriver {
                         self.inner
                             .cache
                             .as_mut()
-                            .map(|c| c.write(identifier, &encoded));
+                            .unwrap()
+                            .write(identifier, &encoded)?;
                     }
                     c
                 }
