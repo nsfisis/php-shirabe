@@ -1350,7 +1350,7 @@ impl PlatformRepository {
     }
 
     pub fn add_package(&self, package: PackageInterfaceHandle) -> anyhow::Result<()> {
-        if package.as_complete().is_none() {
+        if package.as_complete_package().is_none() {
             return Err(UnexpectedValueException::new(bformat!(
                 "Expected CompletePackage but got {}",
                 package.php_class_name()
