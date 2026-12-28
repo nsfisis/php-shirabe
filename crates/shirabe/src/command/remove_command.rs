@@ -365,7 +365,7 @@ impl Command for RemoveCommand {
                         .or_default()
                         .push(canonical_name.clone());
                 } else {
-                    json.remove_link(bstr::BStr::new(r#type), bstr::BStr::new(&canonical_name));
+                    json.remove_link(bstr::BStr::new(r#type), bstr::BStr::new(&canonical_name))?;
                 }
             } else if let Some(canonical_name) = in_alt_type {
                 io.write_error(bformat!("<warning>{canonical_name} could not be found in {} but it is present in {alt_type}</warning>", r#type));
@@ -386,7 +386,7 @@ impl Command for RemoveCommand {
                         json.remove_link(
                             bstr::BStr::new(alt_type),
                             bstr::BStr::new(&canonical_name),
-                        );
+                        )?;
                     }
                 }
             } else {
@@ -425,7 +425,7 @@ impl Command for RemoveCommand {
                             json.remove_link(
                                 bstr::BStr::new(r#type),
                                 bstr::BStr::new(matched_package),
-                            );
+                            )?;
                         }
                     }
                 } else if !alt_type_keys.is_empty() && !matches_in_alt_type.is_empty() {
@@ -446,7 +446,7 @@ impl Command for RemoveCommand {
                                 json.remove_link(
                                     bstr::BStr::new(alt_type),
                                     bstr::BStr::new(matched_package),
-                                );
+                                )?;
                             }
                         }
                     }
@@ -533,12 +533,12 @@ impl Command for RemoveCommand {
                 .map(|m| m.len())
                 .unwrap_or(0);
             if allow_map_len == removed_plugins.len() {
-                json.remove_config_setting(bstr::BStr::new("allow-plugins"));
+                json.remove_config_setting(bstr::BStr::new("allow-plugins"))?;
             } else {
                 for plugin in &removed_plugins {
                     json.remove_config_setting(bstr::BStr::new(&bformat!(
                         "allow-plugins.{plugin}"
-                    )));
+                    )))?;
                 }
             }
         }

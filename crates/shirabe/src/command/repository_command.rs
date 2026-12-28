@@ -465,7 +465,7 @@ impl Command for RepositoryCommand {
                     .set_repository_url(
                         bstr::BStr::new(name.as_ref().unwrap()),
                         bstr::BStr::new(arg1.as_ref().unwrap()),
-                    );
+                    )?;
                 Ok(0)
             }
             b"get-url" | b"geturl" => {
@@ -526,7 +526,7 @@ impl Command for RepositoryCommand {
                             bstr::BStr::new("packagist.org"),
                             PhpMixed::Bool(false),
                             append,
-                        );
+                        )?;
                     return Ok(0);
                 }
                 Err(RuntimeException::new(BString::from("Only packagist.org can be enabled/disabled using this command. Use add/remove for other repositories.")).into())
@@ -544,7 +544,7 @@ impl Command for RepositoryCommand {
                         .borrow_mut()
                         .as_mut()
                         .unwrap()
-                        .remove_repository(bstr::BStr::new("packagist.org"));
+                        .remove_repository(bstr::BStr::new("packagist.org"))?;
                     return Ok(0);
                 }
                 Err(RuntimeException::new(BString::from(

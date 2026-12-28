@@ -192,7 +192,7 @@ impl CreateProjectCommand {
                         bstr::BStr::new("packagist.org"),
                         PhpMixed::Bool(false),
                         false,
-                    );
+                    )?;
                 } else {
                     config_source.add_repository(
                         bstr::BStr::new(&name),
@@ -203,7 +203,7 @@ impl CreateProjectCommand {
                                 .collect(),
                         ),
                         false,
-                    );
+                    )?;
                 }
                 flush_lock_file = true;
 

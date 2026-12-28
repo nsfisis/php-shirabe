@@ -1135,7 +1135,7 @@ impl Command for ConfigCommand {
                 .borrow_mut()
                 .as_mut()
                 .unwrap()
-                .remove_config_setting(bstr::BStr::new(&setting_key));
+                .remove_config_setting(bstr::BStr::new(&setting_key))?;
 
             return Ok(0);
         }
@@ -1166,7 +1166,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_config_setting(bstr::BStr::new(&setting_key));
+                    .remove_config_setting(bstr::BStr::new(&setting_key))?;
 
                 return Ok(0);
             }
@@ -1189,7 +1189,7 @@ impl Command for ConfigCommand {
                 .add_config_setting(
                     bstr::BStr::new(&setting_key),
                     PhpMixed::string(values[0].clone()),
-                );
+                )?;
 
             return Ok(0);
         }
@@ -1204,7 +1204,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_config_setting(bstr::BStr::new(&setting_key));
+                    .remove_config_setting(bstr::BStr::new(&setting_key))?;
 
                 return Ok(0);
             }
@@ -1223,7 +1223,7 @@ impl Command for ConfigCommand {
                 .borrow_mut()
                 .as_mut()
                 .unwrap()
-                .add_config_setting(bstr::BStr::new(&setting_key), normalized_value);
+                .add_config_setting(bstr::BStr::new(&setting_key), normalized_value)?;
 
             return Ok(0);
         }
@@ -1247,7 +1247,7 @@ impl Command for ConfigCommand {
                 .borrow_mut()
                 .as_mut()
                 .unwrap()
-                .remove_property(bstr::BStr::new(&setting_key));
+                .remove_property(bstr::BStr::new(&setting_key))?;
 
             return Ok(0);
         }
@@ -1280,7 +1280,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_repository(bstr::BStr::new(matches.get(1).unwrap()));
+                    .remove_repository(bstr::BStr::new(matches.get(1).unwrap()))?;
 
                 return Ok(0);
             }
@@ -1297,7 +1297,7 @@ impl Command for ConfigCommand {
                         bstr::BStr::new(matches.get(1).unwrap()),
                         PhpMixed::Array(repo),
                         input.borrow().get_option("append")?.as_bool() == Some(true),
-                    );
+                    )?;
 
                 return Ok(0);
             }
@@ -1317,7 +1317,7 @@ impl Command for ConfigCommand {
                                 bstr::BStr::new(matches.get(1).unwrap()),
                                 PhpMixed::Bool(false),
                                 input.borrow().get_option("append")?.as_bool() == Some(true),
-                            );
+                            )?;
 
                         return Ok(0);
                     }
@@ -1334,7 +1334,7 @@ impl Command for ConfigCommand {
                             bstr::BStr::new(matches.get(1).unwrap()),
                             value,
                             input.borrow().get_option("append")?.as_bool() == Some(true),
-                        );
+                        )?;
 
                     return Ok(0);
                 }
@@ -1351,7 +1351,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_property(bstr::BStr::new(&setting_key));
+                    .remove_property(bstr::BStr::new(&setting_key))?;
 
                 return Ok(0);
             }
@@ -1412,7 +1412,7 @@ impl Command for ConfigCommand {
                 .borrow_mut()
                 .as_mut()
                 .unwrap()
-                .add_property(bstr::BStr::new(&setting_key), value);
+                .add_property(bstr::BStr::new(&setting_key), value)?;
 
             return Ok(0);
         }
@@ -1424,7 +1424,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_property(bstr::BStr::new(&setting_key));
+                    .remove_property(bstr::BStr::new(&setting_key))?;
 
                 return Ok(0);
             }
@@ -1436,7 +1436,7 @@ impl Command for ConfigCommand {
                 .add_property(
                     bstr::BStr::new(&setting_key),
                     PhpMixed::string(implode(" ", &values)),
-                );
+                )?;
 
             return Ok(0);
         }
@@ -1449,7 +1449,7 @@ impl Command for ConfigCommand {
                 .borrow_mut()
                 .as_mut()
                 .unwrap()
-                .remove_property(bstr::BStr::new(&setting_key));
+                .remove_property(bstr::BStr::new(&setting_key))?;
 
             return Ok(0);
         }
@@ -1461,7 +1461,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_config_setting(bstr::BStr::new(&setting_key));
+                    .remove_config_setting(bstr::BStr::new(&setting_key))?;
 
                 return Ok(0);
             }
@@ -1475,7 +1475,7 @@ impl Command for ConfigCommand {
                 .borrow_mut()
                 .as_mut()
                 .unwrap()
-                .add_config_setting(bstr::BStr::new(&setting_key), value);
+                .add_config_setting(bstr::BStr::new(&setting_key), value)?;
 
             return Ok(0);
         }
@@ -1487,7 +1487,7 @@ impl Command for ConfigCommand {
                 .borrow_mut()
                 .as_mut()
                 .unwrap()
-                .remove_config_setting(bstr::BStr::new(&setting_key));
+                .remove_config_setting(bstr::BStr::new(&setting_key))?;
 
             return Ok(0);
         }
@@ -1502,7 +1502,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_config_setting(bstr::BStr::new(&setting_key));
+                    .remove_config_setting(bstr::BStr::new(&setting_key))?;
 
                 return Ok(0);
             }
@@ -1565,7 +1565,7 @@ impl Command for ConfigCommand {
                 .borrow_mut()
                 .as_mut()
                 .unwrap()
-                .add_config_setting(bstr::BStr::new(&setting_key), value);
+                .add_config_setting(bstr::BStr::new(&setting_key), value)?;
 
             return Ok(0);
         }
@@ -1586,7 +1586,7 @@ impl Command for ConfigCommand {
                         "{}.{}",
                         matches.get(1).unwrap(),
                         matches.get(2).unwrap()
-                    )));
+                    )))?;
                 self.config_source
                     .borrow_mut()
                     .as_mut()
@@ -1595,7 +1595,7 @@ impl Command for ConfigCommand {
                         "{}.{}",
                         matches.get(1).unwrap(),
                         matches.get(2).unwrap()
-                    )));
+                    )))?;
 
                 return Ok(0);
             }
@@ -1613,7 +1613,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_config_setting(bstr::BStr::new(&key));
+                    .remove_config_setting(bstr::BStr::new(&key))?;
                 let mut obj: IndexMap<BString, PhpMixed> = IndexMap::new();
                 obj.insert("consumer-key".into(), PhpMixed::string(values[0].clone()));
                 obj.insert(
@@ -1624,13 +1624,13 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .add_config_setting(bstr::BStr::new(&key), PhpMixed::Array(obj));
+                    .add_config_setting(bstr::BStr::new(&key), PhpMixed::Array(obj))?;
             } else if matches.get(1).unwrap() == "gitlab-token" && 2 == values.len() {
                 self.config_source
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_config_setting(bstr::BStr::new(&key));
+                    .remove_config_setting(bstr::BStr::new(&key))?;
                 let mut obj: IndexMap<BString, PhpMixed> = IndexMap::new();
                 obj.insert("username".into(), PhpMixed::string(values[0].clone()));
                 obj.insert("token".into(), PhpMixed::string(values[1].clone()));
@@ -1638,7 +1638,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .add_config_setting(bstr::BStr::new(&key), PhpMixed::Array(obj));
+                    .add_config_setting(bstr::BStr::new(&key), PhpMixed::Array(obj))?;
             } else if matches!(
                 matches.get(1).unwrap().as_bytes(),
                 b"github-oauth" | b"gitlab-oauth" | b"gitlab-token" | b"bearer"
@@ -1653,12 +1653,15 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_config_setting(bstr::BStr::new(&key));
+                    .remove_config_setting(bstr::BStr::new(&key))?;
                 self.auth_config_source
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .add_config_setting(bstr::BStr::new(&key), PhpMixed::string(values[0].clone()));
+                    .add_config_setting(
+                        bstr::BStr::new(&key),
+                        PhpMixed::string(values[0].clone()),
+                    )?;
             } else if matches.get(1).unwrap() == "http-basic" {
                 if 2 != values.len() {
                     return Err(RuntimeException::new(bformat!(
@@ -1671,7 +1674,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_config_setting(bstr::BStr::new(&key));
+                    .remove_config_setting(bstr::BStr::new(&key))?;
                 let mut obj: IndexMap<BString, PhpMixed> = IndexMap::new();
                 obj.insert("username".into(), PhpMixed::string(values[0].clone()));
                 obj.insert("password".into(), PhpMixed::string(values[1].clone()));
@@ -1679,7 +1682,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .add_config_setting(bstr::BStr::new(&key), PhpMixed::Array(obj));
+                    .add_config_setting(bstr::BStr::new(&key), PhpMixed::Array(obj))?;
             } else if matches.get(1).unwrap() == "custom-headers" {
                 if values.is_empty() {
                     return Err(RuntimeException::new(BString::from(
@@ -1713,12 +1716,12 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_config_setting(bstr::BStr::new(&key));
+                    .remove_config_setting(bstr::BStr::new(&key))?;
                 self.auth_config_source
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .add_config_setting(bstr::BStr::new(&key), PhpMixed::List(formatted_headers));
+                    .add_config_setting(bstr::BStr::new(&key), PhpMixed::List(formatted_headers))?;
             } else if matches.get(1).unwrap() == "forgejo-token" {
                 if 2 != values.len() {
                     return Err(RuntimeException::new(bformat!(
@@ -1731,7 +1734,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_config_setting(bstr::BStr::new(&key));
+                    .remove_config_setting(bstr::BStr::new(&key))?;
                 let mut obj: IndexMap<BString, PhpMixed> = IndexMap::new();
                 obj.insert("username".into(), PhpMixed::string(values[0].clone()));
                 obj.insert("token".into(), PhpMixed::string(values[1].clone()));
@@ -1739,7 +1742,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .add_config_setting(bstr::BStr::new(&key), PhpMixed::Array(obj));
+                    .add_config_setting(bstr::BStr::new(&key), PhpMixed::Array(obj))?;
             }
 
             return Ok(0);
@@ -1752,7 +1755,7 @@ impl Command for ConfigCommand {
                     .borrow_mut()
                     .as_mut()
                     .unwrap()
-                    .remove_property(bstr::BStr::new(&setting_key));
+                    .remove_property(bstr::BStr::new(&setting_key))?;
 
                 return Ok(0);
             }
@@ -1766,7 +1769,7 @@ impl Command for ConfigCommand {
                 .borrow_mut()
                 .as_mut()
                 .unwrap()
-                .add_property(bstr::BStr::new(&setting_key), value);
+                .add_property(bstr::BStr::new(&setting_key), value)?;
 
             return Ok(0);
         }
@@ -1777,7 +1780,7 @@ impl Command for ConfigCommand {
                 .borrow_mut()
                 .as_mut()
                 .unwrap()
-                .remove_property(bstr::BStr::new(&setting_key));
+                .remove_property(bstr::BStr::new(&setting_key))?;
 
             return Ok(0);
         }
