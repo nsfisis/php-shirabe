@@ -910,13 +910,13 @@ impl Filesystem {
         #[php(decode = std::path::PathBuf)] link: impl AsRef<std::path::Path>,
     ) -> anyhow::Result<bool> {
         let (target, link) = (target.as_ref(), link.as_ref());
-        let cwd = Platform::get_cwd(false).unwrap_or_default();
+        let cwd = Platform::get_cwd(false)?;
 
         let relative_path = self.find_shortest_path(link, target, false, false)?;
-        chdir(path_from_bytes(&dirname(path_to_bytes(link))));
+        chdir(path_from_bytes(&dirname(path_to_bytes(link))))?;
         let result = symlink(&relative_path, link).is_ok();
 
-        chdir(&cwd);
+        chdir(&cwd)?;
 
         Ok(result)
     }

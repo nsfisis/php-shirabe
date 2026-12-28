@@ -414,13 +414,13 @@ impl Perforce {
         self.assert_no_files_below_symlinks(source_reference)?;
 
         let prev_dir = Platform::get_cwd(false)?;
-        chdir(&self.path);
+        chdir(&self.path)?;
         let mut p4_sync_command = self.generate_p4_command(vec!["sync".into(), "-f".into()], true);
         if let Some(source_reference) = source_reference {
             p4_sync_command.push(bformat!("@{source_reference}"));
         }
         self.execute_command(CommandLine::Args(p4_sync_command));
-        chdir(&prev_dir);
+        chdir(&prev_dir)?;
 
         Ok(())
     }

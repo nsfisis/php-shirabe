@@ -2002,7 +2002,7 @@ impl ApplicationHandle {
         let mut old_working_dir: Option<std::path::PathBuf> = None;
         if let Some(ref nwd) = new_work_dir {
             old_working_dir = Some(Platform::get_cwd(true).unwrap_or_default());
-            chdir(nwd);
+            chdir(nwd)?;
             application.borrow_mut().initial_working_directory = getcwd();
             let cwd = Platform::get_cwd(true).unwrap_or_default();
             io.write_error_with_verbosity(
@@ -2099,7 +2099,7 @@ impl ApplicationHandle {
                             io.write_error("<info>Always want to use the parent dir? Use \"shirabe config --global use-parent-dir true\" to change the default.</info>");
                         }
                         old_working_dir = Some(Platform::get_cwd(true).unwrap_or_default());
-                        chdir(path_from_bytes(&dir));
+                        chdir(path_from_bytes(&dir))?;
                     }
                     break;
                 }

@@ -66,25 +66,25 @@ impl Comparer {
         trim(string)
     }
 
-    pub fn do_compare(&mut self) {
+    pub fn do_compare(&mut self) -> anyhow::Result<()> {
         let mut source: IndexMap<BString, IndexMap<BString, Option<BString>>> = IndexMap::new();
         let mut destination: IndexMap<BString, IndexMap<BString, Option<BString>>> =
             IndexMap::new();
         self.changed = IndexMap::new();
-        let current_directory = Platform::get_cwd(false).unwrap_or_default();
-        chdir(&self.source);
+        let current_directory = Platform::get_cwd(false)?;
+        chdir(&self.source)?;
         if !Self::do_tree(bstr::B(".").as_bstr(), &mut source) {
-            return;
+            return Ok(());
         }
-        chdir(&current_directory);
-        chdir(&self.update);
+        chdir(&current_directory)?;
+        chdir(&self.update)?;
         if !Self::do_tree(bstr::B(".").as_bstr(), &mut destination) {
             // PHP calls `exit` here, but this is almost certainly a bug. The source branch above
             // handles the same failure with `return`, and there is no reason for the destination
             // branch to terminate the whole process. We treat it as `return`.
-            return;
+            return Ok(());
         }
-        chdir(&current_directory);
+        chdir(&current_directory)?;
         for (dir, value) in &source {
             for (file, hash) in value {
                 let dest_file_hash = destination.get(dir).and_then(|d| d.get(file));
@@ -113,6 +113,8 @@ impl Comparer {
                 }
             }
         }
+
+        Ok(())
     }
 
     fn do_tree(

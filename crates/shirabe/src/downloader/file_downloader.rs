@@ -140,7 +140,7 @@ impl FileDownloader {
             let mut comparer = Comparer::new();
             comparer.set_source(compare_dir.clone());
             comparer.set_update(target_dir.clone());
-            comparer.do_compare();
+            comparer.do_compare()?;
             let output = comparer.get_changed_as_string(true, false);
             self.filesystem.remove_directory(&compare_dir)?;
             Ok(output)

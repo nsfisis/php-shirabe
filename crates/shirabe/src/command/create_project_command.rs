@@ -412,7 +412,7 @@ impl CreateProjectCommand {
             EventFlags::default(),
         )?;
 
-        chdir(&old_cwd);
+        chdir(&old_cwd)?;
 
         Ok(0)
     }
@@ -776,7 +776,7 @@ impl CreateProjectCommand {
             .is_some_and(|s| s == "source");
 
         io.write_error(bformat!("<info>Created project in {directory}</info>"));
-        chdir(&directory);
+        chdir(&directory)?;
 
         // ensure that the env var being set does not interfere with create-project
         // as it is probably not meant to be used here, so we do not use it if a composer.json can be found
