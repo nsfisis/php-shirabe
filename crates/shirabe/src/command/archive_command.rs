@@ -276,13 +276,18 @@ impl ArchiveCommand {
                 None,
                 ShowWarnings::Always,
             )?;
-            let p = best.unwrap_or_else(|| packages.into_iter().next().unwrap());
+            let p = best.unwrap_or_else(|| packages[0].clone());
 
             io.write_error(bformat!(
                 "<info>Found multiple matches, selected {}.</info>",
                 p.get_pretty_string()
             ));
-            // alternatives message omitted for brevity (already logged via p being selected)
+            let alternatives: Vec<BString> =
+                packages.iter().map(|p| p.get_pretty_string()).collect();
+            io.write_error(bformat!(
+                "Alternatives were {}.",
+                implode(", ", &alternatives)
+            ));
             io.write_error("<comment>Please use a more specific constraint to pick a different package.</comment>");
             p
         } else if packages.len() == 1 {
