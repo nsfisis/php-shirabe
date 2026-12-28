@@ -3,7 +3,7 @@
 use crate::constraint::Bound;
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
-    CmpOp, PhpDisplay, ToPhpString, bformat, implode, str_replace, var_export_str, version_compare,
+    CmpOp, PhpDisplay, ToPhpString, bformat, implode, var_export_str, version_compare,
 };
 
 /// Corresponds to PHP's `Constraint`.
@@ -193,9 +193,19 @@ impl SimpleConstraint {
         bformat!("!$b && {code_comparison}")
     }
 
+    /// PHP `str_replace('=', '', $operator)`.
+    fn strip_equal_sign(operator: CmpOp) -> &'static BStr {
+        BStr::new(match operator {
+            CmpOp::Eq => "",
+            CmpOp::Lt | CmpOp::Le => "<",
+            CmpOp::Gt | CmpOp::Ge => ">",
+            CmpOp::Ne => "!",
+        })
+    }
+
     pub fn match_specific(&self, provider: &SimpleConstraint, compare_branches: bool) -> bool {
-        let no_equal_op = str_replace("=", "", self.operator.as_str());
-        let provider_no_equal_op = str_replace("=", "", provider.operator.as_str());
+        let no_equal_op = Self::strip_equal_sign(self.operator);
+        let provider_no_equal_op = Self::strip_equal_sign(provider.operator);
 
         let is_equal_op = CmpOp::Eq == self.operator;
         let is_non_equal_op = CmpOp::Ne == self.operator;
