@@ -945,8 +945,11 @@ impl NativeHttpDownloader {
         }
 
         // Atomic rename of the `~` temp file to its final name (file mode).
-        if let Some(filename) = filename {
-            let _ = rename(Self::temp_file(filename), filename);
+        if let Some(filename) = filename
+            && let Err(e) = rename(Self::temp_file(filename), filename)
+        {
+            let _ = unlink(Self::temp_file(filename));
+            return Ok(Decision::Failed(e.into()));
         }
 
         let native_response = std::rc::Rc::into_inner(native_response)
