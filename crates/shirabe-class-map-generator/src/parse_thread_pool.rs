@@ -36,8 +36,9 @@ impl ParseThreadPool {
     fn thread_pool(&self) -> Option<&rayon::ThreadPool> {
         self.thread_pool
             .get_or_init(|| {
-                // TODO(perf): parsing stops scaling at a few threads, and one thread per logical
-                // CPU is slower than this cap.
+                // More threads do not make a scan faster: the files are listed, prepared and
+                // recorded on the calling thread, which slows down as more cores are busy, and new
+                // threads contend on page faults in the huge pages mimalloc allocates from.
                 let thread_count = std::thread::available_parallelism()
                     .map_or(1, std::num::NonZeroUsize::get)
                     .min(4);
