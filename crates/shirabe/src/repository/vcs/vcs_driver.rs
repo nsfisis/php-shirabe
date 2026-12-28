@@ -288,11 +288,12 @@ pub trait VcsDriver: VcsDriverInterface {
         Ok(Some(composer))
     }
 
-    fn has_composer_file(&mut self, identifier: &BStr) -> bool {
-        matches!(
-            VcsDriver::get_composer_information(self, identifier),
-            Ok(Some(_))
-        )
+    fn has_composer_file(&mut self, identifier: &BStr) -> anyhow::Result<bool> {
+        match VcsDriver::get_composer_information(self, identifier) {
+            Ok(info) => Ok(info.is_some()),
+            Err(e) if e.is_instanceof::<TransportException>() => Ok(false),
+            Err(e) => Err(e),
+        }
     }
 
     fn get_scheme(&self) -> &BStr {

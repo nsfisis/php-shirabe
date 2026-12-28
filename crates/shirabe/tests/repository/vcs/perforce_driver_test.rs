@@ -231,7 +231,9 @@ fn test_has_composer_file_returns_false_on_no_composer_file() {
     driver.__override_perforce(Box::new(perforce));
 
     driver.initialize().unwrap();
-    let result = driver.has_composer_file(bstr::BStr::new(identifier));
+    let result = driver
+        .has_composer_file(bstr::BStr::new(identifier))
+        .unwrap();
     assert!(!result);
 }
 
@@ -265,7 +267,9 @@ fn test_has_composer_file_returns_true_with_one_or_more_composer_files() {
     driver.__override_perforce(Box::new(perforce));
 
     driver.initialize().unwrap();
-    let result = driver.has_composer_file(bstr::BStr::new(identifier));
+    let result = driver
+        .has_composer_file(bstr::BStr::new(identifier))
+        .unwrap();
     assert!(result);
 }
 

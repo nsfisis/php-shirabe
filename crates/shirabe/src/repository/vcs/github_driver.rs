@@ -358,7 +358,7 @@ impl GitHubDriver {
                     composer.insert("abandoned".into(), PhpMixed::Bool(true));
                 }
                 if !composer.contains_key(B("funding")) {
-                    let funding = self.get_funding_info();
+                    let funding = self.get_funding_info()?;
                     if !matches!(funding, PhpMixed::Bool(false)) {
                         composer.insert("funding".into(), funding);
                     }
@@ -378,14 +378,14 @@ impl GitHubDriver {
             .unwrap_or(None))
     }
 
-    fn get_funding_info(&mut self) -> PhpMixed {
+    fn get_funding_info(&mut self) -> anyhow::Result<PhpMixed> {
         if let Some(ref info) = self.funding_info {
-            return info.clone();
+            return Ok(info.clone());
         }
 
         if self.inner.origin_url != "github.com" {
             self.funding_info = Some(PhpMixed::Bool(false));
-            return PhpMixed::Bool(false);
+            return Ok(PhpMixed::Bool(false));
         }
 
         let mut funding: Option<bstr::BString> = None;
@@ -407,13 +407,10 @@ impl GitHubDriver {
             let response = self.inner.http_downloader.get(file_url, options);
             let response = match response {
                 Ok(r) => r,
-                Err(_) => continue,
+                Err(e) if e.is_instanceof::<TransportException>() => continue,
+                Err(e) => return Err(e),
             };
-            let response_json = response.decode_json();
-            let response_json = match response_json {
-                Ok(j) => j,
-                Err(_) => continue,
-            };
+            let response_json = response.decode_json()?;
             match Self::decode_contents_response(&response_json) {
                 Some(b) if !b.is_empty() => {
                     funding = Some(b.into());
@@ -427,7 +424,7 @@ impl GitHubDriver {
             Some(f) => f,
             None => {
                 self.funding_info = Some(PhpMixed::Bool(false));
-                return PhpMixed::Bool(false);
+                return Ok(PhpMixed::Bool(false));
             }
         };
 
@@ -620,7 +617,7 @@ impl GitHubDriver {
                 .collect(),
         );
         self.funding_info = Some(result_mixed.clone());
-        result_mixed
+        Ok(result_mixed)
     }
 
     pub fn get_file_content(

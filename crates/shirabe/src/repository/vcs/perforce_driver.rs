@@ -168,13 +168,15 @@ impl PerforceDriver {
         self.inner.url.as_bstr()
     }
 
-    pub fn has_composer_file(&mut self, identifier: &BStr) -> bool {
+    pub fn has_composer_file(&mut self, identifier: &BStr) -> anyhow::Result<bool> {
         let path = bformat!("//{}/{identifier}", self.depot);
-        self.perforce
+        let composer_info = self
+            .perforce
             .as_mut()
             .unwrap()
-            .get_composer_information(path.as_bstr())
-            .is_ok_and(|info| info.is_some_and(|i| !i.is_empty()))
+            .get_composer_information(path.as_bstr())?;
+
+        Ok(composer_info.is_some_and(|i| !i.is_empty()))
     }
 
     pub fn get_contents(&self, _url: &BStr) -> anyhow::Result<Response> {
@@ -287,7 +289,7 @@ impl VcsDriverInterface for PerforceDriver {
     }
 
     fn has_composer_file(&mut self, identifier: &BStr) -> anyhow::Result<bool> {
-        Ok(PerforceDriver::has_composer_file(self, identifier))
+        PerforceDriver::has_composer_file(self, identifier)
     }
 
     fn cleanup(&mut self) -> anyhow::Result<()> {
