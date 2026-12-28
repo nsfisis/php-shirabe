@@ -33,8 +33,8 @@ impl ProcessFacts {
     /// settles.
     pub(crate) fn of(mut process: shirabe_symfony_process::Process) -> anyhow::Result<Self> {
         Ok(Self {
-            exit_code: process.get_exit_code(),
-            exit_code_text: process.get_exit_code_text(),
+            exit_code: process.get_exit_code()?,
+            exit_code_text: process.get_exit_code_text()?,
             output: process.get_output()?,
             error_output: process.get_error_output()?,
             signaled: process.has_been_signaled()?,

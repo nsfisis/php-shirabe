@@ -137,13 +137,13 @@ impl ProcessHelper {
         process.run(callback, env)?;
 
         if verbosity <= output.borrow().get_verbosity() {
-            let message = if process.is_successful() {
+            let message = if process.is_successful()? {
                 BString::from("Command ran successfully")
             } else {
                 bformat!(
                     "{} Command did not run successfully",
                     process
-                        .get_exit_code()
+                        .get_exit_code()?
                         .map(|code| code.to_php_string())
                         .unwrap_or_default()
                 )
@@ -152,14 +152,14 @@ impl ProcessHelper {
                 &formatter,
                 BStr::new(&spl_object_hash(&process)),
                 message.as_ref(),
-                process.is_successful(),
+                process.is_successful()?,
             );
             output
                 .borrow()
                 .write(&[stopped], false, output_interface::OUTPUT_NORMAL);
         }
 
-        if !process.is_successful()
+        if !process.is_successful()?
             && let Some(error) = error
         {
             output.borrow().writeln(
@@ -190,7 +190,7 @@ impl ProcessHelper {
             output_interface::VERBOSITY_VERY_VERBOSE,
         )?;
 
-        if !process.is_successful() {
+        if !process.is_successful()? {
             anyhow::bail!(ProcessFailedException::new(&mut process)?);
         }
 

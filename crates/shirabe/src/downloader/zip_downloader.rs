@@ -156,7 +156,7 @@ impl ZipDownloader {
         let process_result = process_future.await;
         match process_result {
             Ok(mut process) => {
-                if !process.is_successful() {
+                if !process.is_successful()? {
                     if self
                         .cleanup_executed
                         .borrow()
@@ -175,7 +175,7 @@ impl ZipDownloader {
                                 "Failed to extract {}: ({}) {}\n\n{output}",
                                 package.get_name(),
                                 process
-                                    .get_exit_code()
+                                    .get_exit_code()?
                                     .map(|c| c.to_php_string())
                                     .unwrap_or_default(),
                                 implode(" ", &command)

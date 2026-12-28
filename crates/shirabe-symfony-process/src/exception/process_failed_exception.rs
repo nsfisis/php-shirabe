@@ -12,7 +12,7 @@ pub struct ProcessFailedException {
 impl ProcessFailedException {
     #[track_caller]
     pub fn new(process: &mut Process) -> anyhow::Result<Self> {
-        if process.is_successful() {
+        if process.is_successful()? {
             return Err(InvalidArgumentException::new(
                 "Expected a failed process, but the given process was successful.",
             )
@@ -23,10 +23,10 @@ impl ProcessFailedException {
             "The command \"{}\" failed.\n\nExit Code: {}({})\n\nWorking directory: {}",
             process.get_command_line(),
             process
-                .get_exit_code()
+                .get_exit_code()?
                 .map(|c| c.to_php_string())
                 .unwrap_or_default(),
-            process.get_exit_code_text().unwrap_or_default(),
+            process.get_exit_code_text()?.unwrap_or_default(),
             process.get_working_directory().unwrap_or_default()
         );
 

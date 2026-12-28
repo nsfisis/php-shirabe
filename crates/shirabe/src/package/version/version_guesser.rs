@@ -569,7 +569,7 @@ impl VersionGuesser {
                     );
                     let process_future = self.process.execute_async(&cmd_line, Some(path));
                     let mut process = sync_executor::block_on(process_future)?;
-                    if !process.is_successful() {
+                    if !process.is_successful()? {
                         continue;
                     }
 

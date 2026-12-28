@@ -353,7 +353,7 @@ impl ProcessExecutor {
         };
         final_result?;
 
-        Ok(process.get_exit_code())
+        process.get_exit_code()
     }
 
     fn do_execute<'o, O>(
@@ -715,7 +715,7 @@ impl ProcessExecutor {
 
             // PHP's countActiveJobs tick: pump the process until it exits, checking the timeout
             // each round. The async sleep yields to the reactor so sibling jobs genuinely overlap.
-            while process.is_running() {
+            while process.is_running()? {
                 process.check_timeout()?;
                 tokio::time::sleep(std::time::Duration::from_millis(1)).await;
             }

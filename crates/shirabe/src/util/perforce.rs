@@ -625,7 +625,7 @@ impl Perforce {
                 )?;
                 process.run(None, indexmap::IndexMap::new())?;
 
-                if !process.is_successful() {
+                if !process.is_successful()? {
                     return Err(Exception::new(bformat!(
                         "Error logging in:{}",
                         self.process.get_error_output()

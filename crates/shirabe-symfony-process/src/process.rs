@@ -50,14 +50,6 @@ pub struct ProcessMock {
 /// start independent PHP processes.
 pub struct Process {
     callback: Option<ProcessCallback>,
-    /// The error the callback returned while the pipes were read, held until a fallible method
-    /// can return it. The callback is not called again while one is held.
-    ///
-    /// TODO(error-model): PHP throws it out of whichever method read the pipes, including
-    /// `isRunning()`, `isTerminated()`, `getStatus()` and `getExitCode()`. Those return no
-    /// `Result` here, so an error raised under them surfaces at the next `start()`, `wait()` or
-    /// output read instead.
-    callback_error: Option<anyhow::Error>,
     commandline: CommandLine,
     cwd: Option<std::path::PathBuf>,
     env: IndexMap<BString, PhpMixed>,
@@ -159,7 +151,6 @@ impl Process {
 
         Self {
             callback: None,
-            callback_error: None,
             commandline: CommandLine::Array(Vec::new()),
             cwd: None,
             env: IndexMap::new(),
@@ -263,7 +254,7 @@ impl Process {
         callback: Option<UserCallback>,
         mut env: IndexMap<BString, PhpMixed>,
     ) -> anyhow::Result<()> {
-        if self.is_running() {
+        if self.is_running()? {
             return Err(RuntimeException::new("Process is already running.").into());
         }
 
@@ -355,8 +346,7 @@ impl Process {
             return Ok(());
         }
 
-        self.update_status(false);
-        self.take_callback_error()?;
+        self.update_status(false)?;
         self.check_timeout()?;
         Ok(())
     }
@@ -365,8 +355,7 @@ impl Process {
     pub fn wait(&mut self, callback: Option<UserCallback>) -> anyhow::Result<i64> {
         self.require_process_is_started(BStr::new("wait"))?;
 
-        self.update_status(false);
-        self.take_callback_error()?;
+        self.update_status(false)?;
 
         if let Some(callback) = callback {
             self.callback = Some(self.build_callback(Some(callback)));
@@ -374,22 +363,18 @@ impl Process {
 
         loop {
             self.check_timeout()?;
-            let running = self.is_running()
+            let running = self.is_running()?
                 && (cfg!(windows) || self.process_pipes.as_ref().unwrap().are_open());
-            self.take_callback_error()?;
-            self.read_pipes(running, !cfg!(windows) || !running);
-            self.take_callback_error()?;
+            self.read_pipes(running, !cfg!(windows) || !running)?;
             if !running {
                 break;
             }
         }
 
-        while self.is_running() {
-            self.take_callback_error()?;
+        while self.is_running()? {
             self.check_timeout()?;
             usleep(1000);
         }
-        self.take_callback_error()?;
 
         let signaled = self
             .process_information
@@ -405,12 +390,12 @@ impl Process {
     }
 
     /// Returns the Pid (process identifier), if applicable.
-    pub fn get_pid(&mut self) -> Option<i64> {
-        if self.is_running() {
+    pub fn get_pid(&mut self) -> anyhow::Result<Option<i64>> {
+        Ok(if self.is_running()? {
             self.process_information.as_ref().map(|i| i.pid)
         } else {
             None
-        }
+        })
     }
 
     /// Returns the current output of the process (STDOUT).
@@ -442,30 +427,32 @@ impl Process {
     }
 
     /// Returns the exit code returned by the process.
-    pub fn get_exit_code(&mut self) -> Option<i64> {
+    pub fn get_exit_code(&mut self) -> anyhow::Result<Option<i64>> {
         if self.mock.is_some() {
-            return self.exitcode;
+            return Ok(self.exitcode);
         }
 
-        self.update_status(false);
+        self.update_status(false)?;
 
-        self.exitcode
+        Ok(self.exitcode)
     }
 
     /// Returns a string representation for the exit code returned by the process.
-    pub fn get_exit_code_text(&mut self) -> Option<BString> {
-        let exitcode = self.get_exit_code()?;
+    pub fn get_exit_code_text(&mut self) -> anyhow::Result<Option<BString>> {
+        let Some(exitcode) = self.get_exit_code()? else {
+            return Ok(None);
+        };
 
-        Some(
+        Ok(Some(
             Self::exit_code_text(exitcode)
                 .unwrap_or(BStr::new("Unknown error"))
                 .to_owned(),
-        )
+        ))
     }
 
     /// Checks if the process ended successfully.
-    pub fn is_successful(&mut self) -> bool {
-        self.get_exit_code() == Some(0)
+    pub fn is_successful(&mut self) -> anyhow::Result<bool> {
+        Ok(self.get_exit_code()? == Some(0))
     }
 
     /// Returns the number of the signal that caused the child process to terminate.
@@ -513,17 +500,18 @@ impl Process {
     }
 
     /// Checks if the process is currently running.
-    pub fn is_running(&mut self) -> bool {
+    pub fn is_running(&mut self) -> anyhow::Result<bool> {
         if Self::STATUS_STARTED != self.status {
-            return false;
+            return Ok(false);
         }
 
-        self.update_status(false);
+        self.update_status(false)?;
 
-        self.process_information
+        Ok(self
+            .process_information
             .as_ref()
             .map(|i| i.running)
-            .unwrap_or(false)
+            .unwrap_or(false))
     }
 
     /// Checks if the process has been started with no regard to the current state.
@@ -532,45 +520,45 @@ impl Process {
     }
 
     /// Checks if the process is terminated.
-    pub fn is_terminated(&mut self) -> bool {
-        self.update_status(false);
+    pub fn is_terminated(&mut self) -> anyhow::Result<bool> {
+        self.update_status(false)?;
 
-        Self::STATUS_TERMINATED == self.status
+        Ok(Self::STATUS_TERMINATED == self.status)
     }
 
     /// Gets the process status.
-    pub fn get_status(&mut self) -> &BStr {
-        self.update_status(false);
+    pub fn get_status(&mut self) -> anyhow::Result<&BStr> {
+        self.update_status(false)?;
 
-        self.status.as_bstr()
+        Ok(self.status.as_bstr())
     }
 
     /// Stops the process.
-    pub fn stop(&mut self, timeout: f64, signal: Option<i64>) -> Option<i64> {
+    pub fn stop(&mut self, timeout: f64, signal: Option<i64>) -> anyhow::Result<Option<i64>> {
         let timeout_micro = microtime() + timeout;
-        if self.is_running() {
+        if self.is_running()? {
             // given SIGTERM may not be defined and that "proc_terminate" uses the constant value
             // and not the constant itself, we use the same here
-            let _ = self.do_signal(15, false);
+            self.do_signal(15, false)?;
             loop {
                 usleep(1000);
-                if !(self.is_running() && microtime() < timeout_micro) {
+                if !(self.is_running()? && microtime() < timeout_micro) {
                     break;
                 }
             }
 
-            if self.is_running() {
+            if self.is_running()? {
                 // Avoid exception here: process is supposed to be running, but it might have
                 // stopped just after this line. Silently discard the error.
-                let _ = self.do_signal(signal.filter(|&s| s != 0).unwrap_or(9), false);
+                self.do_signal(signal.filter(|&s| s != 0).unwrap_or(9), false)?;
             }
         }
 
-        if self.is_running() {
+        if self.is_running()? {
             self.close();
         }
 
-        self.exitcode
+        Ok(self.exitcode)
     }
 
     /// Adds a line to the STDOUT stream.
@@ -666,7 +654,7 @@ impl Process {
 
     /// Sets the input.
     pub fn set_input(&mut self, input: PhpMixed) -> anyhow::Result<&mut Self> {
-        if self.is_running() {
+        if self.is_running()? {
             return Err(
                 LogicException::new("Input cannot be set while the process is running.").into(),
             );
@@ -689,7 +677,7 @@ impl Process {
         if let Some(timeout) = self.timeout
             && timeout < microtime() - self.starttime.unwrap_or(0.0)
         {
-            self.stop(0.0, None);
+            self.stop(0.0, None)?;
 
             return Err(ProcessTimedOutException::new(self).into());
         }
@@ -766,35 +754,28 @@ impl Process {
     }
 
     /// Updates the status of the process, reads pipes.
-    fn update_status(&mut self, blocking: bool) {
+    fn update_status(&mut self, blocking: bool) -> anyhow::Result<()> {
         if Self::STATUS_STARTED != self.status {
-            return;
+            return Ok(());
         }
 
         self.process_information = Some(proc_get_status(self.process.as_ref().unwrap()));
         let running = self.process_information.as_ref().unwrap().running;
 
-        self.read_pipes(running && blocking, !cfg!(windows) || !running);
+        self.read_pipes(running && blocking, !cfg!(windows) || !running)?;
 
         if !running {
             self.close();
         }
+
+        Ok(())
     }
 
     /// Reads pipes for the freshest output.
     fn read_pipes_for_output(&mut self, caller: &BStr, blocking: bool) -> anyhow::Result<()> {
         self.require_process_is_started(caller)?;
 
-        self.update_status(blocking);
-        self.take_callback_error()
-    }
-
-    /// Returns the error the callback raised under a method that could not return it.
-    fn take_callback_error(&mut self) -> anyhow::Result<()> {
-        match self.callback_error.take() {
-            Some(error) => Err(error),
-            None => Ok(()),
-        }
+        self.update_status(blocking)
     }
 
     /// Validates and returns the filtered timeout.
@@ -814,7 +795,7 @@ impl Process {
     }
 
     /// Reads pipes, executes callback.
-    fn read_pipes(&mut self, blocking: bool, close: bool) {
+    fn read_pipes(&mut self, blocking: bool, close: bool) -> anyhow::Result<()> {
         let result = self
             .process_pipes
             .as_mut()
@@ -822,12 +803,9 @@ impl Process {
             .read_and_write(blocking, close);
 
         let mut callback = self.callback.take();
-        for (r#type, data) in result {
-            if self.callback_error.is_some() {
-                break;
-            }
-            if let Some(cb) = callback.as_mut()
-                && let Err(error) = cb(
+        let called = result.into_iter().try_for_each(|(r#type, data)| {
+            if let Some(cb) = callback.as_mut() {
+                cb(
                     self,
                     if Self::STDOUT == r#type {
                         Self::OUT
@@ -835,12 +813,13 @@ impl Process {
                         Self::ERR
                     },
                     data.as_bstr(),
-                )
-            {
-                self.callback_error = Some(error);
+                )?;
             }
-        }
+            Ok(())
+        });
         self.callback = callback;
+
+        called
     }
 
     /// Closes process resource, closes file handles, sets the exitcode.
@@ -908,7 +887,7 @@ impl Process {
 
     /// Sends a POSIX signal to the process.
     fn do_signal(&mut self, signal: i64, throw_exception: bool) -> anyhow::Result<bool> {
-        let pid = match self.get_pid() {
+        let pid = match self.get_pid()? {
             None => {
                 if throw_exception {
                     return Err(LogicException::new(
@@ -930,7 +909,7 @@ impl Process {
                 Some(&mut output),
                 Some(&mut exit_code),
             );
-            if exit_code != 0 && self.is_running() {
+            if exit_code != 0 && self.is_running()? {
                 if throw_exception {
                     return Err(RuntimeException::new(bformat!(
                         "Unable to kill the process ({}).",
@@ -1067,7 +1046,7 @@ impl Process {
 
     /// Ensures the process is terminated.
     fn require_process_is_terminated(&mut self, function_name: &BStr) -> anyhow::Result<()> {
-        if !self.is_terminated() {
+        if !self.is_terminated()? {
             return Err(LogicException::new(bformat!(
                 "Process must be terminated before calling \"{function_name}()\"."
             ))
@@ -1174,6 +1153,8 @@ impl Process {
 
 impl Drop for Process {
     fn drop(&mut self) {
-        self.stop(0.0, None);
+        // The stop() may call a user-provided callback, which may throw an exception. In Rust,
+        // the exception is silently discarded because Drop::drop() cannot fail.
+        let _ = self.stop(0.0, None);
     }
 }

@@ -202,7 +202,7 @@ impl Filesystem {
             let process_future = process_executor.execute_async(&cmd, None);
             let mut process = process_future.await?;
 
-            process.is_successful()
+            process.is_successful()?
         } else {
             remove_directory_recursively_async(directory).await.is_ok()
         };
