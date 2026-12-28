@@ -122,16 +122,16 @@ impl EventInterface for OriginatingEvent {
         }
     }
 
-    fn is_propagation_stopped(&self) -> bool {
+    fn is_propagation_stopped(&self) -> anyhow::Result<bool> {
         match self {
-            OriginatingEvent::Base(e) => e.is_propagation_stopped(),
+            OriginatingEvent::Base(e) => EventInterface::is_propagation_stopped(e),
             OriginatingEvent::Script(e) => e.is_propagation_stopped(),
         }
     }
 
-    fn stop_propagation(&self) {
+    fn stop_propagation(&self) -> anyhow::Result<()> {
         match self {
-            OriginatingEvent::Base(e) => e.stop_propagation(),
+            OriginatingEvent::Base(e) => EventInterface::stop_propagation(e),
             OriginatingEvent::Script(e) => e.stop_propagation(),
         }
     }

@@ -113,8 +113,8 @@ pub trait EventInterface: std::fmt::Debug {
     fn get_name(&self) -> &BStr;
     fn get_arguments(&self) -> &Vec<BString>;
     fn get_flags(&self) -> &EventFlags;
-    fn is_propagation_stopped(&self) -> bool;
-    fn stop_propagation(&self);
+    fn is_propagation_stopped(&self) -> anyhow::Result<bool>;
+    fn stop_propagation(&self) -> anyhow::Result<()>;
 }
 
 impl EventInterface for Event {
@@ -138,12 +138,13 @@ impl EventInterface for Event {
         &self.flags
     }
 
-    fn is_propagation_stopped(&self) -> bool {
-        self.propagation_stopped.cloned()
+    fn is_propagation_stopped(&self) -> anyhow::Result<bool> {
+        Ok(self.propagation_stopped.cloned())
     }
 
-    fn stop_propagation(&self) {
+    fn stop_propagation(&self) -> anyhow::Result<()> {
         self.propagation_stopped.set(true);
+        Ok(())
     }
 }
 
@@ -172,12 +173,12 @@ macro_rules! delegate_event_interface_to_inner {
                 self.$field.get_flags()
             }
 
-            fn is_propagation_stopped(&self) -> bool {
-                self.$field.is_propagation_stopped()
+            fn is_propagation_stopped(&self) -> anyhow::Result<bool> {
+                crate::event_dispatcher::EventInterface::is_propagation_stopped(&self.$field)
             }
 
-            fn stop_propagation(&self) {
-                self.$field.stop_propagation();
+            fn stop_propagation(&self) -> anyhow::Result<()> {
+                crate::event_dispatcher::EventInterface::stop_propagation(&self.$field)
             }
         }
     };

@@ -809,7 +809,7 @@ impl EventDispatcher {
 
             return_max = std::cmp::max(return_max, r#return);
 
-            if event.is_propagation_stopped() {
+            if event.is_propagation_stopped()? {
                 break;
             }
         }

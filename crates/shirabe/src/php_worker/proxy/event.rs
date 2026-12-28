@@ -69,18 +69,12 @@ impl EventInterface for PhpEventProxy {
         &self.flags
     }
 
-    fn is_propagation_stopped(&self) -> bool {
-        // TODO(error-model): `EventInterface` answers without a `Result`, so a failure of the call
-        // cannot reach the dispatcher.
-        PhpCall::Method(&self.handle, BStr::new("isPropagationStopped"))
-            .run(vec![])
-            .expect("isPropagationStopped() of an event plugin code constructed failed")
+    fn is_propagation_stopped(&self) -> anyhow::Result<bool> {
+        PhpCall::Method(&self.handle, BStr::new("isPropagationStopped")).run(vec![])
     }
 
-    fn stop_propagation(&self) {
-        // TODO(error-model): as in `is_propagation_stopped`.
-        PhpCall::Method(&self.handle, BStr::new("stopPropagation"))
-            .run::<PhpMixed>(vec![])
-            .expect("stopPropagation() of an event plugin code constructed failed");
+    fn stop_propagation(&self) -> anyhow::Result<()> {
+        PhpCall::Method(&self.handle, BStr::new("stopPropagation")).run::<PhpMixed>(vec![])?;
+        Ok(())
     }
 }
