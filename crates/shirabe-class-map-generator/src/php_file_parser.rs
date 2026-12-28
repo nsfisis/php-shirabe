@@ -140,8 +140,9 @@ impl PhpFileParser {
 
         let mut extra_types = BString::default();
         let mut extra_types_array: Vec<BString> = vec![];
-        // TODO(port): PHP also scans for enums on HHVM 3.3 and above
-        // (`defined('HHVM_VERSION') && version_compare(HHVM_VERSION, '3.3', '>=')`).
+        // PHP also scans for enums on HHVM 3.3 and above. That check is omitted because Shirabe
+        // requires PHP 8.0 or later, while HHVM defines PHP_VERSION_ID as either 50699 or 70199:
+        // https://github.com/facebook/hhvm/blob/7f5eba042d0fc390f25ed0bc4464186901bf2d6a/hphp/runtime/ext/std/ext_std_misc.cpp#L148-L159
         if shirabe_php_rpc::get_php_version()?.version_id >= 80100 {
             extra_types.push_str("|enum");
             extra_types_array = vec![BString::from("enum")];
