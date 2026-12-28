@@ -22,6 +22,8 @@ fn install(
 ) -> (Option<i32>, Option<i32>) {
     let work = tempfile::TempDir::new().unwrap();
     copy_dir(&fixture_dir(), work.path());
+    let temp_dir = work.path().join("tmp");
+    std::fs::create_dir(&temp_dir).unwrap();
     let output = std::process::Command::new(os_str_from_bytes(&program))
         .args(prefix_args)
         .arg("install")
@@ -29,6 +31,7 @@ fn install(
         .env("COMPOSER_HOME", work.path().join("home"))
         .env("COMPOSER_CACHE_DIR", work.path().join("cache"))
         .env("COMPOSER_NO_INTERACTION", "1")
+        .env("TMPDIR", &temp_dir)
         .env("SHIRABE_E2E_WORKER_EXIT", os_str_from_bytes(&how))
         .output()
         .unwrap();

@@ -1350,16 +1350,16 @@ impl Factory {
     /// For testing only: equivalent of `FactoryMock::createConfig`. Builds a `Config` with a unique
     /// temp home and packagist disabled, without loading the global config/auth files.
     pub fn __create_config_mock(cwd: Option<&std::path::Path>) -> anyhow::Result<Config> {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        thread_local! {
+            static HOMES: std::cell::RefCell<Vec<tempfile::TempDir>> =
+                const { std::cell::RefCell::new(Vec::new()) };
+        }
 
         let config = Config::new(true, cwd.map(|cwd| path_to_bytes(cwd).into()));
 
-        let home = std::env::temp_dir().join(path_from_bytes(&bformat!(
-            "shirabe-test-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-        )));
-        let _ = std::fs::create_dir_all(&home);
+        let home_dir = tempfile::Builder::new().prefix("shirabe-test-").tempdir()?;
+        let home = home_dir.path().to_path_buf();
+        HOMES.with_borrow_mut(|homes| homes.push(home_dir));
 
         let mut config_section: IndexMap<BString, PhpMixed> = IndexMap::new();
         config_section.insert("home".into(), PhpMixed::string(path_to_bytes(&home)));

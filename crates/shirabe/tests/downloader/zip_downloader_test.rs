@@ -175,6 +175,7 @@ fn test_error_messages() {
     .unwrap();
 
     let path = std::env::temp_dir().join("composer-zip-test").to_path_buf();
+    let path_existed = path.exists();
 
     let result: anyhow::Result<()> = (|| {
         let loop_ = Loop::new(http_downloader.clone(), None);
@@ -198,6 +199,9 @@ fn test_error_messages() {
         ))
         .map(|_| ())
     })();
+    if !path_existed {
+        let _ = std::fs::remove_dir(&path);
+    }
 
     let e = result.expect_err("Download of invalid zip files should throw an exception");
     assert!(

@@ -80,8 +80,15 @@ fn get_package(
 
 /// ref: GitDownloaderTest::setupConfig (seeds a temp `home` when none is set)
 fn setup_config(config: Config) -> Config {
+    thread_local! {
+        static HOMES: std::cell::RefCell<Vec<tempfile::TempDir>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
+
     if !config.has("home") {
-        let tmp_dir = tempfile::TempDir::new().unwrap().keep();
+        let home_dir = tempfile::TempDir::new().unwrap();
+        let tmp_dir = home_dir.path().to_path_buf();
+        HOMES.with_borrow_mut(|homes| homes.push(home_dir));
         let mut top: IndexMap<BString, PhpMixed> = IndexMap::new();
         let mut section: IndexMap<BString, PhpMixed> = IndexMap::new();
         section.insert("home".into(), PhpMixed::string(path_to_bytes(&tmp_dir)));

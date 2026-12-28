@@ -41,7 +41,11 @@ impl Drop for TearDown {
 fn tear_down(state: &TearDown) {
     let _ = std::env::set_current_dir(&state.old_cwd);
     if let Some(dir) = state.test_dir.borrow().as_ref() {
-        let _ = Filesystem::new(None).remove_directory(dir);
+        let filesystem = Filesystem::new(None);
+        let _ = filesystem.remove_directory(dir);
+        for sibling in [bformat!("{dir}home"), bformat!("{dir}cache")] {
+            let _ = filesystem.remove_directory(path_from_bytes(&sibling));
+        }
     }
 }
 

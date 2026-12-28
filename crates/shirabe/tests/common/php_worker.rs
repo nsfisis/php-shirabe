@@ -11,9 +11,13 @@ use shirabe_php_rpc::RpcValue;
 /// developer's own Composer uses.
 pub fn load_composer_php_runtime() {
     shirabe::php_worker::install();
-    static CACHE: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
-    let cache = CACHE.get_or_init(|| tempfile::tempdir().expect("no cache directory for the test"));
-    shirabe::php_worker::runtime::__ensure_composer_php_runtime(cache.path()).unwrap();
+    thread_local! {
+        static CACHE: tempfile::TempDir =
+            tempfile::tempdir().expect("no cache directory for the test");
+    }
+    CACHE.with(|cache| {
+        shirabe::php_worker::runtime::__ensure_composer_php_runtime(cache.path()).unwrap();
+    });
 }
 
 /// Calls a static method in the worker, panicking on either failure lane.
