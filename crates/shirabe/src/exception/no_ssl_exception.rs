@@ -4,7 +4,7 @@ use bstr::BString;
 use shirabe_php_shim::{RuntimeException, impl_php_exception};
 
 /// Specific exception for Composer\Util\HttpDownloader creation.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct NoSslException(pub RuntimeException);
 
 impl NoSslException {

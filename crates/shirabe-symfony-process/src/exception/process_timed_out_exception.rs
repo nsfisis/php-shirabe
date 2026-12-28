@@ -4,7 +4,7 @@ use crate::Process;
 use crate::exception::RuntimeException;
 use shirabe_php_shim::{PhpMixed, ToPhpString, bformat, impl_php_exception};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ProcessTimedOutException {
     inner: RuntimeException,
 }

@@ -588,7 +588,7 @@ impl Phar {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct PharException {
     inner: Exception,
 }

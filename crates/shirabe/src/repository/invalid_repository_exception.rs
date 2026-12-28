@@ -4,7 +4,7 @@ use bstr::BString;
 use shirabe_php_shim::{Exception, impl_php_exception};
 
 /// Exception thrown when a package repository is utterly broken
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct InvalidRepositoryException(pub Exception);
 
 impl InvalidRepositoryException {

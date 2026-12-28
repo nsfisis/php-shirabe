@@ -9,7 +9,7 @@ use crate::repository::{FilterListProviderInterface, RepositoryInterfaceHandle};
 use crate::util::HttpDownloader;
 use bstr::BString;
 use indexmap::IndexMap;
-use shirabe_php_shim::{Catch as _, ksort};
+use shirabe_php_shim::{AnyThrowable, Catch as _, ksort};
 use shirabe_semver::constraint::{AnyConstraint, MultiConstraint, SimpleConstraint};
 
 /// A `FilterListProviderInterface` the set holds: a repository that implements it, or a source.
@@ -40,9 +40,8 @@ pub struct MatchingFilterLists {
 #[derive(Debug)]
 pub struct FilterListProviderSet {
     providers: Vec<FilterListProvider>,
-    // TODO(error-model): PHP keeps and rethrows the caught exception object, a subclass of
-    // TransportException included; this keeps a copy of its TransportException part.
-    unreachable_repo_exceptions: Vec<TransportException>,
+    /// Each is a `TransportException`, or a subclass of it.
+    unreachable_repo_exceptions: Vec<AnyThrowable>,
 }
 
 impl FilterListProviderSet {
@@ -60,10 +59,13 @@ impl FilterListProviderSet {
             match has_filter {
                 Ok(true) => providers.push(FilterListProvider::Repository(repository)),
                 Ok(false) => {}
-                Err(e) => match e.catch::<TransportException>() {
-                    Some(e) => unreachable_repo_exceptions.push(e.clone()),
-                    None => return Err(e),
-                },
+                Err(e) if e.is_instanceof::<TransportException>() => {
+                    unreachable_repo_exceptions.push(
+                        e.downcast::<AnyThrowable>()
+                            .expect("an instance of a PHP class is carried by an AnyThrowable"),
+                    );
+                }
+                Err(e) => return Err(e),
             }
         }
 

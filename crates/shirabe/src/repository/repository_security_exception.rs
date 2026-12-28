@@ -4,7 +4,7 @@ use bstr::BString;
 use shirabe_php_shim::{Exception, impl_php_exception};
 
 /// Thrown when a security problem, like a broken or missing signature
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct RepositorySecurityException(pub Exception);
 
 impl RepositorySecurityException {

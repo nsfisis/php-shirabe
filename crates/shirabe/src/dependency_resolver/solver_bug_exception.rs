@@ -3,7 +3,7 @@
 use bstr::BString;
 use shirabe_php_shim::{RuntimeException, bformat, impl_php_exception};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SolverBugException(pub RuntimeException);
 
 impl SolverBugException {

@@ -26,7 +26,7 @@ pub struct ParsingExceptionDetails {
     pub expected: Option<Vec<BString>>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ParsingException {
     inner: Exception,
     details: Box<ParsingExceptionDetails>,

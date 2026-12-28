@@ -4,7 +4,7 @@ use bstr::BString;
 use indexmap::IndexMap;
 use shirabe_php_shim::{Exception, PhpMixed, bformat, impl_php_exception, implode};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct InvalidPackageException {
     inner: Exception,
     errors: Vec<BString>,

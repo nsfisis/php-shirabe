@@ -4,7 +4,7 @@ use crate::exception::{ExceptionInterface, RuntimeException};
 use bstr::BString;
 use shirabe_php_shim::impl_php_exception;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct MissingInputException(pub RuntimeException);
 
 impl MissingInputException {

@@ -4,7 +4,7 @@ use crate::downloader::TransportException;
 use bstr::BString;
 use shirabe_php_shim::impl_php_exception;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct MaxFileSizeExceededException(pub TransportException);
 
 impl MaxFileSizeExceededException {

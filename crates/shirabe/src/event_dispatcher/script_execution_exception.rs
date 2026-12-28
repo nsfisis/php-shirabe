@@ -4,7 +4,7 @@ use bstr::BString;
 use shirabe_php_shim::{RuntimeException, impl_php_exception};
 
 /// Thrown when a script running an external process exits with a non-0 status code
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ScriptExecutionException(pub RuntimeException);
 
 impl ScriptExecutionException {

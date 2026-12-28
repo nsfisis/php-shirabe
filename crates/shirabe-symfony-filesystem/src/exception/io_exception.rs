@@ -3,7 +3,7 @@
 use bstr::BString;
 use shirabe_php_shim::{RuntimeException, impl_php_exception};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct IOException {
     inner: RuntimeException,
     pub path: Option<std::path::PathBuf>,

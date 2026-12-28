@@ -4,7 +4,7 @@ use bstr::BString;
 use shirabe_php_shim::{UnexpectedValueException, impl_php_exception};
 
 // TODO(plugin): PluginBlockedException is a part of Plugin API.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct PluginBlockedException(pub UnexpectedValueException);
 
 impl PluginBlockedException {

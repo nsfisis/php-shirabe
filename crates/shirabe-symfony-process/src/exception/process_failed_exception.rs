@@ -4,7 +4,7 @@ use crate::Process;
 use crate::exception::{InvalidArgumentException, RuntimeException};
 use shirabe_php_shim::{ToPhpString, bformat, bwrite, impl_php_exception};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ProcessFailedException {
     inner: RuntimeException,
 }

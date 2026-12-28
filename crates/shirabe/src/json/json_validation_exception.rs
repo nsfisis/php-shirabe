@@ -3,7 +3,7 @@
 use bstr::BString;
 use shirabe_php_shim::{Exception, impl_php_exception};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct JsonValidationException {
     inner: Exception,
     errors: Vec<BString>,

@@ -88,6 +88,13 @@ pub trait Throwable:
     fn as_any_mut(&mut self) -> &mut (dyn std::any::Any + 'static);
     fn parent(&self) -> Option<&dyn Throwable>;
     fn parent_mut(&mut self) -> Option<&mut dyn Throwable>;
+    fn clone_boxed(&self) -> Box<dyn Throwable>;
+}
+
+impl Clone for Box<dyn Throwable> {
+    fn clone(&self) -> Self {
+        (**self).clone_boxed()
+    }
 }
 
 impl Throwable for ThrowableFields {
@@ -110,6 +117,10 @@ impl Throwable for ThrowableFields {
     fn parent_mut(&mut self) -> Option<&mut dyn Throwable> {
         None
     }
+
+    fn clone_boxed(&self) -> Box<dyn Throwable> {
+        Box::new(self.clone())
+    }
 }
 
 /// The form a thrown PHP exception takes while it travels as a Rust error. Ported exception types
@@ -119,7 +130,7 @@ impl Throwable for ThrowableFields {
 ///
 /// This is what makes `catch (\RuntimeException $e)` portable: [`Catch::catch`] answers over the
 /// whole class hierarchy, rather than over the Rust type, which is a leaf of it.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct AnyThrowable(Box<dyn Throwable>);
 
 impl AnyThrowable {
@@ -335,6 +346,10 @@ macro_rules! impl_php_exception {
             fn parent_mut(&mut self) -> Option<&mut dyn $crate::Throwable> {
                 Some(&mut self.$field)
             }
+
+            fn clone_boxed(&self) -> Box<dyn $crate::Throwable> {
+                Box::new(self.clone())
+            }
         }
 
         impl From<$ty> for $crate::AnyThrowable {
@@ -500,7 +515,7 @@ define_php_exception!(
     r"BadMethodCallException"
 );
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ErrorException {
     inner: Exception,
     pub severity: i64,
@@ -537,7 +552,7 @@ impl_php_exception!(ErrorException, inner, r"ErrorException");
 /// is an instance of every superclass of that one, so a `catch` behaves as PHP's would.
 ///
 /// TODO(plugin): the state the class itself declares is not kept.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct UnportedThrowable {
     class_name: BString,
     parent: AnyThrowable,
@@ -584,6 +599,10 @@ impl Throwable for UnportedThrowable {
     fn parent_mut(&mut self) -> Option<&mut dyn Throwable> {
         Some(&mut *self.parent.0)
     }
+
+    fn clone_boxed(&self) -> Box<dyn Throwable> {
+        Box::new(self.clone())
+    }
 }
 
 impl From<UnportedThrowable> for AnyThrowable {
@@ -602,7 +621,7 @@ impl From<UnportedThrowable> for anyhow::Error {
 mod tests {
     use super::*;
 
-    #[derive(Debug)]
+    #[derive(Debug, Clone)]
     struct Subclass {
         inner: UnexpectedValueException,
         detail: i64,

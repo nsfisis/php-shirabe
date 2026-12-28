@@ -4,7 +4,7 @@ use crate::exception::ExceptionInterface;
 use bstr::BString;
 use shirabe_php_shim::{InvalidArgumentException, impl_php_exception};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct InvalidOptionException(pub InvalidArgumentException);
 
 impl InvalidOptionException {
