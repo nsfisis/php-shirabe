@@ -259,14 +259,6 @@ pub fn usleep(microseconds: u64) {
     std::thread::sleep(std::time::Duration::from_micros(microseconds));
 }
 
-pub fn ini_set(_varname: impl AsRef<[u8]>, _value: impl AsRef<[u8]>) -> Option<BString> {
-    let _varname = BStr::new(_varname.as_ref());
-    let _value = BStr::new(_value.as_ref());
-    // TODO(php-runtime): ini_set must return the previous value and have its override observed by a
-    // subsequent ini_get; ini_get is currently a static lookup, so overrides cannot be wired up yet.
-    todo!()
-}
-
 pub fn sapi_windows_vt100_support(_resource: &PhpResource) -> bool {
     // TODO(windows): Windows-only SAPI function; not defined on the non-Windows target this build
     // models (function_exists reports it absent).
