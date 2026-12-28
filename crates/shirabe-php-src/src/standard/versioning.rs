@@ -1,7 +1,7 @@
 /// php-src: ext/standard/versioning.c `php_version_compare` (PHP 8.5.2)
 ///
 /// Returns -1, 0 or 1. The original walks the canonicalized strings with destructive `.` splits
-/// and moving pointers; this walks a `split('.')` iterator over each instead.
+/// and moving pointers; this walks an iterator over the parts of each instead.
 pub fn php_version_compare(v1: impl AsRef<[u8]>, v2: impl AsRef<[u8]>) -> i32 {
     let v1 = v1.as_ref();
     let v2 = v2.as_ref();
@@ -12,10 +12,8 @@ pub fn php_version_compare(v1: impl AsRef<[u8]>, v2: impl AsRef<[u8]>) -> i32 {
             (_, false) => -1,
         };
     }
-    let c1 = canonicalize_version(v1);
-    let c2 = canonicalize_version(v2);
-    let mut t1 = c1.split(|&b| b == b'.').filter(|s| !s.is_empty());
-    let mut t2 = c2.split(|&b| b == b'.').filter(|s| !s.is_empty());
+    let mut t1 = canonical_version_tokens(v1);
+    let mut t2 = canonical_version_tokens(v2);
 
     let mut compare = 0;
     let mut p1 = t1.next();
@@ -50,33 +48,33 @@ pub fn php_version_compare(v1: impl AsRef<[u8]>, v2: impl AsRef<[u8]>) -> i32 {
 /// php-src: ext/standard/versioning.c `php_canonicalize_version` (PHP 8.5.2)
 ///
 /// Separators (-, _, +, .) collapse to a single '.', and a '.' is inserted at every digit <->
-/// non-digit boundary. The original's `!isalnum(*p)` branch is not ported.
-fn canonicalize_version(version: &[u8]) -> Vec<u8> {
-    let bytes = version;
-    if bytes.is_empty() {
-        return Vec::new();
-    }
-    let mut q: Vec<u8> = Vec::with_capacity(bytes.len() * 2);
-    q.push(bytes[0]);
-    for &raw in &bytes[1..] {
-        let ch = if matches!(raw, b'-' | b'_' | b'+') {
-            b'.'
-        } else {
-            raw
-        };
-        let last = *q.last().unwrap();
-        if ch == b'.' {
-            if last != b'.' {
-                q.push(b'.');
-            }
-        } else if last.is_ascii_digit() != ch.is_ascii_digit() {
-            q.push(b'.');
-            q.push(ch);
-        } else {
-            q.push(ch);
+/// non-digit boundary. The original builds that string for the caller to split at the dots; this
+/// yields the parts between the dots as slices of the version instead. The original's
+/// `!isalnum(*p)` branch is not ported.
+fn canonical_version_tokens(version: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let mut start = 0;
+    std::iter::from_fn(move || {
+        // The original copies the first byte as is, so only a '.' separates there.
+        let is_separator =
+            |i: usize| version[i] == b'.' || (i > 0 && matches!(version[i], b'-' | b'_' | b'+'));
+
+        while start < version.len() && is_separator(start) {
+            start += 1;
         }
-    }
-    q
+        if start == version.len() {
+            return None;
+        }
+
+        let is_digit = version[start].is_ascii_digit();
+        let mut end = start + 1;
+        while end < version.len() && !is_separator(end) && version[end].is_ascii_digit() == is_digit
+        {
+            end += 1;
+        }
+        let token = &version[start..end];
+        start = end;
+        Some(token)
+    })
 }
 
 /// php-src: ext/standard/versioning.c `php_version_compare` loop body (PHP 8.5.2)
