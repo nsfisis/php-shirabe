@@ -415,7 +415,7 @@ impl RequireCommand {
                     }
                 }
             }
-            self.revert_composer_file();
+            self.revert_composer_file()?;
         }
 
         Ok(status)
@@ -498,7 +498,7 @@ impl RequireCommand {
                         true,
                     )?
                 {
-                    self.revert_composer_file();
+                    self.revert_composer_file()?;
 
                     return Ok(1);
                 }
@@ -600,7 +600,7 @@ impl RequireCommand {
         Ok(true)
     }
 
-    fn revert_composer_file(&self) {
+    fn revert_composer_file(&self) -> anyhow::Result<()> {
         let json = self.json.borrow().as_ref().unwrap().clone();
         let lock = self.lock.borrow().clone();
         if self.newly_created.get() {
@@ -609,9 +609,9 @@ impl RequireCommand {
                 &*self.file.borrow()
             );
             self.get_io().write_error(&msg);
-            unlink(json.get_path());
+            unlink(json.get_path())?;
             if file_exists(&lock) {
-                unlink(&lock);
+                unlink(&lock)?;
             }
         } else {
             let extra = if self.lock_backup.borrow().is_some() {
@@ -629,6 +629,8 @@ impl RequireCommand {
                 Filesystem::safe_file_put_contents(&lock, lock_backup);
             }
         }
+
+        Ok(())
     }
 }
 
@@ -749,16 +751,20 @@ impl Command for RequireCommand {
         };
 
         let signals = SignalSubscription::new();
-        let abort_on_signal = |signals: &SignalSubscription| {
+        let abort_on_signal = |signals: &SignalSubscription| -> anyhow::Result<()> {
             self.get_io().write_error_with_verbosity(
                 bformat!("Received {}, aborting", signals.last_signal().as_str()),
                 io_interface::DEBUG,
             );
-            self.revert_composer_file();
+            // PHP handles the signal when it arrives. Here a failed update may have deleted the
+            // new file in the meantime.
+            if !self.newly_created.get() || file_exists(json.get_path()) {
+                self.revert_composer_file()?;
+            }
             if let Some(console_io) = ConsoleIO::from_io(&*self.get_io()) {
                 console_io.write_program_status(ProgramStatus::idle(None));
             }
-            signals.exit_with_last_signal();
+            signals.exit_with_last_signal()
         };
 
         // check for writability by writing to the file as is_writable can not be trusted on network-mounts
@@ -854,14 +860,14 @@ impl Command for RequireCommand {
         );
 
         if signals.is_triggered() {
-            abort_on_signal(&signals);
+            abort_on_signal(&signals)?;
         }
 
         let requirements = match requirements_result {
             Ok(r) => r,
             Err(e) => {
                 if self.newly_created.get() {
-                    self.revert_composer_file();
+                    self.revert_composer_file()?;
 
                     return Err(RuntimeException::with_code_and_previous(
                         bformat!("No composer.json present in the current directory ({}), this may be the cause of the following exception.", &*self.file.borrow()),
@@ -1067,7 +1073,7 @@ impl Command for RequireCommand {
         }
 
         if signals.is_triggered() {
-            abort_on_signal(&signals);
+            abort_on_signal(&signals)?;
         }
 
         let updated_msg = bformat!(
@@ -1106,7 +1112,7 @@ impl Command for RequireCommand {
             )
             .await;
         if signals.is_triggered() {
-            abort_on_signal(&signals);
+            abort_on_signal(&signals)?;
         }
         let dry_run = input
             .borrow()
@@ -1136,21 +1142,21 @@ impl Command for RequireCommand {
                 Ok(final_result)
             }
             Err(e) => {
-                if !self.dependency_resolution_completed.get() {
-                    self.revert_composer_file();
+                if self.dependency_resolution_completed.get() {
+                    Err(e)
+                } else {
+                    self.revert_composer_file().and(Err(e))
                 }
-                Err(e)
             }
         };
 
         if signals.is_triggered() {
-            abort_on_signal(&signals);
+            abort_on_signal(&signals)?;
         }
 
         // finally
         if dry_run && self.newly_created.get() {
-            // @unlink($this->json->getPath());
-            unlink(json.get_path());
+            let _ = unlink(json.get_path());
         }
 
         result

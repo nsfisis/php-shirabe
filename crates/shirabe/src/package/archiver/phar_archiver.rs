@@ -54,7 +54,7 @@ impl ArchiverInterface for PharArchiver {
         let compress_formats = compress_formats();
 
         if file_exists(target) {
-            unlink(target);
+            unlink(target)?;
         }
 
         let target_outer = target;
@@ -128,7 +128,7 @@ impl ArchiverInterface for PharArchiver {
                     .into());
                 }
 
-                unlink(&target);
+                unlink(&target)?;
 
                 phar.compress(compress_algo)?;
 

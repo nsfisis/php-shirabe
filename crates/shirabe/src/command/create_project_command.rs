@@ -248,7 +248,7 @@ impl CreateProjectCommand {
         }
 
         if flush_lock_file && is_file("composer.lock") {
-            unlink("composer.lock");
+            unlink("composer.lock")?;
         }
 
         let composer = composer_full(&composer_handle);

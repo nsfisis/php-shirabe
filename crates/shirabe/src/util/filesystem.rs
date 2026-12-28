@@ -228,7 +228,9 @@ impl Filesystem {
         }
 
         if is_link(directory) {
-            return Ok(Some(unlink(directory).is_ok()));
+            unlink(directory)?;
+
+            return Ok(Some(true));
         }
 
         if !is_dir(directory) || !file_exists(directory) {

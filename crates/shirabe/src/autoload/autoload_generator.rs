@@ -583,7 +583,7 @@ impl AutoloadGenerator {
         if let Some(ref c) = include_path_file_contents {
             filesystem.file_put_contents_if_modified(&include_path_file_path, c)?;
         } else if file_exists(&include_path_file_path) {
-            unlink(&include_path_file_path);
+            unlink(&include_path_file_path)?;
         }
         let include_files_file_path = target_file(BStr::new("autoload_files.php"));
         let files_map = autoloads
@@ -621,7 +621,7 @@ impl AutoloadGenerator {
                     .collect::<anyhow::Result<_>>()?,
             );
         } else if file_exists(&include_files_file_path) {
-            unlink(&include_files_file_path);
+            unlink(&include_files_file_path)?;
         }
         filesystem.file_put_contents_if_modified(
             target_file(BStr::new("autoload_static.php")),
@@ -658,7 +658,7 @@ impl AutoloadGenerator {
                 platform_check_content.as_ref().unwrap(),
             )?;
         } else if file_exists(target_file(BStr::new("platform_check.php"))) {
-            unlink(target_file(BStr::new("platform_check.php")));
+            unlink(target_file(BStr::new("platform_check.php")))?;
         }
         filesystem.file_put_contents_if_modified(
             path_from_bytes(&bformat!("{vendor_path}/autoload.php")),
