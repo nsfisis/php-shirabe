@@ -358,7 +358,7 @@ impl Command for ArchiveCommand {
             )?;
             event_dispatcher.dispatch_script(
                 ScriptEvents::PRE_ARCHIVE_CMD,
-                true,
+                false,
                 vec![],
                 EventFlags::default(),
             )?;
@@ -423,7 +423,7 @@ impl Command for ArchiveCommand {
         {
             composer.get_event_dispatcher().dispatch_script(
                 ScriptEvents::POST_ARCHIVE_CMD,
-                true,
+                false,
                 vec![],
                 EventFlags::default(),
             )?;
