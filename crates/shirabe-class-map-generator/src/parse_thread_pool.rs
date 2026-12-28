@@ -12,7 +12,7 @@ pub(crate) struct ParseThreadPool {
 }
 
 impl ParseThreadPool {
-    const BATCH_SIZE: usize = 8;
+    const BATCH_SIZE: usize = 2;
 
     pub(crate) fn new() -> Self {
         Self {
