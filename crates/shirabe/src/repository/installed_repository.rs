@@ -367,10 +367,7 @@ impl InstalledRepository {
                 || repository.is::<RootPackageRepository>()
                 || repository.is::<PlatformRepository>(),
             "An InstalledRepository can not contain a repository of type {} ({})",
-            repository
-                .get_repo_name()
-                .expect("getRepoName failed while reporting an invalid repository")
-                .display_lossy(),
+            repository.php_class_name().display_lossy(),
             repository
                 .get_repo_name()
                 .expect("getRepoName failed while reporting an invalid repository")

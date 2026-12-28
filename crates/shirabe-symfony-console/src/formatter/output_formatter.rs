@@ -7,8 +7,8 @@ use crate::formatter::{
 };
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
-    PregMatches, bformat, byte_at, explode, implode, ltrim, mb_detect_encoding, php_regex,
-    preg_match, preg_match_all, preg_replace, rtrim_chars, str_repeat, str_replace,
+    PregMatches, bformat, byte_at, explode, impl_php_class, implode, ltrim, mb_detect_encoding,
+    php_regex, preg_match, preg_match_all, preg_replace, rtrim_chars, str_repeat, str_replace,
     str_replace_array, strlen, strtolower, strtr_array, substr,
 };
 use shirabe_symfony_string::b;
@@ -23,6 +23,11 @@ pub struct OutputFormatter {
     >,
     style_stack: OutputFormatterStyleStack,
 }
+
+impl_php_class!(
+    OutputFormatter,
+    r"Symfony\Component\Console\Formatter\OutputFormatter"
+);
 
 impl OutputFormatter {
     /// Escapes "<" and ">" special chars in given text.

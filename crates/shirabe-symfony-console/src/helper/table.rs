@@ -9,7 +9,7 @@ use crate::output::{OUTPUT_NORMAL, OutputInterface};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    PhpDisplay, PhpMixed, ToPhpString, array_splice, bformat, boolval, explode, get_debug_type,
+    PhpDisplay, PhpMixed, ToPhpString, array_splice, bformat, boolval, explode,
     http_build_query_mixed, implode, mb_detect_encoding, mb_str_split, mb_strwidth, php_regex,
     preg_is_match, sprintf, str_pad, str_repeat, str_replace, strlen, strstr, substr_count,
 };
@@ -326,7 +326,12 @@ impl Table {
             panic!(
                 "Setting a maximum column width is only supported when using a \"{}\" formatter, got \"{}\".",
                 "Symfony\\Component\\Console\\Formatter\\WrappableOutputFormatterInterface",
-                get_debug_type(&PhpMixed::from(())).display_lossy()
+                self.output
+                    .borrow()
+                    .get_formatter()
+                    .borrow()
+                    .get_debug_type()
+                    .display_lossy()
             );
         }
 

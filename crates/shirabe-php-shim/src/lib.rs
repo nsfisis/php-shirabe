@@ -509,6 +509,17 @@ impl<T: std::any::Any> AsAny for T {
 pub trait PhpClass {
     /// The fully-qualified class name, e.g. `Composer\Command\InstallCommand`.
     fn php_class_name(&self) -> &bstr::BStr;
+
+    /// PHP's `get_debug_type()`. The name of an anonymous class contains a NUL byte, e.g.,
+    /// `<parent class>@anonymous<NUL><file><line>`. `get_debug_type()` truncates the NUL, the
+    /// file and the line.
+    fn get_debug_type(&self) -> &bstr::BStr {
+        let class = self.php_class_name();
+        match class.find_byte(0) {
+            Some(end) => &class[..end],
+            None => class,
+        }
+    }
 }
 
 /// Implements [`PhpClass`] for a ported type, given the fully-qualified name of the PHP

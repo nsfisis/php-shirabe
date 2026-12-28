@@ -23,7 +23,7 @@ use crate::util::{Filesystem, Platform, ProcessExecutor, StreamContextOptions};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    LogicException, PhpMixed, bformat, get_debug_type, impl_php_class, implode, path_from_bytes,
+    LogicException, PhpClass as _, bformat, impl_php_class, implode, path_from_bytes,
     path_to_bytes, php_regex, php_str, preg_match, strtolower,
 };
 use shirabe_symfony_console::command::Command;
@@ -302,7 +302,7 @@ impl ArchiveCommand {
         let Some(complete) = package.as_complete() else {
             return Err(LogicException::new(bformat!(
                 "Expected a CompletePackageInterface instance but found {}",
-                get_debug_type(&PhpMixed::Null)
+                package.php_class_name()
             ))
             .into());
         };

@@ -2,10 +2,10 @@
 
 use crate::formatter::OutputFormatterStyleInterface;
 use bstr::{BStr, BString};
-use shirabe_php_shim::AsAny;
+use shirabe_php_shim::{AsAny, PhpClass};
 
 /// Formatter interface for console output.
-pub trait OutputFormatterInterface: AsAny {
+pub trait OutputFormatterInterface: AsAny + PhpClass {
     /// Sets the decorated flag.
     fn set_decorated(&mut self, decorated: bool);
 

@@ -71,8 +71,9 @@ use crate::util::Platform;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    Catch as _, PhpMixed, RuntimeException, ToPhpString, array_map, array_unique, bformat, implode,
-    intval, is_dir, is_numeric, path_from_bytes, strcmp, strpos, strtolower, touch, usort,
+    AnyThrowable, Catch as _, PhpClass as _, PhpMixed, RuntimeException, ToPhpString, array_map,
+    array_unique, bformat, implode, intval, is_dir, is_numeric, path_from_bytes, strcmp, strpos,
+    strtolower, touch, usort,
 };
 use shirabe_seld_json_lint::ParsingException;
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
@@ -512,7 +513,13 @@ impl Installer {
                                 .error(bformat!("Failed to audit {target} packages."), &[]);
                             if self.io.is_verbose() {
                                 self.io.error(
-                                    bformat!("[TransportException] {}", te.get_message()),
+                                    bformat!(
+                                        "[{}] {}",
+                                        AnyThrowable::of(&e)
+                                            .expect("a TransportException was caught")
+                                            .php_class_name(),
+                                        te.get_message()
+                                    ),
                                     &[],
                                 );
                             }

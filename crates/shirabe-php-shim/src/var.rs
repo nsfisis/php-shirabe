@@ -325,12 +325,6 @@ pub fn get_debug_type(value: &PhpMixed) -> BString {
     }
 }
 
-pub fn get_debug_type_obj<T>(_value: &T) -> BString {
-    // PHP get_debug_type() returns the class name for an object. Rust has no runtime class names;
-    // the static type name is the closest faithful diagnostic available here.
-    std::any::type_name::<T>().into()
-}
-
 impl PhpDisplay for PhpMixed {
     fn fmt(&self, out: &mut BString) {
         match self {
