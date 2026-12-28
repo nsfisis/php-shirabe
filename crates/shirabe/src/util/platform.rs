@@ -5,11 +5,11 @@ use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
     PHP_ENV, PHP_SERVER, PhpMixed, PhpResource, PregMatches, RuntimeException, STDOUT, bformat,
     boolval, defined, dirname, explode, file_exists, file_get_contents, function_exists, getcwd,
-    getenv, ini_get, is_readable, ltrim_chars, mb_strlen, os_str_from_bytes, path_from_bytes,
-    path_to_bytes, php_os_family, php_regex, php_str, posix_geteuid, posix_getpwuid, posix_getuid,
-    preg_is_match, preg_replace, preg_replace_callback, putenv, realpath, rtrim_chars, str_replace,
-    stream_isatty, stripcslashes, stripos, strlen, strtolower, strtoupper, strtr, substr, trim,
-    trim_chars, usleep,
+    getenv, ini_get, is_readable, ltrim_chars, os_str_from_bytes, path_from_bytes, path_to_bytes,
+    php_os_family, php_regex, php_str, posix_geteuid, posix_getpwuid, posix_getuid, preg_is_match,
+    preg_replace, preg_replace_callback, putenv, realpath, rtrim_chars, str_replace, stream_isatty,
+    stripcslashes, stripos, strlen, strtolower, strtoupper, strtr, substr, trim, trim_chars,
+    usleep,
 };
 
 /// Platform helper for uniform platform-specific tests.
@@ -561,19 +561,6 @@ impl Platform {
     }
 
     pub fn strlen(str: impl AsRef<[u8]>) -> i64 {
-        let str = str.as_ref();
-        static USE_MB_STRING: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
-        let mut use_mb_string = USE_MB_STRING.lock().unwrap();
-        if use_mb_string.is_none() {
-            *use_mb_string = Some(
-                ini_get("mbstring.func_overload").is_some_and(|s| PhpMixed::string(s).to_bool()),
-            );
-        }
-
-        if use_mb_string.unwrap() {
-            return mb_strlen(str, "8bit");
-        }
-
         strlen(str)
     }
 

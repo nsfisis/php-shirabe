@@ -130,7 +130,6 @@ pub fn ini_get(option: impl AsRef<[u8]>) -> Option<BString> {
         b"allow_url_fopen" => Some(BString::from("1")),
         b"default_socket_timeout" => Some(BString::from("60")),
         b"disable_functions" => Some(BString::default()),
-        b"mbstring.func_overload" => Some(BString::from("0")),
         b"memory_limit" => Some(BString::from("-1")),
         b"open_basedir" => Some(BString::default()),
         _ => None,
