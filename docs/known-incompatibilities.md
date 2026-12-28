@@ -125,20 +125,31 @@ the Rust side.
 
 ## Misc.
 
-### Default timezone
+### INI settings
 
-PHP resolves the default timezone from the `date.timezone` INI setting, and
-falls back to UTC when it is unset. Shirabe does not read php.ini: it uses the
-system's local timezone instead and falls back to UTC when no tz database is
-available.
+Shirabe does not read php.ini, which causes incompatibilities. This section
+lists some of them.
+
+Plugins and scripts run in the PHP worker, where INI settings are applied as
+usual.
+
+#### Default timezone
+
+Shirabe uses the system's local timezone instead of `date.timezone`, and falls
+back to UTC when no tz database is available.
 
 Only dates and times shown to humans are affected, such as the reset time of
 the GitHub API rate limit. Machine-readable times, e.g. timestamps written to
 `composer.lock` or `vendor/composer/installed.json`, are recorded in UTC by both
 Composer and Shirabe.
 
-Plugins and scripts run in the PHP worker, where `date.timezone` is applied as
-usual.
+#### Multibyte encodings
+
+The `mbstring.language` and `mbstring.detect_order` settings add encodings,
+such as Shift_JIS or EUC-JP, to those that PHP detects in a string. Shirabe
+always detects ASCII and UTF-8 only, as PHP does by default.
+
+Only the console output is affected.
 
 ### Memory usage
 

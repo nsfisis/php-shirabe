@@ -1,7 +1,7 @@
 //! ref: composer/vendor/symfony/string/CodePointString.php sha1:38df14a7a3860f08e4aa5678665c0ec7d6765a2c
 
 use bstr::{BStr, BString, ByteSlice as _};
-use shirabe_php_shim::{mb_convert_encoding, utf8_text, wordwrap};
+use shirabe_php_shim::{MbEncoding, mb_convert_encoding, utf8_text, wordwrap};
 
 #[derive(Debug, Clone)]
 pub struct CodePointString {
@@ -90,18 +90,14 @@ impl CodePointString {
         Self { string }
     }
 
-    /// `to_encoding` is `""` for PHP's `null`.
-    pub fn to_byte_string(&self, to_encoding: &BStr) -> BString {
+    pub fn to_byte_string(&self, to_encoding: MbEncoding) -> BString {
         // A CodePointString is an AbstractUnicodeString, so PHP's `$fromEncoding` is always
-        // 'UTF-8' and the string is returned verbatim for a null/UTF-8 target.
-        if matches!(
-            to_encoding.as_bytes(),
-            b"" | b"utf8" | b"utf-8" | b"UTF8" | b"UTF-8"
-        ) {
+        // 'UTF-8' and the string is returned verbatim for a UTF-8 target.
+        if to_encoding == MbEncoding::Utf8 {
             return BString::from(self.string.as_bytes());
         }
 
         // PHP falls back to iconv() only when mb_convert_encoding() rejects the target encoding.
-        mb_convert_encoding(&self.string, to_encoding, "UTF-8")
+        mb_convert_encoding(&self.string, to_encoding, MbEncoding::Utf8)
     }
 }

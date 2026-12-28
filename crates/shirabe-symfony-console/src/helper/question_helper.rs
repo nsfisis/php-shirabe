@@ -532,7 +532,7 @@ impl QuestionHelper {
                         full_choice.extend_from_slice(&remaining_characters);
                         i = match mb_detect_encoding(&full_choice, None, true) {
                             None => strlen(&full_choice),
-                            Some(encoding) => mb_strlen(&full_choice, &encoding),
+                            Some(encoding) => mb_strlen(&full_choice, encoding),
                         };
 
                         let ret_for_filter = ret.clone();

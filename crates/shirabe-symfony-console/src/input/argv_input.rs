@@ -171,7 +171,7 @@ impl ArgvInput {
                 let encoding = mb_detect_encoding(name, None, true);
                 let bad = match encoding {
                     None => name_i,
-                    Some(encoding) => mb_substr(name, i, Some(1), Some(encoding.as_bstr())),
+                    Some(encoding) => mb_substr(name, i, Some(1), encoding),
                 };
                 return Err(RuntimeException::new(bformat!(
                     "The \"-{bad}\" option does not exist."

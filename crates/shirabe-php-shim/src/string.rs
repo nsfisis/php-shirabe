@@ -435,13 +435,26 @@ pub fn explode_limit(
     explode_limit_impl(delimiter.as_ref(), string.as_ref(), limit)
 }
 
-/// Normalizes an mbstring encoding label to a canonical spelling (e.g. `utf8` -> `UTF-8`).
-fn canonical_encoding(name: &[u8]) -> BString {
-    let upper = name.to_ascii_uppercase();
-    match upper.replace("-", "").as_slice() {
-        b"UTF8" => BString::from("UTF-8"),
-        b"ASCII" | b"USASCII" => BString::from("ASCII"),
-        _ => BString::from(upper),
+/// The encodings that the `mb_*()` functions support.
+///
+/// Shirabe does not read php.ini, so `mb_detect_encoding()` only ever chooses from mbstring's default
+/// candidates, ASCII and UTF-8, and no other encoding reaches these functions through
+/// `mbstring.language` or `mbstring.detect_order`. A fixed encoding that ported code names itself,
+/// such as `mb_convert_encoding($s, 'UTF-8', 'UCS-2BE')`, does need support: add a variant and
+/// implement the conversion, instead of substituting one of the variants below.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MbEncoding {
+    Ascii,
+    Utf8,
+}
+
+impl MbEncoding {
+    /// The name that `mb_detect_encoding()` returns.
+    pub fn name(self) -> &'static BStr {
+        match self {
+            Self::Ascii => BStr::new("ASCII"),
+            Self::Utf8 => BStr::new("UTF-8"),
+        }
     }
 }
 
@@ -465,66 +478,55 @@ fn substitute_invalid(s: &[u8], ascii_only: bool) -> BString {
 
 pub fn mb_convert_encoding(
     string: impl AsRef<[u8]>,
-    to_encoding: impl AsRef<[u8]>,
-    from_encoding: impl AsRef<[u8]>,
+    to_encoding: MbEncoding,
+    from_encoding: MbEncoding,
 ) -> BString {
-    let to = canonical_encoding(to_encoding.as_ref());
-    let from = canonical_encoding(from_encoding.as_ref());
-    // ASCII is a subset of UTF-8, so converting among ASCII/UTF-8 only substitutes the characters
-    // the target (or the source) cannot hold. Other encodings need conversion tables that have not
-    // been ported yet.
-    match (to.as_slice(), from.as_slice()) {
-        (b"UTF-8", b"UTF-8") => substitute_invalid(string.as_ref(), false),
-        (b"UTF-8" | b"ASCII", b"ASCII") | (b"ASCII", b"UTF-8") => {
-            substitute_invalid(string.as_ref(), true)
-        }
-        _ => todo!(
-            "mb_convert_encoding {} -> {}",
-            from.display_lossy(),
-            to.display_lossy()
-        ),
-    }
+    // ASCII is a subset of UTF-8, so a conversion only substitutes the characters that the target
+    // or the source cannot hold.
+    let ascii_only = match (to_encoding, from_encoding) {
+        (MbEncoding::Utf8, MbEncoding::Utf8) => false,
+        (MbEncoding::Utf8 | MbEncoding::Ascii, MbEncoding::Ascii)
+        | (MbEncoding::Ascii, MbEncoding::Utf8) => true,
+    };
+    substitute_invalid(string.as_ref(), ascii_only)
 }
 
 // TODO(php-semantics): an invalid UTF-8 sequence counts as one character per maximal invalid
 // subpart, which may not match how mbstring counts it.
 #[expect(clippy::disallowed_methods, reason = "mbstring decodes UTF-8")]
-pub fn mb_strlen(s: impl AsRef<[u8]>, _encoding: impl AsRef<[u8]>) -> i64 {
-    s.as_ref().chars().count() as i64
+pub fn mb_strlen(s: impl AsRef<[u8]>, encoding: MbEncoding) -> i64 {
+    let s = s.as_ref();
+    match encoding {
+        MbEncoding::Ascii => s.len() as i64,
+        MbEncoding::Utf8 => s.chars().count() as i64,
+    }
 }
 
-pub fn mb_check_encoding(value: impl AsRef<[u8]>, encoding: impl AsRef<[u8]>) -> bool {
+pub fn mb_check_encoding(value: impl AsRef<[u8]>, encoding: MbEncoding) -> bool {
     let value = value.as_ref();
-    match canonical_encoding(encoding.as_ref()).as_slice() {
-        b"UTF-8" => value.is_utf8(),
-        b"ASCII" => value.is_ascii(),
-        // Other encodings need the mbstring validation tables, which have not been ported.
-        _ => todo!(),
+    match encoding {
+        MbEncoding::Ascii => value.is_ascii(),
+        MbEncoding::Utf8 => value.is_utf8(),
     }
 }
 
 pub fn mb_detect_encoding(
     s: impl AsRef<[u8]>,
-    encodings: Option<Vec<BString>>,
+    encodings: Option<Vec<MbEncoding>>,
     strict: bool,
-) -> Option<BString> {
-    // PHP's default detection order is ASCII then UTF-8.
+) -> Option<MbEncoding> {
     let s = s.as_ref();
-    let order = encodings.unwrap_or_else(|| vec![BString::from("ASCII"), BString::from("UTF-8")]);
+    // PHP's default detection order is ASCII then UTF-8.
+    let order = encodings.unwrap_or_else(|| vec![MbEncoding::Ascii, MbEncoding::Utf8]);
     // TODO(php-semantics): in non-strict mode PHP may pick a candidate the string is not valid in;
     // this always requires validity.
     let _ = strict;
-    for enc in order {
-        match canonical_encoding(&enc).as_slice() {
-            b"ASCII" if s.is_ascii() => return Some(enc),
-            b"UTF-8" if s.is_utf8() => return Some(enc),
-            _ => {}
-        }
-    }
-    None
+    order
+        .into_iter()
+        .find(|encoding| mb_check_encoding(s, *encoding))
 }
 
-pub fn mb_strwidth(s: impl AsRef<[u8]>, _encoding: Option<&BStr>) -> i64 {
+pub fn mb_strwidth(s: impl AsRef<[u8]>, _encoding: MbEncoding) -> i64 {
     // TODO(unicode): calculate actual width
     s.as_ref().len() as i64
 }
@@ -543,11 +545,14 @@ pub fn mb_substr(
     s: impl AsRef<[u8]>,
     start: i64,
     length: Option<i64>,
-    _encoding: Option<&BStr>,
+    encoding: MbEncoding,
 ) -> BString {
     // Character based, mirroring substr's byte-based offset/length handling.
     let s = s.as_ref();
-    let ranges = utf8_char_ranges(s);
+    let ranges = match encoding {
+        MbEncoding::Ascii => (0..s.len()).map(|i| (i, i + 1)).collect(),
+        MbEncoding::Utf8 => utf8_char_ranges(s),
+    };
     let (start, end) = php_slice_bounds(ranges.len() as i64, start, length);
     if start == end {
         return BString::default();
@@ -565,16 +570,16 @@ pub fn mb_str_split(s: impl AsRef<[u8]>, length: i64) -> Vec<BString> {
 }
 
 pub fn mb_convert_variables(
-    to: impl AsRef<[u8]>,
-    from: impl AsRef<[u8]>,
+    to: MbEncoding,
+    from: MbEncoding,
     vars: &mut [BString],
-) -> Option<BString> {
+) -> Option<MbEncoding> {
     // Converts each variable in place from `from` to `to`, returning the source encoding (PHP
     // returns the detected source encoding; here `from` is a single named encoding).
     for v in vars.iter_mut() {
-        *v = mb_convert_encoding(std::mem::take(v), to.as_ref(), from.as_ref());
+        *v = mb_convert_encoding(std::mem::take(v), to, from);
     }
-    Some(BString::from(from.as_ref()))
+    Some(from)
 }
 
 /// Resolve PHP array_slice/substr-style (offset, length) into a `[start, end)`

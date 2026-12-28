@@ -618,7 +618,7 @@ impl Table {
         // str_pad won't work properly with multi-byte strings, we need to fix the padding
         let cell_str = cell.to_php_string();
         if let Some(encoding) = mb_detect_encoding(&cell_str, None, true) {
-            width += strlen(&cell_str) - mb_strwidth(&cell_str, Some(encoding.as_bstr()));
+            width += strlen(&cell_str) - mb_strwidth(&cell_str, encoding);
         }
 
         let style = self.get_style();

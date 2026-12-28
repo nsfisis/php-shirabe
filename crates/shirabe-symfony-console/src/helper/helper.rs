@@ -54,7 +54,7 @@ impl Helper {
             None => return strlen(string),
         };
 
-        mb_strwidth(string, Some(encoding.as_bstr()))
+        mb_strwidth(string, encoding)
     }
 
     /// Returns the length of a string, using mb_strlen if it is available.
@@ -72,7 +72,7 @@ impl Helper {
             None => return strlen(string),
         };
 
-        mb_strlen(string, &encoding)
+        mb_strlen(string, encoding)
     }
 
     /// Returns the subset of a string, using mb_substr if it is available.
@@ -84,7 +84,7 @@ impl Helper {
             None => return substr(string, from, length),
         };
 
-        mb_substr(string, from, length, Some(encoding.as_bstr()))
+        mb_substr(string, from, length, encoding)
     }
 
     pub fn format_time(secs: f64) -> Option<BString> {

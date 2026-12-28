@@ -7,9 +7,9 @@ use crate::formatter::{
 };
 use bstr::{BStr, BString, ByteSlice as _};
 use shirabe_php_shim::{
-    PregMatches, bformat, byte_at, explode, impl_php_class, implode, ltrim, mb_detect_encoding,
-    php_regex, preg_match, preg_match_all, preg_replace, rtrim_chars, str_repeat, str_replace,
-    str_replace_array, strlen, strtolower, strtr_array, substr,
+    MbEncoding, PregMatches, bformat, byte_at, explode, impl_php_class, implode, ltrim,
+    mb_detect_encoding, php_regex, preg_match, preg_match_all, preg_replace, rtrim_chars,
+    str_repeat, str_replace, str_replace_array, strlen, strtolower, strtr_array, substr,
 };
 use shirabe_symfony_string::b;
 
@@ -227,14 +227,12 @@ impl OutputFormatter {
     }
 
     fn add_line_breaks(&self, text: &BStr, width: i64) -> anyhow::Result<BString> {
-        let encoding = mb_detect_encoding(text, None, true)
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| BString::from("UTF-8"));
+        let encoding = mb_detect_encoding(text, None, true).unwrap_or(MbEncoding::Utf8);
 
         Ok(b(text)
-            .to_code_point_string(encoding.as_bstr())?
+            .to_code_point_string(encoding)?
             .wordwrap(width, BStr::new("\n"), true)
-            .to_byte_string(encoding.as_bstr()))
+            .to_byte_string(encoding))
     }
 }
 

@@ -39,17 +39,17 @@ use bstr::{B, BStr, BString, ByteSlice as _, ByteVec as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     AnyThrowable, AsAny, Catch as _, Error, InvalidArgumentException,
-    LogicException as ShimLogicException, PHP_ENV, PHP_SERVER, PhpClass, PhpMixed, PhpTruthy as _,
-    PregMatches, RuntimeException, STDIN, STR_PAD_RIGHT, ToPhpString, basename, bformat, bin2hex,
-    boolval, chdir, defined, dirname, disk_free_space, display_to_bytes, empty, error_message,
-    exec, exit, explode, explode_limit, file_exists, file_get_contents, file_put_contents,
-    function_exists, getcwd, getenv, getmypid, glob, implode, intval, is_dir, is_file,
-    is_numeric_string, is_string, json_decode_assoc, levenshtein, ltrim_chars, mb_convert_encoding,
-    mb_convert_variables, mb_detect_encoding, mb_strwidth, microtime, os_str_from_bytes,
-    path_from_bytes, path_to_bytes, php_regex, php_str, php_uname, posix_getuid, preg_grep,
-    preg_match, preg_quote, preg_replace_callback, preg_split, putenv, random_bytes, realpath,
-    round, sort_natural_flag_case, str_pad, str_repeat, str_replace, str_split, strlen, strpos,
-    strrpos, strtoupper, substr, substr_count, sys_get_temp_dir, time, trim, unlink,
+    LogicException as ShimLogicException, MbEncoding, PHP_ENV, PHP_SERVER, PhpClass, PhpMixed,
+    PhpTruthy as _, PregMatches, RuntimeException, STDIN, STR_PAD_RIGHT, ToPhpString, basename,
+    bformat, bin2hex, boolval, chdir, defined, dirname, disk_free_space, display_to_bytes, empty,
+    error_message, exec, exit, explode, explode_limit, file_exists, file_get_contents,
+    file_put_contents, function_exists, getcwd, getenv, getmypid, glob, implode, intval, is_dir,
+    is_file, is_numeric_string, is_string, json_decode_assoc, levenshtein, ltrim_chars,
+    mb_convert_encoding, mb_convert_variables, mb_detect_encoding, mb_strwidth, microtime,
+    os_str_from_bytes, path_from_bytes, path_to_bytes, php_regex, php_str, php_uname, posix_getuid,
+    preg_grep, preg_match, preg_quote, preg_replace_callback, preg_split, putenv, random_bytes,
+    realpath, round, sort_natural_flag_case, str_pad, str_repeat, str_replace, str_split, strlen,
+    strpos, strrpos, strtoupper, substr, substr_count, sys_get_temp_dir, time, trim, unlink,
 };
 use shirabe_seld_json_lint::ParsingException;
 use shirabe_symfony_console::command::{Command as SymfonyCommand, HelpCommand};
@@ -1753,7 +1753,7 @@ impl Application {
             Some(encoding) => encoding,
         };
 
-        let utf8_string = mb_convert_encoding(string, "utf8", &encoding);
+        let utf8_string = mb_convert_encoding(string, MbEncoding::Utf8, encoding);
         let mut lines: Vec<BString> = Vec::new();
         let mut line = BString::default();
 
@@ -1769,7 +1769,7 @@ impl Application {
             for (start, end, _) in m0.char_indices() {
                 let char = &m0[start..end];
                 // test if $char could be appended to current line
-                if mb_strwidth(bformat!("{line}{char}"), Some(bstr::BStr::new("utf8"))) <= width {
+                if mb_strwidth(bformat!("{line}{char}"), MbEncoding::Utf8) <= width {
                     line.extend_from_slice(char);
                     continue;
                 }
@@ -1785,7 +1785,7 @@ impl Application {
             line.clone()
         });
 
-        mb_convert_variables(&encoding, "utf8", &mut lines);
+        mb_convert_variables(encoding, MbEncoding::Utf8, &mut lines);
 
         lines
     }

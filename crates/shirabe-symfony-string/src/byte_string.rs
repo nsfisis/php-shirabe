@@ -2,8 +2,8 @@
 
 use crate::CodePointString;
 use crate::exception::InvalidArgumentException;
-use bstr::{BStr, BString, ByteSlice as _};
-use shirabe_php_shim::{bformat, mb_convert_encoding, mb_detect_encoding, utf8_text};
+use bstr::BString;
+use shirabe_php_shim::{MbEncoding, bformat, mb_convert_encoding, mb_detect_encoding, utf8_text};
 
 #[derive(Debug, Clone)]
 pub struct ByteString {
@@ -17,36 +17,30 @@ impl ByteString {
         }
     }
 
-    /// `from_encoding` is `""` for PHP's `null`.
+    /// PHP reads a null `$fromEncoding` as Windows-1252 when the string is not valid UTF-8. No caller
+    /// passes null, so the encoding is required here.
     pub fn to_code_point_string(
         &self,
-        from_encoding: &BStr,
+        from_encoding: MbEncoding,
     ) -> Result<CodePointString, InvalidArgumentException> {
-        if matches!(
-            from_encoding.as_bytes(),
-            b"" | b"utf8" | b"utf-8" | b"UTF8" | b"UTF-8"
-        ) && let Some(string) = utf8_text(&self.string)
+        if from_encoding == MbEncoding::Utf8
+            && let Some(string) = utf8_text(&self.string)
         {
             return Ok(CodePointString {
                 string: string.to_owned(),
             });
         }
 
-        let from_encoding = if from_encoding.is_empty() {
-            BStr::new("Windows-1252")
-        } else {
-            from_encoding
-        };
-
         let valid_encoding =
-            mb_detect_encoding(&self.string, Some(vec![from_encoding.to_owned()]), true).is_some();
+            mb_detect_encoding(&self.string, Some(vec![from_encoding]), true).is_some();
         if !valid_encoding {
             return Err(InvalidArgumentException::new(bformat!(
-                "Invalid \"{from_encoding}\" string."
+                "Invalid \"{}\" string.",
+                from_encoding.name()
             )));
         }
 
-        let converted = mb_convert_encoding(&self.string, "UTF-8", from_encoding);
+        let converted = mb_convert_encoding(&self.string, MbEncoding::Utf8, from_encoding);
         Ok(CodePointString {
             string: utf8_text(&converted)
                 .expect("mb_convert_encoding() to UTF-8 yields valid UTF-8")

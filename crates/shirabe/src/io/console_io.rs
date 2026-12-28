@@ -10,9 +10,10 @@ use crate::question::StrictConfirmationQuestion;
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    DATE_RFC3339_EXTENDED, PhpMixed, PhpProp, bformat, canonical_int_key, date_format_to_strftime,
-    date_time_immutable_now, display_to_bytes, error_message, impl_php_class, mb_check_encoding,
-    mb_convert_encoding, microtime, php_regex, preg_replace, str_repeat, strip_tags, strlen,
+    DATE_RFC3339_EXTENDED, MbEncoding, PhpMixed, PhpProp, bformat, canonical_int_key,
+    date_format_to_strftime, date_time_immutable_now, display_to_bytes, error_message,
+    impl_php_class, mb_check_encoding, mb_convert_encoding, microtime, php_regex, preg_replace,
+    str_repeat, strip_tags, strlen,
 };
 use shirabe_symfony_console::helper::{HelperSet, ProgressBar, QuestionHelperInterface, Table};
 use shirabe_symfony_console::input::{InputInterface, InputValue};
@@ -374,13 +375,13 @@ impl ConsoleIO {
     /// Ensures a string is valid UTF-8, replacing invalid byte sequences with '?'
     fn ensure_valid_utf8(string: &[u8]) -> BString {
         // Quick check: if string is already valid UTF-8, return as-is
-        if mb_check_encoding(string, "UTF-8") {
+        if mb_check_encoding(string, MbEncoding::Utf8) {
             return BString::from(string);
         }
 
         // Use mb_convert_encoding to replace invalid sequences with '?'
         // This makes it visible when data quality issues occur
-        mb_convert_encoding(string, "UTF-8", "UTF-8")
+        mb_convert_encoding(string, MbEncoding::Utf8, MbEncoding::Utf8)
     }
 
     /// PHP: `is_string($default) ? self::sanitize($default) : $default`.
