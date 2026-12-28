@@ -35,7 +35,7 @@ impl ClassMapGenerator {
             scanned_files: None,
             class_map: ClassMap::new(),
             stream_wrappers_regex,
-            parse_thread_pool: ParseThreadPool::new(None),
+            parse_thread_pool: ParseThreadPool::new(),
         }
     }
 
@@ -47,12 +47,6 @@ impl ClassMapGenerator {
     pub fn avoid_duplicate_scans(&mut self, scanned_files: Option<FileList>) -> &mut Self {
         self.scanned_files = Some(scanned_files.unwrap_or_default());
         self
-    }
-
-    /// For testing only. Caps the number of threads `scan_paths()` parses files on; `1` parses
-    /// every file sequentially.
-    pub fn __set_max_parse_threads(&mut self, max_parse_threads: usize) {
-        self.parse_thread_pool = ParseThreadPool::new(Some(max_parse_threads));
     }
 
     /// Iterate over all files in the given directory searching for classes

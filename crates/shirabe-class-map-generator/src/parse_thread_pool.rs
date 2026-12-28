@@ -7,7 +7,6 @@ use indexmap::IndexMap;
 
 #[derive(Debug, Clone)]
 pub(crate) struct ParseThreadPool {
-    max_threads: Option<usize>,
     /// Holds `None` if files are to be parsed on the calling thread.
     thread_pool: std::sync::Arc<std::sync::OnceLock<Option<rayon::ThreadPool>>>,
 }
@@ -15,9 +14,8 @@ pub(crate) struct ParseThreadPool {
 impl ParseThreadPool {
     const BATCH_SIZE: usize = 8;
 
-    pub(crate) fn new(max_threads: Option<usize>) -> Self {
+    pub(crate) fn new() -> Self {
         Self {
-            max_threads,
             thread_pool: std::sync::Arc::new(std::sync::OnceLock::new()),
         }
     }
@@ -40,11 +38,9 @@ impl ParseThreadPool {
             .get_or_init(|| {
                 // TODO(perf): parsing stops scaling at a few threads, and one thread per logical
                 // CPU is slower than this cap.
-                let thread_count = self.max_threads.unwrap_or_else(|| {
-                    std::thread::available_parallelism()
-                        .map_or(1, std::num::NonZeroUsize::get)
-                        .min(4)
-                });
+                let thread_count = std::thread::available_parallelism()
+                    .map_or(1, std::num::NonZeroUsize::get)
+                    .min(4);
                 // The PHP version lookup behind the extra types talks to the PHP runtime, so it
                 // runs on this thread before any worker starts. If it fails, every file is parsed
                 // sequentially so that the failure is reported for the first file PHP would parse.

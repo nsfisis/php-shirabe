@@ -16,8 +16,5 @@ bstr.workspace = true
 indexmap.workspace = true
 rayon.workspace = true
 
-[dev-dependencies]
-tempfile.workspace = true
-
 [lints]
 workspace = true
