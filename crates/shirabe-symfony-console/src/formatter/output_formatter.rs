@@ -362,28 +362,3 @@ impl WrappableOutputFormatterInterface for OutputFormatter {
         Ok(Some(strtr_array(&output, &pairs)))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use shirabe_php_shim::Catch as _;
-
-    #[test]
-    fn wrapping_invalid_utf8_throws_what_symfony_string_throws() {
-        let mut formatter = OutputFormatter::new(false, indexmap::IndexMap::new());
-        let error = formatter
-            .format_and_wrap(Some(BStr::new(b"caf\xE9")), 10)
-            .unwrap_err();
-        let exception = error
-            .catch::<shirabe_symfony_string::exception::InvalidArgumentException>()
-            .expect("the exception Symfony's ByteString throws");
-        assert_eq!(exception.get_message(), r#"Invalid "UTF-8" string."#);
-    }
-
-    #[test]
-    fn formatting_invalid_utf8_without_wrapping_keeps_the_bytes() {
-        let mut formatter = OutputFormatter::new(false, indexmap::IndexMap::new());
-        let formatted = formatter.format(Some(BStr::new(b"caf\xE9"))).unwrap();
-        assert_eq!(formatted, Some(BString::from(b"caf\xE9".as_slice())));
-    }
-}

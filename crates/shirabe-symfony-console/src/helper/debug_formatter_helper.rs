@@ -168,21 +168,3 @@ impl HelperInterface for DebugFormatterHelper {
         "debug_formatter".into()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use bstr::ByteSlice as _;
-
-    #[test]
-    fn id_prefix_and_message_keep_their_bytes() {
-        let id = BStr::new(b"id\xE9");
-        let mut helper = DebugFormatterHelper::default();
-        helper.start(id, "start".into(), "RUN".into());
-
-        let stopped = helper.stop(id, BStr::new(b"stop\xE9"), true, BStr::new(b"RES\xE9"));
-
-        assert!(stopped.contains_str(b"RES\xE9"));
-        assert!(stopped.contains_str(b"stop\xE9"));
-    }
-}

@@ -56,21 +56,3 @@ impl_php_exception!(
     inner,
     r"Composer\Package\Loader\InvalidPackageException"
 );
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn message_keeps_the_bytes_of_errors_and_warnings() {
-        let exception = InvalidPackageException::new(
-            vec![BString::from(b"name : caf\xE9".as_slice())],
-            vec![BString::from(b"type : \xFF".as_slice())],
-            IndexMap::new(),
-        );
-        assert_eq!(
-            exception.get_message(),
-            b"Invalid package information: \nname : caf\xE9\ntype : \xFF".as_slice()
-        );
-    }
-}

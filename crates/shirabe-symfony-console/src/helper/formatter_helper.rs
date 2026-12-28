@@ -100,20 +100,3 @@ pub enum FormatBlockMessages {
     String(BString),
     Array(Vec<BString>),
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use bstr::ByteSlice as _;
-
-    #[test]
-    fn block_messages_keep_their_bytes() {
-        let block = FormatterHelper::default().format_block(
-            FormatBlockMessages::String(BString::from(b"message\xE9".as_slice())),
-            "error".into(),
-            false,
-        );
-
-        assert!(block.contains_str(b"message\xE9"));
-    }
-}

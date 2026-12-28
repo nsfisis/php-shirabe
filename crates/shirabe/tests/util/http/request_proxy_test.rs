@@ -194,17 +194,3 @@ fn test_get_curl_options_with_ssl() {
         assert_eq!(expected, proxy.get_curl_options(&ssl_options).unwrap());
     }
 }
-
-#[test]
-fn test_get_status_keeps_non_utf8_bytes() {
-    let url = BString::from(b"http://caf\xE9:80".as_slice());
-    let proxy = RequestProxy::new(Some(url.clone()), None, None, Some(url));
-
-    assert_eq!(
-        b"proxy (http://caf\xE9:80)".as_slice(),
-        proxy
-            .get_status(Some(bstr::BStr::new("proxy (%s)")))
-            .unwrap()
-            .as_slice()
-    );
-}

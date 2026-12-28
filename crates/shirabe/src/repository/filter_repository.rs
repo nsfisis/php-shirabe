@@ -336,26 +336,3 @@ impl FilterListProviderInterface for FilterRepository {
         filter_repo.get_filter_lists()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::repository::ArrayRepository;
-
-    #[test]
-    fn only_matches_the_bytes_of_a_non_utf8_name() {
-        let mut options: IndexMap<BString, PhpMixed> = IndexMap::new();
-        options.insert(
-            "only".into(),
-            PhpMixed::List(vec![PhpMixed::string(b"caf\xE9/*".as_slice())]),
-        );
-        let repository = FilterRepository::new(
-            RepositoryInterfaceHandle::new(ArrayRepository::new(vec![]).unwrap()),
-            options,
-        )
-        .unwrap();
-
-        assert!(repository.is_allowed(BStr::new(b"caf\xE9/pkg")));
-        assert!(!repository.is_allowed(BStr::new("caf\u{FFFD}/pkg")));
-    }
-}

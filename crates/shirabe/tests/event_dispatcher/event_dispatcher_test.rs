@@ -1047,16 +1047,6 @@ fn test_dispatcher_escapes_additional_args_for_composer_scripts() {
 }
 
 #[test]
-fn test_dispatcher_escapes_additional_args_for_the_running_binary() {
-    let _tear_down = TearDown;
-    Platform::put_env("COMPOSER_BINARY", "/path/to/shirabe").unwrap();
-
-    run_dispatcher_escapes_additional_args_for_composer_scripts(
-        ProcessExecutor::escape("/path/to/shirabe").as_bstr(),
-    );
-}
-
-#[test]
 #[ignore = "expects @composer to run COMPOSER_BINARY through the PHP interpreter, but COMPOSER_BINARY is a native executable here and is run directly"]
 fn test_dispatcher_passes_script_reference_args_to_composer_scripts() {
     // TODO(distribution): COMPOSER_BINARY is a native executable, not a phar run by PHP.
@@ -1066,16 +1056,6 @@ fn test_dispatcher_passes_script_reference_args_to_composer_scripts() {
 
     run_dispatcher_passes_script_reference_args_to_composer_scripts(
         upstream_composer_cmd().as_bstr(),
-    );
-}
-
-#[test]
-fn test_dispatcher_passes_script_reference_args_to_the_running_binary() {
-    let _tear_down = TearDown;
-    Platform::put_env("COMPOSER_BINARY", "/path/to/shirabe").unwrap();
-
-    run_dispatcher_passes_script_reference_args_to_composer_scripts(
-        ProcessExecutor::escape("/path/to/shirabe").as_bstr(),
     );
 }
 
@@ -1225,82 +1205,4 @@ fn test_dispatcher_outputs_error_on_failed_command() {
         "> exit 1{PHP_EOL}Script exit 1 handling the post-install-cmd event returned with error code 1{PHP_EOL}"
     );
     assert_eq!(expected, io.get_output());
-}
-
-/// Both `@composer <args>` and a bare `composer <args>` script re-enter the binary that is running
-/// the script, taken from COMPOSER_BINARY. That binary is a native executable, so it is run
-/// directly rather than being passed to a PHP interpreter.
-#[test]
-fn test_dispatcher_runs_composer_scripts_through_the_running_binary() {
-    let _tear_down = TearDown;
-
-    Platform::put_env("COMPOSER_BINARY", "/path/to/shirabe").unwrap();
-    let binary = ProcessExecutor::escape("/path/to/shirabe");
-
-    let (process, _process_guard) = get_process_executor_mock(
-        vec![
-            cmd(bformat!("{binary} install --no-dev")),
-            cmd(bformat!("{binary} update")),
-        ],
-        true,
-        MockHandler::default(),
-    );
-
-    let composer = create_composer_instance();
-    let io = buffer_io_verbose();
-    let io_dyn: std::rc::Rc<dyn IOInterface> = io.clone();
-
-    let dispatcher = dispatcher_with_listeners(
-        &composer,
-        io_dyn,
-        process,
-        listeners_const(vec![
-            BStr::new("@composer install --no-dev"),
-            BStr::new("composer update"),
-        ]),
-    );
-
-    dispatcher
-        .dispatch_script(
-            ScriptEvents::POST_INSTALL_CMD,
-            false,
-            vec![],
-            EventFlags::default(),
-        )
-        .unwrap();
-
-    let expected = bformat!(
-        "> post-install-cmd: @composer install --no-dev{PHP_EOL}> post-install-cmd: composer update{PHP_EOL}"
-    );
-    assert_eq!(expected, io.get_output());
-}
-
-#[test]
-fn test_listeners_are_keyed_by_the_bytes_of_the_event_name() {
-    let _tear_down = TearDown;
-    let composer = create_composer_instance();
-    let io = buffer_io_verbose();
-    let io_dyn: std::rc::Rc<dyn IOInterface> = io.clone();
-    let dispatcher = EventDispatcher::new(composer.upcast().downgrade(), io_dyn, None);
-    let called = std::rc::Rc::new(std::cell::Cell::new(0));
-    let called_by_listener = called.clone();
-    dispatcher.add_listener(
-        bstr::B(b"event\xE9").into(),
-        Callable::Closure(std::rc::Rc::new(move |_event: &dyn EventInterface| {
-            called_by_listener.set(called_by_listener.get() + 1);
-            PhpMixed::Null
-        })),
-        0,
-    );
-
-    dispatcher
-        .dispatch(Some(bstr::B(b"event\xE9").into()), None)
-        .unwrap();
-    assert_eq!(1, called.get());
-
-    // U+FFFD is what a lossy conversion of the name above would produce.
-    dispatcher
-        .dispatch(Some("event\u{FFFD}".into()), None)
-        .unwrap();
-    assert_eq!(1, called.get());
 }

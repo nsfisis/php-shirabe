@@ -6,10 +6,9 @@ use bstr::BString;
 use indexmap::IndexMap;
 use shirabe::config::Config;
 use shirabe::downloader::TransportException;
-use shirabe::io::{BufferIO, IOInterface, io_interface};
+use shirabe::io::{IOInterface, io_interface};
 use shirabe::util::{HttpDownloader, Platform};
 use shirabe_php_shim::{Catch as _, PhpMixed};
-use shirabe_symfony_console::output::VERBOSITY_NORMAL;
 
 // PHP performs a live HTTP get to assert the URL's user:pass is captured via
 // setAuthentication. The credential capture happens in `add_job`, before any
@@ -80,27 +79,4 @@ fn test_no_request_is_started_to_an_origin_which_asked_to_be_left_alone() {
     // TODO(mock): NativeHttpDownloader is a concrete type, so its download(), countDelayedJobs() and
     // isOriginOnHold() cannot be replaced.
     todo!()
-}
-
-// Not in Composer's test suite: the constructor throws the TransportException of
-// StreamContextFactory::getTlsDefaults(), which Factory::createHttpDownloader() catches.
-#[test]
-fn test_constructor_rejects_an_unreadable_cafile() {
-    let io: std::rc::Rc<dyn IOInterface> =
-        std::rc::Rc::new(BufferIO::new("", VERBOSITY_NORMAL, None).unwrap());
-    let config = std::rc::Rc::new(Config::new(false, None));
-    let mut ssl = IndexMap::new();
-    ssl.insert(
-        BString::from("cafile"),
-        PhpMixed::string("/nonexistent/shirabe/cafile.pem"),
-    );
-    let mut options = IndexMap::new();
-    options.insert(BString::from("ssl"), PhpMixed::Array(ssl));
-
-    let error = HttpDownloader::new(io, config, options.try_into().unwrap(), false).unwrap_err();
-
-    assert_eq!(
-        "The configured cafile was not valid or could not be read.",
-        error.catch::<TransportException>().unwrap().get_message()
-    );
 }

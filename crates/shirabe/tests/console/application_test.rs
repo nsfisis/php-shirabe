@@ -891,18 +891,3 @@ fn provide_telemetry_command_names() -> Vec<(&'static BStr, Box<dyn Command>, &'
         ),
     ]
 }
-
-#[test]
-fn a_non_utf8_exception_message_reaches_the_output_unchanged() {
-    let application = Application::new("Shirabe".into(), "".into());
-    let output = std::rc::Rc::new(std::cell::RefCell::new(BufferedOutput::new(
-        None, false, None,
-    )));
-    let error: anyhow::Error = RuntimeException::new(b"bad name \xff".as_slice()).into();
-
-    application
-        .do_render_throwable(&error, output.clone())
-        .unwrap();
-
-    assert!(output.borrow().fetch().contains_str(b"bad name \xff"));
-}

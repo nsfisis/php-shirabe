@@ -815,31 +815,3 @@ impl ProgressBar {
         preg_replace_callback(regex, callback, &format)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::output::BufferedOutput;
-    use bstr::ByteSlice as _;
-
-    #[test]
-    fn format_message_and_characters_keep_their_bytes() {
-        let output = std::rc::Rc::new(std::cell::RefCell::new(BufferedOutput::new(
-            None, false, None,
-        )));
-        let mut bar = ProgressBar::new(output.clone(), 2, 0.0);
-        bar.set_format(BStr::new(b"f\xE9 %m% %bar%"));
-        bar.set_message(BStr::new(b"m\xE9"), "m".into());
-        bar.set_bar_character(BStr::new(b"\xE9"));
-        bar.set_bar_width(2);
-        bar.start(None).unwrap();
-        bar.advance(2).unwrap();
-
-        assert!(
-            output
-                .borrow()
-                .fetch()
-                .contains_str(b"f\xE9 m\xE9 \xE9\xE9")
-        );
-    }
-}

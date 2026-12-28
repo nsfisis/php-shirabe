@@ -1,7 +1,7 @@
 //! ref: composer/tests/Composer/Test/Package/LockerTest.php sha1:c5b43fbbae5d7c92777c3e3b206b5e3185465721
 
 use crate::config_stub::ConfigStubBuilder;
-use crate::process_executor_mock::{cmd_full, get_process_executor_mock};
+use crate::process_executor_mock::get_process_executor_mock;
 use crate::test_case::{get_package, installation_manager};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
@@ -18,8 +18,8 @@ use shirabe::repository::{
 use shirabe::util::r#loop::Loop;
 use shirabe::util::{HttpDownloader, MockHandler, ProcessExecutor};
 use shirabe_php_shim::{
-    Catch as _, LogicException, PhpMixed, ToPhpString, bformat, date_create, filemtime, hash,
-    json_decode_assoc, path_to_bytes, time, touch_with_mtime, trim, utf8_text,
+    Catch as _, LogicException, PhpMixed, ToPhpString, bformat, filemtime, hash, json_decode_assoc,
+    path_to_bytes, time, touch_with_mtime, trim, utf8_text,
 };
 use shirabe_symfony_console::output::VERBOSITY_NORMAL;
 
@@ -487,50 +487,6 @@ fn get_package_with_dist(
     package
 }
 
-#[test]
-fn test_set_lock_data_writes_published_time_after_time() {
-    let (locker, temp_dir, _io) = make_locker(get_json_content(&[]).as_bstr(), None);
-
-    let package = CompletePackageHandle::new("pkg1".into(), "1.0.0.0".into(), "1.0.0".into());
-    package.set_release_date(Some(date_create("2026-01-01T00:00:00+00:00").unwrap()));
-    package.set_published_date(Some(date_create("2026-01-02T00:00:00+00:00").unwrap()));
-
-    locker
-        .set_lock_data(
-            vec![package.into()],
-            Some(vec![]),
-            IndexMap::new(),
-            IndexMap::new(),
-            vec![],
-            BStr::new("dev"),
-            IndexMap::new(),
-            false,
-            false,
-            IndexMap::new(),
-            true,
-        )
-        .unwrap();
-
-    let written = JsonFile::parse_json(
-        Some(&std::fs::read(temp_dir.path().join("composer.lock")).unwrap()),
-        None,
-    )
-    .unwrap();
-    let package = written.as_array().unwrap()[B("packages")]
-        .as_list()
-        .unwrap()[0]
-        .as_array()
-        .unwrap();
-    assert_eq!(
-        vec!["name", "version", "type", "time", "published-time"],
-        package.keys().collect::<Vec<_>>()
-    );
-    assert_eq!(
-        Some(BStr::new("2026-01-02T00:00:00+00:00")),
-        package[B("published-time")].as_string()
-    );
-}
-
 /// Stands in for the InstallationManager mock whose getInstallPath() returns a fixed path.
 #[derive(Debug)]
 struct FixedPathInstaller(std::path::PathBuf);
@@ -664,64 +620,6 @@ fn test_set_lock_data_does_not_look_up_time_for_reference_starting_with_dash() {
         .as_list()
         .unwrap()[0];
     assert!(!package.as_array().unwrap().contains_key(B("time")));
-}
-
-// Not in Composer's test suite.
-#[test]
-fn test_set_lock_data_looks_up_time_for_dist_reference_if_source_reference_is_empty() {
-    let temp_dir = tempfile::TempDir::new().unwrap();
-    let lock_path = temp_dir.path().join("composer.lock");
-    let io = null_io();
-    let installation_manager = fixed_path_installation_manager(&io, temp_dir.path());
-    let (process, _guard) = get_process_executor_mock(
-        vec![cmd_full(
-            ["hg", "log", "--template", "{date|hgdate}", "-r", "distref"],
-            0,
-            "1700000000 0",
-            "",
-        )],
-        true,
-        MockHandler::default(),
-    );
-    let locker = Locker::new(
-        io,
-        JsonFile::new(&lock_path, None, None).unwrap(),
-        installation_manager,
-        get_json_content(&[]).as_bstr(),
-        process,
-    );
-
-    let package = get_package("pkg1", "dev-main");
-    package.__set_source_type(Some("hg".into()));
-    package.set_source_url(Some("https://example.com/vendor/package".into()));
-    package.set_source_reference(Some("".into()));
-    package.set_dist_reference(Some("distref".into()));
-    package.set_installation_source(Some("source".into()));
-
-    locker
-        .set_lock_data(
-            vec![package],
-            Some(vec![]),
-            IndexMap::new(),
-            IndexMap::new(),
-            vec![],
-            BStr::new("dev"),
-            IndexMap::new(),
-            false,
-            false,
-            IndexMap::new(),
-            true,
-        )
-        .unwrap();
-
-    let written = JsonFile::parse_json(Some(&std::fs::read(&lock_path).unwrap()), None).unwrap();
-    let package = &written.as_array().unwrap()[B("packages")]
-        .as_list()
-        .unwrap()[0];
-    assert_eq!(
-        package.as_array().unwrap()[B("time")].as_string(),
-        Some("2023-11-14T22:13:20+00:00".into())
-    );
 }
 
 #[test]

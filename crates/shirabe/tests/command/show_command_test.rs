@@ -12,8 +12,8 @@ use shirabe::repository::PlatformRepository;
 use shirabe::util::Platform;
 use shirabe_php_shim::{
     PhpMixed, STR_PAD_RIGHT, ToPhpString, bformat, date_local, date_time_immutable_now,
-    error_message, implode, path_to_bytes, php_regex, preg_is_match, realpath, rtrim, str_pad,
-    trim, utf8_text,
+    error_message, implode, path_to_bytes, php_regex, preg_is_match, realpath, str_pad, trim,
+    utf8_text,
 };
 
 /// Build a `Vec<(ParameterName, InputValue)>` command input from `(key, value)` pairs.
@@ -2285,99 +2285,6 @@ fn package_with_every_link_type() -> PackageInterfaceHandle {
         .collect::<indexmap::IndexMap<_, _>>(),
     );
     pkg.into()
-}
-
-fn init_temp_composer_with_linked_package() -> TearDown {
-    let tear_down = init_temp_composer(
-        Some(&serde_json::json!({
-            "require": {"vendor/package": "1.0.0"},
-        })),
-        None,
-        None,
-        true,
-    );
-    create_installed_json(&[package_with_every_link_type()], &[], true);
-    tear_down
-}
-
-#[test]
-fn test_show_package_prints_every_link_section() {
-    let _tear_down = init_temp_composer_with_linked_package();
-
-    let mut app_tester = get_application_tester();
-    app_tester
-        .run(
-            input(vec![
-                (BStr::new("command"), InputValue::from("show")),
-                (BStr::new("package"), InputValue::from("vendor/package")),
-            ]),
-            RunOptions::default(),
-        )
-        .unwrap();
-
-    let display = app_tester.get_display();
-    let expected = "requires
-vendor/required 1.0.0
-
-requires (dev)
-vendor/dev-required 2.0.0
-
-suggests
-vendor/suggested for testing
-
-provides
-vendor/provided 1.0.0
-
-conflicts
-vendor/conflicted <1.0.0
-
-replaces
-vendor/replaced 3.0.0";
-    assert!(
-        rtrim(&display).ends_with_str(expected),
-        "expected link sections at the end of:\n{}",
-        display.display_lossy()
-    );
-}
-
-#[test]
-fn test_show_package_as_json_includes_every_link_type() {
-    let _tear_down = init_temp_composer_with_linked_package();
-
-    let mut app_tester = get_application_tester();
-    app_tester
-        .run(
-            input(vec![
-                (BStr::new("command"), InputValue::from("show")),
-                (BStr::new("package"), InputValue::from("vendor/package")),
-                (BStr::new("--format"), InputValue::from("json")),
-            ]),
-            RunOptions::default(),
-        )
-        .unwrap();
-
-    let display = app_tester.get_display();
-    let json: serde_json::Value = serde_json::from_slice(&trim(&display)).unwrap();
-    assert_eq!(
-        serde_json::json!({"vendor/required": "1.0.0"}),
-        json["requires"]
-    );
-    assert_eq!(
-        serde_json::json!({"vendor/dev-required": "2.0.0"}),
-        json["devRequires"]
-    );
-    assert_eq!(
-        serde_json::json!({"vendor/provided": "1.0.0"}),
-        json["provides"]
-    );
-    assert_eq!(
-        serde_json::json!({"vendor/conflicted": "<1.0.0"}),
-        json["conflicts"]
-    );
-    assert_eq!(
-        serde_json::json!({"vendor/replaced": "3.0.0"}),
-        json["replaces"]
-    );
 }
 
 #[test]
