@@ -2928,14 +2928,16 @@ impl ApplicationHandle {
         input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>>,
         output: std::rc::Rc<std::cell::RefCell<dyn OutputInterface>>,
     ) -> anyhow::Result<i32> {
-        let application = &self.0;
-        // PHP: foreach ($command->getHelperSet() as $helper) { if ($helper instanceof
-        // InputAwareInterface) $helper->setInput($input); }
-        // TODO(port): HelperInterface exposes no InputAwareInterface view to test `instanceof`
-        // against, and InputAwareInterface::set_input takes an owned input rather than the shared
-        // handle, so the loop is not ported. None of the helpers in the default helper set
-        // implement InputAwareInterface.
-        let _ = command.borrow().get_helper_set();
+        let helper_set = command
+            .borrow()
+            .get_helper_set()
+            .expect("a command found in the application has the application's helper set");
+        let helpers = helper_set.borrow().get_iterator().clone();
+        for helper in helpers.values() {
+            if let Some(helper) = helper.borrow().as_input_aware() {
+                helper.set_input(input.clone());
+            }
+        }
 
         command
             .borrow()

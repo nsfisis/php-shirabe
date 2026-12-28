@@ -1,6 +1,7 @@
 //! ref: composer/vendor/symfony/console/Helper/HelperInterface.php sha1:1a5ec81e253b2f3f8dbd96b14b3b205b76a4c655
 
 use crate::helper::HelperSet;
+use crate::input::InputAwareInterface;
 use bstr::BString;
 use shirabe_php_shim::AsAny;
 
@@ -14,4 +15,8 @@ pub trait HelperInterface: std::fmt::Debug + AsAny {
 
     /// Returns the canonical name of this helper.
     fn get_name(&self) -> BString;
+
+    fn as_input_aware(&self) -> Option<&dyn InputAwareInterface> {
+        None
+    }
 }

@@ -3,5 +3,5 @@
 use crate::input::InputInterface;
 
 pub trait InputAwareInterface {
-    fn set_input(&mut self, input: Box<dyn InputInterface>);
+    fn set_input(&self, input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>>);
 }
