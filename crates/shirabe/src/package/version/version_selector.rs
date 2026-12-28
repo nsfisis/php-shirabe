@@ -15,9 +15,9 @@ use crate::repository::{PlatformRepository, RepositoryInterface, RepositorySetIn
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::{IndexMap, IndexSet};
 use shirabe_php_shim::{
-    CmpOp, DATE_ATOM, UnexpectedValueException, bformat, date_time_immutable_now, display_to_bytes,
-    explode, explode_with_limit, implode, php_regex, preg_is_match, preg_replace, str_replace,
-    strtolower, version_compare,
+    CmpOp, DATE_ATOM, PhpTruthy as _, UnexpectedValueException, bformat, date_time_immutable_now,
+    display_to_bytes, explode, explode_with_limit, implode, php_regex, preg_is_match, preg_replace,
+    str_replace, strtolower, version_compare,
 };
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
 
@@ -99,7 +99,7 @@ impl VersionSelector {
                 None => PlatformRequirementFilterFactory::ignore_nothing(),
             };
 
-        let constraint = match target_package_version {
+        let constraint = match target_package_version.filter(|v| v.is_truthy()) {
             Some(v) => Some(self.get_parser().parse_constraints(v)?),
             None => None,
         };

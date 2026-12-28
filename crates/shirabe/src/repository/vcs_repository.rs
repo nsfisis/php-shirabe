@@ -20,7 +20,7 @@ use crate::util::{HttpDownloader, Platform, ProcessExecutor, Url};
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    Catch as _, InvalidArgumentException, PhpClass, PhpMixed, PhpProp, ToPhpString, bformat,
+    Catch as _, InvalidArgumentException, PhpClass, PhpMixed, PhpProp, ToPhpString, bformat, empty,
     error_message, impl_php_class, php_regex, preg_is_match, preg_replace, str_replace, strpos,
     strtolower,
 };
@@ -320,7 +320,7 @@ impl VcsRepository {
                     data.as_ref()
                         .and_then(|data| data.get(B("name")))
                         .and_then(|v| v.as_string())
-                        .filter(|s| !s.is_empty())
+                        .filter(|s| !empty(s))
                         .map(BString::from),
                 );
             }
