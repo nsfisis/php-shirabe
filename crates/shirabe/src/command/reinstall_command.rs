@@ -231,7 +231,7 @@ impl Command for ReinstallCommand {
             dev_mode,
             vec![],
             EventFlags::default(),
-        );
+        )?;
 
         let uninstall_operations: Vec<std::rc::Rc<AnyOperation>> = uninstall_operations
             .into_iter()
@@ -302,7 +302,7 @@ impl Command for ReinstallCommand {
             dev_mode,
             vec![],
             EventFlags::default(),
-        );
+        )?;
 
         Ok(0)
     }

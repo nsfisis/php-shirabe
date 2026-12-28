@@ -265,7 +265,7 @@ impl CreateProjectCommand {
             install_dev_packages,
             vec![],
             EventFlags::default(),
-        );
+        )?;
 
         // use the new config including the newly installed project
         let config = composer.get_config();
@@ -410,7 +410,7 @@ impl CreateProjectCommand {
             install_dev_packages,
             vec![],
             EventFlags::default(),
-        );
+        )?;
 
         chdir(&old_cwd);
 

@@ -361,7 +361,7 @@ impl Command for ArchiveCommand {
                 true,
                 vec![],
                 EventFlags::default(),
-            );
+            )?;
             config
         } else {
             std::rc::Rc::new(Factory::create_config(None, None)?)
@@ -426,7 +426,7 @@ impl Command for ArchiveCommand {
                 true,
                 vec![],
                 EventFlags::default(),
-            );
+            )?;
         }
 
         Ok(return_code)

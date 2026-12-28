@@ -341,7 +341,7 @@ impl Command for StatusCommand {
                 true,
                 vec![],
                 EventFlags::default(),
-            );
+            )?;
         }
 
         let exit_code = self.do_execute(input).await?;
@@ -353,7 +353,7 @@ impl Command for StatusCommand {
                 true,
                 vec![],
                 EventFlags::default(),
-            );
+            )?;
         }
 
         Ok(exit_code)
