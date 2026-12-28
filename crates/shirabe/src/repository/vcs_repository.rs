@@ -304,62 +304,42 @@ impl VcsRepository {
         }
 
         let mut has_root_identifier_composer_json = false;
-        let root_identifier_result = self.driver().borrow_mut().get_root_identifier();
-        if let Ok(root_identifier) = root_identifier_result {
-            let has_composer_file = self
+        let result: anyhow::Result<()> = (|| -> anyhow::Result<()> {
+            let root_identifier = self.driver().borrow_mut().get_root_identifier()?;
+            has_root_identifier_composer_json = self
                 .driver()
                 .borrow_mut()
-                .has_composer_file(root_identifier.as_bstr());
-            match has_composer_file {
-                Ok(b) => {
-                    has_root_identifier_composer_json = b;
-                    if has_root_identifier_composer_json {
-                        let composer_information = self
-                            .driver()
-                            .borrow_mut()
-                            .get_composer_information(root_identifier.as_bstr());
-                        match composer_information {
-                            Ok(Some(data)) => {
-                                self.package_name.set(
-                                    data.get(B("name"))
-                                        .and_then(|v| v.as_string())
-                                        .filter(|s| !s.is_empty())
-                                        .map(bstr::BString::from),
-                                );
-                            }
-                            Ok(None) => {}
-                            Err(e) => {
-                                if e.is_instanceof::<SecurityException>()
-                                    || e.catch::<TransportException>().is_some_and(|te| {
-                                        self.should_rethrow_transport_exception(te)
-                                    })
-                                {
-                                    return Err(e);
-                                }
-                                if is_very_verbose {
-                                    self.io.write_error(bformat!(
-                                        "<error>Skipped parsing {root_identifier}, {}</error>",
-                                        error_message(&e)
-                                    ));
-                                }
-                            }
-                        }
-                    }
-                }
-                Err(e) => {
-                    if e.is_instanceof::<SecurityException>()
-                        || e.catch::<TransportException>()
-                            .is_some_and(|te| self.should_rethrow_transport_exception(te))
-                    {
-                        return Err(e);
-                    }
-                    if is_very_verbose {
-                        self.io.write_error(bformat!(
-                            "<error>Skipped parsing {root_identifier}, {}</error>",
-                            error_message(&e)
-                        ));
-                    }
-                }
+                .has_composer_file(root_identifier.as_bstr())?;
+            if has_root_identifier_composer_json {
+                let root_identifier = self.driver().borrow_mut().get_root_identifier()?;
+                let data = self
+                    .driver()
+                    .borrow_mut()
+                    .get_composer_information(root_identifier.as_bstr())?;
+                self.package_name.set(
+                    data.as_ref()
+                        .and_then(|data| data.get(B("name")))
+                        .and_then(|v| v.as_string())
+                        .filter(|s| !s.is_empty())
+                        .map(BString::from),
+                );
+            }
+            Ok(())
+        })();
+        if let Err(e) = result {
+            if e.is_instanceof::<SecurityException>()
+                || e.catch::<TransportException>()
+                    .is_some_and(|te| self.should_rethrow_transport_exception(te))
+            {
+                return Err(e);
+            }
+
+            if is_very_verbose {
+                let root_identifier = self.driver().borrow_mut().get_root_identifier()?;
+                self.io.write_error(bformat!(
+                    "<error>Skipped parsing {root_identifier}, {}</error>",
+                    error_message(&e)
+                ));
             }
         }
 
