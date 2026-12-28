@@ -273,7 +273,7 @@ impl InitCommand {
             }
         }
 
-        Filesystem::safe_file_put_contents(path, bformat!("{contents}{}\n", BStr::new(&line)));
+        Filesystem::safe_file_put_contents(path, bformat!("{contents}{}\n", BStr::new(&line)))?;
 
         Ok(())
     }

@@ -595,7 +595,7 @@ impl RequireCommand {
             }
         }
 
-        Filesystem::safe_file_put_contents(json.get_path(), manipulator.get_contents());
+        Filesystem::safe_file_put_contents(json.get_path(), manipulator.get_contents())?;
 
         Ok(true)
     }
@@ -624,9 +624,9 @@ impl RequireCommand {
                 &*self.file.borrow()
             );
             self.get_io().write_error(&msg);
-            Filesystem::safe_file_put_contents(json.get_path(), &*self.composer_backup.borrow());
+            Filesystem::safe_file_put_contents(json.get_path(), &*self.composer_backup.borrow())?;
             if let Some(ref lock_backup) = *self.lock_backup.borrow() {
-                Filesystem::safe_file_put_contents(&lock, lock_backup);
+                Filesystem::safe_file_put_contents(&lock, lock_backup)?;
             }
         }
 
@@ -721,8 +721,7 @@ impl Command for RequireCommand {
 
         let file = self.file.borrow().clone();
         self.newly_created.set(!file_exists(&file));
-        let write_failed =
-            self.newly_created.get() && file_put_contents(&file, b"{\n}\n").is_none();
+        let write_failed = self.newly_created.get() && file_put_contents(&file, b"{\n}\n").is_err();
         if write_failed {
             let msg = bformat!("<error>{file} could not be created.</error>");
             self.get_io().write_error(&msg);
@@ -736,7 +735,7 @@ impl Command for RequireCommand {
             return Ok(1);
         }
         if filesize(&file) == Some(0) {
-            Filesystem::safe_file_put_contents(&file, b"{\n}\n");
+            Filesystem::safe_file_put_contents(&file, b"{\n}\n")?;
         }
 
         *self.json.borrow_mut() = Some(std::rc::Rc::new(JsonFile::new(file.clone(), None, None)?));
@@ -770,7 +769,7 @@ impl Command for RequireCommand {
         // check for writability by writing to the file as is_writable can not be trusted on network-mounts
         // see https://github.com/composer/composer/issues/8231 and https://bugs.php.net/bug.php?id=68926
         let backup_contents = self.composer_backup.borrow().clone();
-        if !is_writable(&file) && file_put_contents(&file, &backup_contents).is_none() {
+        if !is_writable(&file) && file_put_contents(&file, &backup_contents).is_err() {
             let msg = bformat!("<error>{file} is not writable.</error>");
             self.get_io().write_error(&msg);
 
@@ -1120,34 +1119,30 @@ impl Command for RequireCommand {
             .as_bool()
             .unwrap_or(false);
 
-        let result = match do_update_result {
-            Ok(result) => {
-                let final_result = if result == 0 && (requirements_to_guess.len() as i64) > 0 {
-                    let fixed = input
-                        .borrow()
-                        .get_option("fixed")?
-                        .as_bool()
-                        .unwrap_or(false);
-                    self.update_requirements_after_resolution(
-                        &requirements_to_guess,
-                        require_key,
-                        remove_key,
-                        sort_packages,
-                        dry_run,
-                        fixed,
-                    )?
-                } else {
-                    result
-                };
-                Ok(final_result)
+        let result = do_update_result.and_then(|result| {
+            if result == 0 && (requirements_to_guess.len() as i64) > 0 {
+                let fixed = input
+                    .borrow()
+                    .get_option("fixed")?
+                    .as_bool()
+                    .unwrap_or(false);
+                self.update_requirements_after_resolution(
+                    &requirements_to_guess,
+                    require_key,
+                    remove_key,
+                    sort_packages,
+                    dry_run,
+                    fixed,
+                )
+            } else {
+                Ok(result)
             }
-            Err(e) => {
-                if self.dependency_resolution_completed.get() {
-                    Err(e)
-                } else {
-                    self.revert_composer_file().and(Err(e))
-                }
+        });
+        let result = match result {
+            Err(e) if !self.dependency_resolution_completed.get() => {
+                self.revert_composer_file().and(Err(e))
             }
+            result => result,
         };
 
         if signals.is_triggered() {

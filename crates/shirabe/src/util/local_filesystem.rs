@@ -228,7 +228,7 @@ impl LocalFilesystem {
 
             // TODO(php-semantics): PHP captures the file_put_contents warning via set_error_handler
             // and appends it to the message below; the write failure's reason is not carried yet.
-            if file_put_contents(file_name, &result).is_none() {
+            if file_put_contents(file_name, &result).is_err() {
                 return Err(TransportException::new(
                     bformat!(
                         "The \"{}\" file could not be written to {file_name}: ",

@@ -352,7 +352,7 @@ impl BinaryInstaller {
         }
         if !file_exists(&link) {
             let code = self.generate_windows_proxy_code(bin_path, &link)?;
-            Filesystem::safe_file_put_contents(&link, &code);
+            Filesystem::safe_file_put_contents(&link, &code)?;
             chmod(&link, 0o777 & !umask());
         }
 
@@ -365,7 +365,7 @@ impl BinaryInstaller {
         link: &std::path::Path,
     ) -> anyhow::Result<()> {
         let code = self.generate_unixy_proxy_code(bin_path, link)?;
-        Filesystem::safe_file_put_contents(link, &code);
+        Filesystem::safe_file_put_contents(link, &code)?;
         chmod(link, 0o777 & !umask());
 
         Ok(())

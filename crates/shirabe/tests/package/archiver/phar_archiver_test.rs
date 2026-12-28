@@ -80,7 +80,7 @@ impl ArchiverTestCase {
         }
 
         let result = file_put_contents(path_from_bytes(&path), content.as_bytes());
-        if result.is_none() {
+        if result.is_err() {
             std::env::set_current_dir(current_work_dir).unwrap();
             panic!("Could not save file.");
         }

@@ -875,9 +875,13 @@ pub fn unlink(path: impl AsRef<std::path::Path>) -> Result<(), std::io::Error> {
     Ok(())
 }
 
-pub fn file_put_contents(path: impl AsRef<std::path::Path>, data: impl AsRef<[u8]>) -> Option<i64> {
+pub fn file_put_contents(
+    path: impl AsRef<std::path::Path>,
+    data: impl AsRef<[u8]>,
+) -> std::io::Result<i64> {
     let data = data.as_ref();
-    std::fs::write(path, data).ok().map(|_| data.len() as i64)
+    std::fs::write(path, data)?;
+    Ok(data.len() as i64)
 }
 
 /// Only `FILE_APPEND` is honored; `LOCK_EX` and `FILE_USE_INCLUDE_PATH` have no effect.

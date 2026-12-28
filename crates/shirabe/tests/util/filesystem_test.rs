@@ -1080,7 +1080,7 @@ fn test_safe_file_put_contents_replaces_the_file_instead_of_rewriting_it_in_plac
         return;
     }
 
-    assert_eq!(Some(3), Filesystem::safe_file_put_contents(&file, "new"));
+    assert_eq!(3, Filesystem::safe_file_put_contents(&file, "new").unwrap());
 
     assert_eq!(file_get_contents(&file).unwrap(), b"new");
     // the hardlinked file shares the inode of the original file, it must not have been rewritten
@@ -1098,10 +1098,10 @@ fn test_safe_file_put_contents_leaves_no_temp_file_behind() {
     let working_dir = get_unique_tmp_directory();
     let file = working_dir.path().join("file");
 
-    assert_eq!(Some(3), Filesystem::safe_file_put_contents(&file, "new"));
+    assert_eq!(3, Filesystem::safe_file_put_contents(&file, "new").unwrap());
     assert_eq!(
-        Some(7),
-        Filesystem::safe_file_put_contents(&file, "updated")
+        7,
+        Filesystem::safe_file_put_contents(&file, "updated").unwrap()
     );
 
     assert_eq!(file_get_contents(&file).unwrap(), b"updated");

@@ -1086,7 +1086,7 @@ impl Filesystem {
         let (path, content) = (path.as_ref(), content.as_ref());
         let current_content = file_get_contents(path).unwrap_or_default();
         if current_content.is_empty() || current_content != content {
-            return Ok(Self::safe_file_put_contents(path, content).unwrap_or(0));
+            return Ok(Self::safe_file_put_contents(path, content)?);
         }
 
         Ok(0)
@@ -1100,14 +1100,14 @@ impl Filesystem {
     pub fn safe_file_put_contents(
         path: impl AsRef<std::path::Path>,
         content: impl AsRef<[u8]>,
-    ) -> Option<i64> {
+    ) -> std::io::Result<i64> {
         let (path, content) = (path.as_ref(), content.as_ref());
         let replaced = Self::replace_file(path, |handle| {
             fwrite(handle, content, None) == Some(content.len() as i64)
         });
 
         if replaced {
-            Some(content.len() as i64)
+            Ok(content.len() as i64)
         } else {
             file_put_contents(path, content)
         }

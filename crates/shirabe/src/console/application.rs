@@ -2321,7 +2321,7 @@ impl ApplicationHandle {
                 "temp-{pid}{}",
                 bin2hex(random_bytes(5))
             )));
-            if !(file_put_contents(&tempfile, file!().as_bytes()).is_some_and(|n| n > 0)
+            if !(file_put_contents(&tempfile, file!().as_bytes()).is_ok_and(|n| n > 0)
                 && file_get_contents(&tempfile).as_deref().ok() == Some(file!().as_bytes())
                 && unlink(&tempfile).is_ok()
                 && !file_exists(&tempfile))

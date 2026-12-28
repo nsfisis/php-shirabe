@@ -663,7 +663,7 @@ impl Command for RemoveCommand {
             io.write_error(bformat!(
                 "\n<error>Removal failed, reverting {file} to its original content.</error>"
             ));
-            Filesystem::safe_file_put_contents(json_file.get_path(), &composer_backup);
+            Filesystem::safe_file_put_contents(json_file.get_path(), &composer_backup)?;
         }
 
         if !dry_run {

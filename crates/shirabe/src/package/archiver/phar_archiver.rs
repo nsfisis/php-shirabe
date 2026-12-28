@@ -86,7 +86,7 @@ impl ArchiverInterface for PharArchiver {
 
                 if format == "tar" {
                     // create an empty tar file (=10240 null bytes) if the tar file is empty and PharData thus did not write it to disk
-                    file_put_contents(&target, str_repeat("\0", 10240));
+                    file_put_contents(&target, str_repeat("\0", 10240))?;
                 } else if format == "zip" {
                     // create minimal valid ZIP file (Empty Central Directory + End of Central Directory record)
                     let mut eocd = Vec::with_capacity(22);
@@ -98,7 +98,7 @@ impl ArchiverInterface for PharArchiver {
                     eocd.extend_from_slice(&0u32.to_le_bytes()); // Size of central directory (bytes)
                     eocd.extend_from_slice(&0u32.to_le_bytes()); // Offset of start of central directory
                     eocd.extend_from_slice(&0u16.to_le_bytes()); // Comment length
-                    file_put_contents(&target, &eocd);
+                    file_put_contents(&target, &eocd)?;
                 } else if format == "tar.gz" || format == "tar.bz2" {
                     let compress_algo = *compress_formats.get(format.as_bytes()).unwrap();
                     if !PharData::can_compress(compress_algo) {
@@ -109,10 +109,10 @@ impl ArchiverInterface for PharArchiver {
                     }
                     if format == "tar.gz" {
                         let data = gzcompress(&str_repeat("\0", 10240)).unwrap_or_default();
-                        file_put_contents(&target, &data);
+                        file_put_contents(&target, &data)?;
                     } else if format == "tar.bz2" {
                         let data = bzcompress(&str_repeat("\0", 10240)).unwrap_or_default();
-                        file_put_contents(&target, &data);
+                        file_put_contents(&target, &data)?;
                     }
                 }
 

@@ -61,7 +61,7 @@ impl JsonConfigSource {
         // try to update cleanly
         let manipulator_result: bool = clean(&mut manipulator)?;
         if manipulator_result {
-            Filesystem::safe_file_put_contents(self.file.get_path(), manipulator.get_contents());
+            Filesystem::safe_file_put_contents(self.file.get_path(), manipulator.get_contents())?;
         } else {
             // on failed clean update, call the fallback and rewrite the whole file
             let mut config = self.file.read()?;
@@ -77,7 +77,7 @@ impl JsonConfigSource {
                     return Err(e);
                 };
                 // restore contents to the original state
-                Filesystem::safe_file_put_contents(self.file.get_path(), &contents);
+                Filesystem::safe_file_put_contents(self.file.get_path(), &contents)?;
                 let message = bformat!(
                     "Failed to update composer.json with a valid format, reverting to the original content. Please report an issue to us with details (command you run and a copy of your composer.json). {PHP_EOL}{}",
                     implode(PHP_EOL, jve.get_errors())

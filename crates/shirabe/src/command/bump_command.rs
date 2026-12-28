@@ -80,7 +80,7 @@ impl BumpCommand {
         };
 
         if !is_writable(&composer_json_path)
-            && file_put_contents(&composer_json_path, &contents).is_none()
+            && file_put_contents(&composer_json_path, &contents).is_err()
         {
             io.write_error(bformat!(
                 "<error>{composer_json_path} is not writable.</error>"
@@ -275,8 +275,8 @@ impl BumpCommand {
         }
 
         match Filesystem::safe_file_put_contents(json.get_path(), manipulator.get_contents()) {
-            Some(_) => Ok(true),
-            None => Err(RuntimeException::new(bformat!(
+            Ok(_) => Ok(true),
+            Err(_) => Err(RuntimeException::new(bformat!(
                 "Unable to write new {} contents.",
                 json.get_path()
             ))

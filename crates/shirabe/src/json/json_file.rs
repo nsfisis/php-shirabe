@@ -269,13 +269,13 @@ impl JsonFile {
         &self,
         path: &std::path::Path,
         content: &BStr,
-    ) -> anyhow::Result<Option<i64>> {
+    ) -> anyhow::Result<i64> {
         let current_content = file_get_contents(path).ok();
         if current_content.is_none() || current_content.as_deref() != Some(content.as_bytes()) {
-            return Ok(Filesystem::safe_file_put_contents(path, content));
+            return Ok(Filesystem::safe_file_put_contents(path, content)?);
         }
 
-        Ok(Some(0))
+        Ok(0)
     }
 
     /// Validates the schema of the current json file according to composer-schema.json rules

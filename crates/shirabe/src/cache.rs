@@ -156,16 +156,10 @@ impl Cache {
                 bin2hex(random_bytes(5))
             ))
             .to_path_buf();
-            // TODO(php-semantics): the shim's file_put_contents() discards the io::Error, so a failed
-            // write returns false here instead of reaching the error handling below. Only rename()
-            // failures get there, which means the "Only N of M bytes written" branch never matches.
-            let attempt = if file_put_contents(&temp_file_name, contents).is_some() {
-                rename(&temp_file_name, &dest).map(|()| true)
-            } else {
-                Ok(false)
-            };
+            let attempt = file_put_contents(&temp_file_name, contents)
+                .and_then(|_| rename(&temp_file_name, &dest));
             return match attempt {
-                Ok(b) => Ok(b),
+                Ok(()) => Ok(true),
                 Err(e) => {
                     // If the write failed despite isEnabled checks passing earlier, rerun the isEnabled checks to
                     // see if they are still current and recreate the cache dir if needed. Refs https://github.com/composer/composer/issues/11076
@@ -183,6 +177,8 @@ impl Cache {
                         ),
                         DEBUG,
                     );
+                    // PHP 8 reports a write that failed halfway as "Write of N bytes failed with
+                    // errno=...", so this does not match there either.
                     let last_error = display_to_bytes(&e);
                     if let Some(m) = preg_match(
                         php_regex!(
