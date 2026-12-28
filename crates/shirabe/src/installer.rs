@@ -1384,7 +1384,7 @@ impl Installer {
                 }
             }
 
-            let _ = repository_set.add_repository(additional_fixed_repository.clone());
+            repository_set.add_repository(additional_fixed_repository.clone())?;
         }
 
         Ok(repository_set)

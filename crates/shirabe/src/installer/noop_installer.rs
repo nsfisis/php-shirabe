@@ -55,7 +55,7 @@ impl InstallerInterface for NoopInstaller {
         package: PackageInterfaceHandle,
     ) -> anyhow::Result<Option<PhpMixed>> {
         if !repo.has_package(package.clone())? {
-            repo.add_package(PackageInterfaceHandle::dup(&package));
+            repo.add_package(PackageInterfaceHandle::dup(&package))?;
         }
 
         Ok(None)
@@ -75,9 +75,9 @@ impl InstallerInterface for NoopInstaller {
             .into());
         }
 
-        repo.remove_package(initial);
+        repo.remove_package(initial)?;
         if !repo.has_package(target.clone())? {
-            repo.add_package(PackageInterfaceHandle::dup(&target));
+            repo.add_package(PackageInterfaceHandle::dup(&target))?;
         }
 
         Ok(None)
@@ -95,7 +95,7 @@ impl InstallerInterface for NoopInstaller {
             ))
             .into());
         }
-        repo.remove_package(package);
+        repo.remove_package(package)?;
 
         Ok(None)
     }

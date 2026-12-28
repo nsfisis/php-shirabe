@@ -61,7 +61,7 @@ pub trait PackageDiscoveryTrait: BaseCommand {
         &self,
         input: std::rc::Rc<std::cell::RefCell<dyn InputInterface>>,
         minimum_stability: Option<&BStr>,
-    ) -> std::rc::Rc<std::cell::RefCell<RepositorySet>> {
+    ) -> anyhow::Result<std::rc::Rc<std::cell::RefCell<RepositorySet>>> {
         let key = minimum_stability.unwrap_or(BStr::new("default")).to_owned();
 
         if !self.get_repository_sets_mut().contains_key(&key) {
@@ -77,14 +77,14 @@ pub trait PackageDiscoveryTrait: BaseCommand {
                 IndexMap::new(),
             );
             let repos = self.get_repos();
-            let _ = repository_set.add_repository(repos);
+            repository_set.add_repository(repos)?;
             self.get_repository_sets_mut().insert(
                 key.clone(),
                 std::rc::Rc::new(std::cell::RefCell::new(repository_set)),
             );
         }
 
-        self.get_repository_sets_mut().get(&key).unwrap().clone()
+        Ok(self.get_repository_sets_mut().get(&key).unwrap().clone())
     }
 
     fn get_minimum_stability(
@@ -441,7 +441,7 @@ pub trait PackageDiscoveryTrait: BaseCommand {
         };
 
         // find the latest version allowed in this repo set
-        let repo_set = self.get_repository_set(input.clone(), None);
+        let repo_set = self.get_repository_set(input.clone(), None)?;
         let cooldown = self.get_cooldown_policy_config(input.clone())?;
         let mut version_selector = match platform_repo {
             Some(handle) => {

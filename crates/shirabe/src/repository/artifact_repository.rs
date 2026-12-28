@@ -131,7 +131,7 @@ impl ArtifactRepository {
                         bformat!("Found package <info>{}</info> (<comment>{}</comment>) in file <info>{basename}</info>", package.get_name(), package.get_pretty_version()),
                         io_interface::VERBOSE,
                     );
-                    self.inner.add_package(package);
+                    self.inner.add_package(package)?;
                 }
             }
         }

@@ -301,7 +301,7 @@ impl InstallerInterface for LibraryInstaller {
             true,
         )?;
         if !repo.has_package(package.clone())? {
-            repo.add_package(PackageInterfaceHandle::dup(&package));
+            repo.add_package(PackageInterfaceHandle::dup(&package))?;
         }
 
         Ok(None)
@@ -332,9 +332,9 @@ impl InstallerInterface for LibraryInstaller {
         self.binary_installer
             .borrow_mut()
             .install_binaries(target.clone(), &install_path, true)?;
-        repo.remove_package(initial.clone());
+        repo.remove_package(initial.clone())?;
         if !repo.has_package(target.clone())? {
-            repo.add_package(PackageInterfaceHandle::dup(&target));
+            repo.add_package(PackageInterfaceHandle::dup(&target))?;
         }
 
         Ok(None)
@@ -359,7 +359,7 @@ impl InstallerInterface for LibraryInstaller {
         self.binary_installer
             .borrow_mut()
             .remove_binaries(package.clone());
-        repo.remove_package(package.clone());
+        repo.remove_package(package.clone())?;
 
         if strpos(package.get_name(), "/").is_some_and(|pos| pos != 0) {
             let package_vendor_dir = dirname(path_to_bytes(&download_path));

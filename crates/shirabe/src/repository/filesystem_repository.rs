@@ -94,7 +94,7 @@ impl FilesystemRepository {
 
     /// Initializes repository (reads file, or remote address).
     fn initialize(&self) -> anyhow::Result<()> {
-        self.inner.initialize();
+        self.inner.initialize()?;
 
         if !self.file.exists() {
             return Ok(());

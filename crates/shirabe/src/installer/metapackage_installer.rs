@@ -71,7 +71,7 @@ impl InstallerInterface for MetapackageInstaller {
             InstallOperation::format(package.clone(), false)
         ));
 
-        repo.add_package(PackageInterfaceHandle::dup(&package));
+        repo.add_package(PackageInterfaceHandle::dup(&package))?;
 
         Ok(None)
     }
@@ -95,8 +95,8 @@ impl InstallerInterface for MetapackageInstaller {
             UpdateOperation::format(initial.clone(), target.clone(), false)
         ));
 
-        repo.remove_package(initial);
-        repo.add_package(PackageInterfaceHandle::dup(&target));
+        repo.remove_package(initial)?;
+        repo.add_package(PackageInterfaceHandle::dup(&target))?;
 
         Ok(None)
     }
@@ -119,7 +119,7 @@ impl InstallerInterface for MetapackageInstaller {
             UninstallOperation::format(package.clone(), false)
         ));
 
-        repo.remove_package(package);
+        repo.remove_package(package)?;
 
         Ok(None)
     }

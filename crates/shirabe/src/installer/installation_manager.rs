@@ -241,37 +241,37 @@ impl InstallationManager {
                             let package = op.get_package();
                             mock.installed.push(package.clone());
                             mock.trace.push(trace);
-                            repo.add_package(PackageInterfaceHandle::dup(&package));
+                            repo.add_package(PackageInterfaceHandle::dup(&package))?;
                         }
                         AnyOperation::Update(op) => {
                             let initial = op.get_initial_package();
                             let target = op.get_target_package();
                             mock.updated.push((initial.clone(), target.clone()));
                             mock.trace.push(trace);
-                            repo.remove_package(initial);
+                            repo.remove_package(initial)?;
                             if !repo.has_package(target.clone())? {
-                                repo.add_package(PackageInterfaceHandle::dup(&target));
+                                repo.add_package(PackageInterfaceHandle::dup(&target))?;
                             }
                         }
                         AnyOperation::Uninstall(op) => {
                             let package = op.get_package();
                             mock.uninstalled.push(package.clone());
                             mock.trace.push(trace);
-                            repo.remove_package(package);
+                            repo.remove_package(package)?;
                         }
                         AnyOperation::MarkAliasInstalled(op) => {
                             let package: PackageInterfaceHandle = op.get_package().into();
                             mock.installed.push(package.clone());
                             mock.trace.push(trace);
                             if !repo.has_package(package.clone())? {
-                                repo.add_package(PackageInterfaceHandle::dup(&package));
+                                repo.add_package(PackageInterfaceHandle::dup(&package))?;
                             }
                         }
                         AnyOperation::MarkAliasUninstalled(op) => {
                             let package: PackageInterfaceHandle = op.get_package().into();
                             mock.uninstalled.push(package.clone());
                             mock.trace.push(trace);
-                            repo.remove_package(package);
+                            repo.remove_package(package)?;
                         }
                     }
                 }
@@ -590,7 +590,7 @@ impl InstallationManager {
                         self.mark_alias_installed(&**repo, op)?;
                     }
                     AnyOperation::MarkAliasUninstalled(op) => {
-                        self.mark_alias_uninstalled(&**repo, op);
+                        self.mark_alias_uninstalled(&**repo, op)?;
                     }
                     _ => {}
                 }
@@ -793,7 +793,7 @@ impl InstallationManager {
         let package = operation.get_package();
 
         if !repo.has_package(package.clone().into())? {
-            repo.add_package(PackageInterfaceHandle::dup(&package.into()));
+            repo.add_package(PackageInterfaceHandle::dup(&package.into()))?;
         }
 
         Ok(())
@@ -804,10 +804,10 @@ impl InstallationManager {
         &self,
         repo: &dyn InstalledRepositoryInterface,
         operation: &MarkAliasUninstalledOperation,
-    ) {
+    ) -> anyhow::Result<()> {
         let package = operation.get_package();
 
-        repo.remove_package(package.into());
+        repo.remove_package(package.into())
     }
 
     /// Returns the installation path of a package

@@ -641,7 +641,7 @@ impl ComposerRepository {
 
         if !self.cache.update(|cache| cache.is_read_only()) {
             self.cache
-                .update(|cache| cache.write(cache_key, implode("\n", &vendors)));
+                .update(|cache| cache.write(cache_key, implode("\n", &vendors)))?;
         }
 
         Ok(vendors)
@@ -707,7 +707,7 @@ impl ComposerRepository {
             .unwrap_or_default();
         if !self.cache.update(|cache| cache.is_read_only()) {
             self.cache
-                .update(|cache| cache.write(cache_key, implode("\n", &package_names)));
+                .update(|cache| cache.write(cache_key, implode("\n", &package_names)))?;
         }
 
         Ok(package_names)
@@ -3374,7 +3374,7 @@ impl ComposerRepository {
                             JsonEncodeOptions::none(),
                         )?);
                     }
-                    self.cache.update(|cache| cache.write(ck, &json));
+                    self.cache.update(|cache| cache.write(ck, &json))?;
                 }
 
                 response.collect();
@@ -3524,7 +3524,7 @@ impl ComposerRepository {
                 )?);
             }
             if !self.cache.update(|cache| cache.is_read_only()) {
-                self.cache.update(|cache| cache.write(cache_key, &json));
+                self.cache.update(|cache| cache.write(cache_key, &json))?;
             }
 
             Ok(FetchFileIfLastModifiedResult::Data(data))
@@ -3688,7 +3688,7 @@ impl ComposerRepository {
             .into();
         }
         if !self.cache.update(|cache| cache.is_read_only()) {
-            self.cache.update(|cache| cache.write(cache_key, &json));
+            self.cache.update(|cache| cache.write(cache_key, &json))?;
         }
         self.fresh_metadata_urls.update(|fresh_metadata_urls| {
             std::rc::Rc::make_mut(fresh_metadata_urls).insert(BString::from(filename), true)

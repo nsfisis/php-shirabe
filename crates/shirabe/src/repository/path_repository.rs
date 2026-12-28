@@ -313,7 +313,7 @@ impl PathRepository {
                             package
                                 .insert("version".into(), PhpMixed::string(feature_pretty_version));
                             self.inner
-                                .add_package(self.loader.load(package.clone(), None)?);
+                                .add_package(self.loader.load(package.clone(), None)?)?;
                         }
 
                         package.insert("version".into(), PhpMixed::string(pretty_version));
@@ -331,14 +331,16 @@ impl PathRepository {
                 }
             }
 
-            self.inner
-                .add_package(self.loader.load(package.clone(), None).map_err(|e| {
+            self.loader
+                .load(package.clone(), None)
+                .and_then(|package| self.inner.add_package(package))
+                .map_err(|e| {
                     RuntimeException::with_code_and_previous(
                         bformat!("Failed loading the package in {composer_file_path}"),
                         0,
                         Some(std::sync::Arc::new(e)),
                     )
-                })?);
+                })?;
         }
 
         Ok(())

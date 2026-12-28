@@ -599,7 +599,7 @@ impl CreateProjectCommand {
                     &config,
                     repo_config.clone(),
                     Some(&*rm),
-                )?);
+                )?)?;
             }
         } else {
             repository_set.add_repository(RepositoryInterfaceHandle::new(
