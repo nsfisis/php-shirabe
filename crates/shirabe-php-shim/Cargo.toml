@@ -3,7 +3,7 @@ name = "shirabe-php-shim"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Rust implementations of PHP's standard library functions"
+description = "Rust implementations of PHP's language semantics and standard library"
 repository.workspace = true
 license.workspace = true
 

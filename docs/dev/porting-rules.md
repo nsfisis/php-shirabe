@@ -97,11 +97,24 @@ follows:
 
 A struct that is only used locally keeps `&mut self` methods.
 
-## PHP built-in functions
+## PHP language and standard library
 
-When the exact behavior of a PHP built-in function is needed, add a function with the same name to
-`shirabe-php-shim` and use it. When Rust's standard library or an inherent method has an obvious
-counterpart, such as `.len()` for `count()`, use that instead.
+`shirabe-php-shim` holds what PHP itself provides and Composer's code takes for granted, whichever
+part of the port needs it first:
+
+* Built-in functions, classes and constants, under the same name as in PHP.
+* The behavior of the language: operators (`==`, `??`), `isset` and `empty`, casts and truthiness,
+  the conversion of array keys, and the type checks of arguments, with the `TypeError` they throw.
+  These have no function name to port, so look for an existing equivalent, including the methods of
+  `PhpMixed`, before adding one.
+* The types that represent PHP values and objects, such as `PhpMixed` and `PhpProp`.
+
+Do not write such code as a helper in the module that happens to need it, even a private one. The
+test is whether the code can be described in terms of PHP alone: if explaining it takes a concept
+of Composer or of another ported package, it does not belong in the shim.
+
+Use the shim where the exact behavior of PHP is needed. When Rust's standard library or an inherent
+method has an obvious counterpart, such as `.len()` for `count()`, use that instead.
 
 Code written by reading php-src, the C implementation of PHP, goes in `shirabe-php-src` and nowhere
 else, `shirabe-php-shim` included, because php-src's license (3-clause BSD, or zlib for
