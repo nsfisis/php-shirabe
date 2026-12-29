@@ -2,10 +2,9 @@
 
 use crate::filter_list::FilterListEntry;
 use crate::package::version::VersionParser;
-use crate::policy::{ArrayKey, array_arg, array_entries, isset};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::PhpMixed;
+use shirabe_php_shim::{ArrayKey, PhpMixed, array_arg, array_entries, isset};
 use shirabe_semver::constraint::AnyConstraint;
 
 /// Builds FilterListEntry objects from raw JSON dicts grouped by list name and drops entries

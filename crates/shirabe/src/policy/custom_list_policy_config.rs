@@ -1,13 +1,16 @@
 //! ref: composer/src/Composer/Policy/CustomListPolicyConfig.php sha1:6b5c931b12c84ec947c7cdaa47ad7df0f017a6b0
 
 use crate::filter_list::source::{SourceValidator, UrlSource};
+use crate::policy::IgnorePackageRule;
 use crate::policy::list_policy_config::{
     self, ListPolicyConfig, ListPolicyConfigBase, base_should_block,
 };
-use crate::policy::{IgnorePackageRule, array_entries, get_or, string_arg};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{PhpMixed, UnexpectedValueException, bformat, implode, json_encode};
+use shirabe_php_shim::{
+    PhpMixed, UnexpectedValueException, array_entries, bformat, get_or, implode, json_encode,
+    string_arg,
+};
 use shirabe_semver::VersionParser;
 
 #[derive(Debug, Clone)]

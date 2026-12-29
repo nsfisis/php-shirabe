@@ -5,7 +5,6 @@ use crate::filter_list::FilterListEntry;
 use crate::package::loader::{ArrayLoader, LoaderInterface, ValidatingArrayLoader};
 use crate::package::version::VersionParser;
 use crate::package::{BasePackageHandle, PackageInterfaceHandle};
-use crate::policy::array_entries;
 use crate::repository::{
     AdvisoryProviderInterface, ArrayRepository, FilterListProviderInterface, FindPackageConstraint,
     InvalidRepositoryException, LoadPackagesResult, ProviderInfo, RepositoryInterface,
@@ -14,7 +13,8 @@ use crate::repository::{
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    PhpMixed, bformat, error_message, impl_php_class, json_encode, php_regex, preg_replace,
+    PhpMixed, array_entries, bformat, error_message, impl_php_class, json_encode, php_regex,
+    preg_replace,
 };
 use shirabe_semver::constraint::AnyConstraint;
 

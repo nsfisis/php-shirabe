@@ -1,9 +1,11 @@
 //! ref: composer/src/Composer/Policy/IgnoreSeverityRule.php sha1:c25926310ca4178bc3a735276a2086f1b2e63681
 
-use crate::policy::{ArrayKey, array_arg, bool_arg, get_or, opt_string_arg};
 use bstr::BString;
 use indexmap::IndexMap;
-use shirabe_php_shim::{PhpMixed, UnexpectedValueException, bformat, get_debug_type};
+use shirabe_php_shim::{
+    ArrayKey, PhpMixed, UnexpectedValueException, array_arg, bformat, bool_arg, get_debug_type,
+    get_or, opt_string_arg,
+};
 
 /// Ignore rule for a severity level (low, medium, high, critical).
 #[derive(Debug, Clone)]

@@ -1,5 +1,6 @@
-use crate::{display_to_bytes, php_str, utf8_text};
+use crate::{PhpMixed, display_to_bytes, intval, php_regex, php_str, preg_match, utf8_text};
 use bstr::{BStr, BString};
+use chrono::Datelike as _;
 
 /// Parse the subset of the strtotime()/date_create() grammar that Composer actually emits.
 ///
@@ -73,6 +74,38 @@ pub fn date_create_from_http_date(s: impl AsRef<[u8]>) -> Option<chrono::DateTim
     Some(naive.ok()?.and_utc())
 }
 
+/// PHP: `\DateTimeImmutable::createFromFormat('!Y-m-d', $date)`, in the timezone the result is
+/// compared in.
+pub fn date_create_from_ymd(date: impl AsRef<[u8]>) -> Option<chrono::NaiveDateTime> {
+    let matches = preg_match(php_regex!(r"{^(\d{4})-(\d{1,2})-(\d{1,2})$}D"), &date)?;
+    let part = |group| intval(&PhpMixed::string(matches.get(group).unwrap_or_default()));
+
+    Some(date_with_overflow(part(1), part(2), part(3)).into())
+}
+
+/// PHP: `$date->modify("+$months months")`.
+pub fn date_add_months(date: chrono::NaiveDateTime, months: i64) -> chrono::NaiveDateTime {
+    date_with_overflow(
+        date.year().into(),
+        i64::from(date.month()) + months,
+        date.day().into(),
+    )
+    .and_time(date.time())
+}
+
+/// The date PHP makes of a month or day out of range, which carries over: February 31st is March
+/// 2nd or 3rd.
+fn date_with_overflow(year: i64, month: i64, day: i64) -> chrono::NaiveDate {
+    let months = year * 12 + month - 1;
+    let first_of_month = chrono::NaiveDate::from_ymd_opt(
+        months.div_euclid(12) as i32,
+        months.rem_euclid(12) as u32 + 1,
+        1,
+    )
+    .expect("a year of 4 digits is in range");
+    first_of_month + chrono::Duration::days(day - 1)
+}
+
 /// PHP: \DATE_RFC3339 ("Y-m-d\TH:i:sP").
 #[expect(clippy::disallowed_types, reason = "chrono takes a text format")]
 pub const DATE_RFC3339: &str = "%Y-%m-%dT%H:%M:%S%:z";
@@ -93,6 +126,7 @@ pub fn date_format_to_strftime(format: &[u8]) -> &'static str {
         b"Y/m/d H:i:s" => "%Y/%m/%d %H:%M:%S",
         b"Y-m-d Hi" => "%Y-%m-%d %H%M",
         b"Y-m-d" => "%Y-%m-%d",
+        b"D, d M Y H:i:s \\G\\M\\T" => "%a, %d %b %Y %H:%M:%S GMT",
         b"Ymd" => "%Y%m%d",
         b"Y-m-d\\TH:i:s.vP" => "%Y-%m-%dT%H:%M:%S%.3f%:z",
         other => panic!("Unsupported PHP date format: {:?}", BStr::new(other)),

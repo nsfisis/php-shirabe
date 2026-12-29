@@ -1,9 +1,8 @@
 //! ref: composer/src/Composer/FilterList/FilterListEntry.php sha1:0bb0f2c8f9b6f3cae02c6288c6fc6bf3e30e1805
 
 use crate::package::version::VersionParser;
-use crate::policy::{get_or, opt_string_arg, string_arg};
 use bstr::{BStr, BString};
-use shirabe_php_shim::{PhpMixed, ToPhpString as _};
+use shirabe_php_shim::{PhpMixed, ToPhpString as _, get_or, opt_string_arg, string_arg};
 use shirabe_semver::constraint::AnyConstraint;
 
 #[derive(Debug, Clone)]

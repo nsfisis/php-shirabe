@@ -4,13 +4,13 @@ use crate::policy::list_policy_config::{
     self, ListPolicyConfig, ListPolicyConfigBase, merge_reason, parse_legacy_audit_ignore,
     parse_legacy_single_ignore,
 };
-use crate::policy::{
-    ArrayKey, IgnoreIdRule, IgnorePackageRule, IgnoreSeverityRule, array_arg, bool_arg, get_or,
-    is_empty_array, isset, opt_string_arg, string_arg,
-};
+use crate::policy::{IgnoreIdRule, IgnorePackageRule, IgnoreSeverityRule};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{PhpMixed, ToPhpString as _, php_str};
+use shirabe_php_shim::{
+    ArrayKey, PhpMixed, ToPhpString as _, array_arg, bool_arg, get_or, is_empty_array, isset,
+    opt_string_arg, php_str, string_arg,
+};
 use shirabe_semver::VersionParser;
 
 #[derive(Debug, Clone)]

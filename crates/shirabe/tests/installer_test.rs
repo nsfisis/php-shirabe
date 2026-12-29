@@ -13,9 +13,10 @@ use bstr::{B, BStr, BString, ByteSlice as _};
 use config_stub::ConfigStubBuilder;
 use ignored_fixtures::IgnoredFixtures;
 use shirabe_php_shim::{
-    PHP_EOL, PhpJson, PhpMixed, ToPhpString, bformat, error_message, implode, path_from_bytes,
-    path_to_bytes, php_fopen_resource, php_regex, preg_is_match, preg_match, preg_replace,
-    preg_split_delim_capture, rewind, rtrim, str_replace, stream_get_contents, trim, utf8_text,
+    PHP_EOL, PhpJson, PhpMixed, ToPhpString, bformat, boolval, error_message, implode,
+    json_decode_assoc, path_from_bytes, path_to_bytes, php_fopen_resource, php_regex,
+    preg_is_match, preg_match, preg_replace, preg_split_delim_capture, rewind, rtrim, str_replace,
+    stream_get_contents, trim, utf8_text,
 };
 use shirabe_symfony_console::input::{
     InputArgument, InputInterface, InputInterfaceByName, InputOption, InputValue, StringInput,
@@ -639,18 +640,6 @@ fn read_test_file(
     data
 }
 
-/// PHP truthiness of a `json_decode`d value, used to replicate `if ($expectLock)` checks.
-fn php_json_truthy(v: &serde_json::Value) -> bool {
-    match v {
-        serde_json::Value::Null => false,
-        serde_json::Value::Bool(b) => *b,
-        serde_json::Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        serde_json::Value::String(s) => !s.is_empty() && s != "0",
-        serde_json::Value::Array(a) => !a.is_empty(),
-        serde_json::Value::Object(o) => !o.is_empty(),
-    }
-}
-
 fn collect_test_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let entry = entry.unwrap();
@@ -744,7 +733,7 @@ fn load_integration_tests(path: impl AsRef<std::path::Path>) -> Vec<IntegrationC
             None => ExpectLock::Unset,
             Some(s) => {
                 let parsed: serde_json::Value = serde_json::from_slice(s).unwrap();
-                if php_json_truthy(&parsed) {
+                if boolval(&json_decode_assoc(s).unwrap()) {
                     ExpectLock::Json(parsed)
                 } else {
                     ExpectLock::Never

@@ -2,17 +2,16 @@
 
 use crate::json::JsonFile;
 use crate::json::json_grammar::{self, ValueKind};
-use crate::policy::array_entries;
 use crate::repository::PlatformRepository;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    InvalidArgumentException, LogicException, PhpMixed, ToPhpString, addcslashes, array_is_list,
-    array_key_exists, array_keys, array_reverse, bformat, boolval, empty, explode, explode_limit,
-    implode, in_array_loose, intval, is_array, is_int, is_numeric, json_decode_assoc,
-    json_decode_obj, php_regex, php_str, preg_is_match, preg_match, preg_quote, preg_replace,
-    rtrim_chars, str_repeat, str_replace, strnatcmp, strpos, substr, substr_count, to_array,
-    trim_chars, uksort,
+    InvalidArgumentException, LogicException, PhpMixed, ToPhpString, addcslashes, array_entries,
+    array_is_list, array_key_exists, array_keys, array_reverse, bformat, boolval, empty, explode,
+    explode_limit, implode, in_array_loose, intval, is_array, is_int, is_numeric,
+    json_decode_assoc, json_decode_obj, php_regex, php_str, preg_is_match, preg_match, preg_quote,
+    preg_replace, rtrim_chars, str_repeat, str_replace, strnatcmp, strpos, substr, substr_count,
+    to_array, trim_chars, uksort,
 };
 
 #[derive(Debug)]

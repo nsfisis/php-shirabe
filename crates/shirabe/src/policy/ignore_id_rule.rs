@@ -1,9 +1,11 @@
 //! ref: composer/src/Composer/Policy/IgnoreIdRule.php sha1:743cda68f4feff14868d83c5d2e3073569d99b3a
 
-use crate::policy::{ArrayKey, array_arg, bool_arg, get_or, opt_string_arg};
 use bstr::BString;
 use indexmap::IndexMap;
-use shirabe_php_shim::{PhpMixed, UnexpectedValueException, bformat, get_debug_type};
+use shirabe_php_shim::{
+    ArrayKey, PhpMixed, UnexpectedValueException, array_arg, bformat, bool_arg, get_debug_type,
+    get_or, opt_string_arg,
+};
 
 /// Ignore rule for a specific advisory ID (CVE, GHSA, etc).
 #[derive(Debug, Clone)]

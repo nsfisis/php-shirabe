@@ -1,11 +1,11 @@
 //! ref: composer/src/Composer/Policy/IgnorePackageRule.php sha1:240e4fe03f2bb186f33ba8d910099444fb85b84c
 
 use crate::package::base_package;
-use crate::policy::{ArrayKey, array_arg, array_entries, bool_arg, get_or, opt_string_arg};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    PhpMixed, ToPhpString as _, UnexpectedValueException, bformat, get_debug_type,
+    ArrayKey, PhpMixed, ToPhpString as _, UnexpectedValueException, array_arg, array_entries,
+    bformat, bool_arg, get_debug_type, get_or, isset, opt_string_arg,
 };
 use shirabe_semver::VersionParser;
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint};
@@ -110,7 +110,7 @@ impl IgnorePackageRule {
                 }
                 // Array of rule objects: "vendor/pkg": [{...}, {...}]
                 (ArrayKey::String(key), PhpMixed::List(_) | PhpMixed::Array(_))
-                    if isset_first_element(value) =>
+                    if isset(value, "0") =>
                 {
                     for (_, rule_config) in array_entries(value).expect("checked to be an array") {
                         if !matches!(rule_config, PhpMixed::List(_) | PhpMixed::Array(_)) {
@@ -196,14 +196,5 @@ impl IgnorePackageRule {
         }
 
         filtered
-    }
-}
-
-/// `isset($value[0])` on an array.
-fn isset_first_element(value: &PhpMixed) -> bool {
-    match value {
-        PhpMixed::List(list) => list.first().is_some_and(|v| !v.is_null()),
-        PhpMixed::Array(map) => map.get(b"0".as_slice()).is_some_and(|v| !v.is_null()),
-        _ => false,
     }
 }

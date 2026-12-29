@@ -1,5 +1,6 @@
 extern crate self as shirabe_php_shim;
 
+mod arg;
 mod array;
 mod bytes;
 mod compress;
@@ -29,6 +30,7 @@ mod var;
 mod xml;
 mod zip;
 
+pub use arg::*;
 pub use array::*;
 pub use bytes::*;
 pub use compress::*;

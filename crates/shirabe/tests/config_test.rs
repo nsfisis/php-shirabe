@@ -8,7 +8,9 @@ use shirabe::{
     policy::list_policy_config,
     util::Platform,
 };
-use shirabe_php_shim::{PhpMixed, ToPhpString, bformat, error_message, rtrim_chars};
+use shirabe_php_shim::{
+    PhpMixed, ToPhpString, bformat, error_message, is_empty_array, rtrim_chars,
+};
 
 #[path = "common/io_mock.rs"]
 #[allow(dead_code)] // io_mock exposes more helpers than this binary uses
@@ -851,15 +853,6 @@ fn policy_section(policy: PhpMixed) -> IndexMap<BString, PhpMixed> {
     config_section(vec![(BStr::new("policy"), policy)])
 }
 
-/// PHP's `[]`, which the port holds either as an empty list or as an empty map.
-fn is_empty_php_array(value: &PhpMixed) -> bool {
-    match value {
-        PhpMixed::List(list) => list.is_empty(),
-        PhpMixed::Array(map) => map.is_empty(),
-        _ => false,
-    }
-}
-
 #[test]
 fn test_policy() {
     let config = Config::new(true, None);
@@ -942,7 +935,7 @@ fn test_policy() {
 
     config.merge(&policy_section(PhpMixed::Bool(true)), "test");
     let result = config.get("policy").unwrap();
-    assert!(is_empty_php_array(&result), "{result:?}");
+    assert!(is_empty_array(&result), "{result:?}");
 }
 
 #[test]

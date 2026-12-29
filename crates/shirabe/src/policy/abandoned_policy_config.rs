@@ -1,12 +1,12 @@
 //! ref: composer/src/Composer/Policy/AbandonedPolicyConfig.php sha1:c0e1335d4f774fa1664aa15b4508427ac4e33e18
 
+use crate::policy::IgnorePackageRule;
 use crate::policy::list_policy_config::{
     self, ListPolicyConfig, ListPolicyConfigBase, parse_legacy_ignore_with_apply,
 };
-use crate::policy::{IgnorePackageRule, bool_arg, get_or, is_empty_array, isset, string_arg};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{PhpMixed, php_str};
+use shirabe_php_shim::{PhpMixed, bool_arg, get_or, is_empty_array, isset, php_str, string_arg};
 use shirabe_semver::VersionParser;
 
 #[derive(Debug, Clone)]

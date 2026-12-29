@@ -15,7 +15,7 @@ use shirabe::io::{BufferIO, IOInterface};
 use shirabe::util::http::{NativeHttpDownloader, Response};
 use shirabe::util::{HttpOptions, Platform, StoreAuth, StreamContextOptions};
 use shirabe_php_shim::{
-    Catch as _, InvalidArgumentException, PHP_EOL, PhpMixed, bformat, display_to_bytes,
+    Catch as _, InvalidArgumentException, PHP_EOL, PhpMixed, bformat, date_utc, display_to_bytes,
     error_message, php_str, time,
 };
 use shirabe_symfony_console::output::{VERBOSITY_DEBUG, VERBOSITY_NORMAL};
@@ -44,11 +44,6 @@ fn create_response_with_body(status_code: i64, headers: &[&BStr], body: &BStr) -
 
 fn retry_after(value: impl AsRef<[u8]>) -> BString {
     bformat!("Retry-After: {}", BStr::new(&value))
-}
-
-fn http_date(timestamp: i64) -> BString {
-    let date = chrono::DateTime::<chrono::Utc>::from_timestamp(timestamp, 0).unwrap();
-    display_to_bytes(date.format("%a, %d %b %Y %H:%M:%S GMT"))
 }
 
 fn create_downloader(io: std::rc::Rc<dyn IOInterface>) -> NativeHttpDownloader {
@@ -141,7 +136,11 @@ fn test_retry_after_is_read_as_delay_seconds() {
 
 #[test]
 fn test_retry_after_is_read_as_http_date() {
-    let delay = parse_retry_after(&[retry_after(http_date(time() + 120)).as_bstr()]).unwrap();
+    let delay =
+        parse_retry_after(&[
+            retry_after(date_utc("D, d M Y H:i:s \\G\\M\\T", Some(time() + 120))).as_bstr(),
+        ])
+        .unwrap();
 
     assert!(delay > 115, "{delay}");
     assert!(delay <= 120, "{delay}");
@@ -157,7 +156,9 @@ fn test_retry_after_is_read_as_http_date() {
 fn test_retry_after_in_the_past_means_no_wait() {
     assert_eq!(
         Some(0),
-        parse_retry_after(&[retry_after(http_date(time() - 120)).as_bstr()])
+        parse_retry_after(&[
+            retry_after(date_utc("D, d M Y H:i:s \\G\\M\\T", Some(time() - 120))).as_bstr()
+        ])
     );
 }
 

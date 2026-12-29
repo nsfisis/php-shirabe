@@ -1,17 +1,17 @@
 //! ref: composer/src/Composer/Policy/CooldownPolicyConfig.php sha1:d95be5ab3c271f37bee336cb8f67f7ab2e30a4dc
 
 use crate::package::PackageInterfaceHandle;
+use crate::policy::IgnorePackageRule;
 use crate::policy::list_policy_config::{
     self, ListPolicyConfig, ListPolicyConfigBase, base_should_block,
 };
-use crate::policy::{IgnorePackageRule, get_or, string_arg};
 use crate::repository::ComposerRepository;
 use crate::util::Platform;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    Catch as _, PhpMixed, RuntimeException, TypeError, bformat, implode, intval, is_numeric,
-    php_regex, php_str, preg_is_match, preg_match, trim, utf8_text,
+    Catch as _, PhpMixed, RuntimeException, TypeError, bformat, get_or, implode, intval,
+    is_numeric, php_regex, php_str, preg_is_match, preg_match, string_arg, trim, utf8_text,
 };
 use shirabe_semver::VersionParser;
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};

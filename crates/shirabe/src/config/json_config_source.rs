@@ -2,14 +2,13 @@
 
 use crate::config::ConfigSourceInterface;
 use crate::json::{JsonFile, JsonManipulator, JsonValidationException};
-use crate::policy::is_empty_array;
 use crate::util::Filesystem;
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, PHP_EOL, PhpMixed, RuntimeException, array_is_list, bformat, chmod, explode,
-    file_get_contents, implode, is_array, is_writable, path_to_bytes, php_regex, php_str,
-    preg_is_match, strpos, to_array,
+    file_get_contents, implode, is_array, is_empty_array, is_writable, path_to_bytes, php_regex,
+    php_str, preg_is_match, strpos, to_array,
 };
 
 /// JSON Configuration Source

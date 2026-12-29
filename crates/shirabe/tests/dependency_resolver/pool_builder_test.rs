@@ -18,9 +18,8 @@ use shirabe::repository::{
     RepositoryInterface, RepositoryInterfaceHandle, RepositorySet, RootAliasInput, SearchResult,
 };
 use shirabe_php_shim::{
-    PhpMixed, ToPhpString, bformat, display_to_bytes, file_get_contents, impl_php_class,
-    path_from_bytes, path_to_bytes, php_regex, preg_is_match, preg_split_delim_capture,
-    str_replace, utf8_text,
+    PhpMixed, bformat, file_get_contents, impl_php_class, path_from_bytes, path_to_bytes,
+    php_regex, preg_is_match, preg_split_delim_capture, sort_mixed, str_replace,
 };
 use shirabe_semver::constraint::AnyConstraint;
 
@@ -301,38 +300,6 @@ fn get_integration_tests(fixtures_dir: &std::path::Path) -> IndexMap<BString, In
     }
 
     tests
-}
-
-/// PHP `sort()` with SORT_REGULAR over a mixed int/string list. Mirrors PHP 8 loose
-/// comparison: two ints compare numerically; a string and an int that looks numeric
-/// compare numerically; otherwise both are compared as strings.
-fn php_sort_mixed(values: &mut [PhpMixed]) {
-    fn cmp(a: &PhpMixed, b: &PhpMixed) -> std::cmp::Ordering {
-        let num = |m: &PhpMixed| -> Option<f64> {
-            match m {
-                PhpMixed::Int(i) => Some(*i as f64),
-                PhpMixed::Float(f) => Some(*f),
-                PhpMixed::String(s) => utf8_text(s).and_then(|s| s.trim().parse::<f64>().ok()),
-                _ => None,
-            }
-        };
-        let str_of = |m: &PhpMixed| -> BString {
-            match m {
-                PhpMixed::Int(i) => i.to_php_string(),
-                PhpMixed::Float(f) => display_to_bytes(f),
-                PhpMixed::String(s) => s.clone(),
-                _ => BString::default(),
-            }
-        };
-        match (a, b) {
-            (PhpMixed::Int(x), PhpMixed::Int(y)) => x.cmp(y),
-            _ => match (num(a), num(b)) {
-                (Some(x), Some(y)) => x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal),
-                _ => str_of(a).cmp(&str_of(b)),
-            },
-        }
-    }
-    values.sort_by(cmp);
 }
 
 /// ref: PoolBuilderTest::getPackageResultSet
@@ -711,8 +678,8 @@ fn run_test_pool_builder(
     let mut result = get_package_result_set(&pool, &package_ids);
 
     let mut expect = expect.as_list().unwrap().clone();
-    php_sort_mixed(&mut expect);
-    php_sort_mixed(&mut result);
+    sort_mixed(&mut expect);
+    sort_mixed(&mut result);
     assert_eq!(
         expect,
         result,
@@ -725,8 +692,8 @@ fn run_test_pool_builder(
     let optimized = optimizer.optimize(&request, &pool).unwrap();
     let mut result = get_package_result_set(&optimized, &package_ids);
     let mut expect_optimized = expect_optimized.as_list().unwrap().clone();
-    php_sort_mixed(&mut expect_optimized);
-    php_sort_mixed(&mut result);
+    sort_mixed(&mut expect_optimized);
+    sort_mixed(&mut result);
     assert_eq!(
         expect_optimized,
         result,

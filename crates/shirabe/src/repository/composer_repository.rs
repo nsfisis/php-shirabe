@@ -18,7 +18,6 @@ use crate::package::{BasePackageHandle, Mirror, PackageInterfaceHandle, base_pac
 use crate::plugin::{
     FileDownloadContext, PluginEvents, PostFileDownloadEvent, PreFileDownloadEvent,
 };
-use crate::policy::{ArrayKey, array_entries};
 use crate::repository::{
     AbandonedInfo, AdvisoryProviderInterface, ArrayRepository, ConfigurableRepositoryInterface,
     FilterListProviderInterface, FindPackageConstraint, LoadPackagesResult, PlatformRepository,
@@ -34,12 +33,13 @@ use futures::StreamExt as _;
 use indexmap::IndexMap;
 use shirabe_metadata_minifier::{ExpandedVersion, ExpandedVersions, MetadataMinifier};
 use shirabe_php_shim::{
-    AnyThrowable, Catch as _, CmpOp, InvalidArgumentException, LogicException, PhpClass, PhpMixed,
-    PhpProp, RuntimeException, ToPhpString, UnexpectedValueException, bformat, empty,
-    error_message, explode, extension_loaded, hash, http_build_query_mixed, impl_php_class,
-    implode, json_decode_assoc, json_decode_assoc_discarding, parse_url, path_from_bytes,
-    php_regex, preg_grep, preg_is_match, preg_match, preg_quote, preg_replace, preg_split,
-    realpath, rtrim_chars, str_replace, strpos, strtolower, strtr, urlencode, var_export,
+    AnyThrowable, ArrayKey, Catch as _, CmpOp, InvalidArgumentException, LogicException, PhpClass,
+    PhpMixed, PhpProp, RuntimeException, ToPhpString, UnexpectedValueException, array_entries,
+    bformat, empty, error_message, explode, extension_loaded, hash, http_build_query_mixed,
+    impl_php_class, implode, json_decode_assoc, json_decode_assoc_discarding, parse_url,
+    path_from_bytes, php_regex, preg_grep, preg_is_match, preg_match, preg_quote, preg_replace,
+    preg_split, realpath, rtrim_chars, str_replace, strpos, strtolower, strtr, urlencode,
+    var_export,
 };
 use shirabe_semver::CompilingMatcher;
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint, SimpleConstraint};

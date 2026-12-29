@@ -1,8 +1,8 @@
 //! ref: composer/src/Composer/FilterList/ComposerRepositoryFilterInformation.php sha1:4ffa307e25728c709c2ac774a547c7a25127b784
 
-use crate::policy::{ArrayKey, PolicyConfig, array_entries};
+use crate::policy::PolicyConfig;
 use bstr::{BStr, BString, ByteSlice as _};
-use shirabe_php_shim::PhpMixed;
+use shirabe_php_shim::{ArrayKey, PhpMixed, array_entries};
 
 #[derive(Debug, Clone)]
 pub struct ComposerRepositoryFilterInformation {

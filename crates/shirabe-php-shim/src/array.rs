@@ -1,9 +1,87 @@
 use crate::{
-    PhpMixed, ToPhpString, boolval, canonical_int_key, display_to_bytes, is_numeric_string,
-    strnatcasecmp, utf8_text,
+    PhpMixed, ToPhpString, bformat, boolval, canonical_int_key, display_to_bytes,
+    is_numeric_string, loosely_compare, strnatcasecmp, utf8_text,
 };
-use bstr::{B, BString};
+use bstr::{B, BStr, BString};
 use indexmap::IndexMap;
+
+/// A key of a PHP array, which PHP stores as an int when the string is a canonical integer.
+#[derive(Debug, Clone, Copy)]
+pub enum ArrayKey<'a> {
+    Int(i64),
+    String(&'a BStr),
+}
+
+impl ArrayKey<'_> {
+    /// `(string) $key`.
+    pub fn to_php_string(self) -> BString {
+        match self {
+            ArrayKey::Int(i) => bformat!("{}", i),
+            ArrayKey::String(s) => s.to_owned(),
+        }
+    }
+}
+
+/// The entries of a PHP array in order, with keys typed as PHP types them. `None` if the value is
+/// not an array.
+pub fn array_entries(value: &PhpMixed) -> Option<Vec<(ArrayKey<'_>, &PhpMixed)>> {
+    match value {
+        PhpMixed::List(list) => Some(
+            list.iter()
+                .enumerate()
+                .map(|(i, v)| (ArrayKey::Int(i as i64), v))
+                .collect(),
+        ),
+        PhpMixed::Array(map) => Some(
+            map.iter()
+                .map(|(k, v)| match canonical_int_key(k) {
+                    Some(i) => (ArrayKey::Int(i), v),
+                    None => (ArrayKey::String(BStr::new(k)), v),
+                })
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
+/// `$array[$key]`, or `None` where PHP finds no element. `value` may be of any type.
+fn array_element<'a>(value: &'a PhpMixed, key: &[u8]) -> Option<&'a PhpMixed> {
+    match value {
+        PhpMixed::List(list) => list.get(usize::try_from(canonical_int_key(key)?).ok()?),
+        PhpMixed::Array(map) => map.get(key),
+        _ => None,
+    }
+}
+
+/// `$array[$key] ?? $default` for a value that may not be an array.
+pub fn get_or<'a>(
+    array: &'a PhpMixed,
+    key: impl AsRef<[u8]>,
+    default: &'a PhpMixed,
+) -> &'a PhpMixed {
+    match array_element(array, key.as_ref()) {
+        Some(PhpMixed::Null) | None => default,
+        Some(value) => value,
+    }
+}
+
+/// `isset($array[$key])` for a value that may not be an array.
+// TODO(php-semantics): a string offset, as in `isset("abc"[0])`, is never set here.
+pub fn isset(array: &PhpMixed, key: impl AsRef<[u8]>) -> bool {
+    !matches!(
+        array_element(array, key.as_ref()),
+        Some(PhpMixed::Null) | None
+    )
+}
+
+/// `$value === []`.
+pub fn is_empty_array(value: &PhpMixed) -> bool {
+    match value {
+        PhpMixed::List(list) => list.is_empty(),
+        PhpMixed::Array(map) => map.is_empty(),
+        _ => false,
+    }
+}
 
 pub fn array_values<K, V: Clone>(array: &IndexMap<K, V>) -> Vec<V> {
     array.values().cloned().collect()
@@ -659,6 +737,31 @@ where
 
 pub fn sort<T: Ord>(array: &mut [T]) {
     array.sort();
+}
+
+/// `sort()` with `SORT_REGULAR` over ints, floats and strings.
+pub fn sort_mixed(array: &mut [PhpMixed]) {
+    array.sort_by(compare_scalars);
+}
+
+/// PHP `<=>` between ints, floats and strings.
+fn compare_scalars(a: &PhpMixed, b: &PhpMixed) -> std::cmp::Ordering {
+    use PhpMixed::*;
+    let compare_floats = |x: f64, y: f64| x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Greater);
+    match (a, b) {
+        (Int(x), Int(y)) => x.cmp(y),
+        (Int(_) | Float(_), Int(_) | Float(_)) => {
+            compare_floats(loose_num_value(a), loose_num_value(b))
+        }
+        (String(x), String(y)) => loosely_compare(x, y),
+        (Int(_) | Float(_), String(s)) => match loose_to_number(s) {
+            Some(n) => compare_floats(loose_num_value(a), n),
+            None => loose_num_to_string(a).cmp(s),
+        },
+        (String(_), Int(_) | Float(_)) => compare_scalars(b, a).reverse(),
+        // TODO(php-semantics): the comparisons with null, bool, array and object.
+        _ => todo!(),
+    }
 }
 
 pub const SORT_REGULAR: i64 = 0;

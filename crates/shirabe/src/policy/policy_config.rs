@@ -3,14 +3,15 @@
 use crate::config::Config;
 use crate::policy::list_policy_config::{self, ListPolicyConfig};
 use crate::policy::{
-    AbandonedPolicyConfig, AdvisoriesPolicyConfig, ArrayKey, CooldownPolicyConfig,
-    CustomListPolicyConfig, IgnoreUnreachable, MalwarePolicyConfig, array_entries, isset,
+    AbandonedPolicyConfig, AdvisoriesPolicyConfig, CooldownPolicyConfig, CustomListPolicyConfig,
+    IgnoreUnreachable, MalwarePolicyConfig,
 };
 use crate::util::Platform;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    PhpMixed, RuntimeException, TypeError, UnexpectedValueException, bformat, implode, php_str,
+    ArrayKey, PhpMixed, RuntimeException, TypeError, UnexpectedValueException, array_entries,
+    bformat, implode, isset, php_str,
 };
 use shirabe_semver::VersionParser;
 

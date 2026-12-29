@@ -1,14 +1,11 @@
 //! ref: composer/src/Composer/Policy/ListPolicyConfig.php sha1:e13939183daed4e1c059e1e939c030975f8c3953
 
-use crate::policy::{
-    ArrayKey, IgnoreIdRule, IgnorePackageRule, MalwarePolicyConfig, array_arg, get_or,
-    opt_string_arg,
-};
+use crate::policy::{IgnoreIdRule, IgnorePackageRule, MalwarePolicyConfig};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    InvalidArgumentException, PhpMixed, ToPhpString as _, bformat, explode, get_debug_type,
-    php_str, trim,
+    ArrayKey, InvalidArgumentException, PhpMixed, ToPhpString as _, array_arg, bformat, explode,
+    get_debug_type, get_or, opt_string_arg, php_str, trim,
 };
 use shirabe_semver::VersionParser;
 use shirabe_semver::constraint::MatchAllConstraint;

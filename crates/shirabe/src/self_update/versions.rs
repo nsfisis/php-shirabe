@@ -4,11 +4,11 @@ use crate::config::Config;
 use crate::io::{IOInterface, IOInterfaceWrite};
 use crate::util::{HttpDownloader, StreamContextOptions};
 use bstr::{B, BStr, BString, ByteSlice as _};
-use chrono::Datelike as _;
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     InvalidArgumentException, PHP_EOL, PhpMixed, ToPhpString, UnexpectedValueException, bformat,
-    implode, intval, path_from_bytes, php_regex, php_str, preg_is_match, preg_match, trim,
+    date_add_months, date_create_from_ymd, implode, path_from_bytes, php_regex, php_str,
+    preg_is_match, trim,
 };
 
 /// The array `getMaintenanceWarning()` returns.
@@ -222,9 +222,9 @@ impl Versions {
             .as_ref()
             .is_some_and(|m| m == "critical-security")
         {
-            let parsed = until.as_ref().and_then(|until| parse_date(until.as_bstr()));
+            let parsed = until.as_ref().and_then(date_create_from_ymd);
             // only warn once end of life is within 6 months, so users are not nagged years in advance
-            if parsed.is_some_and(|parsed| parsed <= add_months(now.naive_local(), 6)) {
+            if parsed.is_some_and(|parsed| parsed <= date_add_months(now.naive_local(), 6)) {
                 return Some(warning(BStr::new("critical-security")));
             }
         }
@@ -252,36 +252,4 @@ impl Versions {
 
         Ok(self.versions_data.clone().unwrap())
     }
-}
-
-/// PHP: `\DateTimeImmutable::createFromFormat('!Y-m-d', $date)`, in the timezone the result is
-/// compared in.
-fn parse_date(date: &BStr) -> Option<chrono::NaiveDateTime> {
-    let matches = preg_match(php_regex!(r"{^(\d{4})-(\d{1,2})-(\d{1,2})$}D"), date)?;
-    let part = |group| intval(&PhpMixed::string(matches.get(group).unwrap_or_default()));
-
-    Some(date_with_overflow(part(1), part(2), part(3)).into())
-}
-
-/// PHP: `$date->modify("+$months months")`.
-fn add_months(date: chrono::NaiveDateTime, months: i64) -> chrono::NaiveDateTime {
-    date_with_overflow(
-        date.year().into(),
-        i64::from(date.month()) + months,
-        date.day().into(),
-    )
-    .and_time(date.time())
-}
-
-/// The date PHP makes of a month or day out of range, which carries over: February 31st is March
-/// 2nd or 3rd.
-fn date_with_overflow(year: i64, month: i64, day: i64) -> chrono::NaiveDate {
-    let months = year * 12 + month - 1;
-    let first_of_month = chrono::NaiveDate::from_ymd_opt(
-        months.div_euclid(12) as i32,
-        months.rem_euclid(12) as u32 + 1,
-        1,
-    )
-    .expect("a year of 4 digits is in range");
-    first_of_month + chrono::Duration::days(day - 1)
 }
