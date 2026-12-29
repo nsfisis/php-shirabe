@@ -193,14 +193,13 @@ impl SimpleConstraint {
         bformat!("!$b && {code_comparison}")
     }
 
-    /// PHP `str_replace('=', '', $operator)`.
-    fn strip_equal_sign(operator: CmpOp) -> &'static BStr {
-        BStr::new(match operator {
-            CmpOp::Eq => "",
-            CmpOp::Lt | CmpOp::Le => "<",
-            CmpOp::Gt | CmpOp::Ge => ">",
-            CmpOp::Ne => "!",
-        })
+    /// PHP calls `str_replace()` to remove the `=`, which allocates a string.
+    fn strip_equal_sign(operator: CmpOp) -> Option<CmpOp> {
+        match operator {
+            CmpOp::Lt | CmpOp::Le => Some(CmpOp::Lt),
+            CmpOp::Gt | CmpOp::Ge => Some(CmpOp::Gt),
+            CmpOp::Eq | CmpOp::Ne => None,
+        }
     }
 
     pub fn match_specific(&self, provider: &SimpleConstraint, compare_branches: bool) -> bool {
@@ -251,8 +250,8 @@ impl SimpleConstraint {
         };
 
         if self.version_compare(version1, version2, operator, compare_branches) {
-            return !(provider.operator.as_str() == provider_no_equal_op
-                && self.operator.as_str() != no_equal_op
+            return !(Some(provider.operator) == provider_no_equal_op
+                && Some(self.operator) != no_equal_op
                 && version_compare(&provider.version, &self.version, CmpOp::Eq));
         }
 
