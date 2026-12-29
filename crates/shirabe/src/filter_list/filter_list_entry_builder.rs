@@ -4,7 +4,9 @@ use crate::filter_list::FilterListEntry;
 use crate::package::version::VersionParser;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{ArrayKey, PhpMixed, array_arg, array_entries, isset};
+use shirabe_php_shim::{
+    ArrayKey, PhpMixed, TypeError, array_entries, bformat, get_debug_type, isset,
+};
 use shirabe_semver::constraint::AnyConstraint;
 
 /// Builds FilterListEntry objects from raw JSON dicts grouped by list name and drops entries
@@ -31,12 +33,12 @@ impl FilterListEntryBuilder {
         package_constraint_map: &IndexMap<BString, AnyConstraint>,
         default_package: Option<&BStr>,
     ) -> anyhow::Result<IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>>> {
-        let raw_by_list = array_arg(
-            raw_by_list,
-            "Composer\\FilterList\\FilterListEntryBuilder::build",
-            1,
-            "rawByList",
-        )?;
+        let raw_by_list = array_entries(raw_by_list).ok_or_else(|| {
+            TypeError::new(bformat!(
+                "The filter lists must be an array, got {}.",
+                get_debug_type(raw_by_list)
+            ))
+        })?;
         let mut result: IndexMap<BString, Vec<std::rc::Rc<FilterListEntry>>> = IndexMap::new();
         for (list_name, entries) in raw_by_list {
             let ArrayKey::String(list_name) = list_name else {

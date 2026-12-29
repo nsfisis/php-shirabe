@@ -104,9 +104,8 @@ part of the port needs it first:
 
 * Built-in functions, classes and constants, under the same name as in PHP.
 * The behavior of the language: operators (`==`, `??`), `isset` and `empty`, casts and truthiness,
-  the conversion of array keys, and the type checks of arguments, with the `TypeError` they throw.
-  These have no function name to port, so look for an existing equivalent, including the methods of
-  `PhpMixed`, before adding one.
+  and the conversion of array keys. These have no function name to port, so look for an existing
+  equivalent, including the methods of `PhpMixed`, before adding one.
 * The types that represent PHP values and objects, such as `PhpMixed` and `PhpProp`.
 
 Do not write such code as a helper in the module that happens to need it, even a private one. The

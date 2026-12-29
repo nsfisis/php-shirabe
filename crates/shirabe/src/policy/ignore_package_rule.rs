@@ -1,11 +1,12 @@
 //! ref: composer/src/Composer/Policy/IgnorePackageRule.php sha1:240e4fe03f2bb186f33ba8d910099444fb85b84c
 
 use crate::package::base_package;
+use crate::policy::setting::{array_setting, bool_setting, opt_string_setting};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    ArrayKey, PhpMixed, ToPhpString as _, UnexpectedValueException, array_arg, array_entries,
-    bformat, bool_arg, get_debug_type, get_or, isset, opt_string_arg,
+    ArrayKey, PhpMixed, ToPhpString as _, UnexpectedValueException, array_entries, bformat,
+    get_debug_type, get_or, isset,
 };
 use shirabe_semver::VersionParser;
 use shirabe_semver::constraint::{AnyConstraint, MatchAllConstraint};
@@ -60,12 +61,7 @@ impl IgnorePackageRule {
         config: &PhpMixed,
         parser: Option<&VersionParser>,
     ) -> anyhow::Result<IndexMap<BString, Vec<Self>>> {
-        let config = array_arg(
-            config,
-            "Composer\\Policy\\IgnorePackageRule::parseIgnoreMap",
-            1,
-            "config",
-        )?;
+        let config = array_setting(config, "ignore")?;
         let parser = parser.unwrap_or(&VersionParser);
 
         let mut rules: IndexMap<BString, Vec<Self>> = IndexMap::new();
@@ -156,22 +152,20 @@ impl IgnorePackageRule {
 
         let null = PhpMixed::Null;
         let r#true = PhpMixed::Bool(true);
-        let constructor = "Composer\\Policy\\IgnorePackageRule::__construct";
         Ok(Self::new(
             package_name.to_owned(),
             constraint,
-            opt_string_arg(get_or(config, "reason", &null), constructor, 3, "reason")?,
-            bool_arg(
-                get_or(config, "on-block", &r#true),
-                constructor,
-                4,
-                "onBlock",
+            opt_string_setting(
+                get_or(config, "reason", &null),
+                bformat!("ignore.{package_name}.reason"),
             )?,
-            bool_arg(
+            bool_setting(
+                get_or(config, "on-block", &r#true),
+                bformat!("ignore.{package_name}.on-block"),
+            )?,
+            bool_setting(
                 get_or(config, "on-audit", &r#true),
-                constructor,
-                5,
-                "onAudit",
+                bformat!("ignore.{package_name}.on-audit"),
             )?,
         ))
     }

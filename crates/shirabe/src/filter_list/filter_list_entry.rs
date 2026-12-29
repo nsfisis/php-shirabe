@@ -2,7 +2,7 @@
 
 use crate::package::version::VersionParser;
 use bstr::{BStr, BString};
-use shirabe_php_shim::{PhpMixed, ToPhpString as _, get_or, opt_string_arg, string_arg};
+use shirabe_php_shim::{PhpMixed, ToPhpString as _, TypeError, bformat, get_debug_type, get_or};
 use shirabe_semver::constraint::AnyConstraint;
 
 #[derive(Debug, Clone)]
@@ -47,20 +47,33 @@ impl FilterListEntry {
         let constraint =
             parser.parse_constraints(get_or(data, "constraint", &null).to_php_string())?;
 
-        let constructor = "Composer\\FilterList\\FilterListEntry::__construct";
+        let field = |name: &[u8]| -> anyhow::Result<Option<BString>> {
+            match get_or(data, name, &null) {
+                PhpMixed::Null => Ok(None),
+                PhpMixed::String(value) => Ok(Some(value.clone())),
+                other => Err(TypeError::new(bformat!(
+                    "Invalid \"{}\" in an entry of the filter list \"{}\": expected string, got {}.",
+                    BStr::new(name),
+                    list_name,
+                    get_debug_type(other)
+                ))
+                .into()),
+            }
+        };
+        let package_name = field(b"package")?.ok_or_else(|| {
+            TypeError::new(bformat!(
+                "An entry of the filter list \"{list_name}\" has no \"package\"."
+            ))
+        })?;
+
         Ok(Self::new(
-            string_arg(
-                get_or(data, "package", &null),
-                constructor,
-                1,
-                "packageName",
-            )?,
+            package_name,
             constraint,
             list_name.to_owned(),
-            opt_string_arg(get_or(data, "url", &null), constructor, 4, "url")?,
-            opt_string_arg(get_or(data, "reason", &null), constructor, 5, "reason")?,
-            opt_string_arg(get_or(data, "id", &null), constructor, 6, "id")?,
-            opt_string_arg(get_or(data, "source", &null), constructor, 7, "source")?,
+            field(b"url")?,
+            field(b"reason")?,
+            field(b"id")?,
+            field(b"source")?,
         ))
     }
 }

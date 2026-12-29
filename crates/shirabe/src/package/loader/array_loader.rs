@@ -10,10 +10,9 @@ use crate::package::{
 use bstr::{B, BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    AnyThrowable, E_USER_DEPRECATED, PhpMixed, TypeError, UnexpectedValueException,
-    array_arg_owned, bformat, empty, error_message, is_scalar, is_string, json_encode, ltrim_chars,
-    php_regex, preg_replace, stripos, strpos, strtolower, strval, substr, to_array, trigger_error,
-    trim,
+    AnyThrowable, E_USER_DEPRECATED, PhpMixed, TypeError, UnexpectedValueException, bformat, empty,
+    error_message, get_debug_type, is_scalar, is_string, json_encode, ltrim_chars, php_regex,
+    preg_replace, stripos, strpos, strtolower, strval, substr, to_array, trigger_error, trim,
 };
 
 /// The fields of one package version, read without regard for how they are stored. A version
@@ -267,10 +266,7 @@ impl ArrayLoader {
             if let Some(mirrors) = source_map.get(B("mirrors")).filter(|v| !v.is_null()) {
                 package
                     .package_mut()
-                    .set_source_mirrors(Some(php_to_mirrors(
-                        mirrors,
-                        "Composer\\Package\\Package::setSourceMirrors",
-                    )?));
+                    .set_source_mirrors(Some(php_to_mirrors(mirrors, "source.mirrors")?));
             }
         }
 
@@ -307,10 +303,9 @@ impl ArrayLoader {
                 .package_mut()
                 .set_dist_sha1_checksum(dist_map.get(B("shasum")).map(strval));
             if let Some(mirrors) = dist_map.get(B("mirrors")).filter(|v| !v.is_null()) {
-                package.package_mut().set_dist_mirrors(Some(php_to_mirrors(
-                    mirrors,
-                    "Composer\\Package\\Package::setDistMirrors",
-                )?));
+                package
+                    .package_mut()
+                    .set_dist_mirrors(Some(php_to_mirrors(mirrors, "dist.mirrors")?));
             }
         }
 
@@ -334,44 +329,30 @@ impl ArrayLoader {
         }
 
         if let Some(autoload) = config.get(B("autoload")).filter(|v| !v.is_null()) {
-            package.package_mut().set_autoload(array_arg_owned(
-                autoload,
-                "Composer\\Package\\Package::setAutoload",
-                1,
-                "autoload",
-            )?);
+            package
+                .package_mut()
+                .set_autoload(array_value(autoload, "autoload")?);
         }
 
         if let Some(autoload_dev) = config.get(B("autoload-dev")).filter(|v| !v.is_null()) {
-            package.package_mut().set_dev_autoload(array_arg_owned(
-                autoload_dev,
-                "Composer\\Package\\Package::setDevAutoload",
-                1,
-                "devAutoload",
-            )?);
+            package
+                .package_mut()
+                .set_dev_autoload(array_value(autoload_dev, "autoload-dev")?);
         }
 
         if let Some(include_path) = config.get(B("include-path")).filter(|v| !v.is_null()) {
             package.package_mut().set_include_paths(
-                array_arg_owned(
-                    include_path,
-                    "Composer\\Package\\Package::setIncludePaths",
-                    1,
-                    "includePaths",
-                )?
-                .values()
-                .map(strval)
-                .collect(),
+                array_value(include_path, "include-path")?
+                    .values()
+                    .map(strval)
+                    .collect(),
             );
         }
 
         if let Some(php_ext) = config.get(B("php-ext")).filter(|v| !v.is_null()) {
-            package.package_mut().set_php_ext(Some(array_arg_owned(
-                php_ext,
-                "Composer\\Package\\Package::setPhpExt",
-                1,
-                "phpExt",
-            )?));
+            package
+                .package_mut()
+                .set_php_ext(Some(array_value(php_ext, "php-ext")?));
         }
 
         // repositories may send timestamps as JSON numbers, which must not crash the loader
@@ -415,15 +396,10 @@ impl ArrayLoader {
                 && !empty(exclude)
             {
                 package.complete_mut().set_archive_excludes(
-                    array_arg_owned(
-                        exclude,
-                        "Composer\\Package\\CompletePackage::setArchiveExcludes",
-                        1,
-                        "excludes",
-                    )?
-                    .values()
-                    .map(strval)
-                    .collect(),
+                    array_value(exclude, "archive.exclude")?
+                        .values()
+                        .map(strval)
+                        .collect(),
                 );
             }
         }
@@ -869,6 +845,22 @@ impl CompleteOrRootPackage {
     }
 }
 
+/// The array under `key` of a package definition.
+fn array_value(
+    value: &PhpMixed,
+    key: impl AsRef<[u8]>,
+) -> anyhow::Result<IndexMap<BString, PhpMixed>> {
+    match value {
+        PhpMixed::Array(_) | PhpMixed::List(_) => Ok(to_array(value.clone())),
+        other => Err(TypeError::new(bformat!(
+            "Invalid \"{}\" in a package definition: expected array, got {}.",
+            BStr::new(key.as_ref()),
+            get_debug_type(other)
+        ))
+        .into()),
+    }
+}
+
 fn apply_link_setter(package: &mut Package, method: &BStr, links: IndexMap<BString, Link>) {
     if method == Link::TYPE_REQUIRE {
         package.set_requires(links);
@@ -883,8 +875,8 @@ fn apply_link_setter(package: &mut Package, method: &BStr, links: IndexMap<BStri
     }
 }
 
-fn php_to_mirrors(value: &PhpMixed, method: impl AsRef<[u8]>) -> anyhow::Result<Vec<Mirror>> {
-    array_arg_owned(value, method, 1, "mirrors")?
+fn php_to_mirrors(value: &PhpMixed, key: impl AsRef<[u8]>) -> anyhow::Result<Vec<Mirror>> {
+    array_value(value, key)?
         .values()
         .map(|entry| {
             let url = entry.as_array().and_then(|m| m.get(B("url")));

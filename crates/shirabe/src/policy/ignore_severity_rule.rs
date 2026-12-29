@@ -1,10 +1,10 @@
 //! ref: composer/src/Composer/Policy/IgnoreSeverityRule.php sha1:c25926310ca4178bc3a735276a2086f1b2e63681
 
+use crate::policy::setting::{array_setting, bool_setting, opt_string_setting};
 use bstr::BString;
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    ArrayKey, PhpMixed, UnexpectedValueException, array_arg, bformat, bool_arg, get_debug_type,
-    get_or, opt_string_arg,
+    ArrayKey, PhpMixed, UnexpectedValueException, bformat, get_debug_type, get_or,
 };
 
 /// Ignore rule for a severity level (low, medium, high, critical).
@@ -34,12 +34,7 @@ impl IgnoreSeverityRule {
     /// - "low": null
     /// - ["low", "medium"]
     pub fn parse_ignore_severity_map(config: &PhpMixed) -> anyhow::Result<IndexMap<BString, Self>> {
-        let config = array_arg(
-            config,
-            "Composer\\Policy\\IgnoreSeverityRule::parseIgnoreSeverityMap",
-            1,
-            "config",
-        )?;
+        let config = array_setting(config, "ignore-severity")?;
         let mut rules = IndexMap::new();
 
         for (key, value) in config {
@@ -72,21 +67,19 @@ impl IgnoreSeverityRule {
                 PhpMixed::List(_) | PhpMixed::Array(_) => {
                     let null = PhpMixed::Null;
                     let r#true = PhpMixed::Bool(true);
-                    let constructor = "Composer\\Policy\\IgnoreSeverityRule::__construct";
                     let rule = Self::new(
                         key.clone(),
-                        opt_string_arg(get_or(value, "reason", &null), constructor, 2, "reason")?,
-                        bool_arg(
-                            get_or(value, "on-block", &r#true),
-                            constructor,
-                            3,
-                            "onBlock",
+                        opt_string_setting(
+                            get_or(value, "reason", &null),
+                            bformat!("ignore-severity.{key}.reason"),
                         )?,
-                        bool_arg(
+                        bool_setting(
+                            get_or(value, "on-block", &r#true),
+                            bformat!("ignore-severity.{key}.on-block"),
+                        )?,
+                        bool_setting(
                             get_or(value, "on-audit", &r#true),
-                            constructor,
-                            4,
-                            "onAudit",
+                            bformat!("ignore-severity.{key}.on-audit"),
                         )?,
                     );
                     rules.insert(key, rule);

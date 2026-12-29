@@ -1,10 +1,10 @@
 //! ref: composer/src/Composer/Policy/IgnoreIdRule.php sha1:743cda68f4feff14868d83c5d2e3073569d99b3a
 
+use crate::policy::setting::{array_setting, bool_setting, opt_string_setting};
 use bstr::BString;
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    ArrayKey, PhpMixed, UnexpectedValueException, array_arg, bformat, bool_arg, get_debug_type,
-    get_or, opt_string_arg,
+    ArrayKey, PhpMixed, UnexpectedValueException, bformat, get_debug_type, get_or,
 };
 
 /// Ignore rule for a specific advisory ID (CVE, GHSA, etc).
@@ -33,12 +33,7 @@ impl IgnoreIdRule {
     /// - "CVE-123": {"on-block": false, "reason": "..."}
     /// - "CVE-123": null
     pub fn parse_ignore_id_map(config: &PhpMixed) -> anyhow::Result<IndexMap<BString, Self>> {
-        let config = array_arg(
-            config,
-            "Composer\\Policy\\IgnoreIdRule::parseIgnoreIdMap",
-            1,
-            "config",
-        )?;
+        let config = array_setting(config, "ignore-id")?;
         let mut rules = IndexMap::new();
 
         for (key, value) in config {
@@ -71,21 +66,19 @@ impl IgnoreIdRule {
                 PhpMixed::List(_) | PhpMixed::Array(_) => {
                     let null = PhpMixed::Null;
                     let r#true = PhpMixed::Bool(true);
-                    let constructor = "Composer\\Policy\\IgnoreIdRule::__construct";
                     let rule = Self::new(
                         key.clone(),
-                        opt_string_arg(get_or(value, "reason", &null), constructor, 2, "reason")?,
-                        bool_arg(
-                            get_or(value, "on-block", &r#true),
-                            constructor,
-                            3,
-                            "onBlock",
+                        opt_string_setting(
+                            get_or(value, "reason", &null),
+                            bformat!("ignore-id.{key}.reason"),
                         )?,
-                        bool_arg(
+                        bool_setting(
+                            get_or(value, "on-block", &r#true),
+                            bformat!("ignore-id.{key}.on-block"),
+                        )?,
+                        bool_setting(
                             get_or(value, "on-audit", &r#true),
-                            constructor,
-                            4,
-                            "onAudit",
+                            bformat!("ignore-id.{key}.on-audit"),
                         )?,
                     );
                     rules.insert(key, rule);

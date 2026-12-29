@@ -5,13 +5,14 @@ use crate::policy::IgnorePackageRule;
 use crate::policy::list_policy_config::{
     self, ListPolicyConfig, ListPolicyConfigBase, base_should_block,
 };
+use crate::policy::setting::string_setting;
 use crate::repository::ComposerRepository;
 use crate::util::Platform;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     Catch as _, PhpMixed, RuntimeException, TypeError, bformat, get_or, implode, intval,
-    is_numeric, php_regex, php_str, preg_is_match, preg_match, string_arg, trim, utf8_text,
+    is_numeric, php_regex, php_str, preg_is_match, preg_match, trim, utf8_text,
 };
 use shirabe_semver::VersionParser;
 use shirabe_semver::constraint::{AnyConstraint, SimpleConstraint};
@@ -219,15 +220,13 @@ impl CooldownPolicyConfig {
 
         Ok(Self::new(
             get_or(cooldown_config, "block", &PhpMixed::Bool(true)).to_bool(),
-            string_arg(
+            string_setting(
                 get_or(
                     cooldown_config,
                     "audit",
                     &PhpMixed::string(list_policy_config::AUDIT_IGNORE),
                 ),
-                "Composer\\Policy\\CooldownPolicyConfig::__construct",
-                2,
-                "audit",
+                "policy.cooldown.audit",
             )?,
             IgnorePackageRule::parse_ignore_map(
                 get_or(cooldown_config, "ignore", &empty),
@@ -297,7 +296,7 @@ impl CooldownPolicyConfig {
         }
 
         let value = duration;
-        let duration = string_arg(value, "Composer\\Pcre\\Preg::isMatch", 2, "subject")?;
+        let duration = string_setting(value, "policy.cooldown.period")?;
 
         // A plain integer is interpreted as a number of seconds.
         if preg_is_match(php_regex!(r"/^\d+$/D"), &duration) {

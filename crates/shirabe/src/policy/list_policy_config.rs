@@ -1,11 +1,12 @@
 //! ref: composer/src/Composer/Policy/ListPolicyConfig.php sha1:e13939183daed4e1c059e1e939c030975f8c3953
 
+use crate::policy::setting::{array_setting, opt_string_setting};
 use crate::policy::{IgnoreIdRule, IgnorePackageRule, MalwarePolicyConfig};
 use bstr::{BStr, BString, ByteSlice as _};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    ArrayKey, InvalidArgumentException, PhpMixed, ToPhpString as _, array_arg, bformat, explode,
-    get_debug_type, get_or, opt_string_arg, php_str, trim,
+    ArrayKey, InvalidArgumentException, PhpMixed, ToPhpString as _, bformat, explode,
+    get_debug_type, get_or, php_str, trim,
 };
 use shirabe_semver::VersionParser;
 use shirabe_semver::constraint::MatchAllConstraint;
@@ -199,12 +200,7 @@ pub(crate) fn parse_legacy_audit_ignore(
     config: &PhpMixed,
     _parser: &VersionParser,
 ) -> anyhow::Result<LegacyAuditIgnore> {
-    let config = array_arg(
-        config,
-        "Composer\\Policy\\ListPolicyConfig::parseLegacyAuditIgnore",
-        1,
-        "config",
-    )?;
+    let config = array_setting(config, "audit.ignore")?;
     let mut packages: IndexMap<BString, Vec<IgnorePackageRule>> = IndexMap::new();
     let mut ids = IndexMap::new();
 
@@ -222,12 +218,7 @@ pub(crate) fn parse_legacy_audit_ignore(
         let parsed = parse_legacy_single_ignore(key, value)?;
 
         if is_package_name {
-            let reason = opt_string_arg(
-                &parsed.reason,
-                "Composer\\Policy\\IgnorePackageRule::__construct",
-                3,
-                "reason",
-            )?;
+            let reason = opt_string_setting(&parsed.reason, bformat!("audit.ignore.{id}.reason"))?;
             packages
                 .entry(id.clone())
                 .or_default()
@@ -239,12 +230,7 @@ pub(crate) fn parse_legacy_audit_ignore(
                     parsed.on_audit,
                 ));
         } else {
-            let reason = opt_string_arg(
-                &parsed.reason,
-                "Composer\\Policy\\IgnoreIdRule::__construct",
-                2,
-                "reason",
-            )?;
+            let reason = opt_string_setting(&parsed.reason, bformat!("audit.ignore.{id}.reason"))?;
             ids.insert(
                 id.clone(),
                 IgnoreIdRule::new(id, reason, parsed.on_block, parsed.on_audit),
@@ -259,12 +245,7 @@ pub(crate) fn parse_legacy_audit_ignore(
 pub(crate) fn parse_legacy_ignore_with_apply(
     config: &PhpMixed,
 ) -> anyhow::Result<IndexMap<BString, Vec<IgnorePackageRule>>> {
-    let config = array_arg(
-        config,
-        "Composer\\Policy\\ListPolicyConfig::parseLegacyIgnoreWithApply",
-        1,
-        "config",
-    )?;
+    let config = array_setting(config, "audit.ignore-abandoned")?;
     let mut result = IndexMap::new();
     for (key, value) in config {
         let package_name = match key {
@@ -272,11 +253,9 @@ pub(crate) fn parse_legacy_ignore_with_apply(
             ArrayKey::String(key) => key.to_owned(),
         };
         let parsed = parse_legacy_single_ignore(key, value)?;
-        let reason = opt_string_arg(
+        let reason = opt_string_setting(
             &parsed.reason,
-            "Composer\\Policy\\IgnorePackageRule::__construct",
-            3,
-            "reason",
+            bformat!("audit.ignore-abandoned.{package_name}.reason"),
         )?;
         result.insert(
             package_name.clone(),

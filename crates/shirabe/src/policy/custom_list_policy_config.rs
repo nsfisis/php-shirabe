@@ -5,11 +5,11 @@ use crate::policy::IgnorePackageRule;
 use crate::policy::list_policy_config::{
     self, ListPolicyConfig, ListPolicyConfigBase, base_should_block,
 };
+use crate::policy::setting::string_setting;
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
     PhpMixed, UnexpectedValueException, array_entries, bformat, get_or, implode, json_encode,
-    string_arg,
 };
 use shirabe_semver::VersionParser;
 
@@ -82,15 +82,13 @@ impl CustomListPolicyConfig {
         Ok(Self::new(
             list_name.to_owned(),
             get_or(list_config, "block", &PhpMixed::Bool(true)).to_bool(),
-            string_arg(
+            string_setting(
                 get_or(
                     list_config,
                     "audit",
                     &PhpMixed::string(list_policy_config::AUDIT_FAIL),
                 ),
-                "Composer\\Policy\\CustomListPolicyConfig::__construct",
-                3,
-                "audit",
+                bformat!("policy.{list_name}.audit"),
             )?,
             block_scope.to_owned(),
             IgnorePackageRule::parse_ignore_map(

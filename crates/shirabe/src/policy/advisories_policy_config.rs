@@ -4,12 +4,12 @@ use crate::policy::list_policy_config::{
     self, ListPolicyConfig, ListPolicyConfigBase, merge_reason, parse_legacy_audit_ignore,
     parse_legacy_single_ignore,
 };
+use crate::policy::setting::{array_setting, bool_setting, opt_string_setting, string_setting};
 use crate::policy::{IgnoreIdRule, IgnorePackageRule, IgnoreSeverityRule};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
 use shirabe_php_shim::{
-    ArrayKey, PhpMixed, ToPhpString as _, array_arg, bool_arg, get_or, is_empty_array, isset,
-    opt_string_arg, php_str, string_arg,
+    ArrayKey, PhpMixed, ToPhpString as _, bformat, get_or, is_empty_array, isset, php_str,
 };
 use shirabe_semver::VersionParser;
 
@@ -121,7 +121,6 @@ impl AdvisoriesPolicyConfig {
         audit_config: &PhpMixed,
         parser: &VersionParser,
     ) -> anyhow::Result<Self> {
-        let constructor = "Composer\\Policy\\AdvisoriesPolicyConfig::__construct";
         let empty = PhpMixed::Array(IndexMap::new());
 
         if !isset(policy_config, Self::NAME) && !is_empty_array(audit_config) {
@@ -129,11 +128,9 @@ impl AdvisoriesPolicyConfig {
                 parse_legacy_audit_ignore(get_or(audit_config, "ignore", &empty), parser)?;
 
             return Ok(Self::new(
-                bool_arg(
+                bool_setting(
                     get_or(audit_config, "block-insecure", &PhpMixed::Bool(true)),
-                    constructor,
-                    1,
-                    "block",
+                    "audit.block-insecure",
                 )?,
                 BString::from(list_policy_config::AUDIT_FAIL),
                 legacy_ignore.packages,
@@ -158,15 +155,13 @@ impl AdvisoriesPolicyConfig {
 
         Ok(Self::new(
             get_or(advisory_config, "block", &PhpMixed::Bool(true)).to_bool(),
-            string_arg(
+            string_setting(
                 get_or(
                     advisory_config,
                     "audit",
                     &PhpMixed::string(list_policy_config::AUDIT_FAIL),
                 ),
-                constructor,
-                2,
-                "audit",
+                "policy.advisories.audit",
             )?,
             IgnorePackageRule::parse_ignore_map(
                 get_or(advisory_config, "ignore", &empty),
@@ -194,12 +189,7 @@ impl AdvisoriesPolicyConfig {
     fn parse_legacy_severity_with_apply(
         config: &PhpMixed,
     ) -> anyhow::Result<IndexMap<BString, IgnoreSeverityRule>> {
-        let config = array_arg(
-            config,
-            "Composer\\Policy\\AdvisoriesPolicyConfig::parseLegacySeverityWithApply",
-            1,
-            "config",
-        )?;
+        let config = array_setting(config, "audit.ignore-severity")?;
         let mut result = IndexMap::new();
         for (key, value) in config {
             let severity = match key {
@@ -207,11 +197,9 @@ impl AdvisoriesPolicyConfig {
                 ArrayKey::String(key) => key.to_owned(),
             };
             let parsed = parse_legacy_single_ignore(key, value)?;
-            let reason = opt_string_arg(
+            let reason = opt_string_setting(
                 &parsed.reason,
-                "Composer\\Policy\\IgnoreSeverityRule::__construct",
-                2,
-                "reason",
+                bformat!("audit.ignore-severity.{severity}.reason"),
             )?;
             result.insert(
                 severity.clone(),

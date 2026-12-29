@@ -4,9 +4,10 @@ use crate::policy::IgnorePackageRule;
 use crate::policy::list_policy_config::{
     self, ListPolicyConfig, ListPolicyConfigBase, parse_legacy_ignore_with_apply,
 };
+use crate::policy::setting::{bool_setting, string_setting};
 use bstr::{BStr, BString};
 use indexmap::IndexMap;
-use shirabe_php_shim::{PhpMixed, bool_arg, get_or, is_empty_array, isset, php_str, string_arg};
+use shirabe_php_shim::{PhpMixed, get_or, is_empty_array, isset, php_str};
 use shirabe_semver::VersionParser;
 
 #[derive(Debug, Clone)]
@@ -32,26 +33,21 @@ impl AbandonedPolicyConfig {
         audit_config: &PhpMixed,
         parser: &VersionParser,
     ) -> anyhow::Result<Self> {
-        let constructor = "Composer\\Policy\\AbandonedPolicyConfig::__construct";
         let empty = PhpMixed::Array(IndexMap::new());
 
         if !isset(policy_config, Self::NAME) && !is_empty_array(audit_config) {
             return Ok(Self::new(
-                bool_arg(
+                bool_setting(
                     get_or(audit_config, "block-abandoned", &PhpMixed::Bool(false)),
-                    constructor,
-                    1,
-                    "block",
+                    "audit.block-abandoned",
                 )?,
-                string_arg(
+                string_setting(
                     get_or(
                         audit_config,
                         "abandoned",
                         &PhpMixed::string(list_policy_config::AUDIT_FAIL),
                     ),
-                    constructor,
-                    2,
-                    "audit",
+                    "audit.abandoned",
                 )?,
                 parse_legacy_ignore_with_apply(get_or(audit_config, "ignore-abandoned", &empty))?,
             ));
@@ -69,15 +65,13 @@ impl AbandonedPolicyConfig {
 
         Ok(Self::new(
             get_or(abandoned_config, "block", &PhpMixed::Bool(false)).to_bool(),
-            string_arg(
+            string_setting(
                 get_or(
                     abandoned_config,
                     "audit",
                     &PhpMixed::string(list_policy_config::AUDIT_FAIL),
                 ),
-                constructor,
-                2,
-                "audit",
+                "policy.abandoned.audit",
             )?,
             IgnorePackageRule::parse_ignore_map(
                 get_or(abandoned_config, "ignore", &empty),
